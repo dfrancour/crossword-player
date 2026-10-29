@@ -23,6 +23,7 @@ let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
 let numAt = null;             // numAt[y][x] -> clue number or ''
 let cellEls = [];             // cellEls[y][x] -> { el, n, v }
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
+let flagEls = new Map();      // player -> badge riding on their cursor
 
 let snap = null;              // last server snapshot
 let cells = null;             // snapshot + pending local edits
@@ -644,6 +645,7 @@ function render() {
     if (pw || pc) el.style.setProperty('--pc', pc || pw);
   }
 
+  renderFlags();
   renderClues(w);
   renderPlayers();
   $('paused').hidden = !snap?.paused;
@@ -728,6 +730,40 @@ function renderSeats() {
     seats.push(li);
   }
   $('seats').replaceChildren(...seats);
+}
+
+// Each other player's initials ride along with their cursor. Kept per player,
+// so a badge glides from square to square instead of being redrawn. Colors
+// alone aren't unique: a returning player keeps theirs even if it's been
+// handed out since.
+function renderFlags() {
+  const live = new Set();
+  const stacked = new Map();    // square -> badges already on it
+  for (const p of snap?.players ?? []) {
+    if (p.you || !p.cursor) continue;
+    const id = `${p.color} ${p.name}`;
+    const key = `${p.cursor.x},${p.cursor.y}`;
+    const k = stacked.get(key) ?? 0;
+    stacked.set(key, k + 1);
+    let el = flagEls.get(id);
+    if (!el) {
+      el = document.createElement('span');
+      el.className = 'flag';
+      el.setAttribute('aria-hidden', 'true');
+      $('board').append(el);
+      flagEls.set(id, el);
+    }
+    const text = initials(p.name);
+    if (el.textContent !== text) el.textContent = text;
+    el.style.setProperty('--pc', p.color);
+    el.style.setProperty('--x', p.cursor.x);
+    el.style.setProperty('--y', p.cursor.y);
+    el.style.setProperty('--k', k);
+    live.add(id);
+  }
+  for (const [id, el] of flagEls) {
+    if (!live.has(id)) { el.remove(); flagEls.delete(id); }
+  }
 }
 
 function initials(name) {
