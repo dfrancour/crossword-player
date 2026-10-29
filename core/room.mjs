@@ -27,6 +27,7 @@ export class Room {
     this.now = now;
     this.defer = defer;
     this.conns = new Set();
+    this.snapshotDue = false;
     this.colorOf = new Map(); // identity -> color index, stable while the room lives
     const { w, h } = puzzle;
 
@@ -259,7 +260,11 @@ export class Room {
   say(conn, text) {
     if (typeof text !== 'string') return;
     const now = this.now();
-    if (now - (conn.lastChatAt ?? -Infinity) < CHAT_GAP_MS) return;
+    if (now - (conn.lastChatAt ?? -Infinity) < CHAT_GAP_MS) {
+      // Hand it back, so the sender can send it again rather than lose it.
+      conn.send({ t: 'chatRejected', text: text.slice(0, 500) });
+      return;
+    }
     const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
     if (!clean) return;
     conn.lastChatAt = now;
@@ -385,10 +390,10 @@ export class Room {
   // Coalesce snapshots so a burst of keystrokes sends one update per tick.
   changed(persist) {
     if (persist) this.onChange();
-    if (this.pending) return;
-    this.pending = true;
+    if (this.snapshotDue) return;
+    this.snapshotDue = true;
     this.defer(() => {
-      this.pending = false;
+      this.snapshotDue = false;
       for (const c of this.conns) c.send(this.snapshotFor(c));
     });
   }

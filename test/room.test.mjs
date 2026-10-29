@@ -124,6 +124,7 @@ test('chat is limited to two messages a second per connection', () => {
   t += 500;
   room.handle(a, { t: 'chat', text: 'two' });
   assert.deepEqual(room.chat.map((m) => m.text), ['one', 'other person', 'two']);
+  assert.deepEqual(a.inbox.filter((m) => m.t === 'chatRejected'), [{ t: 'chatRejected', text: 'dropped' }]);
 });
 
 test('rejects malformed entries', () => {

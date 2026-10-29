@@ -39,7 +39,7 @@ To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 - Players are a random id kept in their browser plus a name they type.
 - Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history.
 - Changes are saved at most every 2 seconds, and right away when the last player leaves. After `ROOM_IDLE_SECONDS` (7 days) with nobody connected, a room deletes everything it stored; a room nobody ever joined goes after `UNJOINED_ROOM_SECONDS` (1 day).
-- Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are dropped).
+- Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are handed back to the sender, unsent).
 - Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 
 ## Puzzle format

@@ -198,8 +198,8 @@ function wireUi() {
   $('cluebar').addEventListener('click', toggleDir);
   $('prev-clue').addEventListener('click', () => nextWord(-1));
   $('next-clue').addEventListener('click', () => nextWord(1));
-  $('timer').addEventListener('click', () => send({ t: snap?.paused ? 'resume' : 'pause' }));
-  $('resume').addEventListener('click', () => send({ t: 'resume' }));
+  $('timer').addEventListener('click', () => sendAction({ t: snap?.paused ? 'resume' : 'pause' }));
+  $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
   // menus
   document.addEventListener('click', (e) => {
@@ -241,8 +241,7 @@ function wireUi() {
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('chat-input').value.trim();
-    if (!text) return;
-    send({ t: 'chat', text });
+    if (!text || !sendAction({ t: 'chat', text })) return;
     $('chat-input').value = '';
   });
 
@@ -252,9 +251,11 @@ function wireUi() {
 }
 
 function menuAction(act, scope) {
-  if (act === 'check' || act === 'reveal') send({ t: act, scope, ...cur });
-  else if (act === 'clear') { send({ t: 'cursor', ...cur }); send({ t: 'clear', scope }); }
-  else if (act === 'reset') { doneShownFor = null; saved = saveRoom(roomId, { doneShown: null }); send({ t: 'reset' }); }
+  if (act === 'check' || act === 'reveal') sendAction({ t: act, scope, ...cur });
+  else if (act === 'clear') { send({ t: 'cursor', ...cur }); sendAction({ t: 'clear', scope }); }
+  else if (act === 'reset') {
+    if (sendAction({ t: 'reset' })) { doneShownFor = null; saved = saveRoom(roomId, { doneShown: null }); }
+  }
   else if (act === 'rebus') toggleRebus();
   else if (act === 'invite') invite();
   else if (act === 'theme') {
@@ -478,14 +479,27 @@ function connect(name) {
   };
   ws.onclose = (e) => {
     if (e.code === 4003) return;
+    if (e.code === 4004) return showError('This room doesn’t exist or has expired.');
     $('banner').hidden = false;
     setTimeout(() => connect(name), retryMs);
     retryMs = Math.min(retryMs * 2, 10_000);
   };
 }
 
+// Returns whether the message went out. Edits don't need to know: they wait
+// in `pending` and are sent again on reconnect.
 function send(msg) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(msg));
+  return true;
+}
+
+// For things the player asked for: if it can't go out now, say so rather than
+// let it vanish.
+function sendAction(msg) {
+  if (send(msg)) return true;
+  toast('Reconnecting… try that again in a moment.');
+  return false;
 }
 
 function onMessage(msg) {
@@ -511,6 +525,10 @@ function onMessage(msg) {
       break;
     case 'chat':
       addChat(msg.message, true);
+      break;
+    case 'chatRejected':
+      if (!$('chat-input').value) $('chat-input').value = msg.text;
+      toast('Not sent: wait a moment between messages.');
       break;
     case 'event':
       if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');

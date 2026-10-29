@@ -143,6 +143,11 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   a.ws.close(); b.ws.close();
   await Promise.all([a.closed, b.closed]);
 
+  // A socket into a room that doesn't exist is closed with a reason, so the
+  // player stops retrying.
+  const nowhere = connect(w.base, 'AAAAAAAAAAAAAAAAAAAAAA', 'Zoë');
+  assert.equal(await nowhere.closed, 4004);
+
   // A socket needs a player id and a name.
   const bad = new WebSocket(`${w.base.replace('http', 'ws')}/ws?room=${roomId}&name=x`, { headers: { Origin: w.base } });
   assert.equal(await new Promise((r) => { bad.addEventListener('error', () => r('error')); bad.addEventListener('open', () => r('open')); }), 'error');

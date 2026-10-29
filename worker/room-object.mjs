@@ -20,6 +20,16 @@ const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'autocheck', 'lastSeq', 'lastSeen'];
 
+// Opens a socket and closes it at once with a reason. A plain HTTP error
+// reaches the browser's WebSocket only as a failed connection, which it would
+// keep retrying.
+function refuse(code, reason) {
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 export class RoomObject extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -94,7 +104,7 @@ export class RoomObject extends DurableObject {
 
   // The Worker has already checked origin and identity; it passes them in headers.
   async fetch(request) {
-    if (!this.room) return new Response('no such room', { status: 404 });
+    if (!this.room) return refuse(4004, 'no such room');
     if (this.liveSockets().length >= MAX_SOCKETS) return new Response('room busy', { status: 429 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
