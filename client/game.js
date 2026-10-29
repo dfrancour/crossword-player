@@ -3,6 +3,7 @@
 
 import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
+import { cleanName } from '../core/room.mjs';
 import * as nav from './nav.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +33,7 @@ let seq = 0;
 let unsent = [];              // edits made since the last flush()
 let cursorDue = false;        // the cursor moved since it was last sent
 let flushDue = false;
+let myName = store.get('name', '');
 let myColor = null;
 let cur = { x: 0, y: 0, dir: 'across' };
 let rebus = null;             // buffer while entering a multi-letter square
@@ -74,9 +76,11 @@ async function init() {
   saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, gone: false, seenAt: Date.now() });
   doneShownFor = saved.doneShown ?? null;
 
-  let name = store.get('name', '');
-  if (!name) name = await askName();
-  connect(name);
+  if (!myName) {
+    myName = await askName();
+    store.set('name', myName);
+  }
+  connect();
   render();
   setInterval(tickClock, 250);
   // Keep-alive: the Cloudflare host closes connections that are silent for a minute.
@@ -221,6 +225,12 @@ function wireUi() {
     });
   }
   $('start').addEventListener('click', () => { startedHere = true; send({ t: 'start' }); });
+
+  // The player's own badge, in the top bar, the lobby or the chat, changes their name.
+  for (const id of ['players', 'seats', 'who']) {
+    $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(); });
+  }
+
 
   // menus
   document.addEventListener('click', (e) => {
@@ -482,9 +492,9 @@ function applyOp(target, op) {
 
 // ---------- networking ----------
 
-function connect(name) {
+function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const qs = new URLSearchParams({ room: roomId, player: playerId, name });
+  const qs = new URLSearchParams({ room: roomId, player: playerId, name: myName });
   ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
   ws.onopen = () => {
     retryMs = 1000;
@@ -512,12 +522,12 @@ function connect(name) {
       $('use-here').onclick = () => {
         $('replaced-modal').hidden = true;
         $('scrim').hidden = true;
-        connect(name);
+        connect();
       };
       return;
     }
     $('banner').hidden = false;
-    setTimeout(() => connect(name), retryMs);
+    setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 10_000);
   };
 }
@@ -591,6 +601,7 @@ function onMessage(msg) {
       if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');
       if (msg.kind === 'reset') toast(`${msg.by} reset the puzzle.`);
       if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
+      if (msg.kind === 'rename') toast(`${msg.from} is now ${msg.to}.`);
       break;
     case 'error':
       showError(msg.message);
@@ -689,19 +700,42 @@ function scrollList(li) {
   }
 }
 
+// Redrawn only when someone comes, goes or changes their name, so the
+// player's own badge isn't swapped out from under a click or keyboard focus.
+let playersDrawn = null;
+let seatsDrawn = null;
+const playersKey = (people) => JSON.stringify(people.map((p) => [p.name, p.color, p.you]));
+
+// The player's own badge is a button that changes their name.
+function badge(tag, p) {
+  const el = document.createElement(p.you ? 'button' : tag);
+  if (p.you) {
+    el.type = 'button';
+    el.dataset.rename = '';
+    el.title = `${p.name} (you): change your name`;
+  } else {
+    el.title = p.name;
+  }
+  return el;
+}
+
 function renderPlayers() {
+  const people = snap?.players ?? [];
+  const key = playersKey(people);
+  if (key === playersDrawn) return;
+  playersDrawn = key;
   const dots = $('players');
   const who = $('who');
   dots.replaceChildren();
   who.replaceChildren();
-  for (const p of snap?.players ?? []) {
-    const d = document.createElement('span');
+  for (const p of people) {
+    const d = badge('span', p);
     d.className = 'dot';
     d.style.setProperty('--pc', p.color);
     d.textContent = initials(p.name);
-    d.title = p.you ? `${p.name} (you)` : p.name;
+    if (p.you) d.setAttribute('aria-label', d.title);
     dots.append(d);
-    const s = document.createElement('span');
+    const s = badge('span', p);
     const i = document.createElement('i');
     i.style.setProperty('--pc', p.color);
     s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
@@ -711,6 +745,9 @@ function renderPlayers() {
 
 function renderSeats() {
   const people = snap.players ?? [];
+  const key = playersKey(people);
+  if (key === seatsDrawn) return;
+  seatsDrawn = key;
   $('seat-count').textContent = `${people.length} of ${MAX_PLAYERS}`;
   // Everyone here, then one open seat while there's room for more.
   const seats = [];
@@ -719,10 +756,23 @@ function renderSeats() {
     const li = document.createElement('li');
     const d = document.createElement('span');
     d.className = 'dot';
-    if (p) {
+    if (p?.you) {
       d.style.setProperty('--pc', p.color);
       d.textContent = initials(p.name);
-      li.append(d, p.you ? `${p.name} (you)` : p.name);
+      const b = badge('span', p);
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = `${p.name} (you)`;
+      const edit = document.createElement('span');
+      edit.className = 'edit';
+      edit.textContent = 'Change';
+      b.append(d, name, edit);
+      li.className = 'me';
+      li.append(b);
+    } else if (p) {
+      d.style.setProperty('--pc', p.color);
+      d.textContent = initials(p.name);
+      li.append(d, p.name);
     } else {
       li.className = 'open';
       li.append(d, 'Waiting for others…');
@@ -836,21 +886,50 @@ function toast(text, ms = 3500) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-function askName() {
+// Asks for a name before joining, or, given the current one, offers to change
+// it (resolving to null if the player cancels).
+function askName(current = '') {
   return new Promise((resolve) => {
+    const input = $('name-input');
+    $('name-title').textContent = current ? 'Change your name' : 'Your name';
+    $('name-ok').textContent = current ? 'Save' : 'Join';
+    $('name-cancel').hidden = !current;
+    input.value = current;
+    input.setCustomValidity('');
     $('name-modal').hidden = false;
     $('scrim').hidden = false;
-    $('name-input').focus();
-    $('name-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = $('name-input').value.trim();
-      if (!name) return;
-      store.set('name', name);
+    input.focus();
+    input.select();
+    const done = (name) => {
       $('name-modal').hidden = true;
       $('scrim').hidden = true;
+      $('name-form').onsubmit = $('name-cancel').onclick = $('name-modal').onkeydown = input.oninput = null;
       resolve(name);
-    });
+    };
+    input.oninput = () => input.setCustomValidity('');
+    $('name-form').onsubmit = (e) => {
+      e.preventDefault();
+      // Cleaned as the server will, so what's saved is what others see.
+      const name = cleanName(input.value);
+      if (name) return done(name);
+      input.setCustomValidity('Use letters or numbers.');
+      input.reportValidity();
+    };
+    if (current) {
+      $('name-cancel').onclick = () => done(null);
+      $('name-modal').onkeydown = (e) => { if (e.key === 'Escape') done(null); };
+    }
   });
+}
+
+// The new name goes out now, or with the next reconnect if the connection is down.
+async function changeName() {
+  closeSheets();
+  const name = await askName(myName);
+  if (!name || name === myName) return;
+  myName = name;
+  store.set('name', name);
+  send({ t: 'name', name });
 }
 
 function confirmBox(text) {

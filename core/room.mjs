@@ -175,6 +175,7 @@ export class Room {
       case 'pause': return this.setPaused(true);
       case 'resume': return this.setPaused(false);
       case 'chat': return this.say(conn, msg.text);
+      case 'name': return this.rename(conn, msg.name);
       case 'settings':
         conn.autocheck = !!msg.autocheck;
         return conn.send(this.snapshotFor(conn));
@@ -294,6 +295,17 @@ export class Room {
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', message: msg });
     this.onChange();
+  }
+
+  // Chat already sent keeps the name it went out under.
+  rename(conn, raw) {
+    if (typeof raw !== 'string') return;
+    const name = cleanName(raw);
+    if (!name || name === conn.name) return;
+    const was = conn.name;
+    conn.name = name;
+    for (const c of this.conns) if (c !== conn) c.send({ t: 'event', kind: 'rename', from: was, to: name });
+    this.changed(false);
   }
 
   // ---------- grid helpers ----------

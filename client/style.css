@@ -233,6 +233,9 @@ a.row-link:hover { background: var(--hover); }
   font-size: 0.7rem; font-weight: 700; color: #fff;
   background: var(--pc, var(--muted));
 }
+/* The player's own badge changes their name. */
+button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outline-offset: 1px; }
 .chat-btn { position: relative; }
 .badge {
   position: absolute; top: -6px; right: -6px;
@@ -424,6 +427,15 @@ a.row-link:hover { background: var(--hover); }
 .seats .dot { width: 28px; height: 28px; flex: none; font-size: 0.75rem; }
 .seats li.open { border-style: dashed; color: var(--muted); font-weight: 400; }
 .seats li.open .dot { background: transparent; border: 1.5px dashed var(--border); }
+.seats li.me { padding: 0; }
+.seats li.me button {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  padding: 8px 10px; border: 0; border-radius: inherit; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.seats li.me button:hover { background: var(--hover); }
+.seats li.me .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seats li.me .edit { margin-left: auto; color: var(--accent); font-size: 0.85rem; font-weight: 500; }
 .lobby-go { display: grid; gap: 8px; justify-items: center; text-align: center; }
 .lobby-go .btn { width: 100%; padding: 12px 20px; font-size: 1.05rem; }
 .lobby-go p { font-size: 0.85rem; }
@@ -507,7 +519,11 @@ a.row-link:hover { background: var(--hover); }
   padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
 }
 .who { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
-.who span { display: inline-flex; align-items: center; gap: 5px; }
+.who span, .who button { display: inline-flex; align-items: center; gap: 5px; }
+.who button {
+  padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
 .who i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); display: inline-block; }
 
 .clue-sheet .clues { display: grid; grid-template-columns: minmax(0, 1fr); overflow-y: auto; padding: 0 0 8px; }
@@ -530,6 +546,7 @@ a.row-link:hover { background: var(--hover); }
 }
 .modal input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#name-form input { flex: 1 1 100%; }
 .big-time { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .done-detail { color: var(--muted); margin: -6px 0 0; }
 

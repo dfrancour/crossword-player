@@ -13,6 +13,8 @@
 <link rel="modulepreload" href="/static/common.mjs">
 <link rel="modulepreload" href="/static/nav.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
+<link rel="modulepreload" href="/core/room.mjs">
+<link rel="modulepreload" href="/core/format.mjs">
 </head>
 <body data-phase="connecting">
 <div class="app">
@@ -139,9 +141,10 @@
 
 <div class="modal" id="name-modal" hidden role="dialog" aria-labelledby="name-title">
   <h2 id="name-title">Your name</h2>
-  <form id="name-form" class="actions">
+  <form id="name-form" class="actions" autocomplete="off">
     <input id="name-input" maxlength="24" required placeholder="Name" aria-label="Name">
-    <button class="btn primary" type="submit">Join</button>
+    <button class="btn" type="button" id="name-cancel" hidden>Cancel</button>
+    <button class="btn primary" type="submit" id="name-ok">Join</button>
   </form>
 </div>
 

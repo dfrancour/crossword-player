@@ -270,3 +270,26 @@ test('the lobby survives a reload, and rooms saved before it existed count as st
   delete saved.started;
   assert.equal(new Room(p, { saved }).started, true);
 });
+
+test('players can change their name, in the lobby or mid-solve', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  room.handle(a, { t: 'chat', text: 'hi' });
+  room.handle(a, { t: 'name', name: '  Ann <b>Lee</b> ' });
+  assert.equal(a.name, 'Ann bLeeb', 'cleaned like a name given on joining');
+  assert.ok(b.inbox.some((m) => m.t === 'event' && m.kind === 'rename' && m.from === 'a' && m.to === 'Ann bLeeb'));
+  assert.ok(!a.inbox.some((m) => m.kind === 'rename'), 'the player who changed it isn’t told');
+  await flush();
+  assert.deepEqual(b.inbox.findLast((m) => m.t === 'state').players.map((p) => p.name), ['Ann bLeeb', 'b']);
+  assert.equal(room.summary().players[0].name, 'Ann bLeeb');
+  assert.equal(room.chat[0].name, 'a', 'past chat keeps the old name');
+
+  start(room, b);
+  const events = b.inbox.length;
+  for (const name of ['', '<>', 'Ann bLeeb', 42, null]) room.handle(a, { t: 'name', name });
+  assert.equal(a.name, 'Ann bLeeb', 'empty, unusable or unchanged names are ignored');
+  assert.ok(!b.inbox.slice(events).some((m) => m.kind === 'rename'));
+  room.handle(a, { t: 'name', name: 'Ann' });
+  assert.equal(a.name, 'Ann');
+});
