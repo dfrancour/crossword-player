@@ -1,6 +1,7 @@
 // Home page: open a .puz file to start a room, or go back to one of the rooms
 // this browser has played.
 
+import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, fmtTime, forgetRoom, rooms, saveRoom } from './common.mjs';
 
@@ -23,7 +24,8 @@ async function open(file) {
   busy(true);
   try {
     if (file.size > 1024 * 1024) throw new Error('That file is too large to be a crossword.');
-    const puzzle = parsePuz(await file.arrayBuffer());
+    const bytes = await file.arrayBuffer();
+    const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
     const res = await fetch('/api/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -37,6 +39,13 @@ async function open(file) {
     $('file').value = '';
     busy(false);
   }
+}
+
+// .ipuz is JSON; .puz is binary. Go by the contents when the name doesn't say.
+function isIpuz(file, bytes) {
+  if (/\.ipuz$/i.test(file.name)) return true;
+  if (/\.puz$/i.test(file.name)) return false;
+  return /^\s*(\{|ipuz\()/.test(new TextDecoder().decode(bytes.slice(0, 64)));
 }
 
 $('open').addEventListener('click', () => $('file').click());

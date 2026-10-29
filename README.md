@@ -1,6 +1,6 @@
 # Crossword Player
 
-Solve a crossword together in real time. Open a `.puz` file, share the room's link, and up to four people fill in the same grid.
+Solve a crossword together in real time. Open a `.puz` or `.ipuz` file, share the room's link, and up to four people fill in the same grid.
 
 Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
@@ -8,10 +8,10 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
 | Path | What's there |
 |---|---|
-| `client/` | The home page and the player. The browser reads the `.puz` file (`puz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
+| `client/` | The home page and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
 | `core/` | The puzzle format and its validator (`format.mjs`) and the game rules (`room.mjs`). No dependencies. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. |
-| `test/` | Unit tests for `core/` and the `.puz` reader, and an end-to-end test of the Worker under `wrangler dev`. |
+| `test/` | Unit tests for `core/` and the file readers, and an end-to-end test of the Worker under `wrangler dev`. |
 
 Answers stay on the server. Players' browsers get the grid and clues without them, and checks and reveals run in the room.
 
@@ -53,7 +53,11 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
   words: [{ i, dir, num, clue, cells, linked }] }
 ```
 
-The `.puz` reader handles rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored. Diagramless puzzles aren't supported.
+The `.puz` reader handles rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
+
+The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+
+Neither reader supports diagramless puzzles.
 
 ## Keys
 

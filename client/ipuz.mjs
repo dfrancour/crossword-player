@@ -1,0 +1,219 @@
+// Reads .ipuz crosswords (ipuz.org, versions 1 and 2) into the puzzle format
+// (core/format.mjs). Runs in the browser; the server only sees the resulting
+// JSON, which it validates.
+//
+// Supports blocks, omitted squares, rebus answers, given letters, circles,
+// shading, bars, linked ("continued") and cross-referenced clues, and
+// enumerations. Other kinds of ipuz puzzle, diagramless crosswords and
+// directions other than across and down aren't supported.
+
+const MAX_SIZE = 50;
+const DIRS = ['across', 'down'];
+
+export function parseIpuz(text) {
+  let data;
+  try {
+    // Version 1 files may be wrapped as ipuz({...}).
+    data = JSON.parse(String(text).trim().replace(/^ipuz\(([\s\S]*)\)[\s;]*$/, '$1'));
+  } catch {
+    throw new Error('This isn’t an .ipuz file.');
+  }
+  if (!data || typeof data !== 'object') throw new Error('This isn’t an .ipuz file.');
+  const kinds = [].concat(data.kind ?? []).map(String);
+  if (!kinds.some((k) => k.includes('ipuz.org/crossword'))) throw new Error('Only crossword .ipuz files are supported.');
+  if (kinds.some((k) => k.includes('diagramless'))) throw new Error('Diagramless puzzles aren’t supported.');
+
+  const w = data.dimensions?.width, h = data.dimensions?.height;
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) throw new Error('This .ipuz file has no grid.');
+  if (w > MAX_SIZE || h > MAX_SIZE) throw new Error(`This puzzle is too big. The largest grid is ${MAX_SIZE}×${MAX_SIZE}.`);
+  if (!Array.isArray(data.puzzle)) throw new Error('This .ipuz file has no grid.');
+  if (!Array.isArray(data.solution)) throw new Error('This .ipuz file has no solution, so it can’t be checked.');
+
+  const BLOCK = String(data.block ?? '#');
+  const EMPTY = String(data.empty ?? 0);
+  const named = data.styles && typeof data.styles === 'object' ? data.styles : {};
+  const isBlock = (v) => v !== null && v !== undefined && String(v) === BLOCK;
+  const cellOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : { cell: v });
+
+  const solution = [];
+  const labels = [];
+  const styles = {};
+  const preRevealed = [];
+  const style = (x, y) => (styles[`${x},${y}`] ??= {});
+
+  for (let y = 0; y < h; y++) {
+    const row = [], labelRow = [];
+    for (let x = 0; x < w; x++) {
+      const raw = data.puzzle[y]?.[x];
+      const p = cellOf(raw);
+      const s = cellOf(data.solution[y]?.[x]);
+      const st = typeof p.style === 'string' ? named[p.style] : p.style;
+      labelRow.push(null);
+      if (raw === null || raw === undefined) {
+        row.push(null);
+        style(x, y).void = true;
+        continue;
+      }
+      if (isBlock(p.cell) || isBlock(s.value ?? s.cell)) {
+        row.push(null);
+        continue;
+      }
+      const answer = readAnswer(s.value ?? s.cell, EMPTY);
+      row.push(answer);
+      if (p.cell !== undefined && p.cell !== null && String(p.cell) !== EMPTY && String(p.cell) !== '') {
+        labelRow[x] = String(p.cell).slice(0, 8);
+      }
+      if (p.value !== undefined && p.value !== null && String(p.value) !== EMPTY && String(p.value) !== '') {
+        preRevealed.push([x, y]);
+      }
+      if (st && typeof st === 'object') applyStyle(st, x, y, style);
+    }
+    solution.push(row);
+    labels.push(labelRow);
+  }
+  // Bars and shading only matter on open squares; drop the rest.
+  for (const [key, st] of Object.entries(styles)) {
+    const [x, y] = key.split(',').map(Number);
+    if (solution[y][x] === null && !st.void) delete styles[key];
+    else if (solution[y][x] === null) styles[key] = { void: true };
+  }
+
+  const words = findWords(solution, styles, labels, w, h);
+  addClues(words, data);
+
+  return {
+    format: 1,
+    title: plain(data.title).slice(0, 300) || 'Untitled',
+    author: plain(data.author).slice(0, 300),
+    copyright: plain(data.copyright).slice(0, 300),
+    w, h,
+    solution,
+    styles,
+    preRevealed,
+    words,
+  };
+}
+
+// "é" -> "E", "ab" -> "AB". Throws for anything the player can't take.
+function readAnswer(v, EMPTY) {
+  const raw = v === null || v === undefined ? '' : String(v);
+  if (raw === '' || raw === EMPTY) throw new Error('This .ipuz file is missing part of its solution.');
+  const s = raw.normalize('NFD').replace(/[̀-ͯ\s]/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{1,8}$/.test(s)) throw new Error(`This puzzle has an answer the player can’t handle: “${raw}”.`);
+  return s;
+}
+
+function applyStyle(st, x, y, style) {
+  if (st.shapebg === 'circle') style(x, y).circle = true;
+  const color = typeof st.color === 'string' ? st.color.replace(/^#/, '') : null;
+  if (color && /^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) style(x, y).bg = `#${color}`;
+  else if (st.highlight) style(x, y).bg = '#dcdcdc';
+  const bars = typeof st.barred === 'string' ? st.barred.toUpperCase() : '';
+  if (bars.includes('R')) style(x, y).wallRight = true;
+  if (bars.includes('B')) style(x, y).wallBottom = true;
+  if (bars.includes('L') && x > 0) style(x - 1, y).wallRight = true;
+  if (bars.includes('T') && y > 0) style(x, y - 1).wallBottom = true;
+}
+
+// Words run between blocks, omitted squares and bars. Each takes the number
+// printed in its first square, or standard numbering where the file has none.
+function findWords(solution, styles, labels, w, h) {
+  const open = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solution[y][x] !== null;
+  const joins = (x, y, dir) => (dir === 'across'
+    ? open(x + 1, y) && !styles[`${x},${y}`]?.wallRight
+    : open(x, y + 1) && !styles[`${x},${y}`]?.wallBottom);
+  const words = [];
+  let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!open(x, y)) continue;
+    const starts = DIRS.filter((dir) => {
+      const [px, py] = dir === 'across' ? [x - 1, y] : [x, y - 1];
+      return !(open(px, py) && joins(px, py, dir)) && joins(x, y, dir);
+    });
+    if (!starts.length) continue;
+    n++;
+    for (const dir of starts) {
+      const [dx, dy] = dir === 'across' ? [1, 0] : [0, 1];
+      const cells = [[x, y]];
+      for (let cx = x, cy = y; joins(cx, cy, dir); cx += dx, cy += dy) cells.push([cx + dx, cy + dy]);
+      words.push({ i: words.length, dir, num: labels[y][x] ?? String(n), clue: '', cells, linked: [] });
+    }
+  }
+  if (!words.length) throw new Error('This puzzle has no words.');
+  return words;
+}
+
+function addClues(words, data) {
+  const showEnums = data.showenumerations === true;
+  const byDir = { across: [], down: [] };
+  for (const [key, list] of Object.entries(data.clues ?? {})) {
+    const dir = key.split(':')[0].trim().toLowerCase();
+    if (byDir[dir] && Array.isArray(list)) byDir[dir].push(...list);
+  }
+  // A clue names its word by first square ([column, row], counted from 1) or by number.
+  const find = (dir, ref) => {
+    if (!ref) return null;
+    const start = ref.location ?? ref.cells?.[0];
+    if (Array.isArray(start)) {
+      const [x, y] = [start[0] - 1, start[1] - 1];
+      const w = words.find((w) => w.dir === dir && w.cells[0][0] === x && w.cells[0][1] === y);
+      if (w) return w;
+    }
+    const num = ref.number ?? ref.numbers?.[0] ?? ref.label;
+    if (num === undefined || num === null) return null;
+    const label = String(num);
+    return words.find((w) => w.dir === dir && w.num === label)
+      ?? words.find((w) => w.dir === dir && w.num === label.match(/^\d+/)?.[0]) ?? null;
+  };
+  const dirOf = (d) => String(d ?? '').split(':')[0].trim().toLowerCase();
+  const link = (a, b) => {
+    if (a === b) return;
+    if (!a.linked.includes(b.i)) a.linked.push(b.i);
+    if (!b.linked.includes(a.i)) b.linked.push(a.i);
+  };
+
+  const pending = [];
+  for (const dir of DIRS) {
+    const inDir = words.filter((w) => w.dir === dir);
+    for (const entry of byDir[dir]) {
+      const c = readClue(entry);
+      // A clue that names no word takes the next one without a clue.
+      const names = c.number ?? c.numbers ?? c.label ?? c.location ?? c.cells;
+      const word = find(dir, c) ?? (names === undefined ? inDir.find((w) => !w.clue) : null);
+      if (!word) continue;
+      let text = String(c.clue ?? '').trim();
+      if (showEnums && c.enumeration) text += ` (${plain(c.enumeration)})`;
+      word.clue = text.slice(0, 2000);
+      pending.push([word, c]);
+    }
+  }
+  // Cross-references and continuations, once every word has its own clue.
+  for (const [word, c] of pending) {
+    for (const ref of [].concat(c.continued ?? [])) {
+      const other = find(dirOf(ref.direction), ref);
+      if (!other) continue;
+      link(word, other);
+      if (!other.clue) other.clue = `See ${word.num} ${word.dir === 'across' ? 'Across' : 'Down'}`;
+    }
+    for (const ref of [].concat(c.references ?? [])) {
+      const other = find(dirOf(ref.direction), ref);
+      if (other) link(word, other);
+    }
+  }
+}
+
+function readClue(entry) {
+  if (typeof entry === 'string') return { clue: entry };
+  if (Array.isArray(entry)) return { number: entry[0], clue: entry[1] };
+  return entry && typeof entry === 'object' ? entry : { clue: '' };
+}
+
+// Clues keep simple HTML (the player renders it as text); titles and bylines
+// are shown as-is, so they lose it.
+function plain(v) {
+  return String(v ?? '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, '\'').replace(/&amp;/g, '&')
+    .trim();
+}

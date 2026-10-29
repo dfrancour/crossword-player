@@ -290,8 +290,9 @@ a.row-link:hover { background: var(--hover); }
   font-family: var(--font-grid);
 }
 .cell.block { background: var(--block); cursor: default; }
-.cell.void { background: transparent; }
-.cell.shaded { background: var(--cbg); }
+.cell.void { background: var(--bg); }
+/* Puzzle colors are chosen for white squares; soften them in dark mode. */
+.cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
 .cell.linked { background: var(--linked); }
 .cell.peer-word { background: color-mix(in srgb, var(--pc) 16%, var(--cell)); }
 .cell.word { background: var(--word); }
@@ -322,8 +323,12 @@ a.row-link:hover { background: var(--hover); }
   content: ""; position: absolute; inset: 1px; border-radius: 50%;
   border: 1px solid var(--muted); pointer-events: none;
 }
-.cell.wall-r { box-shadow: 2px 0 0 var(--grid-line); }
-.cell.wall-b { box-shadow: 0 2px 0 var(--grid-line); }
+/* Bars: drawn inside the square, since the next square would paint over them. */
+.cell.wall-r { box-shadow: inset calc(-0.06 * 100cqw / var(--w)) 0 0 var(--grid-line); }
+.cell.wall-b { box-shadow: inset 0 calc(-0.06 * 100cqw / var(--w)) 0 var(--grid-line); }
+.cell.wall-r.wall-b {
+  box-shadow: inset calc(-0.06 * 100cqw / var(--w)) 0 0 var(--grid-line), inset 0 calc(-0.06 * 100cqw / var(--w)) 0 var(--grid-line);
+}
 .cell.wrong .v { color: var(--wrong); }
 .cell.wrong::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
