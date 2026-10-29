@@ -267,7 +267,6 @@ a.row-link:hover { background: var(--hover); }
   opacity: 0; caret-color: transparent; pointer-events: none;
   font-size: 16px; /* smaller makes iOS zoom in on focus */
 }
-.board-wrap:has(.entry:focus-visible) .board { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .board-wrap {
   container-type: size;
