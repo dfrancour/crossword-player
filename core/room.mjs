@@ -1,0 +1,396 @@
+// One shared solve of one puzzle. The server holds the solution; clients send
+// intents (type, check, reveal, ...) and receive full-state snapshots.
+//
+// The host (a Durable Object in worker/room-object.mjs) supplies the
+// connections, persistence, clock and deferral, so the rules have no runtime
+// dependencies and are tested directly.
+
+// Where a square's letter came from.
+export const TYPED = 'typed';
+export const REVEALED = 'revealed';
+export const PRE_REVEALED = 'pre';
+
+export const MAX_PLAYERS = 4;
+export const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
+const CHAT_KEEP = 200;
+const ENTRY_RE = /^[A-Z0-9]{1,8}$/;
+
+export class Room {
+  // saved:    a previous serialize() result, or null for a fresh room
+  // onChange: called with the room whenever state worth saving changes
+  // now:      clock in ms (default Date.now)
+  // defer:    runs a callback soon, after the current burst of messages
+  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer } = {}) {
+    this.puzzle = puzzle;
+    this.onChange = onChange;
+    this.now = now;
+    this.defer = defer;
+    this.conns = new Set();
+    this.colorOf = new Map(); // identity -> color index, stable while the room lives
+    const { w, h } = puzzle;
+
+    // wordAt.across[y][x] / wordAt.down[y][x] -> word index
+    this.wordAt = { across: grid(w, h, -1), down: grid(w, h, -1) };
+    for (const word of puzzle.words) {
+      for (const [x, y] of word.cells) this.wordAt[word.dir][y][x] = word.i;
+    }
+
+    this.cells = grid(w, h, null);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (puzzle.solution[y][x] !== null) this.cells[y][x] = { v: '', o: TYPED, by: null, chk: null };
+    }
+    for (const [x, y] of puzzle.preRevealed) {
+      const c = this.cells[y]?.[x];
+      if (c) Object.assign(c, { v: puzzle.solution[y][x], o: PRE_REVEALED });
+    }
+
+    this.elapsedMs = 0;
+    this.runningSince = null;
+    this.paused = false;
+    this.solved = null;
+    this.chat = [];
+    this.wasFullAndWrong = false;
+    if (saved) this.restore(saved);
+  }
+
+  // ---------- persistence ----------
+
+  restore(s) {
+    if (s.cells?.length === this.puzzle.h) {
+      for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
+        const src = s.cells[y]?.[x];
+        if (src && this.cells[y][x]) Object.assign(this.cells[y][x], pick(src, ['v', 'o', 'by', 'chk']));
+      }
+    }
+    this.elapsedMs = Number(s.elapsedMs) || 0;
+    this.paused = !!s.paused;
+    this.solved = s.solved ?? null;
+    this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
+    for (const [identity, idx] of Object.entries(s.colors ?? {})) {
+      if (Number.isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
+    }
+  }
+
+  // For hosts that reload a room while its players stay connected (a Durable
+  // Object waking from hibernation): keep the clock running from where it was
+  // instead of restarting it at the reload.
+  resumeClock(s) {
+    if (!s?.clock?.runningSince || this.paused || this.solved) return;
+    this.elapsedMs = Number(s.clock.elapsedMs) || 0;
+    this.runningSince = s.clock.runningSince;
+  }
+
+  serialize() {
+    return {
+      cells: this.cells,
+      elapsedMs: this.elapsed(),
+      paused: this.paused,
+      solved: this.solved,
+      chat: this.chat,
+      colors: Object.fromEntries(this.colorOf),
+      clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
+    };
+  }
+
+  // ---------- timer ----------
+
+  elapsed(now = this.now()) {
+    return this.elapsedMs + (this.runningSince ? now - this.runningSince : 0);
+  }
+
+  updateClock() {
+    const shouldRun = this.conns.size > 0 && !this.paused && !this.solved;
+    const now = this.now();
+    if (shouldRun && !this.runningSince) this.runningSince = now;
+    if (!shouldRun && this.runningSince) {
+      this.elapsedMs += now - this.runningSince;
+      this.runningSince = null;
+    }
+  }
+
+  // ---------- players ----------
+
+  identities() {
+    return new Set([...this.conns].map((c) => c.identity));
+  }
+
+  // Returns an error string if the player can't join.
+  join(conn) {
+    const ids = this.identities();
+    if (!ids.has(conn.identity) && ids.size >= MAX_PLAYERS) {
+      return `This puzzle already has ${MAX_PLAYERS} players.`;
+    }
+    if (!this.colorOf.has(conn.identity)) {
+      const used = new Set([...ids].map((id) => this.colorOf.get(id)));
+      let idx = 0;
+      while (used.has(idx) && idx < COLORS.length - 1) idx++;
+      this.colorOf.set(conn.identity, idx);
+    }
+    conn.color = COLORS[this.colorOf.get(conn.identity)];
+    this.conns.add(conn);
+    this.updateClock();
+    conn.send({ t: 'chatHistory', messages: this.chat });
+    this.changed(true); // the clock may have started
+    return null;
+  }
+
+  // Re-adds a connection that stayed open while the host reloaded the room.
+  // It already has its color and has seen the chat.
+  reattach(conn) {
+    const idx = COLORS.indexOf(conn.color);
+    if (idx >= 0) this.colorOf.set(conn.identity, idx);
+    this.conns.add(conn);
+  }
+
+  leave(conn) {
+    this.conns.delete(conn);
+    this.updateClock();
+    this.changed(true);
+  }
+
+  // ---------- intents ----------
+
+  handle(conn, msg) {
+    if (typeof msg?.t !== 'string') return;
+    if (Number.isInteger(msg.seq) && msg.seq > conn.lastSeq) conn.lastSeq = msg.seq;
+    switch (msg.t) {
+      case 'cursor': return this.setCursor(conn, msg);
+      case 'set': return this.setEntries(conn, msg.cells);
+      case 'check': return this.check(conn, msg);
+      case 'reveal': return this.reveal(conn, msg);
+      case 'clear': return this.clear(conn, msg.scope);
+      case 'reset': return this.reset(conn);
+      case 'pause': return this.setPaused(true);
+      case 'resume': return this.setPaused(false);
+      case 'chat': return this.say(conn, msg.text);
+      case 'settings':
+        conn.autocheck = !!msg.autocheck;
+        return conn.send(this.snapshotFor(conn));
+      default:
+    }
+  }
+
+  setCursor(conn, { x, y, dir }) {
+    if (!this.isCell(x, y) || (dir !== 'across' && dir !== 'down')) return;
+    conn.cursor = { x, y, dir };
+    this.changed(false);
+  }
+
+  setEntries(conn, entries) {
+    if (this.solved || this.paused || !Array.isArray(entries) || entries.length > 32) return;
+    let any = false;
+    for (const e of entries) {
+      if (!Array.isArray(e)) continue;
+      const [x, y, raw] = e;
+      if (!this.isCell(x, y) || typeof raw !== 'string') continue;
+      const v = raw.toUpperCase();
+      if (v !== '' && !ENTRY_RE.test(v)) continue;
+      const c = this.cells[y][x];
+      if (this.locked(c) || c.v === v) continue;
+      Object.assign(c, { v, o: TYPED, by: v ? conn.identity : null, chk: null });
+      any = true;
+    }
+    if (any) this.afterGridChange();
+    else conn.send(this.snapshotFor(conn)); // still ack the seq
+  }
+
+  check(conn, msg) {
+    if (this.solved || this.paused) return;
+    for (const [x, y] of this.scopeCells(msg)) {
+      const c = this.cells[y][x];
+      if (!c.v || c.o !== TYPED) continue;
+      c.chk = c.v === this.puzzle.solution[y][x] ? 'right' : 'wrong';
+    }
+    this.changed(true);
+  }
+
+  reveal(conn, msg) {
+    if (this.solved || this.paused) return;
+    for (const [x, y] of this.scopeCells(msg)) {
+      const c = this.cells[y][x];
+      const answer = this.puzzle.solution[y][x];
+      if (c.v === answer) continue; // already right: keeps its typed credit
+      Object.assign(c, { v: answer, o: REVEALED, by: conn.identity, chk: null });
+    }
+    this.afterGridChange();
+  }
+
+  clear(conn, scope) {
+    if (this.solved || this.paused) return;
+    let cells;
+    if (scope === 'word') cells = this.scopeCells({ scope: 'word', ...conn.cursor });
+    else if (scope === 'puzzle' || scope === 'incorrect') cells = this.allCells();
+    else return;
+    for (const [x, y] of cells) {
+      const c = this.cells[y][x];
+      if (this.locked(c)) continue;
+      if (scope === 'incorrect' && c.chk !== 'wrong') continue;
+      Object.assign(c, { v: '', o: TYPED, by: null, chk: null });
+    }
+    this.afterGridChange();
+  }
+
+  reset(conn) {
+    for (const [x, y] of this.allCells()) {
+      Object.assign(this.cells[y][x], { v: '', o: TYPED, by: null, chk: null });
+    }
+    for (const [x, y] of this.puzzle.preRevealed) {
+      const c = this.cells[y]?.[x];
+      if (c) Object.assign(c, { v: this.puzzle.solution[y][x], o: PRE_REVEALED });
+    }
+    this.elapsedMs = 0;
+    this.runningSince = null;
+    this.solved = null;
+    this.paused = false;
+    this.wasFullAndWrong = false;
+    this.updateClock();
+    this.broadcast({ t: 'event', kind: 'reset', by: conn.name });
+    this.changed(true);
+  }
+
+  setPaused(paused) {
+    if (this.solved || this.paused === paused) return;
+    this.paused = paused;
+    this.updateClock();
+    this.changed(true);
+  }
+
+  say(conn, text) {
+    if (typeof text !== 'string') return;
+    const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
+    if (!clean) return;
+    const msg = { at: this.now(), name: conn.name, color: conn.color, text: clean };
+    this.chat.push(msg);
+    if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
+    this.broadcast({ t: 'chat', message: msg });
+    this.onChange(this, true);
+  }
+
+  // ---------- grid helpers ----------
+
+  isCell(x, y) {
+    return Number.isInteger(x) && Number.isInteger(y) && !!this.cells[y]?.[x];
+  }
+
+  locked(c) {
+    return c.o === REVEALED || c.o === PRE_REVEALED || c.chk === 'right';
+  }
+
+  allCells() {
+    const out = [];
+    for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
+      if (this.cells[y][x]) out.push([x, y]);
+    }
+    return out;
+  }
+
+  scopeCells({ scope, x, y, dir }) {
+    if (scope === 'puzzle') return this.allCells();
+    if (!this.isCell(x, y)) return [];
+    if (scope === 'square') return [[x, y]];
+    if (scope === 'word') {
+      const idx = this.wordAt[dir === 'down' ? 'down' : 'across'][y][x];
+      return idx >= 0 ? this.puzzle.words[idx].cells : [[x, y]];
+    }
+    return [];
+  }
+
+  afterGridChange() {
+    let full = true, correct = true;
+    for (const [x, y] of this.allCells()) {
+      const v = this.cells[y][x].v;
+      if (!v) { full = false; correct = false; break; }
+      if (v !== this.puzzle.solution[y][x]) correct = false;
+    }
+    if (full && correct) {
+      this.updateClock();
+      const seconds = Math.floor(this.elapsed() / 1000);
+      let revealedSquares = 0;
+      for (const [x, y] of this.allCells()) if (this.cells[y][x].o === REVEALED) revealedSquares++;
+      this.solved = { at: this.now(), seconds, revealedSquares };
+      this.elapsedMs = seconds * 1000;
+      this.runningSince = null;
+      this.broadcast({ t: 'event', kind: 'solved' });
+    } else if (full && !this.wasFullAndWrong) {
+      this.broadcast({ t: 'event', kind: 'notQuite' });
+    }
+    this.wasFullAndWrong = full && !correct;
+    this.changed(true);
+  }
+
+  // ---------- output ----------
+
+  snapshotFor(conn) {
+    const sol = this.puzzle.solution;
+    const cells = this.cells.map((row, y) => row.map((c, x) => {
+      if (!c) return null;
+      const out = { v: c.v };
+      if (c.o !== TYPED) out.o = c.o;
+      if (c.chk) out.chk = c.chk;
+      if (c.by) out.by = this.colorFor(c.by);
+      if (conn.autocheck && c.v && c.o === TYPED && c.v !== sol[y][x]) out.bad = 1;
+      return out;
+    }));
+    const players = [];
+    const seen = new Set();
+    for (const p of this.conns) {
+      players.push({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        cursor: p.cursor ?? null,
+        you: p === conn,
+        dup: seen.has(p.identity),
+      });
+      seen.add(p.identity);
+    }
+    return {
+      t: 'state',
+      ack: conn.lastSeq,
+      cells,
+      players,
+      clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
+      paused: this.paused,
+      solved: this.solved,
+      autocheck: !!conn.autocheck,
+    };
+  }
+
+  colorFor(identity) {
+    const idx = this.colorOf.get(identity);
+    return idx === undefined ? null : COLORS[idx];
+  }
+
+  broadcast(msg) {
+    for (const c of this.conns) c.send(msg);
+  }
+
+  // Coalesce snapshots so a burst of keystrokes sends one update per tick.
+  changed(persist) {
+    if (persist) this.onChange(this, true);
+    if (this.pending) return;
+    this.pending = true;
+    this.defer(() => {
+      this.pending = false;
+      for (const c of this.conns) c.send(this.snapshotFor(c));
+    });
+  }
+}
+
+// Called as a plain function: Workers' natives reject being called as a method of the room.
+const defaultDefer = (fn) => (globalThis.setImmediate ? setImmediate(fn) : setTimeout(fn, 0));
+
+// Display names: letters, digits, spaces and a little punctuation, 24 chars max.
+export function cleanName(s) {
+  return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 24);
+}
+
+function grid(w, h, fill) {
+  return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
+}
+
+function pick(obj, keys) {
+  const out = {};
+  for (const k of keys) if (k in obj) out[k] = obj[k];
+  return out;
+}

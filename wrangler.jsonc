@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crossword",
+  "account_id": "93ad5f9a13c9360b43fbca7d573d102a",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-10-01",
+  // Served only at the custom domain.
+  "routes": [{ "pattern": "crossword.dfrancour.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "client",
+    "binding": "ASSETS",
+    // Every request goes through the Worker so security headers apply to static files too.
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomObject" }
+    ]
+  },
+  // Already applied in production; append new ones, never edit these.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomObject", "Library"] },
+    { "tag": "v2", "deleted_classes": ["Library"] }
+  ],
+  // New rooms per IP address.
+  "ratelimits": [
+    { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
+  "observability": { "enabled": true },
+  "vars": {
+    // A room deletes itself after this long with nobody connected.
+    "ROOM_IDLE_SECONDS": "604800"
+  }
+}

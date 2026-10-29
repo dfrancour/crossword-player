@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crossword</title>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/upload.js"></script>
+</head>
+<body>
+<main class="home">
+  <h1 class="wordmark" aria-label="Crossword"><span><i>1</i>C</span><span>R</span><span>O</span><span>S</span><span>S</span><span>W</span><span>O</span><span>R</span><span>D</span></h1>
+  <button class="btn primary open" type="button" id="open">Open .puz file</button>
+  <input type="file" id="file" accept=".puz" hidden>
+  <p class="status" id="status" role="alert"></p>
+</main>
+<div class="dropzone" id="dropzone" hidden>Drop to open</div>
+</body>
+</html>

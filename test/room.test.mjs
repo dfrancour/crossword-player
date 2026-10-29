@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAX_PLAYERS, Room } from '../core/room.mjs';
+
+function puzzle() {
+  const solution = [['C', 'A', 'T'], ['A', null, 'O'], ['B', 'E', 'D']];
+  const words = [
+    { i: 0, dir: 'across', num: '1', clue: '', cells: [[0, 0], [1, 0], [2, 0]], linked: [] },
+    { i: 1, dir: 'across', num: '4', clue: '', cells: [[0, 2], [1, 2], [2, 2]], linked: [] },
+    { i: 2, dir: 'down', num: '1', clue: '', cells: [[0, 0], [0, 1], [0, 2]], linked: [] },
+    { i: 3, dir: 'down', num: '3', clue: '', cells: [[2, 0], [2, 1], [2, 2]], linked: [] },
+  ];
+  return {
+    w: 3, h: 3, solution, words, styles: {}, preRevealed: [],
+  };
+}
+
+function conn(identity) {
+  const inbox = [];
+  return { id: identity, identity, name: identity, lastSeq: 0, inbox, send: (m) => inbox.push(m) };
+}
+
+const flush = () => new Promise((r) => setImmediate(r));
+const type = (room, c, entries, seq) => room.handle(c, { t: 'set', seq, cells: entries });
+const ALL = [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T'], [0, 1, 'A'], [2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']];
+
+test('players share entries and acks track each sender', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  type(room, a, [[0, 0, 'c']], 1);
+  await flush();
+  const sa = a.inbox.findLast((m) => m.t === 'state');
+  const sb = b.inbox.findLast((m) => m.t === 'state');
+  assert.equal(sb.cells[0][0].v, 'C');
+  assert.equal(sa.ack, 1);
+  assert.equal(sb.ack, 0);
+  assert.notEqual(a.color, b.color);
+});
+
+test('answers are never in snapshots until entered or revealed', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  await flush();
+  const s = a.inbox.findLast((m) => m.t === 'state');
+  assert.ok(!JSON.stringify(s).includes('"T"'));
+});
+
+test('check marks wrong letters and locks right ones', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
+  room.handle(a, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
+  assert.equal(room.cells[0][0].chk, 'right');
+  assert.equal(room.cells[0][1].chk, 'wrong');
+  type(room, a, [[0, 0, 'Q']], 2);
+  assert.equal(room.cells[0][0].v, 'C', 'checked-correct square is locked');
+  type(room, a, [[1, 0, 'A']], 3);
+  assert.equal(room.cells[0][1].chk, null, 'retyping clears the wrong mark');
+});
+
+test('solving stops the clock and records the time and reveals', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  room.handle(a, { t: 'reveal', scope: 'square', x: 1, y: 0 });
+  type(room, a, ALL.filter(([x, y]) => !(x === 1 && y === 0)), 1);
+  assert.ok(room.solved);
+  assert.equal(room.solved.revealedSquares, 1);
+  assert.equal(typeof room.solved.seconds, 'number');
+  assert.equal(room.runningSince, null);
+  type(room, a, [[0, 0, '']], 2);
+  assert.equal(room.cells[0][0].v, 'C', 'solved grid is frozen');
+});
+
+test('full but wrong grid sends one notQuite event', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  type(room, a, ALL.map(([x, y, v]) => [x, y, x === 0 && y === 0 ? 'Z' : v]), 1);
+  type(room, a, [[2, 2, 'D']], 2);
+  assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
+});
+
+test('room holds at most MAX_PLAYERS people; extra tabs of the same person are fine', () => {
+  const room = new Room(puzzle());
+  for (let i = 0; i < MAX_PLAYERS; i++) assert.equal(room.join(conn(`p${i}`)), null);
+  assert.equal(room.join(conn('p0')), null);
+  assert.match(room.join(conn('extra')), /already has/);
+});
+
+test('pause stops entries and the clock', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  room.handle(a, { t: 'pause' });
+  assert.equal(room.runningSince, null);
+  type(room, a, [[0, 0, 'C']], 1);
+  assert.equal(room.cells[0][0].v, '');
+});
+
+test('state survives serialize/restore', () => {
+  const p = puzzle();
+  const room = new Room(p);
+  const a = conn('a');
+  room.join(a);
+  type(room, a, [[0, 0, 'C']], 1);
+  room.handle(a, { t: 'chat', text: 'hi' });
+  const copy = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())) });
+  assert.equal(copy.cells[0][0].v, 'C');
+  assert.equal(copy.chat[0].text, 'hi');
+});
+
+test('rejects malformed entries', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  type(room, a, [[1, 1, 'A'], [0, 0, '<b>'], [9, 9, 'A'], [0, 0, 'TOOLONGVALUE']], 1);
+  assert.equal(room.cells[1][1], null);
+  assert.equal(room.cells[0][0].v, '');
+});
+
+test('clock and deferral come from the host', () => {
+  let t = 1000;
+  const queued = [];
+  const room = new Room(puzzle(), { now: () => t, defer: (fn) => queued.push(fn) });
+  const a = conn('a');
+  room.join(a);
+  t += 5000;
+  assert.equal(room.elapsed(), 5000);
+  type(room, a, [[0, 0, 'C']], 1);
+  type(room, a, [[1, 0, 'A']], 2);
+  assert.equal(queued.length, 1, 'snapshots coalesce until the host runs the deferred send');
+  queued.shift()();
+  assert.equal(a.inbox.findLast((m) => m.t === 'state').ack, 2);
+});
+
+test('a reloaded room keeps player colors and, with players still connected, the running clock', () => {
+  let t = 1000;
+  const p = puzzle();
+  const room = new Room(p, { now: () => t });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  t += 4000;
+  const saved = JSON.parse(JSON.stringify(room.serialize()));
+  t += 6000; // asleep; players still connected
+
+  const copy = new Room(p, { saved, now: () => t });
+  copy.resumeClock(saved);
+  copy.reattach(a); copy.reattach(b);
+  assert.equal(copy.elapsed(), 10_000);
+  assert.equal(copy.colorFor('b'), b.color);
+  const c = conn('c');
+  copy.join(c);
+  assert.ok(![a.color, b.color].includes(c.color), 'newcomers still get a free color');
+
+  // A plain restart (nobody connected) doesn't count the downtime.
+  const cold = new Room(p, { saved, now: () => t });
+  assert.equal(cold.elapsed(), 4000);
+});

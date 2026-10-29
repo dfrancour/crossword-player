@@ -1,0 +1,121 @@
+// Cloudflare Worker: serves the player, creates rooms from uploaded puzzles,
+// and hands each room's WebSockets to that room's Durable Object.
+//
+// There are no accounts. A room's link is the only way into it, so room ids
+// are 128-bit random values.
+//
+// Routes:
+//   GET  /                 upload page
+//   GET  /r/<room>         the player
+//   GET  /static/<file>    client files
+//   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
+//   GET  /api/room/<room>  the room's puzzle without answers
+//   GET  /ws?room=&player=&name=   WebSocket into a room
+
+import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
+import { cleanName } from '../core/room.mjs';
+
+export { RoomObject } from './room-object.mjs';
+
+const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
+const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const MAX_UPLOAD = 256 * 1024;
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+};
+
+const room = (env, roomId) => env.ROOMS.get(env.ROOMS.idFromName(roomId));
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (e) {
+      console.error(e);
+      return json(500, { error: 'Something went wrong.' });
+    }
+  },
+};
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  const p = url.pathname;
+
+  if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
+
+  if (p === '/') return asset(request, env, 'index.html');
+  if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, 'game.html');
+  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, p.slice('/static/'.length));
+  if (p === '/healthz') return json(200, { ok: true });
+
+  const m = p.match(/^\/api\/room\/([^/]+)$/);
+  if (m) {
+    const pub = ROOM_RE.test(m[1]) ? await room(env, m[1]).publicPuzzle() : null;
+    return pub ? json(200, pub) : json(404, { error: 'This room doesn’t exist or has expired.' });
+  }
+
+  if (p === '/ws') return socket(request, env, url);
+
+  return json(404, { error: 'Not found.' });
+}
+
+async function createRoom(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+  if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key: ip })).success) {
+    return json(429, { error: 'Too many new rooms. Try again in a minute.' });
+  }
+  if (Number(request.headers.get('Content-Length')) > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
+  const body = await request.text();
+  if (body.length > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
+  let puzzle;
+  try {
+    puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
+  } catch (e) {
+    return json(400, { error: e instanceof SyntaxError ? 'Expected a puzzle.' : e.message });
+  }
+  const roomId = randomId();
+  await room(env, roomId).create(puzzle);
+  return json(201, { roomId });
+}
+
+async function socket(request, env, url) {
+  if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
+  // Block cross-site WebSocket hijacking: the page must come from this host.
+  const origin = request.headers.get('Origin');
+  if (!origin || new URL(origin).host !== url.host) return json(403, { error: 'Forbidden.' });
+  const roomId = url.searchParams.get('room') ?? '';
+  const player = url.searchParams.get('player') ?? '';
+  const name = cleanName(url.searchParams.get('name'));
+  if (!ROOM_RE.test(roomId)) return json(404, { error: 'No such room.' });
+  if (!PLAYER_RE.test(player) || !name) return json(400, { error: 'Missing player or name.' });
+  const headers = new Headers(request.headers);
+  // Names can be any letters; header values can't, so encode.
+  headers.set('X-Player', player);
+  headers.set('X-Name', encodeURIComponent(name));
+  return room(env, roomId).fetch(new Request(request, { headers }));
+}
+
+// 128 random bits as 22 base64url characters.
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function asset(request, env, name) {
+  const res = await env.ASSETS.fetch(new URL(`/${name}`, request.url));
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
+function json(status, body) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}

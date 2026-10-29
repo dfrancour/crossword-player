@@ -1,0 +1,16 @@
+{
+  "name": "crossword-player",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "wrangler": "4.155.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

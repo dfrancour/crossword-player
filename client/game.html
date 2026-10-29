@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Crossword</title>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/game.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="/" aria-label="Open another puzzle">&lsaquo;</a>
+    <div class="titles">
+      <div class="title" id="title">Loading…</div>
+      <div class="byline" id="byline"></div>
+    </div>
+    <div class="players" id="players"></div>
+    <button class="btn quiet timer" id="timer" type="button" title="Pause">0:00</button>
+    <div class="tools">
+      <div class="menu-wrap">
+        <button class="btn" type="button" data-menu="check-menu"><span class="label-long">Check</span><span class="label-short">Chk</span></button>
+        <div class="menu" id="check-menu" hidden>
+          <button type="button" data-act="check" data-scope="square">Check square</button>
+          <button type="button" data-act="check" data-scope="word">Check word</button>
+          <button type="button" data-act="check" data-scope="puzzle">Check puzzle</button>
+          <div class="sep"></div>
+          <label><input type="checkbox" id="opt-autocheck"> Autocheck</label>
+        </div>
+      </div>
+      <div class="menu-wrap">
+        <button class="btn" type="button" data-menu="reveal-menu"><span class="label-long">Reveal</span><span class="label-short">Rvl</span></button>
+        <div class="menu" id="reveal-menu" hidden>
+          <button type="button" data-act="reveal" data-scope="square">Reveal square</button>
+          <button type="button" data-act="reveal" data-scope="word">Reveal word</button>
+          <button type="button" data-act="reveal" data-scope="puzzle" data-confirm="Reveal the whole puzzle for everyone?">Reveal puzzle</button>
+        </div>
+      </div>
+      <div class="menu-wrap">
+        <button class="btn" type="button" data-menu="more-menu" aria-label="More">&middot;&middot;&middot;</button>
+        <div class="menu" id="more-menu" hidden>
+          <button type="button" class="narrow-only" data-act="invite">Copy invite link</button>
+          <div class="sep narrow-only"></div>
+          <button type="button" data-act="clear" data-scope="word">Clear word</button>
+          <button type="button" data-act="clear" data-scope="incorrect">Clear incorrect</button>
+          <button type="button" data-act="clear" data-scope="puzzle" data-confirm="Clear every square for everyone?">Clear puzzle</button>
+          <button type="button" data-act="reset" data-confirm="Reset the puzzle and timer for everyone?">Reset puzzle</button>
+          <div class="sep"></div>
+          <button type="button" data-act="rebus">Enter rebus (Esc)</button>
+          <div class="sep"></div>
+          <label><input type="checkbox" id="opt-skip" checked> Skip filled squares</label>
+          <label><input type="checkbox" id="opt-colors"> Color letters by player</label>
+          <label><input type="checkbox" id="opt-kbd"> On-screen keyboard</label>
+          <div class="sep"></div>
+          <button type="button" data-act="theme">Theme: <span id="theme-name">System</span></button>
+        </div>
+      </div>
+      <button class="btn wide-only" type="button" id="invite-btn">Invite</button>
+      <button class="btn clues-btn" type="button" id="clues-btn">Clues</button>
+      <button class="btn chat-btn" type="button" id="chat-btn">Chat<span class="badge" id="unread" hidden>0</span></button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="board-col">
+      <div class="banner" id="banner" hidden>Reconnecting…</div>
+      <div class="cluebar">
+        <button type="button" id="prev-clue" aria-label="Previous clue">&lsaquo;</button>
+        <div class="text" id="cluebar" title="Tap to switch direction"></div>
+        <button type="button" id="next-clue" aria-label="Next clue">&rsaquo;</button>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board" role="grid" aria-label="Crossword grid"></div>
+        <div class="paused" id="paused" hidden>
+          <strong>Paused</strong>
+          <button class="btn primary" type="button" id="resume">Resume</button>
+        </div>
+      </div>
+    </section>
+    <div class="clues" id="clues">
+      <section><h2>Across</h2><ol id="across"></ol></section>
+      <section><h2>Down</h2><ol id="down"></ol></section>
+    </div>
+  </main>
+
+  <div class="kbd" id="kbd" hidden></div>
+</div>
+
+<aside class="sheet clue-sheet" id="clue-sheet" hidden>
+  <header><h2>Clues</h2><button class="btn quiet" type="button" data-close>Close</button></header>
+  <div class="clues" id="sheet-clues">
+    <section><h2>Across</h2><ol id="sheet-across"></ol></section>
+    <section><h2>Down</h2><ol id="sheet-down"></ol></section>
+  </div>
+</aside>
+
+<aside class="sheet" id="chat-sheet" hidden>
+  <header><h2>Chat</h2><button class="btn quiet" type="button" data-close>Close</button></header>
+  <div class="chat-wrap">
+    <div class="who" id="who"></div>
+    <div class="chat-log" id="chat-log"></div>
+  </div>
+  <form class="chat-form" id="chat-form" autocomplete="off">
+    <input id="chat-input" maxlength="500" placeholder="Message" aria-label="Message">
+    <button class="btn primary" type="submit">Send</button>
+  </form>
+</aside>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="modal" id="name-modal" hidden role="dialog" aria-labelledby="name-title">
+  <h2 id="name-title">Your name</h2>
+  <form id="name-form" class="actions">
+    <input id="name-input" maxlength="24" required placeholder="Name" aria-label="Name">
+    <button class="btn primary" type="submit">Join</button>
+  </form>
+</div>
+
+<div class="modal" id="confirm-modal" hidden role="dialog" aria-labelledby="confirm-text">
+  <h2 id="confirm-text"></h2>
+  <div class="actions">
+    <button class="btn" type="button" id="confirm-no">Cancel</button>
+    <button class="btn primary" type="button" id="confirm-yes">Yes</button>
+  </div>
+</div>
+
+<div class="modal" id="done-modal" hidden role="dialog" aria-labelledby="done-title">
+  <h2 id="done-title">Solved</h2>
+  <div class="big-time" id="done-time"></div>
+  <p class="done-detail" id="done-detail"></p>
+  <div class="actions"><button class="btn primary" type="button" id="done-close">Done</button></div>
+</div>
+
+<div class="modal" id="error-modal" hidden role="dialog" aria-labelledby="error-text">
+  <h2 id="error-text"></h2>
+  <div class="actions"><a class="btn primary" href="/">Open a puzzle</a></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+</body>
+</html>

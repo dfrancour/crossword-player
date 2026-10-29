@@ -1,0 +1,747 @@
+// Crossword player. The server owns the answers; this page renders the shared
+// state, applies the player's own typing optimistically, and sends intents.
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+const roomId = location.pathname.split('/').pop();
+// Random per-browser id, so two people with the same name are still two players.
+const playerId = store.get('player', null) ?? (() => {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  store.set('player', id);
+  return id;
+})();
+const DIRS = ['across', 'down'];
+
+let P = null;                 // puzzle (no answers)
+let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
+let numAt = null;             // numAt[y][x] -> clue number or ''
+let order = [];               // word indices in clue-list order
+let cellEls = [];             // cellEls[y][x] -> { el, n, v }
+let clueEls = new Map();      // word index -> [li in main list, li in sheet]
+
+let snap = null;              // last server snapshot
+let cells = null;             // snapshot + pending local edits
+let pending = [];             // [{ seq, cells: [[x, y, v]] }]
+let seq = 0;
+let me = { id: null, color: null };
+let cur = { x: 0, y: 0, dir: 'across' };
+let rebus = null;             // buffer while entering a multi-letter square
+let ws = null;
+let retryMs = 1000;
+let clock = { ms: 0, at: performance.now(), running: false };
+let unread = 0;
+let doneShownFor = store.get(`done.${roomId}`, null);
+
+const settings = {
+  skip: store.get('skip', true),
+  colors: store.get('colors', false),
+  kbd: store.get('kbd', null),          // null = automatic (touch screens)
+  autocheck: store.get('autocheck', false),
+  theme: store.get('theme', 'system'),
+};
+
+// ---------- boot ----------
+
+applyTheme();
+init().catch((e) => showError(e.message || 'Something went wrong loading this puzzle.'));
+
+async function init() {
+  const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`);
+  if (!res.ok) throw new Error('This room doesn’t exist or has expired.');
+  P = await res.json();
+  index();
+  buildBoard();
+  buildClues();
+  buildKeyboard();
+  wireUi();
+  const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
+  cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
+
+  document.title = P.title;
+  $('title').textContent = P.title;
+  $('byline').textContent = [P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+
+  const fromUrl = new URLSearchParams(location.search).get('name')?.trim().slice(0, 24);
+  if (fromUrl) store.set('name', fromUrl);
+  let name = store.get('name', '');
+  if (!name) name = await askName();
+  connect(name);
+  render();
+  setInterval(tickClock, 250);
+  // Keep-alive: the Cloudflare host closes connections that are silent for a minute.
+  setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 20_000);
+}
+
+function index() {
+  wordAt = Object.fromEntries(DIRS.map((d) => [d, Array.from({ length: P.h }, () => Array(P.w).fill(-1))]));
+  numAt = Array.from({ length: P.h }, () => Array(P.w).fill(''));
+  for (const w of P.words) {
+    for (const [x, y] of w.cells) wordAt[w.dir][y][x] = w.i;
+    const [x0, y0] = w.cells[0];
+    numAt[y0][x0] = w.num;
+  }
+  order = [...P.words.filter((w) => w.dir === 'across'), ...P.words.filter((w) => w.dir === 'down')].map((w) => w.i);
+  cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
+}
+
+// ---------- DOM construction ----------
+
+function buildBoard() {
+  const board = $('board');
+  board.style.setProperty('--w', P.w);
+  board.style.setProperty('--h', P.h);
+  cellEls = [];
+  for (let y = 0; y < P.h; y++) {
+    const row = [];
+    for (let x = 0; x < P.w; x++) {
+      const el = document.createElement('div');
+      el.className = 'cell';
+      el.setAttribute('role', 'gridcell');
+      const st = P.styles[`${x},${y}`] || {};
+      if (P.blocks[y][x]) el.classList.add('block');
+      if (st.void) el.classList.add('void');
+      if (st.circle) el.classList.add('circle');
+      if (st.wallRight) el.classList.add('wall-r');
+      if (st.wallBottom) el.classList.add('wall-b');
+      if (st.bg) { el.classList.add('shaded'); el.style.setProperty('--cbg', st.bg); }
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = numAt[y][x];
+      const v = document.createElement('span');
+      v.className = 'v';
+      el.append(n, v);
+      el.dataset.x = x;
+      el.dataset.y = y;
+      board.append(el);
+      row.push({ el, n, v });
+    }
+    cellEls.push(row);
+  }
+}
+
+function clueText(html) {
+  return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+}
+
+function buildClues() {
+  for (const [listId, sheetId, dir] of [['across', 'sheet-across', 'across'], ['down', 'sheet-down', 'down']]) {
+    for (const w of P.words.filter((w) => w.dir === dir)) {
+      const lis = [listId, sheetId].map((id) => {
+        const li = document.createElement('li');
+        li.dataset.i = w.i;
+        const b = document.createElement('b');
+        b.textContent = w.num;
+        const span = document.createElement('span');
+        span.textContent = clueText(w.clue);
+        li.append(b, span);
+        $(id).append(li);
+        return li;
+      });
+      clueEls.set(w.i, lis);
+    }
+  }
+}
+
+function buildKeyboard() {
+  const rows = ['QWERTYUIOP', 'ASDFGHJKL', '*ZXCVBNM<'];
+  const kbd = $('kbd');
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    for (const ch of r) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      if (ch === '*') { b.textContent = 'Rebus'; b.className = 'wide'; b.dataset.key = 'rebus'; b.id = 'rebus-key'; }
+      else if (ch === '<') { b.textContent = '⌫'; b.className = 'wide'; b.dataset.key = 'back'; b.setAttribute('aria-label', 'Backspace'); }
+      else { b.textContent = ch; b.dataset.key = ch; }
+      row.append(b);
+    }
+    kbd.append(row);
+  }
+  // pointerdown keeps focus where it is and avoids the 300ms tap delay.
+  kbd.addEventListener('pointerdown', (e) => {
+    const k = e.target.closest('button')?.dataset.key;
+    if (!k) return;
+    e.preventDefault();
+    if (k === 'back') backspace();
+    else if (k === 'rebus') toggleRebus();
+    else typeLetter(k);
+  });
+  updateKeyboardVisibility();
+}
+
+function updateKeyboardVisibility() {
+  const auto = matchMedia('(pointer: coarse)').matches;
+  $('kbd').hidden = !(settings.kbd ?? auto);
+  $('opt-kbd').checked = !$('kbd').hidden;
+}
+
+// ---------- UI wiring ----------
+
+function wireUi() {
+  $('board').addEventListener('click', (e) => {
+    const el = e.target.closest('.cell');
+    if (!el || el.classList.contains('block')) return;
+    clickCell(Number(el.dataset.x), Number(el.dataset.y));
+  });
+  for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) {
+    $(id).addEventListener('click', (e) => {
+      const li = e.target.closest('li');
+      if (!li) return;
+      selectWord(Number(li.dataset.i));
+      if (id.startsWith('sheet')) closeSheets();
+    });
+  }
+  $('cluebar').addEventListener('click', toggleDir);
+  $('prev-clue').addEventListener('click', () => nextWord(-1));
+  $('next-clue').addEventListener('click', () => nextWord(1));
+  $('timer').addEventListener('click', () => send({ t: snap?.paused ? 'resume' : 'pause' }));
+  $('resume').addEventListener('click', () => send({ t: 'resume' }));
+
+  // menus
+  document.addEventListener('click', (e) => {
+    const opener = e.target.closest('[data-menu]');
+    for (const m of document.querySelectorAll('.menu')) {
+      if (opener && m.id === opener.dataset.menu) m.hidden = !m.hidden;
+      else if (!m.contains(e.target)) m.hidden = true;
+    }
+  });
+  for (const b of document.querySelectorAll('.menu [data-act]')) {
+    b.addEventListener('click', async () => {
+      b.closest('.menu').hidden = true;
+      if (b.dataset.confirm && !(await confirmBox(b.dataset.confirm))) return;
+      menuAction(b.dataset.act, b.dataset.scope);
+    });
+  }
+
+  const opt = (id, key, after) => {
+    const el = $(id);
+    el.checked = !!settings[key];
+    el.addEventListener('change', () => {
+      settings[key] = el.checked;
+      store.set(key, el.checked);
+      after?.();
+    });
+  };
+  opt('opt-skip', 'skip');
+  opt('opt-colors', 'colors', render);
+  opt('opt-autocheck', 'autocheck', () => send({ t: 'settings', autocheck: settings.autocheck }));
+  opt('opt-kbd', 'kbd', updateKeyboardVisibility);
+  $('theme-name').textContent = cap(settings.theme);
+
+  // sheets
+  $('clues-btn').addEventListener('click', () => openSheet('clue-sheet'));
+  $('invite-btn').addEventListener('click', invite);
+  $('chat-btn').addEventListener('click', () => openSheet('chat-sheet'));
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
+  $('scrim').addEventListener('click', closeSheets);
+  $('chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('chat-input').value.trim();
+    if (!text) return;
+    send({ t: 'chat', text });
+    $('chat-input').value = '';
+  });
+
+  $('done-close').addEventListener('click', () => { $('done-modal').hidden = true; $('scrim').hidden = true; });
+
+  window.addEventListener('keydown', onKey);
+}
+
+function menuAction(act, scope) {
+  if (act === 'check' || act === 'reveal') send({ t: act, scope, ...cur });
+  else if (act === 'clear') { send({ t: 'cursor', ...cur }); send({ t: 'clear', scope }); }
+  else if (act === 'reset') { store.set(`done.${roomId}`, null); doneShownFor = null; send({ t: 'reset' }); }
+  else if (act === 'rebus') toggleRebus();
+  else if (act === 'invite') invite();
+  else if (act === 'theme') {
+    const next = { system: 'light', light: 'dark', dark: 'system' }[settings.theme];
+    settings.theme = next;
+    store.set('theme', next);
+    $('theme-name').textContent = cap(next);
+    applyTheme();
+  }
+}
+
+function applyTheme() {
+  if (settings.theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = settings.theme;
+}
+
+function openSheet(id) {
+  closeSheets();
+  $(id).hidden = false;
+  $('scrim').hidden = false;
+  if (id === 'chat-sheet') {
+    unread = 0;
+    updateUnread();
+    const log = $('chat-log');
+    log.scrollTop = log.scrollHeight;
+    if (!matchMedia('(pointer: coarse)').matches) $('chat-input').focus();
+  } else {
+    clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' });
+  }
+}
+
+function closeSheets() {
+  $('clue-sheet').hidden = true;
+  $('chat-sheet').hidden = true;
+  if ($('done-modal').hidden) $('scrim').hidden = true;
+}
+
+function modalOpen() {
+  return [...document.querySelectorAll('.modal, .sheet')].some((m) => !m.hidden);
+}
+
+// ---------- keyboard ----------
+
+function onKey(e) {
+  if (e.target.closest?.('input, textarea')) return;
+  if (modalOpen()) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  let handled = true;
+  if (/^[a-zA-Z0-9]$/.test(k)) typeLetter(k.toUpperCase());
+  else if (k === 'Backspace') backspace();
+  else if (k === 'Delete') clearCurrent();
+  else if (k === 'ArrowLeft') arrow(-1, 0);
+  else if (k === 'ArrowRight') arrow(1, 0);
+  else if (k === 'ArrowUp') arrow(0, -1);
+  else if (k === 'ArrowDown') arrow(0, 1);
+  else if (k === 'Tab') nextWord(e.shiftKey ? -1 : 1);
+  else if (k === 'Enter') { if (rebus !== null) toggleRebus(); else nextWord(1); }
+  else if (k === ' ') toggleDir();
+  else if (k === 'Escape' || k === 'Insert') toggleRebus();
+  else handled = false;
+  if (handled) e.preventDefault();
+}
+
+// ---------- grid model ----------
+
+const isCell = (x, y) => x >= 0 && y >= 0 && x < P.w && y < P.h && !P.blocks[y][x];
+const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
+const curWord = () => wordOf(cur.x, cur.y, cur.dir);
+const isLocked = (c) => !c || c.o === 'revealed' || c.o === 'pre' || c.chk === 'right';
+const canEdit = () => snap && !snap.solved && !snap.paused;
+const posIn = (w, x, y) => w.cells.findIndex(([cx, cy]) => cx === x && cy === y);
+const isEmpty = ([x, y]) => !cells[y][x].v;
+
+function select(x, y, dir = cur.dir) {
+  if (!isCell(x, y)) return;
+  if (wordAt[dir][y][x] < 0) dir = dir === 'across' ? 'down' : 'across';
+  if (rebus !== null && (x !== cur.x || y !== cur.y)) commitRebus(false);
+  cur = { x, y, dir };
+  send({ t: 'cursor', x, y, dir });
+  render();
+}
+
+function clickCell(x, y) {
+  if (x === cur.x && y === cur.y) toggleDir();
+  else select(x, y);
+}
+
+function toggleDir() {
+  const other = cur.dir === 'across' ? 'down' : 'across';
+  if (wordAt[other][cur.y][cur.x] >= 0) select(cur.x, cur.y, other);
+}
+
+function selectWord(i, preferEmpty = true) {
+  const w = P.words[i];
+  const target = (preferEmpty && settings.skip && w.cells.find(isEmpty)) || w.cells[0];
+  select(target[0], target[1], w.dir);
+}
+
+function nextWord(delta) {
+  const start = order.indexOf(curWord()?.i ?? order[0]);
+  for (let step = 1; step <= order.length; step++) {
+    const i = order[(start + delta * step + order.length * 2) % order.length];
+    if (!settings.skip || P.words[i].cells.some(isEmpty) || step === order.length) return selectWord(i);
+  }
+}
+
+function arrow(dx, dy) {
+  const dir = dx ? 'across' : 'down';
+  if (dir !== cur.dir && wordAt[dir][cur.y][cur.x] >= 0) return select(cur.x, cur.y, dir);
+  let x = cur.x + dx, y = cur.y + dy;
+  while (x >= 0 && y >= 0 && x < P.w && y < P.h) {
+    if (isCell(x, y)) return select(x, y, cur.dir);
+    x += dx; y += dy;
+  }
+}
+
+function typeLetter(ch) {
+  if (!canEdit()) return;
+  if (rebus !== null) {
+    if (rebus.length < 8) rebus += ch;
+    return render();
+  }
+  enter(ch);
+}
+
+function enter(value) {
+  const c = cells[cur.y][cur.x];
+  const wasEmpty = !c.v;
+  if (!isLocked(c) && c.v !== value) setEntries([[cur.x, cur.y, value]]);
+  advance(wasEmpty);
+}
+
+function advance(wasEmpty) {
+  const w = curWord();
+  if (!w) return render();
+  const i = posIn(w, cur.x, cur.y);
+  if (settings.skip) {
+    const after = w.cells.slice(i + 1).find(isEmpty);
+    const before = w.cells.slice(0, i).find(isEmpty);
+    const target = after || before;
+    if (target) return select(target[0], target[1]);
+    if (wasEmpty) return nextWord(1); // just completed this word
+  }
+  if (i < w.cells.length - 1) return select(w.cells[i + 1][0], w.cells[i + 1][1]);
+  render();
+}
+
+function backspace() {
+  if (!canEdit()) return;
+  if (rebus !== null) {
+    rebus = rebus.slice(0, -1);
+    return render();
+  }
+  const c = cells[cur.y][cur.x];
+  if (c.v && !isLocked(c)) return setEntries([[cur.x, cur.y, '']]);
+  const w = curWord();
+  const i = w ? posIn(w, cur.x, cur.y) : -1;
+  if (i > 0) {
+    const [x, y] = w.cells[i - 1];
+    select(x, y);
+    if (!isLocked(cells[y][x]) && cells[y][x].v) setEntries([[x, y, '']]);
+  }
+}
+
+function clearCurrent() {
+  const c = cells[cur.y][cur.x];
+  if (canEdit() && c.v && !isLocked(c)) setEntries([[cur.x, cur.y, '']]);
+}
+
+function toggleRebus() {
+  if (!canEdit()) return;
+  if (rebus === null) {
+    const c = cells[cur.y][cur.x];
+    if (isLocked(c)) return;
+    rebus = c.v || '';
+    render();
+  } else {
+    commitRebus(true);
+  }
+}
+
+function commitRebus(move) {
+  const value = rebus;
+  rebus = null;
+  const c = cells[cur.y][cur.x];
+  const wasEmpty = !c.v;
+  if (value !== c.v && !isLocked(c)) setEntries([[cur.x, cur.y, value]]);
+  if (move && value) advance(wasEmpty);
+  else render();
+}
+
+function setEntries(list) {
+  const op = { seq: ++seq, cells: list };
+  pending.push(op);
+  applyOp(cells, op);
+  send({ t: 'set', seq: op.seq, cells: list });
+  render();
+}
+
+function applyOp(target, op) {
+  for (const [x, y, v] of op.cells) {
+    const c = target[y][x];
+    if (isLocked(c)) continue;
+    target[y][x] = { v, by: v ? me.color : undefined };
+  }
+}
+
+// ---------- networking ----------
+
+function connect(name) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const qs = new URLSearchParams({ room: roomId, player: playerId, name });
+  ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
+  ws.onopen = () => {
+    retryMs = 1000;
+    $('banner').hidden = true;
+    send({ t: 'settings', autocheck: settings.autocheck });
+    send({ t: 'cursor', ...cur });
+    for (const op of pending) send({ t: 'set', seq: op.seq, cells: op.cells });
+  };
+  ws.onmessage = (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    onMessage(msg);
+  };
+  ws.onclose = (e) => {
+    if (e.code === 4003) return;
+    $('banner').hidden = false;
+    setTimeout(() => connect(name), retryMs);
+    retryMs = Math.min(retryMs * 2, 10_000);
+  };
+}
+
+function send(msg) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+
+function onMessage(msg) {
+  switch (msg.t) {
+    case 'welcome':
+      me = { id: msg.id, color: msg.color };
+      break;
+    case 'state': {
+      snap = msg;
+      pending = pending.filter((op) => op.seq > msg.ack);
+      cells = msg.cells.map((row) => row.map((c) => (c ? { ...c } : null)));
+      for (const op of pending) applyOp(cells, op);
+      clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
+      if (msg.paused || msg.solved) rebus = null;
+      render();
+      if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
+      break;
+    }
+    case 'chatHistory':
+      $('chat-log').replaceChildren();
+      for (const m of msg.messages) addChat(m, false);
+      break;
+    case 'chat':
+      addChat(msg.message, true);
+      break;
+    case 'event':
+      if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');
+      if (msg.kind === 'reset') toast(`${msg.by} reset the puzzle.`);
+      break;
+    case 'error':
+      showError(msg.message);
+      break;
+    default:
+  }
+}
+
+// ---------- rendering ----------
+
+function render() {
+  if (!P || !cells) return;
+  const w = curWord();
+  const inWord = new Set(w ? w.cells.map(([x, y]) => `${x},${y}`) : []);
+  const linked = new Set();
+  for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(`${x},${y}`);
+
+  const peerCell = new Map();
+  const peerWord = new Map();
+  for (const p of snap?.players ?? []) {
+    if (p.you || !p.cursor) continue;
+    const pw = wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
+    for (const [x, y] of pw?.cells ?? []) peerWord.set(`${x},${y}`, p.color);
+    peerCell.set(`${p.cursor.x},${p.cursor.y}`, p.color);
+  }
+
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const c = cells[y][x];
+    if (!c) continue;
+    const { el, v } = cellEls[y][x];
+    const key = `${x},${y}`;
+    const isCur = x === cur.x && y === cur.y;
+    const text = isCur && rebus !== null ? rebus : c.v;
+    if (v.textContent !== text) v.textContent = text;
+    v.classList.toggle('rebus', text.length > 1);
+    v.style.color = settings.colors && c.by && c.o !== 'revealed' ? c.by : '';
+    el.classList.toggle('sel', isCur);
+    el.classList.toggle('word', inWord.has(key) && !isCur);
+    el.classList.toggle('linked', linked.has(key));
+    el.classList.toggle('rebus-edit', isCur && rebus !== null);
+    el.classList.toggle('wrong', c.chk === 'wrong' || !!c.bad);
+    el.classList.toggle('right', c.chk === 'right');
+    el.classList.toggle('revealed', c.o === 'revealed');
+    const pw = peerWord.get(key), pc = peerCell.get(key);
+    el.classList.toggle('peer-word', !!pw);
+    el.classList.toggle('peer-cell', !!pc);
+    if (pw || pc) el.style.setProperty('--pc', pc || pw);
+  }
+
+  renderClues(w);
+  renderPlayers();
+  $('paused').hidden = !snap?.paused;
+  $('timer').title = snap?.paused ? 'Resume' : 'Pause';
+  $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
+  tickClock();
+}
+
+function renderClues(w) {
+  const crossDir = cur.dir === 'across' ? 'down' : 'across';
+  const cross = wordOf(cur.x, cur.y, crossDir);
+  for (const word of P.words) {
+    const done = word.cells.every(([x, y]) => cells[y][x].v);
+    for (const li of clueEls.get(word.i)) {
+      li.classList.toggle('active', word === w);
+      li.classList.toggle('cross', word === cross);
+      li.classList.toggle('done', done);
+    }
+  }
+  if (w) {
+    $('cluebar').replaceChildren();
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
+    $('cluebar').append(num, document.createTextNode(clueText(w.clue)));
+    scrollList(clueEls.get(w.i)[0]);
+    if (cross) scrollList(clueEls.get(cross.i)[0]);
+  }
+}
+
+function scrollList(li) {
+  const list = li.parentElement;
+  if (!list.offsetParent) return;
+  const top = li.offsetTop - list.offsetTop;
+  if (top < list.scrollTop || top + li.offsetHeight > list.scrollTop + list.clientHeight) {
+    list.scrollTop = top - list.clientHeight / 3;
+  }
+}
+
+function renderPlayers() {
+  const dots = $('players');
+  const who = $('who');
+  dots.replaceChildren();
+  who.replaceChildren();
+  for (const p of snap?.players ?? []) {
+    if (p.dup) continue;
+    const d = document.createElement('span');
+    d.className = 'dot';
+    d.style.setProperty('--pc', p.color);
+    d.textContent = initials(p.name);
+    d.title = p.you ? `${p.name} (you)` : p.name;
+    dots.append(d);
+    const s = document.createElement('span');
+    const i = document.createElement('i');
+    i.style.setProperty('--pc', p.color);
+    s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
+    who.append(s);
+  }
+}
+
+function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('') || '?';
+}
+
+function tickClock() {
+  const ms = clock.ms + (clock.running ? performance.now() - clock.at : 0);
+  const text = fmtTime(Math.floor(ms / 1000));
+  if ($('timer').textContent !== text) $('timer').textContent = text;
+}
+
+function fmtTime(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+}
+
+// ---------- chat ----------
+
+function addChat(m, live) {
+  const div = document.createElement('div');
+  div.className = 'm';
+  const b = document.createElement('b');
+  b.style.setProperty('--pc', m.color || 'inherit');
+  b.textContent = m.name;
+  const t = document.createElement('time');
+  t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  div.append(b, document.createTextNode(m.text), t);
+  const log = $('chat-log');
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.append(div);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (live && $('chat-sheet').hidden) {
+    unread++;
+    updateUnread();
+    toast(`${m.name}: ${m.text}`);
+  }
+}
+
+function updateUnread() {
+  $('unread').hidden = unread === 0;
+  $('unread').textContent = unread > 9 ? '9+' : String(unread);
+}
+
+// ---------- dialogs ----------
+
+let toastTimer = null;
+function toast(text, ms = 3500) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function askName() {
+  return new Promise((resolve) => {
+    $('name-modal').hidden = false;
+    $('scrim').hidden = false;
+    $('name-input').focus();
+    $('name-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('name-input').value.trim();
+      if (!name) return;
+      store.set('name', name);
+      $('name-modal').hidden = true;
+      $('scrim').hidden = true;
+      resolve(name);
+    }, { once: false });
+  });
+}
+
+function confirmBox(text) {
+  return new Promise((resolve) => {
+    $('confirm-text').textContent = text;
+    $('confirm-modal').hidden = false;
+    $('scrim').hidden = false;
+    const done = (v) => {
+      $('confirm-modal').hidden = true;
+      $('scrim').hidden = true;
+      $('confirm-yes').onclick = $('confirm-no').onclick = null;
+      resolve(v);
+    };
+    $('confirm-yes').onclick = () => done(true);
+    $('confirm-no').onclick = () => done(false);
+  });
+}
+
+function showDone(s) {
+  doneShownFor = s.at;
+  store.set(`done.${roomId}`, s.at);
+  $('done-title').textContent = s.revealedSquares ? 'Finished' : 'Solved';
+  $('done-time').textContent = fmtTime(s.seconds);
+  const n = s.revealedSquares;
+  $('done-detail').textContent = n ? `${n} square${n === 1 ? '' : 's'} revealed` : '';
+  $('done-detail').hidden = !n;
+  $('done-modal').hidden = false;
+  $('scrim').hidden = false;
+}
+
+async function invite() {
+  const url = `${location.origin}/r/${roomId}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copied');
+  } catch {
+    prompt('Copy this link:', url);
+  }
+}
+
+function showError(text) {
+  $('error-text').textContent = text;
+  $('error-modal').hidden = false;
+  $('scrim').hidden = false;
+}
+
+function cap(s) { return s[0].toUpperCase() + s.slice(1); }

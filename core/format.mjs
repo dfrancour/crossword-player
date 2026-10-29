@@ -1,0 +1,96 @@
+// The puzzle format (format 1). The browser converts an uploaded file (.puz
+// today) into this, and the server validates it before creating a room.
+//
+// {
+//   format: 1, title, author, copyright,
+//   w, h,
+//   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
+//                                   (more than one = rebus square)
+//   styles: { "x,y": { circle, bg, fg, wallRight, wallBottom, void } },
+//   preRevealed: [[x, y]],          squares shown filled from the start
+//   words: [{ i, dir: "across"|"down", num, clue, cells: [[x, y]], linked: [word index] }],
+//                                   clue may contain simple HTML; the client renders it as text
+// }
+export const FORMAT = 1;
+export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
+export const MAX_SIZE = 50;
+// Colors end up in a CSS custom property, so allow only plain color syntax.
+export const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
+
+const SHORT_TEXT = 300;
+const CLUE_TEXT = 2000;
+
+// Throws an Error naming the first problem; returns the puzzle when it's valid.
+export function validatePuzzle(p) {
+  const fail = (msg) => { throw new Error(`invalid puzzle: ${msg}`); };
+  const text = (v, max, what) => {
+    if (typeof v !== 'string' || v.length > max) fail(`${what} must be a string of at most ${max} characters`);
+  };
+  const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+  if (!p || typeof p !== 'object') fail('not an object');
+  if (p.format !== FORMAT) fail(`format must be ${FORMAT}`);
+  for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
+
+  const { w, h } = p;
+  if (!isInt(w, 1, MAX_SIZE) || !isInt(h, 1, MAX_SIZE)) fail(`w and h must be integers from 1 to ${MAX_SIZE}`);
+  if (!Array.isArray(p.solution) || p.solution.length !== h) fail('solution must have h rows');
+  for (const row of p.solution) {
+    if (!Array.isArray(row) || row.length !== w) fail('every solution row must have w squares');
+    for (const v of row) if (v !== null && !(typeof v === 'string' && ANSWER_RE.test(v))) fail(`bad answer ${JSON.stringify(v)}`);
+  }
+  const isSquare = (c) => Array.isArray(c) && c.length === 2 && isInt(c[0], 0, w - 1) && isInt(c[1], 0, h - 1)
+    && p.solution[c[1]][c[0]] !== null;
+
+  if (!p.styles || typeof p.styles !== 'object' || Array.isArray(p.styles)) fail('styles must be an object');
+  for (const [key, st] of Object.entries(p.styles)) {
+    const m = key.match(/^(\d+),(\d+)$/);
+    if (!m || Number(m[1]) >= w || Number(m[2]) >= h) fail(`bad style key ${key}`);
+    if (!st || typeof st !== 'object') fail(`bad style at ${key}`);
+    for (const [k, v] of Object.entries(st)) {
+      if (k === 'bg' || k === 'fg') {
+        if (typeof v !== 'string' || !COLOR_RE.test(v)) fail(`bad color ${JSON.stringify(v)} at ${key}`);
+      } else if (['circle', 'wallRight', 'wallBottom', 'void'].includes(k)) {
+        if (typeof v !== 'boolean') fail(`style ${k} at ${key} must be true or false`);
+      } else fail(`unknown style ${k} at ${key}`);
+    }
+  }
+
+  if (!Array.isArray(p.preRevealed) || !p.preRevealed.every(isSquare)) fail('preRevealed must list open squares');
+
+  if (!Array.isArray(p.words) || !p.words.length) fail('words must be a non-empty list');
+  p.words.forEach((word, i) => {
+    if (!word || word.i !== i) fail(`word ${i} must have i = ${i}`);
+    if (word.dir !== 'across' && word.dir !== 'down') fail(`word ${i} has bad dir`);
+    text(word.num, 8, `word ${i} num`);
+    text(word.clue, CLUE_TEXT, `word ${i} clue`);
+    if (!Array.isArray(word.cells) || !word.cells.length || !word.cells.every(isSquare)) fail(`word ${i} cells must be open squares`);
+    const [dx, dy] = word.dir === 'across' ? [1, 0] : [0, 1];
+    const [x0, y0] = word.cells[0];
+    word.cells.forEach(([x, y], k) => {
+      if (x !== x0 + dx * k || y !== y0 + dy * k) fail(`word ${i} cells must run in a straight line`);
+    });
+    if (!Array.isArray(word.linked) || !word.linked.every((j) => isInt(j, 0, p.words.length - 1))) fail(`word ${i} has bad linked`);
+  });
+  return p;
+}
+
+// Only the fields a room needs, so nothing else from an upload is stored.
+export function cleanPuzzle(p) {
+  return {
+    format: FORMAT, title: p.title, author: p.author, copyright: p.copyright,
+    w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
+    words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+  };
+}
+
+// What players' browsers get: everything but the answers.
+export function publicPuzzle(p) {
+  return {
+    title: p.title, author: p.author, copyright: p.copyright,
+    w: p.w, h: p.h,
+    blocks: p.solution.map((row) => row.map((v) => v === null)),
+    styles: p.styles,
+    words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+  };
+}
