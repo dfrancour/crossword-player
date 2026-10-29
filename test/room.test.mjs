@@ -127,6 +127,21 @@ test('chat is limited to two messages a second per connection', () => {
   assert.deepEqual(a.inbox.filter((m) => m.t === 'chatRejected'), [{ t: 'chatRejected', text: 'dropped' }]);
 });
 
+test('an edit can carry the cursor, and clearing a word uses the square named', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  room.handle(a, { t: 'start' });
+  room.handle(a, { t: 'set', seq: 1, cells: [[0, 0, 'C']], cursor: { x: 1, y: 0, dir: 'across' } });
+  assert.equal(room.cells[0][0].v, 'C');
+  assert.deepEqual(a.cursor, { x: 1, y: 0, dir: 'across' });
+  room.handle(a, { t: 'set', seq: 2, cells: [[0, 1, 'A']], cursor: null });
+  assert.equal(room.cells[1][0].v, 'A');
+  type(room, a, [[1, 0, 'A']], 3);
+  room.handle(a, { t: 'clear', scope: 'word', x: 0, y: 1, dir: 'down' });
+  assert.deepEqual([room.cells[0][0].v, room.cells[1][0].v, room.cells[0][1].v], ['', '', 'A']);
+});
+
 test('rejects malformed entries', () => {
   const room = new Room(puzzle());
   const a = conn('a');

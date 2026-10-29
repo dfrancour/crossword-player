@@ -25,6 +25,9 @@ let snap = null;              // last server snapshot
 let cells = null;             // snapshot + pending local edits
 let pending = [];             // [{ seq, cells: [[x, y, v]] }]
 let seq = 0;
+let unsent = [];              // edits made since the last flush()
+let cursorDue = false;        // the cursor moved since it was last sent
+let flushDue = false;
 let myColor = null;
 let cur = { x: 0, y: 0, dir: 'across' };
 let rebus = null;             // buffer while entering a multi-letter square
@@ -252,7 +255,7 @@ function wireUi() {
 
 function menuAction(act, scope) {
   if (act === 'check' || act === 'reveal') sendAction({ t: act, scope, ...cur });
-  else if (act === 'clear') { send({ t: 'cursor', ...cur }); sendAction({ t: 'clear', scope }); }
+  else if (act === 'clear') sendAction({ t: 'clear', scope, ...cur });
   else if (act === 'reset') {
     if (sendAction({ t: 'reset' })) { doneShownFor = null; saved = saveRoom(roomId, { doneShown: null }); }
   }
@@ -330,7 +333,8 @@ function select(x, y, dir = cur.dir) {
   if (wordAt[dir][y][x] < 0) dir = dir === 'across' ? 'down' : 'across';
   if (rebus !== null && (x !== cur.x || y !== cur.y)) commitRebus(false);
   cur = { x, y, dir };
-  send({ t: 'cursor', x, y, dir });
+  cursorDue = true;
+  queueFlush();
   render();
 }
 
@@ -447,7 +451,8 @@ function setEntries(list) {
   const op = { seq: ++seq, cells: list };
   pending.push(op);
   applyOp(cells, op);
-  send({ t: 'set', seq: op.seq, cells: list });
+  unsent.push(op);
+  queueFlush();
   render();
 }
 
@@ -467,6 +472,8 @@ function connect(name) {
   ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
   ws.onopen = () => {
     retryMs = 1000;
+    unsent = []; // all of pending is sent below
+    cursorDue = false;
     $('banner').hidden = true;
     send({ t: 'settings', autocheck: settings.autocheck });
     send({ t: 'cursor', ...cur });
@@ -486,9 +493,30 @@ function connect(name) {
   };
 }
 
+// A keystroke usually makes an edit and moves the cursor. Both go out at the
+// end of the event as one message, which keeps fast typing (or a held key)
+// well under the server's per-connection message limit.
+function queueFlush() {
+  if (flushDue) return;
+  flushDue = true;
+  queueMicrotask(flush);
+}
+
+function flush() {
+  flushDue = false;
+  const ops = unsent;
+  const cursor = cursorDue ? { ...cur } : undefined;
+  unsent = [];
+  cursorDue = false;
+  ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, cursor: i === ops.length - 1 ? cursor : undefined }));
+  if (cursor && !ops.length) send({ t: 'cursor', ...cursor });
+}
+
 // Returns whether the message went out. Edits don't need to know: they wait
-// in `pending` and are sent again on reconnect.
+// in `pending` and are sent again on reconnect. Anything queued goes first,
+// so messages keep their order.
 function send(msg) {
+  if (flushDue) flush();
   if (ws?.readyState !== WebSocket.OPEN) return false;
   ws.send(JSON.stringify(msg));
   return true;

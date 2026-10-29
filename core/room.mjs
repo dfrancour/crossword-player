@@ -157,10 +157,13 @@ export class Room {
     if (Number.isInteger(msg.seq) && msg.seq > conn.lastSeq) conn.lastSeq = msg.seq;
     switch (msg.t) {
       case 'cursor': return this.setCursor(conn, msg);
-      case 'set': return this.setEntries(conn, msg.cells);
+      case 'set':
+        // An edit carries the cursor where typing moved it: one message a keystroke.
+        if (msg.cursor && typeof msg.cursor === 'object') this.setCursor(conn, msg.cursor);
+        return this.setEntries(conn, msg.cells);
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
-      case 'clear': return this.clear(conn, msg.scope);
+      case 'clear': return this.clear(conn, msg);
       case 'reset': return this.reset(conn);
       case 'pause': return this.setPaused(true);
       case 'resume': return this.setPaused(false);
@@ -217,10 +220,13 @@ export class Room {
     this.afterGridChange();
   }
 
-  clear(conn, scope) {
+  // Clearing a word clears the one at the message's square, like check and
+  // reveal; older players sent their cursor first instead.
+  clear(conn, msg) {
+    const scope = msg.scope;
     if (this.solved || this.paused) return;
     let cells;
-    if (scope === 'word') cells = this.scopeCells({ scope: 'word', ...conn.cursor });
+    if (scope === 'word') cells = this.scopeCells({ ...(Number.isInteger(msg.x) ? msg : conn.cursor), scope: 'word' });
     else if (scope === 'puzzle' || scope === 'incorrect') cells = this.allCells();
     else return;
     for (const [x, y] of cells) {
