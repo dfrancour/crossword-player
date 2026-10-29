@@ -106,7 +106,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
 
   // Pages, assets and headers.
-  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/upload.js', '/static/puz.mjs']) {
+  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs']) {
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
@@ -130,6 +130,12 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   const seen = await b.until((m) => m.t === 'state' && m.cells[0][0].v === 'C');
   assert.equal(seen.players.length, 2);
   assert.notEqual(seen.players[0].color, seen.players[1].color);
+  const sum = await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json();
+  assert.equal(sum.grid, '+..');
+  assert.equal(sum.title, 'Test');
+  assert.equal(sum.players.length, 2);
+  assert.equal(sum.solved, null);
+  assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA/summary`)).status, 404);
   b.send({ t: 'chat', text: 'hello' });
   await a.until((m) => m.t === 'chat');
   a.ws.send('ping');

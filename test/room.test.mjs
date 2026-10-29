@@ -17,7 +17,7 @@ function puzzle() {
 
 function conn(identity) {
   const inbox = [];
-  return { id: identity, identity, name: identity, lastSeq: 0, inbox, send: (m) => inbox.push(m) };
+  return { identity, name: identity, lastSeq: 0, inbox, send: (m) => inbox.push(m) };
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -159,4 +159,16 @@ test('a reloaded room keeps player colors and, with players still connected, the
   // A plain restart (nobody connected) doesn't count the downtime.
   const cold = new Room(p, { saved, now: () => t });
   assert.equal(cold.elapsed(), 4000);
+});
+
+test('summary shows progress and who is there, not answers', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), a2 = conn('a'), b = conn('b');
+  room.join(a); room.join(a2); room.join(b);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
+  const s = room.summary();
+  assert.equal(s.grid, '++.' + '.#.' + '...');
+  assert.deepEqual(s.players.map((p) => p.name), ['a', 'b'], 'one entry per person');
+  assert.equal(s.solved, null);
+  assert.ok(!JSON.stringify(s).includes('"T"'));
 });

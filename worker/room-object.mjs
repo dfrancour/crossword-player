@@ -15,7 +15,7 @@ const SILENT_CLOSE_MS = 60_000; // clients ping every 20s; drop dead phones afte
 const SWEEP_MS = 30_000;
 const MAX_SOCKETS = 16; // MAX_PLAYERS people, a few tabs each
 const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
-const CONN_FIELDS = ['id', 'identity', 'name', 'color', 'cursor', 'autocheck', 'lastSeq', 'lastSeen'];
+const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'autocheck', 'lastSeq', 'lastSeen'];
 
 export class RoomObject extends DurableObject {
   constructor(ctx, env) {
@@ -44,9 +44,9 @@ export class RoomObject extends DurableObject {
   }
 
   // Every change is written; the runtime coalesces writes and holds outgoing
-  // messages until they're stored.
+  // messages until they're stored. One key, so one row written per change.
   save() {
-    this.ctx.storage.put({ state: this.room.serialize(), lastActive: Date.now() });
+    this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
   }
 
   idleMs() {
@@ -68,6 +68,11 @@ export class RoomObject extends DurableObject {
     return this.room ? publicPuzzle(this.room.puzzle) : null;
   }
 
+  // Read-only, so checking on a room from the home page doesn't keep it alive.
+  summary() {
+    return this.room?.summary() ?? null;
+  }
+
   // ---------- WebSockets ----------
 
   // The Worker has already checked origin and identity; it passes them in headers.
@@ -77,7 +82,6 @@ export class RoomObject extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const conn = this.attach(server, {
-      id: crypto.randomUUID(),
       identity: `p:${request.headers.get('X-Player')}`,
       name: decodeURIComponent(request.headers.get('X-Name')),
       color: null, cursor: null, autocheck: false, lastSeq: 0, lastSeen: Date.now(),
@@ -88,7 +92,7 @@ export class RoomObject extends DurableObject {
       this.conns.delete(server);
       server.close(4003, 'room full');
     } else {
-      conn.send({ t: 'welcome', id: conn.id, name: conn.name, color: conn.color });
+      conn.send({ t: 'welcome', name: conn.name, color: conn.color });
       this.remember(server, conn);
       await this.armSweep();
     }
@@ -137,7 +141,9 @@ export class RoomObject extends DurableObject {
       }
     }
     if (this.liveSockets().length) return this.ctx.storage.setAlarm(now + SWEEP_MS);
-    const expires = ((await this.ctx.storage.get('lastActive')) ?? 0) + this.idleMs();
+    // Rooms saved before lastActive moved into the state kept it as its own key.
+    const lastActive = (await this.ctx.storage.get('state'))?.lastActive ?? (await this.ctx.storage.get('lastActive'));
+    const expires = (lastActive ?? 0) + this.idleMs();
     if (now < expires) return this.ctx.storage.setAlarm(expires);
     this.room = null;
     await this.ctx.storage.deleteAlarm();

@@ -5,11 +5,12 @@
 // are 128-bit random values.
 //
 // Routes:
-//   GET  /                 upload page
+//   GET  /                 home page: open a puzzle, return to your rooms
 //   GET  /r/<room>         the player
 //   GET  /static/<file>    client files
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
 //   GET  /api/room/<room>  the room's puzzle without answers
+//   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /ws?room=&player=&name=   WebSocket into a room
 
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
@@ -53,10 +54,11 @@ async function route(request, env) {
   if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, p.slice('/static/'.length));
   if (p === '/healthz') return json(200, { ok: true });
 
-  const m = p.match(/^\/api\/room\/([^/]+)$/);
+  const m = p.match(/^\/api\/room\/([^/]+)(\/summary)?$/);
   if (m) {
-    const pub = ROOM_RE.test(m[1]) ? await room(env, m[1]).publicPuzzle() : null;
-    return pub ? json(200, pub) : json(404, { error: 'This room doesn’t exist or has expired.' });
+    const stub = ROOM_RE.test(m[1]) ? room(env, m[1]) : null;
+    const body = stub && await (m[2] ? stub.summary() : stub.publicPuzzle());
+    return body ? json(200, body) : json(404, { error: 'This room doesn’t exist or has expired.' });
   }
 
   if (p === '/ws') return socket(request, env, url);

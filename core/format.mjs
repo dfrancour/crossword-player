@@ -6,16 +6,16 @@
 //   w, h,
 //   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
 //                                   (more than one = rebus square)
-//   styles: { "x,y": { circle, bg, fg, wallRight, wallBottom, void } },
+//   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
 //   preRevealed: [[x, y]],          squares shown filled from the start
 //   words: [{ i, dir: "across"|"down", num, clue, cells: [[x, y]], linked: [word index] }],
 //                                   clue may contain simple HTML; the client renders it as text
 // }
-export const FORMAT = 1;
-export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
-export const MAX_SIZE = 50;
+const FORMAT = 1;
+const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
+const MAX_SIZE = 50;
 // Colors end up in a CSS custom property, so allow only plain color syntax.
-export const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
+const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
 
 const SHORT_TEXT = 300;
 const CLUE_TEXT = 2000;
@@ -48,7 +48,7 @@ export function validatePuzzle(p) {
     if (!m || Number(m[1]) >= w || Number(m[2]) >= h) fail(`bad style key ${key}`);
     if (!st || typeof st !== 'object') fail(`bad style at ${key}`);
     for (const [k, v] of Object.entries(st)) {
-      if (k === 'bg' || k === 'fg') {
+      if (k === 'bg') {
         if (typeof v !== 'string' || !COLOR_RE.test(v)) fail(`bad color ${JSON.stringify(v)} at ${key}`);
       } else if (['circle', 'wallRight', 'wallBottom', 'void'].includes(k)) {
         if (typeof v !== 'boolean') fail(`style ${k} at ${key} must be true or false`);

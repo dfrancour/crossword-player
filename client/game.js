@@ -1,11 +1,9 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
+import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
+
 const $ = (id) => document.getElementById(id);
-const store = {
-  get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
-};
 
 const roomId = location.pathname.split('/').pop();
 // Random per-browser id, so two people with the same name are still two players.
@@ -27,14 +25,15 @@ let snap = null;              // last server snapshot
 let cells = null;             // snapshot + pending local edits
 let pending = [];             // [{ seq, cells: [[x, y, v]] }]
 let seq = 0;
-let me = { id: null, color: null };
+let myColor = null;
 let cur = { x: 0, y: 0, dir: 'across' };
 let rebus = null;             // buffer while entering a multi-letter square
 let ws = null;
 let retryMs = 1000;
 let clock = { ms: 0, at: performance.now(), running: false };
 let unread = 0;
-let doneShownFor = store.get(`done.${roomId}`, null);
+let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
+let saved = null;             // what was last written to this browser's list of rooms
 
 const settings = {
   skip: store.get('skip', true),
@@ -46,7 +45,7 @@ const settings = {
 
 // ---------- boot ----------
 
-applyTheme();
+applyTheme(settings.theme);
 init().catch((e) => showError(e.message || 'Something went wrong loading this puzzle.'));
 
 async function init() {
@@ -64,6 +63,8 @@ async function init() {
   document.title = P.title;
   $('title').textContent = P.title;
   $('byline').textContent = [P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+  saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, gone: false, seenAt: Date.now() });
+  doneShownFor = saved.doneShown ?? null;
 
   const fromUrl = new URLSearchParams(location.search).get('name')?.trim().slice(0, 24);
   if (fromUrl) store.set('name', fromUrl);
@@ -255,7 +256,7 @@ function wireUi() {
 function menuAction(act, scope) {
   if (act === 'check' || act === 'reveal') send({ t: act, scope, ...cur });
   else if (act === 'clear') { send({ t: 'cursor', ...cur }); send({ t: 'clear', scope }); }
-  else if (act === 'reset') { store.set(`done.${roomId}`, null); doneShownFor = null; send({ t: 'reset' }); }
+  else if (act === 'reset') { doneShownFor = null; saved = saveRoom(roomId, { doneShown: null }); send({ t: 'reset' }); }
   else if (act === 'rebus') toggleRebus();
   else if (act === 'invite') invite();
   else if (act === 'theme') {
@@ -263,13 +264,8 @@ function menuAction(act, scope) {
     settings.theme = next;
     store.set('theme', next);
     $('theme-name').textContent = cap(next);
-    applyTheme();
+    applyTheme(next);
   }
-}
-
-function applyTheme() {
-  if (settings.theme === 'system') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = settings.theme;
 }
 
 function openSheet(id) {
@@ -460,7 +456,7 @@ function applyOp(target, op) {
   for (const [x, y, v] of op.cells) {
     const c = target[y][x];
     if (isLocked(c)) continue;
-    target[y][x] = { v, by: v ? me.color : undefined };
+    target[y][x] = { v, by: v ? myColor : undefined };
   }
 }
 
@@ -497,7 +493,7 @@ function send(msg) {
 function onMessage(msg) {
   switch (msg.t) {
     case 'welcome':
-      me = { id: msg.id, color: msg.color };
+      myColor = msg.color;
       break;
     case 'state': {
       snap = msg;
@@ -508,6 +504,7 @@ function onMessage(msg) {
       if (msg.paused || msg.solved) rebus = null;
       render();
       if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
+      remember(msg);
       break;
     }
     case 'chatHistory':
@@ -639,10 +636,19 @@ function tickClock() {
   if ($('timer').textContent !== text) $('timer').textContent = text;
 }
 
-function fmtTime(s) {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  const mm = h ? String(m).padStart(2, '0') : String(m);
-  return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+// The home page lists this browser's rooms with their progress. Written when
+// the grid, the solve or the company changes, and at most every half minute
+// otherwise.
+function remember(s) {
+  const grid = s.cells.map((row) => row.map((c) => (!c ? '#' : c.v ? '+' : '.')).join('')).join('');
+  const others = s.players.filter((p) => p.color !== myColor && !p.dup).map((p) => p.name);
+  const company = [...new Set([...(saved.with ?? []), ...others])].slice(-6);
+  const solvedAt = s.solved?.at ?? null;
+  if (grid === saved.grid && solvedAt === (saved.solved?.at ?? null)
+    && company.length === (saved.with?.length ?? 0) && Date.now() - saved.seenAt < 30_000) return;
+  saved = saveRoom(roomId, {
+    grid, elapsedMs: s.clock.elapsedMs, solved: s.solved, with: company, seenAt: Date.now(),
+  });
 }
 
 // ---------- chat ----------
@@ -696,7 +702,7 @@ function askName() {
       $('name-modal').hidden = true;
       $('scrim').hidden = true;
       resolve(name);
-    }, { once: false });
+    });
   });
 }
 
@@ -718,7 +724,7 @@ function confirmBox(text) {
 
 function showDone(s) {
   doneShownFor = s.at;
-  store.set(`done.${roomId}`, s.at);
+  saved = saveRoom(roomId, { doneShown: s.at });
   $('done-title').textContent = s.revealedSquares ? 'Finished' : 'Solved';
   $('done-time').textContent = fmtTime(s.seconds);
   const n = s.revealedSquares;

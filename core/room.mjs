@@ -6,18 +6,18 @@
 // dependencies and are tested directly.
 
 // Where a square's letter came from.
-export const TYPED = 'typed';
-export const REVEALED = 'revealed';
-export const PRE_REVEALED = 'pre';
+const TYPED = 'typed';
+const REVEALED = 'revealed';
+const PRE_REVEALED = 'pre';
 
 export const MAX_PLAYERS = 4;
-export const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
+const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
 const CHAT_KEEP = 200;
 const ENTRY_RE = /^[A-Z0-9]{1,8}$/;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
-  // onChange: called with the room whenever state worth saving changes
+  // onChange: called whenever state worth saving changes
   // now:      clock in ms (default Date.now)
   // defer:    runs a callback soon, after the current burst of messages
   constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer } = {}) {
@@ -263,7 +263,7 @@ export class Room {
     this.chat.push(msg);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', message: msg });
-    this.onChange(this, true);
+    this.onChange();
   }
 
   // ---------- grid helpers ----------
@@ -310,7 +310,6 @@ export class Room {
       this.solved = { at: this.now(), seconds, revealedSquares };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
-      this.broadcast({ t: 'event', kind: 'solved' });
     } else if (full && !this.wasFullAndWrong) {
       this.broadcast({ t: 'event', kind: 'notQuite' });
     }
@@ -335,7 +334,6 @@ export class Room {
     const seen = new Set();
     for (const p of this.conns) {
       players.push({
-        id: p.id,
         name: p.name,
         color: p.color,
         cursor: p.cursor ?? null,
@@ -352,8 +350,23 @@ export class Room {
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
       paused: this.paused,
       solved: this.solved,
-      autocheck: !!conn.autocheck,
     };
+  }
+
+  // For the home page's list of a player's rooms: how far along the solve is
+  // and who is in it now. Same grid encoding as the client's list: '#' block,
+  // '.' empty, '+' filled.
+  summary() {
+    const grid = this.cells.map((row) => row.map((c) => (!c ? '#' : c.v ? '+' : '.')).join('')).join('');
+    const seen = new Set();
+    const players = [];
+    for (const p of this.conns) {
+      if (seen.has(p.identity)) continue;
+      seen.add(p.identity);
+      players.push({ name: p.name, color: p.color });
+    }
+    const { title, author, w, h } = this.puzzle;
+    return { title, author, w, h, grid, elapsedMs: this.elapsed(), solved: this.solved, players };
   }
 
   colorFor(identity) {
@@ -367,7 +380,7 @@ export class Room {
 
   // Coalesce snapshots so a burst of keystrokes sends one update per tick.
   changed(persist) {
-    if (persist) this.onChange(this, true);
+    if (persist) this.onChange();
     if (this.pending) return;
     this.pending = true;
     this.defer(() => {

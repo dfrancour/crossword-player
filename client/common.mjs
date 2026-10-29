@@ -1,0 +1,48 @@
+// Shared by the home page and the player: what this browser remembers, the
+// theme, and time formatting.
+
+export const store = {
+  get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+export function applyTheme(theme = store.get('theme', 'system')) {
+  if (theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+}
+
+export function fmtTime(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+}
+
+// ---------- rooms this browser has played ----------
+//
+// { id, title, author, w, h,
+//   grid,        one character per square, row-major: '#' block, '.' empty, '+' filled
+//   elapsedMs, solved,                     as in the room's state
+//   with,        names of the other people seen in the room
+//   openedAt, seenAt,                      ms; seenAt is the last time this browser was in the room
+//   doneShown,   solved.at of the solve whose summary was shown
+//   gone }       the room has expired; kept only for solved puzzles
+
+const MAX_ROOMS = 30;
+
+export function rooms() {
+  const list = store.get('rooms', []);
+  return Array.isArray(list) ? list.filter((r) => r && typeof r.id === 'string') : [];
+}
+
+export function saveRoom(id, fields) {
+  const list = rooms();
+  const old = list.find((r) => r.id === id);
+  const room = { openedAt: Date.now(), seenAt: Date.now(), ...old, ...fields, id };
+  const all = [room, ...list.filter((r) => r !== old)].sort((a, b) => b.seenAt - a.seenAt);
+  store.set('rooms', all.slice(0, MAX_ROOMS));
+  return room;
+}
+
+export function forgetRoom(id) {
+  store.set('rooms', rooms().filter((r) => r.id !== id));
+}
