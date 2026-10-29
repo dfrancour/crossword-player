@@ -9,7 +9,7 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 | Path | What's there |
 |---|---|
 | `client/` | The home page and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
-| `core/` | The puzzle format and its validator (`format.mjs`) and the game rules (`room.mjs`). No dependencies. |
+| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), and the game rules (`room.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. |
 | `test/` | Unit tests for `core/` and the file readers, and an end-to-end test of the Worker under `wrangler dev`. |
 

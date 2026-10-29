@@ -1,0 +1,5 @@
+# The assets directory is the whole repository, so the browser can load core/
+# (the rules it shares with the server) as well as client/. Upload only those.
+/*
+!/client/
+!/core/

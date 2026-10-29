@@ -1,0 +1,30 @@
+// The grid as both the server and the players' browsers see it. The browser
+// loads this file too (/core/grid.mjs), so the two sides share these rules.
+
+// Where a square's letter came from.
+export const TYPED = 'typed';
+export const REVEALED = 'revealed';
+export const PRE_REVEALED = 'pre';
+
+// A square nobody can change: revealed, given, or checked and found right.
+export function isLocked(c) {
+  return c.o === REVEALED || c.o === PRE_REVEALED || c.chk === 'right';
+}
+
+// wordAt.across[y][x] / wordAt.down[y][x] -> index of the word there, or -1.
+export function wordIndex(w, h, words) {
+  const blank = () => Array.from({ length: h }, () => Array(w).fill(-1));
+  const wordAt = { across: blank(), down: blank() };
+  for (const word of words) for (const [x, y] of word.cells) wordAt[word.dir][y][x] = word.i;
+  return wordAt;
+}
+
+// How far along a solve is, one character per square, row-major. The room
+// reports it and the home page stores and draws it.
+export const BLOCK = '#';
+export const EMPTY = '.';
+export const FILLED = '+';
+
+export function progressGrid(cells) {
+  return cells.map((row) => row.map((c) => (!c ? BLOCK : c.v ? FILLED : EMPTY)).join('')).join('');
+}

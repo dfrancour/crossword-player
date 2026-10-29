@@ -6,6 +6,8 @@
 // ("locked") solutions, which are unlocked by trying every 4-digit key.
 // File checksums are not checked: many real files have wrong ones.
 
+import { MAX_SIZE } from '../core/format.mjs';
+
 const MAGIC = 'ACROSS&DOWN\0';
 const DOT = 0x2e; // '.', a block
 const CIRCLED = 0x80;
@@ -21,6 +23,7 @@ export function parsePuz(input) {
   const scrambled = u16(0x32) !== 0;
   const major = Number(String.fromCharCode(b[start + 0x18])) || 1;
   if (!w || !h) throw new Error('This .puz file has an empty grid.');
+  if (w > MAX_SIZE || h > MAX_SIZE) throw new Error(`This puzzle is too big. The largest grid is ${MAX_SIZE}×${MAX_SIZE}.`);
   if (kind === 0x0401) throw new Error('Diagramless puzzles aren’t supported.');
 
   const n = w * h;

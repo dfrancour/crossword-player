@@ -4,6 +4,7 @@
 import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, fmtTime, forgetRoom, rooms, saveRoom } from './common.mjs';
+import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -187,9 +188,9 @@ function thumb(r) {
     svg.append(el);
   };
   rect(0, 0, r.w, r.h, 'bg');
-  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : '.'.repeat(r.w * r.h);
+  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
   for (let i = 0; i < grid.length; i++) {
-    if (grid[i] !== '#') rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === '+' ? 'f' : null);
+    if (grid[i] !== BLOCK) rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
   }
   return el('div', 'thumb-box', [svg]);
 }
@@ -205,8 +206,8 @@ function el(tag, cls, children) {
 
 function progress(grid) {
   if (typeof grid !== 'string') return 0;
-  const open = grid.replace(/#/g, '');
-  return open.length ? open.replace(/[^+]/g, '').length / open.length : 0;
+  const open = [...grid].filter((ch) => ch !== BLOCK);
+  return open.length ? open.filter((ch) => ch === FILLED).length / open.length : 0;
 }
 
 function byline(r) {

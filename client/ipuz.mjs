@@ -7,7 +7,8 @@
 // enumerations. Other kinds of ipuz puzzle, diagramless crosswords and
 // directions other than across and down aren't supported.
 
-const MAX_SIZE = 50;
+import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NUM_TEXT, SHORT_TEXT } from '../core/format.mjs';
+
 const DIRS = ['across', 'down'];
 
 export function parseIpuz(text) {
@@ -61,7 +62,7 @@ export function parseIpuz(text) {
       const answer = readAnswer(s.value ?? s.cell, EMPTY);
       row.push(answer);
       if (p.cell !== undefined && p.cell !== null && String(p.cell) !== EMPTY && String(p.cell) !== '') {
-        labelRow[x] = String(p.cell).slice(0, 8);
+        labelRow[x] = String(p.cell).slice(0, NUM_TEXT);
       }
       if (p.value !== undefined && p.value !== null && String(p.value) !== EMPTY && String(p.value) !== '') {
         preRevealed.push([x, y]);
@@ -83,9 +84,9 @@ export function parseIpuz(text) {
 
   return {
     format: 1,
-    title: plain(data.title).slice(0, 300) || 'Untitled',
-    author: plain(data.author).slice(0, 300),
-    copyright: plain(data.copyright).slice(0, 300),
+    title: plain(data.title).slice(0, SHORT_TEXT) || 'Untitled',
+    author: plain(data.author).slice(0, SHORT_TEXT),
+    copyright: plain(data.copyright).slice(0, SHORT_TEXT),
     w, h,
     solution,
     styles,
@@ -99,7 +100,7 @@ function readAnswer(v, EMPTY) {
   const raw = v === null || v === undefined ? '' : String(v);
   if (raw === '' || raw === EMPTY) throw new Error('This .ipuz file is missing part of its solution.');
   const s = raw.normalize('NFD').replace(/[̀-ͯ\s]/g, '').toUpperCase();
-  if (!/^[A-Z0-9]{1,8}$/.test(s)) throw new Error(`This puzzle has an answer the player can’t handle: “${raw}”.`);
+  if (!ANSWER_RE.test(s)) throw new Error(`This puzzle has an answer the player can’t handle: “${raw}”.`);
   return s;
 }
 
@@ -183,7 +184,7 @@ function addClues(words, data) {
       if (!word) continue;
       let text = String(c.clue ?? '').trim();
       if (showEnums && c.enumeration) text += ` (${plain(c.enumeration)})`;
-      word.clue = text.slice(0, 2000);
+      word.clue = text.slice(0, CLUE_TEXT);
       pending.push([word, c]);
     }
   }

@@ -12,13 +12,14 @@
 //                                   clue may contain simple HTML; the client renders it as text
 // }
 const FORMAT = 1;
-const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
-const MAX_SIZE = 50;
+export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
+export const MAX_SIZE = 50;
 // Colors end up in a CSS custom property, so allow only plain color syntax.
 const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
 
-const SHORT_TEXT = 300;
-const CLUE_TEXT = 2000;
+export const SHORT_TEXT = 300;     // title, author, copyright
+export const CLUE_TEXT = 2000;
+export const NUM_TEXT = 8;         // a clue's number or label
 
 // Throws an Error naming the first problem; returns the puzzle when it's valid.
 export function validatePuzzle(p) {
@@ -62,7 +63,7 @@ export function validatePuzzle(p) {
   p.words.forEach((word, i) => {
     if (!word || word.i !== i) fail(`word ${i} must have i = ${i}`);
     if (word.dir !== 'across' && word.dir !== 'down') fail(`word ${i} has bad dir`);
-    text(word.num, 8, `word ${i} num`);
+    text(word.num, NUM_TEXT, `word ${i} num`);
     text(word.clue, CLUE_TEXT, `word ${i} clue`);
     if (!Array.isArray(word.cells) || !word.cells.length || !word.cells.every(isSquare)) fail(`word ${i} cells must be open squares`);
     const [dx, dy] = word.dir === 'across' ? [1, 0] : [0, 1];

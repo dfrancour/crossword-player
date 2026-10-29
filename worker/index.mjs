@@ -7,7 +7,8 @@
 // Routes:
 //   GET  /                 home page: open a puzzle, return to your rooms
 //   GET  /r/<room>         the player
-//   GET  /static/<file>    client files
+//   GET  /static/<file>    client files (client/)
+//   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
@@ -53,9 +54,12 @@ async function route(request, env) {
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
-  if (p === '/') return asset(request, env, 'index.html');
-  if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, 'game.html');
-  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, p.slice('/static/'.length));
+  // /static/ is client/ and /core/ is core/, side by side as in the
+  // repository, so the same relative imports work in Node and the browser.
+  if (p === '/') return asset(request, env, '/client/index.html');
+  if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, '/client/game.html');
+  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, `/client/${p.slice('/static/'.length)}`);
+  if (/^\/core\/[A-Za-z0-9_-]+\.mjs$/.test(p)) return asset(request, env, p);
   if (p === '/healthz') return json(200, { ok: true });
 
   const m = p.match(/^\/api\/room\/([^/]+)(\/summary)?$/);
@@ -118,8 +122,8 @@ function randomId() {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function asset(request, env, name) {
-  const res = await env.ASSETS.fetch(new URL(`/${name}`, request.url));
+async function asset(request, env, path) {
+  const res = await env.ASSETS.fetch(new URL(path, request.url));
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   return out;

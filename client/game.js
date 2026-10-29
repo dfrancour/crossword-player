@@ -2,6 +2,7 @@
 // state, applies the player's own typing optimistically, and sends intents.
 
 import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
+import { isLocked as lockedSquare, progressGrid, wordIndex } from '../core/grid.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,7 +13,6 @@ const playerId = store.get('player', null) ?? (() => {
   store.set('player', id);
   return id;
 })();
-const DIRS = ['across', 'down'];
 
 let P = null;                 // puzzle (no answers)
 let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
@@ -79,10 +79,9 @@ async function init() {
 }
 
 function index() {
-  wordAt = Object.fromEntries(DIRS.map((d) => [d, Array.from({ length: P.h }, () => Array(P.w).fill(-1))]));
+  wordAt = wordIndex(P.w, P.h, P.words);
   numAt = Array.from({ length: P.h }, () => Array(P.w).fill(''));
   for (const w of P.words) {
-    for (const [x, y] of w.cells) wordAt[w.dir][y][x] = w.i;
     const [x0, y0] = w.cells[0];
     numAt[y0][x0] = w.num;
   }
@@ -323,7 +322,7 @@ function onKey(e) {
 const isCell = (x, y) => x >= 0 && y >= 0 && x < P.w && y < P.h && !P.blocks[y][x];
 const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
 const curWord = () => wordOf(cur.x, cur.y, cur.dir);
-const isLocked = (c) => !c || c.o === 'revealed' || c.o === 'pre' || c.chk === 'right';
+const isLocked = (c) => !c || lockedSquare(c);
 const canEdit = () => snap && !snap.solved && !snap.paused;
 const posIn = (w, x, y) => w.cells.findIndex(([cx, cy]) => cx === x && cy === y);
 const isEmpty = ([x, y]) => !cells[y][x].v;
@@ -684,7 +683,7 @@ function tickClock() {
 // the grid, the solve or the company changes, and at most every half minute
 // otherwise.
 function remember(s) {
-  const grid = s.cells.map((row) => row.map((c) => (!c ? '#' : c.v ? '+' : '.')).join('')).join('');
+  const grid = progressGrid(s.cells);
   const others = s.players.filter((p) => p.color !== myColor && !p.dup).map((p) => p.name);
   const company = [...new Set([...(saved.with ?? []), ...others])].slice(-6);
   const solvedAt = s.solved?.at ?? null;

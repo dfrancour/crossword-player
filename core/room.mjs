@@ -5,16 +5,13 @@
 // connections, persistence, clock and deferral, so the rules have no runtime
 // dependencies and are tested directly.
 
-// Where a square's letter came from.
-const TYPED = 'typed';
-const REVEALED = 'revealed';
-const PRE_REVEALED = 'pre';
+import { ANSWER_RE } from './format.mjs';
+import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
 
 export const MAX_PLAYERS = 4;
 const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
-const ENTRY_RE = /^[A-Z0-9]{1,8}$/;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
@@ -31,11 +28,7 @@ export class Room {
     this.colorOf = new Map(); // identity -> color index, stable while the room lives
     const { w, h } = puzzle;
 
-    // wordAt.across[y][x] / wordAt.down[y][x] -> word index
-    this.wordAt = { across: grid(w, h, -1), down: grid(w, h, -1) };
-    for (const word of puzzle.words) {
-      for (const [x, y] of word.cells) this.wordAt[word.dir][y][x] = word.i;
-    }
+    this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
 
     this.cells = grid(w, h, null);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -189,9 +182,9 @@ export class Room {
       const [x, y, raw] = e;
       if (!this.isCell(x, y) || typeof raw !== 'string') continue;
       const v = raw.toUpperCase();
-      if (v !== '' && !ENTRY_RE.test(v)) continue;
+      if (v !== '' && !ANSWER_RE.test(v)) continue;
       const c = this.cells[y][x];
-      if (this.locked(c) || c.v === v) continue;
+      if (isLocked(c) || c.v === v) continue;
       Object.assign(c, { v, o: TYPED, by: v ? conn.identity : null, chk: null });
       any = true;
     }
@@ -231,7 +224,7 @@ export class Room {
     else return;
     for (const [x, y] of cells) {
       const c = this.cells[y][x];
-      if (this.locked(c)) continue;
+      if (isLocked(c)) continue;
       if (scope === 'incorrect' && c.chk !== 'wrong') continue;
       Object.assign(c, { v: '', o: TYPED, by: null, chk: null });
     }
@@ -285,10 +278,6 @@ export class Room {
 
   isCell(x, y) {
     return Number.isInteger(x) && Number.isInteger(y) && !!this.cells[y]?.[x];
-  }
-
-  locked(c) {
-    return c.o === REVEALED || c.o === PRE_REVEALED || c.chk === 'right';
   }
 
   allCells() {
@@ -372,7 +361,7 @@ export class Room {
   // and who is in it now. Same grid encoding as the client's list: '#' block,
   // '.' empty, '+' filled.
   summary() {
-    const grid = this.cells.map((row) => row.map((c) => (!c ? '#' : c.v ? '+' : '.')).join('')).join('');
+    const grid = progressGrid(this.cells);
     const seen = new Set();
     const players = [];
     for (const p of this.conns) {

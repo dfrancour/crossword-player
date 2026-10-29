@@ -20,7 +20,7 @@ export function fmtTime(s) {
 // ---------- rooms this browser has played ----------
 //
 // { id, title, author, w, h,
-//   grid,        one character per square, row-major: '#' block, '.' empty, '+' filled
+//   grid,        progressGrid() from core/grid.mjs
 //   elapsedMs, solved,                     as in the room's state
 //   with,        names of the other people seen in the room
 //   openedAt, seenAt,                      ms; seenAt is the last time this browser was in the room

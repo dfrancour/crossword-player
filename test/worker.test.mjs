@@ -113,6 +113,10 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   }
   assert.match((await fetch(`${w.base}/static/puz.mjs`)).headers.get('content-type'), /javascript/);
   assert.equal((await fetch(`${w.base}/static/nope.js`)).status, 404);
+  assert.match((await fetch(`${w.base}/core/grid.mjs`)).headers.get('content-type'), /javascript/);
+  for (const p of ['/core/nope.mjs', '/static/core/grid.mjs', '/package.json', '/worker/index.mjs', '/core/../package.json']) {
+    assert.equal((await fetch(`${w.base}${p}`)).status, 404, p);
+  }
 
   const pub = await (await fetch(`${w.base}/api/room/${roomId}`)).json();
   assert.equal(pub.title, 'Test');
