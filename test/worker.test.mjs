@@ -188,6 +188,17 @@ test('limits how many rooms the whole site creates a day', { timeout: 60_000 }, 
   assert.deepEqual(codes, [201, 201, 429]);
 });
 
+test('limits how many rooms one address creates a day', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir, { ROOMS_PER_ADDRESS_PER_DAY: '2' });
+  t.after(() => w.stop());
+  const res = [];
+  for (let i = 0; i < 3; i++) res.push(await createRoom(w.base, puzzle));
+  assert.deepEqual(res.map((r) => r.status), [201, 201, 429]);
+  assert.match((await res[2].json()).error, /You’ve opened a lot/);
+});
+
 test('limits how fast one address can create rooms', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

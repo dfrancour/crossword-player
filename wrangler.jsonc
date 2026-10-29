@@ -38,6 +38,8 @@
     // ...or after this long if nobody ever joined it.
     "UNJOINED_ROOM_SECONDS": "86400",
     // New rooms across the whole site, per UTC day.
-    "ROOMS_PER_DAY": "1000"
+    "ROOMS_PER_DAY": "1000",
+    // ...and from one address (IPv6: one /64), per UTC day.
+    "ROOMS_PER_ADDRESS_PER_DAY": "30"
   }
 }
