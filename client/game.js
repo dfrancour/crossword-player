@@ -14,7 +14,7 @@ const playerId = store.get('player', null) ?? (() => {
   store.set('player', id);
   return id;
 })();
-const MAX_PLAYERS = 4;        // as in core/room.mjs
+const MAX_PLAYERS = 8;        // as in core/room.mjs
 const inviteUrl = `${location.origin}/r/${roomId}`;
 
 let P = null;                 // puzzle (no answers)
@@ -317,7 +317,7 @@ function openSheet(id) {
 function closeSheets() {
   $('clue-sheet').hidden = true;
   $('chat-sheet').hidden = true;
-  if ($('done-modal').hidden) $('scrim').hidden = true;
+  if (![...document.querySelectorAll('.modal')].some((m) => !m.hidden)) $('scrim').hidden = true;
 }
 
 function modalOpen() {
@@ -502,6 +502,19 @@ function connect(name) {
   ws.onclose = (e) => {
     if (e.code === 4003) return;
     if (e.code === 4004) return showError('This room doesn’t exist or has expired.');
+    if (e.code === 4009) {
+      // This player opened the room in another tab, which took over. Don't
+      // reconnect on our own, or the two tabs would take turns kicking each other.
+      closeSheets();
+      $('replaced-modal').hidden = false;
+      $('scrim').hidden = false;
+      $('use-here').onclick = () => {
+        $('replaced-modal').hidden = true;
+        $('scrim').hidden = true;
+        connect(name);
+      };
+      return;
+    }
     $('banner').hidden = false;
     setTimeout(() => connect(name), retryMs);
     retryMs = Math.min(retryMs * 2, 10_000);
@@ -680,7 +693,6 @@ function renderPlayers() {
   dots.replaceChildren();
   who.replaceChildren();
   for (const p of snap?.players ?? []) {
-    if (p.dup) continue;
     const d = document.createElement('span');
     d.className = 'dot';
     d.style.setProperty('--pc', p.color);
@@ -696,7 +708,7 @@ function renderPlayers() {
 }
 
 function renderSeats() {
-  const people = (snap.players ?? []).filter((p) => !p.dup);
+  const people = snap.players ?? [];
   $('seat-count').textContent = `${people.length} of ${MAX_PLAYERS}`;
   // Everyone here, then one open seat while there's room for more.
   const seats = [];
@@ -708,7 +720,7 @@ function renderSeats() {
     if (p) {
       d.style.setProperty('--pc', p.color);
       d.textContent = initials(p.name);
-      li.append(d, p.you || p.color === myColor ? `${p.name} (you)` : p.name);
+      li.append(d, p.you ? `${p.name} (you)` : p.name);
     } else {
       li.className = 'open';
       li.append(d, 'Waiting for others…');
@@ -733,7 +745,7 @@ function tickClock() {
 // otherwise.
 function remember(s) {
   const grid = progressGrid(s.cells);
-  const others = s.players.filter((p) => p.color !== myColor && !p.dup).map((p) => p.name);
+  const others = s.players.filter((p) => !p.you).map((p) => p.name);
   const company = [...new Set([...(saved.with ?? []), ...others])].slice(-6);
   const solvedAt = s.solved?.at ?? null;
   if (grid === saved.grid && solvedAt === (saved.solved?.at ?? null)

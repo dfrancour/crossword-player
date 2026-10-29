@@ -1,6 +1,6 @@
 # Crossword Player
 
-Solve a crossword together in real time. Open a `.puz` or `.ipuz` file, share the room's link, and up to four people fill in the same grid.
+Solve a crossword together in real time. Open a `.puz` or `.ipuz` file, share the room's link, and up to eight people fill in the same grid.
 
 Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
