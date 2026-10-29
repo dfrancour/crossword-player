@@ -113,6 +113,19 @@ test('state survives serialize/restore', () => {
   assert.equal(copy.chat[0].text, 'hi');
 });
 
+test('chat is limited to two messages a second per connection', () => {
+  let t = 1000;
+  const room = new Room(puzzle(), { now: () => t });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  room.handle(a, { t: 'chat', text: 'one' });
+  room.handle(a, { t: 'chat', text: 'dropped' });
+  room.handle(b, { t: 'chat', text: 'other person' });
+  t += 500;
+  room.handle(a, { t: 'chat', text: 'two' });
+  assert.deepEqual(room.chat.map((m) => m.text), ['one', 'other person', 'two']);
+});
+
 test('rejects malformed entries', () => {
   const room = new Room(puzzle());
   const a = conn('a');

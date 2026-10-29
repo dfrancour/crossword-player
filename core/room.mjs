@@ -13,6 +13,7 @@ const PRE_REVEALED = 'pre';
 export const MAX_PLAYERS = 4;
 const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
 const CHAT_KEEP = 200;
+const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const ENTRY_RE = /^[A-Z0-9]{1,8}$/;
 
 export class Room {
@@ -257,9 +258,12 @@ export class Room {
 
   say(conn, text) {
     if (typeof text !== 'string') return;
+    const now = this.now();
+    if (now - (conn.lastChatAt ?? -Infinity) < CHAT_GAP_MS) return;
     const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
     if (!clean) return;
-    const msg = { at: this.now(), name: conn.name, color: conn.color, text: clean };
+    conn.lastChatAt = now;
+    const msg = { at: now, name: conn.name, color: conn.color, text: clean };
     this.chat.push(msg);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', message: msg });

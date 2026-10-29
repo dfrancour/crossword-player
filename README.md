@@ -35,10 +35,11 @@ To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 
 ## Rooms
 
-- `POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address can create 10 rooms a minute.
+- `POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
 - Players are a random id kept in their browser plus a name they type.
 - Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history.
-- Every change is saved. After `ROOM_IDLE_SECONDS` (7 days) with nobody connected, a room deletes everything it stored.
+- Changes are saved at most every 2 seconds, and right away when the last player leaves. After `ROOM_IDLE_SECONDS` (7 days) with nobody connected, a room deletes everything it stored; a room nobody ever joined goes after `UNJOINED_ROOM_SECONDS` (1 day).
+- Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are dropped).
 - Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 
 ## Puzzle format

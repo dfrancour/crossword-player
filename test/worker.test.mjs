@@ -165,15 +165,27 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   await c.closed;
 });
 
-test('rooms delete themselves after sitting idle', { timeout: 60_000 }, async (t) => {
+test('a room nobody joins deletes itself', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const w = await start(dir, { ROOM_IDLE_SECONDS: '2' });
+  const w = await start(dir, { UNJOINED_ROOM_SECONDS: '2' });
   t.after(() => w.stop());
   const { roomId } = await (await createRoom(w.base, puzzle)).json();
   assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).status, 200);
   await new Promise((r) => setTimeout(r, 4000));
   assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).status, 404);
+});
+
+test('limits how many rooms the whole site creates a day', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir, { ROOMS_PER_DAY: '2' });
+  t.after(() => w.stop());
+  // Invalid puzzles don't use up the day's rooms.
+  assert.equal((await createRoom(w.base, 'not json')).status, 400);
+  const codes = [];
+  for (let i = 0; i < 3; i++) codes.push((await createRoom(w.base, puzzle)).status);
+  assert.deepEqual(codes, [201, 201, 429]);
 });
 
 test('limits how fast one address can create rooms', { timeout: 60_000 }, async (t) => {

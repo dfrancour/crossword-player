@@ -15,12 +15,15 @@
 
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { cleanName } from '../core/room.mjs';
+import { limitKey } from './limit-key.mjs';
 
 export { RoomObject } from './room-object.mjs';
+export { Quota } from './quota.mjs';
 
 const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
+const DEFAULT_ROOMS_PER_DAY = 1000;
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -68,7 +71,7 @@ async function route(request, env) {
 
 async function createRoom(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key: ip })).success) {
+  if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key: limitKey(ip) })).success) {
     return json(429, { error: 'Too many new rooms. Try again in a minute.' });
   }
   if (Number(request.headers.get('Content-Length')) > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
@@ -79,6 +82,10 @@ async function createRoom(request, env) {
     puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
   } catch (e) {
     return json(400, { error: e instanceof SyntaxError ? 'Expected a puzzle.' : e.message });
+  }
+  const perDay = Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY;
+  if (!(await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(perDay))) {
+    return json(429, { error: 'Too many new rooms today. Try again tomorrow.' });
   }
   const roomId = randomId();
   await room(env, roomId).create(puzzle);

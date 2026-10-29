@@ -4,7 +4,8 @@
 // storage and the sockets' attachments when the next message arrives.
 //
 // A room deletes everything it stored once nobody has been connected for
-// ROOM_IDLE_SECONDS (default 7 days).
+// ROOM_IDLE_SECONDS (default 7 days), or UNJOINED_ROOM_SECONDS (default 1 day)
+// if nobody ever joined it.
 
 import { DurableObject } from 'cloudflare:workers';
 import { Room } from '../core/room.mjs';
@@ -14,7 +15,9 @@ const FLOOD_PER_SECOND = 60;
 const SILENT_CLOSE_MS = 60_000; // clients ping every 20s; drop dead phones after a minute
 const SWEEP_MS = 30_000;
 const MAX_SOCKETS = 16; // MAX_PLAYERS people, a few tabs each
+const SAVE_MS = 2_000;
 const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
+const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'autocheck', 'lastSeq', 'lastSeen'];
 
 export class RoomObject extends DurableObject {
@@ -22,6 +25,7 @@ export class RoomObject extends DurableObject {
     super(ctx, env);
     this.room = null;
     this.conns = new Map(); // WebSocket -> conn
+    this.saveTimer = null;
     // Answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
@@ -43,14 +47,27 @@ export class RoomObject extends DurableObject {
     }
   }
 
-  // Every change is written; the runtime coalesces writes and holds outgoing
-  // messages until they're stored. One key, so one row written per change.
+  // Changes are written at most once per SAVE_MS, so a burst of messages is one
+  // write rather than hundreds. A pending timer keeps the object from
+  // hibernating, so the write still happens; only a crash or deploy inside
+  // that window loses the last edits.
   save() {
-    this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
+    this.saveTimer ??= setTimeout(() => this.flush(), SAVE_MS);
+  }
+
+  // One key, so one row written.
+  flush() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (this.room) this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
   }
 
   idleMs() {
     return (Number(this.env.ROOM_IDLE_SECONDS) || DEFAULT_IDLE_SECONDS) * 1000;
+  }
+
+  unjoinedMs() {
+    return (Number(this.env.UNJOINED_ROOM_SECONDS) || DEFAULT_UNJOINED_SECONDS) * 1000;
   }
 
   // ---------- RPC from the Worker ----------
@@ -60,8 +77,8 @@ export class RoomObject extends DurableObject {
     if (this.room) throw new Error('room already exists');
     await this.ctx.storage.put('puzzle', puzzle);
     this.start(puzzle, null);
-    this.save();
-    await this.ctx.storage.setAlarm(Date.now() + this.idleMs());
+    this.flush();
+    await this.ctx.storage.setAlarm(Date.now() + this.unjoinedMs());
   }
 
   publicPuzzle() {
@@ -141,9 +158,12 @@ export class RoomObject extends DurableObject {
       }
     }
     if (this.liveSockets().length) return this.ctx.storage.setAlarm(now + SWEEP_MS);
+    const state = await this.ctx.storage.get('state');
     // Rooms saved before lastActive moved into the state kept it as its own key.
-    const lastActive = (await this.ctx.storage.get('state'))?.lastActive ?? (await this.ctx.storage.get('lastActive'));
-    const expires = (lastActive ?? 0) + this.idleMs();
+    const lastActive = state?.lastActive ?? (await this.ctx.storage.get('lastActive'));
+    // Everyone who joins gets a color, so no colors means nobody ever joined.
+    const joined = Object.keys(state?.colors ?? {}).length > 0;
+    const expires = (lastActive ?? 0) + (joined ? this.idleMs() : this.unjoinedMs());
     if (now < expires) return this.ctx.storage.setAlarm(expires);
     this.room = null;
     await this.ctx.storage.deleteAlarm();
@@ -189,5 +209,6 @@ export class RoomObject extends DurableObject {
     if (!conn || conn.gone) return;
     conn.gone = true;
     this.room?.leave(conn);
+    if (!this.liveSockets().length) this.flush();
   }
 }

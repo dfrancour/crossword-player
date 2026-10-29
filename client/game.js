@@ -66,8 +66,6 @@ async function init() {
   saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, gone: false, seenAt: Date.now() });
   doneShownFor = saved.doneShown ?? null;
 
-  const fromUrl = new URLSearchParams(location.search).get('name')?.trim().slice(0, 24);
-  if (fromUrl) store.set('name', fromUrl);
   let name = store.get('name', '');
   if (!name) name = await askName();
   connect(name);
