@@ -1,6 +1,9 @@
 // One shared solve of one puzzle. The server holds the solution; clients send
 // intents (type, check, reveal, ...) and receive full-state snapshots.
 //
+// A new room waits in a lobby while players gather; the clock starts and the
+// grid opens when one of them starts the solve.
+//
 // The host (a Durable Object in worker/room-object.mjs) supplies the
 // connections, persistence, clock and deferral, so the rules have no runtime
 // dependencies and are tested directly.
@@ -41,6 +44,7 @@ export class Room {
 
     this.elapsedMs = 0;
     this.runningSince = null;
+    this.started = false;
     this.paused = false;
     this.solved = null;
     this.chat = [];
@@ -58,6 +62,7 @@ export class Room {
       }
     }
     this.elapsedMs = Number(s.elapsedMs) || 0;
+    this.started = s.started ?? true; // rooms saved before the lobby existed were already being solved
     this.paused = !!s.paused;
     this.solved = s.solved ?? null;
     this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
@@ -79,6 +84,7 @@ export class Room {
     return {
       cells: this.cells,
       elapsedMs: this.elapsed(),
+      started: this.started,
       paused: this.paused,
       solved: this.solved,
       chat: this.chat,
@@ -94,7 +100,7 @@ export class Room {
   }
 
   updateClock() {
-    const shouldRun = this.conns.size > 0 && !this.paused && !this.solved;
+    const shouldRun = this.conns.size > 0 && this.playing();
     const now = this.now();
     if (shouldRun && !this.runningSince) this.runningSince = now;
     if (!shouldRun && this.runningSince) {
@@ -158,6 +164,7 @@ export class Room {
       case 'reveal': return this.reveal(conn, msg);
       case 'clear': return this.clear(conn, msg);
       case 'reset': return this.reset(conn);
+      case 'start': return this.start(conn);
       case 'pause': return this.setPaused(true);
       case 'resume': return this.setPaused(false);
       case 'chat': return this.say(conn, msg.text);
@@ -175,7 +182,7 @@ export class Room {
   }
 
   setEntries(conn, entries) {
-    if (this.solved || this.paused || !Array.isArray(entries) || entries.length > 32) return;
+    if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
     let any = false;
     for (const e of entries) {
       if (!Array.isArray(e)) continue;
@@ -193,7 +200,7 @@ export class Room {
   }
 
   check(conn, msg) {
-    if (this.solved || this.paused) return;
+    if (!this.playing()) return;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
       if (!c.v || c.o !== TYPED) continue;
@@ -203,7 +210,7 @@ export class Room {
   }
 
   reveal(conn, msg) {
-    if (this.solved || this.paused) return;
+    if (!this.playing()) return;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
       const answer = this.puzzle.solution[y][x];
@@ -217,7 +224,7 @@ export class Room {
   // reveal; older players sent their cursor first instead.
   clear(conn, msg) {
     const scope = msg.scope;
-    if (this.solved || this.paused) return;
+    if (!this.playing()) return;
     let cells;
     if (scope === 'word') cells = this.scopeCells({ ...(Number.isInteger(msg.x) ? msg : conn.cursor), scope: 'word' });
     else if (scope === 'puzzle' || scope === 'incorrect') cells = this.allCells();
@@ -249,8 +256,16 @@ export class Room {
     this.changed(true);
   }
 
+  start(conn) {
+    if (this.started) return;
+    this.started = true;
+    this.updateClock();
+    this.broadcast({ t: 'event', kind: 'start', by: conn.name });
+    this.changed(true);
+  }
+
   setPaused(paused) {
-    if (this.solved || this.paused === paused) return;
+    if (!this.started || this.solved || this.paused === paused) return;
     this.paused = paused;
     this.updateClock();
     this.changed(true);
@@ -275,6 +290,10 @@ export class Room {
   }
 
   // ---------- grid helpers ----------
+
+  playing() {
+    return this.started && !this.paused && !this.solved;
+  }
 
   isCell(x, y) {
     return Number.isInteger(x) && Number.isInteger(y) && !!this.cells[y]?.[x];
@@ -352,6 +371,7 @@ export class Room {
       cells,
       players,
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
+      started: this.started,
       paused: this.paused,
       solved: this.solved,
     };
@@ -370,7 +390,7 @@ export class Room {
       players.push({ name: p.name, color: p.color });
     }
     const { title, author, w, h } = this.puzzle;
-    return { title, author, w, h, grid, elapsedMs: this.elapsed(), solved: this.solved, players };
+    return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solved, players };
   }
 
   colorFor(identity) {

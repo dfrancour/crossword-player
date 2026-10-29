@@ -13,6 +13,8 @@ const playerId = store.get('player', null) ?? (() => {
   store.set('player', id);
   return id;
 })();
+const MAX_PLAYERS = 4;        // as in core/room.mjs
+const inviteUrl = `${location.origin}/r/${roomId}`;
 
 let P = null;                 // puzzle (no answers)
 let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
@@ -37,6 +39,7 @@ let clock = { ms: 0, at: performance.now(), running: false };
 let unread = 0;
 let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
 let saved = null;             // what was last written to this browser's list of rooms
+let startedHere = false;      // this browser pressed Start, so it needn't be told who did
 
 const settings = {
   skip: store.get('skip', true),
@@ -203,6 +206,18 @@ function wireUi() {
   $('timer').addEventListener('click', () => sendAction({ t: snap?.paused ? 'resume' : 'pause' }));
   $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
+  // lobby
+  $('lobby-link').value = inviteUrl;
+  $('lobby-link').addEventListener('focus', (e) => e.target.select());
+  $('lobby-copy').addEventListener('click', invite);
+  if (navigator.share) {
+    $('lobby-share').hidden = false;
+    $('lobby-share').addEventListener('click', () => {
+      navigator.share({ title: P.title, text: 'Solve this crossword with me', url: inviteUrl }).catch(() => {});
+    });
+  }
+  $('start').addEventListener('click', () => { startedHere = true; send({ t: 'start' }); });
+
   // menus
   document.addEventListener('click', (e) => {
     const opener = e.target.closest('[data-menu]');
@@ -299,6 +314,7 @@ function modalOpen() {
 function onKey(e) {
   if (e.target.closest?.('input, textarea')) return;
   if (modalOpen()) return;
+  if (!snap?.started) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
   let handled = true;
@@ -323,7 +339,7 @@ const isCell = (x, y) => x >= 0 && y >= 0 && x < P.w && y < P.h && !P.blocks[y][
 const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
 const curWord = () => wordOf(cur.x, cur.y, cur.dir);
 const isLocked = (c) => !c || lockedSquare(c);
-const canEdit = () => snap && !snap.solved && !snap.paused;
+const canEdit = () => snap?.started && !snap.solved && !snap.paused;
 const posIn = (w, x, y) => w.cells.findIndex(([cx, cy]) => cx === x && cy === y);
 const isEmpty = ([x, y]) => !cells[y][x].v;
 
@@ -560,6 +576,7 @@ function onMessage(msg) {
     case 'event':
       if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');
       if (msg.kind === 'reset') toast(`${msg.by} reset the puzzle.`);
+      if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
       break;
     case 'error':
       showError(msg.message);
@@ -572,6 +589,11 @@ function onMessage(msg) {
 
 function render() {
   if (!P || !cells) return;
+  // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
+  const phase = !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
+  document.body.dataset.phase = phase;
+  $('lobby').hidden = phase !== 'lobby';
+  if (phase === 'lobby') renderSeats();
   const w = curWord();
   const inWord = new Set(w ? w.cells.map(([x, y]) => `${x},${y}`) : []);
   const linked = new Set();
@@ -667,6 +689,29 @@ function renderPlayers() {
     s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
     who.append(s);
   }
+}
+
+function renderSeats() {
+  const people = (snap.players ?? []).filter((p) => !p.dup);
+  $('seat-count').textContent = `${people.length} of ${MAX_PLAYERS}`;
+  // Everyone here, then one open seat while there's room for more.
+  const seats = [];
+  for (let i = 0; i < Math.min(people.length + 1, MAX_PLAYERS); i++) {
+    const p = people[i];
+    const li = document.createElement('li');
+    const d = document.createElement('span');
+    d.className = 'dot';
+    if (p) {
+      d.style.setProperty('--pc', p.color);
+      d.textContent = initials(p.name);
+      li.append(d, p.you || p.color === myColor ? `${p.name} (you)` : p.name);
+    } else {
+      li.className = 'open';
+      li.append(d, 'Waiting for others…');
+    }
+    seats.push(li);
+  }
+  $('seats').replaceChildren(...seats);
 }
 
 function initials(name) {
@@ -778,12 +823,11 @@ function showDone(s) {
 }
 
 async function invite() {
-  const url = `${location.origin}/r/${roomId}`;
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(inviteUrl);
     toast('Link copied');
   } catch {
-    prompt('Copy this link:', url);
+    prompt('Copy this link:', inviteUrl);
   }
 }
 

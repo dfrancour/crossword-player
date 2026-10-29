@@ -22,12 +22,14 @@ function conn(identity) {
 
 const flush = () => new Promise((r) => setImmediate(r));
 const type = (room, c, entries, seq) => room.handle(c, { t: 'set', seq, cells: entries });
+const start = (room, c) => room.handle(c, { t: 'start' });
 const ALL = [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T'], [0, 1, 'A'], [2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']];
 
 test('players share entries and acks track each sender', async () => {
   const room = new Room(puzzle());
   const a = conn('a'), b = conn('b');
   room.join(a); room.join(b);
+  start(room, a);
   type(room, a, [[0, 0, 'c']], 1);
   await flush();
   const sa = a.inbox.findLast((m) => m.t === 'state');
@@ -51,6 +53,7 @@ test('check marks wrong letters and locks right ones', async () => {
   const room = new Room(puzzle());
   const a = conn('a');
   room.join(a);
+  start(room, a);
   type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
   room.handle(a, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
   assert.equal(room.cells[0][0].chk, 'right');
@@ -65,6 +68,7 @@ test('solving stops the clock and records the time and reveals', async () => {
   const room = new Room(puzzle());
   const a = conn('a');
   room.join(a);
+  start(room, a);
   room.handle(a, { t: 'reveal', scope: 'square', x: 1, y: 0 });
   type(room, a, ALL.filter(([x, y]) => !(x === 1 && y === 0)), 1);
   assert.ok(room.solved);
@@ -79,6 +83,7 @@ test('full but wrong grid sends one notQuite event', () => {
   const room = new Room(puzzle());
   const a = conn('a');
   room.join(a);
+  start(room, a);
   type(room, a, ALL.map(([x, y, v]) => [x, y, x === 0 && y === 0 ? 'Z' : v]), 1);
   type(room, a, [[2, 2, 'D']], 2);
   assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
@@ -95,6 +100,7 @@ test('pause stops entries and the clock', () => {
   const room = new Room(puzzle());
   const a = conn('a');
   room.join(a);
+  start(room, a);
   room.handle(a, { t: 'pause' });
   assert.equal(room.runningSince, null);
   type(room, a, [[0, 0, 'C']], 1);
@@ -106,6 +112,7 @@ test('state survives serialize/restore', () => {
   const room = new Room(p);
   const a = conn('a');
   room.join(a);
+  start(room, a);
   type(room, a, [[0, 0, 'C']], 1);
   room.handle(a, { t: 'chat', text: 'hi' });
   const copy = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())) });
@@ -146,6 +153,7 @@ test('rejects malformed entries', () => {
   const room = new Room(puzzle());
   const a = conn('a');
   room.join(a);
+  start(room, a);
   type(room, a, [[1, 1, 'A'], [0, 0, '<b>'], [9, 9, 'A'], [0, 0, 'TOOLONGVALUE']], 1);
   assert.equal(room.cells[1][1], null);
   assert.equal(room.cells[0][0].v, '');
@@ -157,6 +165,7 @@ test('clock and deferral come from the host', () => {
   const room = new Room(puzzle(), { now: () => t, defer: (fn) => queued.push(fn) });
   const a = conn('a');
   room.join(a);
+  start(room, a);
   t += 5000;
   assert.equal(room.elapsed(), 5000);
   type(room, a, [[0, 0, 'C']], 1);
@@ -172,6 +181,7 @@ test('a reloaded room keeps player colors and, with players still connected, the
   const room = new Room(p, { now: () => t });
   const a = conn('a'), b = conn('b');
   room.join(a); room.join(b);
+  start(room, a);
   t += 4000;
   const saved = JSON.parse(JSON.stringify(room.serialize()));
   t += 6000; // asleep; players still connected
@@ -194,10 +204,48 @@ test('summary shows progress and who is there, not answers', () => {
   const room = new Room(puzzle());
   const a = conn('a'), a2 = conn('a'), b = conn('b');
   room.join(a); room.join(a2); room.join(b);
+  start(room, a);
   type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
   const s = room.summary();
   assert.equal(s.grid, '++.' + '.#.' + '...');
   assert.deepEqual(s.players.map((p) => p.name), ['a', 'b'], 'one entry per person');
   assert.equal(s.solved, null);
   assert.ok(!JSON.stringify(s).includes('"T"'));
+});
+
+test('a new room waits in the lobby until a player starts it', () => {
+  let t = 1000;
+  const room = new Room(puzzle(), { now: () => t });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  t += 5000;
+  assert.equal(room.elapsed(), 0, 'the clock waits for the start');
+  type(room, a, [[0, 0, 'C']], 1);
+  room.handle(a, { t: 'reveal', scope: 'square', x: 1, y: 0 });
+  room.handle(a, { t: 'pause' });
+  assert.equal(room.cells[0][0].v, '');
+  assert.equal(room.cells[0][1].v, '');
+  assert.equal(room.paused, false);
+  room.handle(a, { t: 'chat', text: 'ready?' });
+  assert.equal(room.chat.length, 1, 'chat works in the lobby');
+
+  start(room, b);
+  assert.equal(room.started, true);
+  assert.ok(a.inbox.some((m) => m.t === 'event' && m.kind === 'start' && m.by === 'b'));
+  t += 3000;
+  assert.equal(room.elapsed(), 3000);
+  type(room, a, [[0, 0, 'C']], 1);
+  assert.equal(room.cells[0][0].v, 'C');
+  assert.equal(room.snapshotFor(a).started, true);
+  assert.equal(room.summary().started, true);
+});
+
+test('the lobby survives a reload, and rooms saved before it existed count as started', () => {
+  const p = puzzle();
+  const room = new Room(p);
+  room.join(conn('a'));
+  const saved = JSON.parse(JSON.stringify(room.serialize()));
+  assert.equal(new Room(p, { saved }).started, false);
+  delete saved.started;
+  assert.equal(new Room(p, { saved }).started, true);
 });

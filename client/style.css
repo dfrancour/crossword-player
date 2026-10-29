@@ -345,12 +345,61 @@ a.row-link:hover { background: var(--hover); }
 .cell .v[style] { font-weight: 600; }
 
 .paused {
-  position: absolute; inset: 8px;
+  position: absolute; inset: 8px; z-index: 2; /* above the players' badges */
   display: grid; place-items: center; align-content: center; gap: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   text-align: center;
 }
+
+/* Phases (body[data-phase]): nothing of the puzzle shows until the first
+   snapshot says whether the room is still in its lobby, the lobby replaces
+   the board and clues, and pausing hides the clues along with the grid. */
+[data-phase="connecting"] .cluebar > *,
+[data-phase="connecting"] .board-wrap,
+[data-phase="connecting"] .main > .clues,
+[data-phase="paused"] .cluebar > *,
+[data-phase="paused"] .clues ol { visibility: hidden; }
+[data-phase="lobby"] .main > :not(.lobby),
+[data-phase="lobby"] .play-only,
+[data-phase="lobby"] .kbd { display: none; }
+
+.lobby {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: start center;
+  padding: clamp(16px, 8vh, 72px) 16px 32px;
+  overflow-y: auto;
+}
+.lobby-card {
+  width: min(480px, 100%);
+  display: grid; gap: 22px;
+  padding: 24px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.lobby h2 { margin: 0 0 6px; font-size: 1.3rem; text-wrap: balance; }
+.lobby h3 {
+  margin: 0 0 8px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted);
+}
+.lobby h3 span { margin-left: 6px; letter-spacing: normal; text-transform: none; font-weight: 500; }
+.lobby p { margin: 0; color: var(--muted); text-wrap: pretty; }
+.link-row { display: flex; gap: 6px; }
+.link-row input {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink);
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+}
+.seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.seats li {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.seats .dot { width: 28px; height: 28px; flex: none; font-size: 0.75rem; }
+.seats li.open { border-style: dashed; color: var(--muted); font-weight: 400; }
+.seats li.open .dot { background: transparent; border: 1.5px dashed var(--border); }
+.lobby-go { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.lobby-go .btn { width: 100%; padding: 12px 20px; font-size: 1.05rem; }
+.lobby-go p { font-size: 0.85rem; }
 
 /* clue lists */
 .clues {

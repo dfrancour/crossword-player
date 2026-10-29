@@ -13,7 +13,7 @@
 <link rel="modulepreload" href="/static/common.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
 </head>
-<body>
+<body data-phase="connecting">
 <div class="app">
   <header class="topbar">
     <a class="back" href="/" aria-label="Home">&lsaquo;</a>
@@ -22,9 +22,9 @@
       <div class="byline" id="byline"></div>
     </div>
     <div class="players" id="players"></div>
-    <button class="btn quiet timer" id="timer" type="button" title="Pause">0:00</button>
+    <button class="btn quiet timer play-only" id="timer" type="button" title="Pause">0:00</button>
     <div class="tools">
-      <div class="menu-wrap">
+      <div class="menu-wrap play-only">
         <button class="btn" type="button" data-menu="check-menu"><span class="label-long">Check</span><span class="label-short">Chk</span></button>
         <div class="menu" id="check-menu" hidden>
           <button type="button" data-act="check" data-scope="square">Check square</button>
@@ -34,7 +34,7 @@
           <label><input type="checkbox" id="opt-autocheck"> Autocheck</label>
         </div>
       </div>
-      <div class="menu-wrap">
+      <div class="menu-wrap play-only">
         <button class="btn" type="button" data-menu="reveal-menu"><span class="label-long">Reveal</span><span class="label-short">Rvl</span></button>
         <div class="menu" id="reveal-menu" hidden>
           <button type="button" data-act="reveal" data-scope="square">Reveal square</button>
@@ -61,8 +61,8 @@
           <button type="button" data-act="theme">Theme: <span id="theme-name">System</span></button>
         </div>
       </div>
-      <button class="btn wide-only" type="button" id="invite-btn">Invite</button>
-      <button class="btn clues-btn" type="button" id="clues-btn">Clues</button>
+      <button class="btn wide-only play-only" type="button" id="invite-btn">Invite</button>
+      <button class="btn clues-btn play-only" type="button" id="clues-btn">Clues</button>
       <button class="btn chat-btn" type="button" id="chat-btn">Chat<span class="badge" id="unread" hidden>0</span></button>
     </div>
   </header>
@@ -87,6 +87,27 @@
       <section><h2>Across</h2><ol id="across"></ol></section>
       <section><h2>Down</h2><ol id="down"></ol></section>
     </div>
+    <section class="lobby" id="lobby" aria-labelledby="lobby-title" hidden>
+      <div class="lobby-card">
+        <div>
+          <h2 id="lobby-title">Get your group together</h2>
+          <p>Send this link to the people you’re solving with. The grid, the clues and the timer stay hidden until someone starts.</p>
+        </div>
+        <div class="link-row">
+          <input id="lobby-link" readonly aria-label="Invite link">
+          <button class="btn" type="button" id="lobby-copy">Copy</button>
+          <button class="btn" type="button" id="lobby-share" hidden>Share</button>
+        </div>
+        <div>
+          <h3>In the room <span id="seat-count"></span></h3>
+          <ul class="seats" id="seats"></ul>
+        </div>
+        <div class="lobby-go">
+          <button class="btn primary" type="button" id="start">Start puzzle</button>
+          <p>Starts the puzzle for everyone in the room.</p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="kbd" id="kbd" hidden></div>

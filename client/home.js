@@ -67,7 +67,7 @@ addEventListener('drop', (e) => {
 
 // ---------- your rooms ----------
 
-const live = new Map(); // room id -> players connected now, from the server
+const live = new Map(); // room id -> { players connected now, started }, from the server
 const SVG = 'http://www.w3.org/2000/svg';
 
 refresh();
@@ -91,7 +91,7 @@ async function refresh() {
     } else if (s) {
       const { title, author, w, h, grid, elapsedMs, solved } = s;
       saveRoom(r.id, { title, author, w, h, grid, elapsedMs, solved });
-      live.set(r.id, s.players);
+      live.set(r.id, { players: s.players, started: s.started });
     }
   }));
   render();
@@ -115,7 +115,7 @@ function activeCard(r) {
   fill.style.setProperty('--p', filled);
   bar.append(fill);
 
-  const players = live.get(r.id) ?? [];
+  const { players = [], started } = live.get(r.id) ?? {};
   const status = el('div', 'card-status');
   if (players.length) {
     status.classList.add('live');
@@ -124,7 +124,7 @@ function activeCard(r) {
       dot.style.setProperty('--pc', p.color);
       status.append(dot);
     }
-    status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} solving now`);
+    status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`);
   } else {
     status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
   }

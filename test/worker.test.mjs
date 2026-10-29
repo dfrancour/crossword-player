@@ -137,6 +137,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   const b = connect(w.base, roomId, 'Zoë');
   await Promise.all([a.opened, b.opened]);
   assert.equal((await a.until((m) => m.t === 'welcome')).name, 'Zoë');
+  a.send({ t: 'start' });
   a.send({ t: 'set', seq: 1, cells: [[0, 0, 'c']] });
   const seen = await b.until((m) => m.t === 'state' && m.cells[0][0].v === 'C');
   assert.equal(seen.players.length, 2);
