@@ -11,8 +11,8 @@
 import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
 
-export const MAX_PLAYERS = 4;
-const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9'];
+export const MAX_PLAYERS = 8;
+const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599', '#8a5a00', '#495057'];
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 
@@ -115,8 +115,15 @@ export class Room {
     return new Set([...this.conns].map((c) => c.identity));
   }
 
-  // Returns an error string if the player can't join.
+  // Returns an error string if the player can't join. A player is in the room
+  // once: joining from another tab closes the old tab's connection (conn.close
+  // is the host's).
   join(conn) {
+    for (const old of this.conns) {
+      if (old.identity !== conn.identity) continue;
+      this.conns.delete(old);
+      old.close();
+    }
     const ids = this.identities();
     if (!ids.has(conn.identity) && ids.size >= MAX_PLAYERS) {
       return `This puzzle already has ${MAX_PLAYERS} players.`;
@@ -354,16 +361,8 @@ export class Room {
       return out;
     }));
     const players = [];
-    const seen = new Set();
     for (const p of this.conns) {
-      players.push({
-        name: p.name,
-        color: p.color,
-        cursor: p.cursor ?? null,
-        you: p === conn,
-        dup: seen.has(p.identity),
-      });
-      seen.add(p.identity);
+      players.push({ name: p.name, color: p.color, cursor: p.cursor ?? null, you: p === conn });
     }
     return {
       t: 'state',
@@ -382,13 +381,7 @@ export class Room {
   // '.' empty, '+' filled.
   summary() {
     const grid = progressGrid(this.cells);
-    const seen = new Set();
-    const players = [];
-    for (const p of this.conns) {
-      if (seen.has(p.identity)) continue;
-      seen.add(p.identity);
-      players.push({ name: p.name, color: p.color });
-    }
+    const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
     return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solved, players };
   }

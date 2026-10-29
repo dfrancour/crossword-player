@@ -14,7 +14,7 @@ import { publicPuzzle } from '../core/format.mjs';
 const FLOOD_PER_SECOND = 60;
 const SILENT_CLOSE_MS = 60_000; // clients ping every 20s; drop dead phones after a minute
 const SWEEP_MS = 30_000;
-const MAX_SOCKETS = 16; // MAX_PLAYERS people, a few tabs each
+const MAX_SOCKETS = 16; // MAX_PLAYERS people, one socket each, plus slack
 const SAVE_MS = 2_000;
 const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
@@ -196,6 +196,11 @@ export class RoomObject extends DurableObject {
       ...fields,
       windowStart: 0, count: 0, flooded: false, gone: false,
       send(msg) { try { ws.send(JSON.stringify(msg)); } catch { /* closed */ } },
+      // The Room has already let go of it; webSocketClose has nothing to do.
+      close() {
+        conn.gone = true;
+        try { ws.close(4009, 'open in another tab'); } catch { /* already closing */ }
+      },
     };
     this.conns.set(ws, conn);
     return conn;

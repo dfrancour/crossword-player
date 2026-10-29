@@ -17,7 +17,9 @@ function puzzle() {
 
 function conn(identity) {
   const inbox = [];
-  return { identity, name: identity, lastSeq: 0, inbox, send: (m) => inbox.push(m) };
+  const c = { identity, name: identity, lastSeq: 0, inbox, closed: false, send: (m) => inbox.push(m) };
+  c.close = () => { c.closed = true; };
+  return c;
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -89,11 +91,30 @@ test('full but wrong grid sends one notQuite event', () => {
   assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
 });
 
-test('room holds at most MAX_PLAYERS people; extra tabs of the same person are fine', () => {
+test('room holds at most MAX_PLAYERS people, each in their own color', () => {
   const room = new Room(puzzle());
-  for (let i = 0; i < MAX_PLAYERS; i++) assert.equal(room.join(conn(`p${i}`)), null);
-  assert.equal(room.join(conn('p0')), null);
+  const colors = new Set();
+  for (let i = 0; i < MAX_PLAYERS; i++) {
+    const c = conn(`p${i}`);
+    assert.equal(room.join(c), null);
+    colors.add(c.color);
+  }
+  assert.equal(colors.size, MAX_PLAYERS);
   assert.match(room.join(conn('extra')), /already has/);
+});
+
+test('a player who opens the room in another tab moves there, even when the room is full', () => {
+  const room = new Room(puzzle());
+  const conns = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) { conns.push(conn(`p${i}`)); room.join(conns[i]); }
+  const again = conn('p0');
+  assert.equal(room.join(again), null);
+  assert.ok(conns[0].closed, 'the old tab is closed');
+  assert.ok(!conns[1].closed);
+  assert.equal(again.color, conns[0].color);
+  const players = room.snapshotFor(again).players;
+  assert.equal(players.length, MAX_PLAYERS);
+  assert.equal(players.filter((p) => p.you).length, 1);
 });
 
 test('pause stops entries and the clock', () => {
@@ -204,8 +225,8 @@ test('summary shows progress and who is there, not answers', () => {
   const room = new Room(puzzle());
   const a = conn('a'), a2 = conn('a'), b = conn('b');
   room.join(a); room.join(a2); room.join(b);
-  start(room, a);
-  type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
+  start(room, a2);
+  type(room, a2, [[0, 0, 'C'], [1, 0, 'X']], 1);
   const s = room.summary();
   assert.equal(s.grid, '++.' + '.#.' + '...');
   assert.deepEqual(s.players.map((p) => p.name), ['a', 'b'], 'one entry per person');

@@ -238,3 +238,19 @@ test('a flooding connection is closed rather than silently losing edits', { time
   for (let i = 1; i <= 80; i++) a.send({ t: 'cursor', x: i % 3, y: 0, dir: 'across' });
   assert.equal(await a.closed, 4008);
 });
+
+test('opening a room in a second tab closes the first', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const first = connect(w.base, roomId, 'Ann', 'sameplayerxyz');
+  await first.until((m) => m.t === 'state');
+  const second = connect(w.base, roomId, 'Ann', 'sameplayerxyz');
+  assert.equal(await first.closed, 4009);
+  const s = await second.until((m) => m.t === 'state' && m.players.length === 1);
+  assert.ok(s.players[0].you);
+  second.ws.close();
+  await second.closed;
+});

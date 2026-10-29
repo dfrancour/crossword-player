@@ -63,4 +63,4 @@ Neither reader supports diagramless puzzles.
 
 ## Keys
 
-Letters type; Backspace/Delete erase; arrows move (an arrow across the current direction switches direction first); Space switches direction; Tab/Shift+Tab or Enter go to the next/previous clue; Esc starts or finishes a rebus.
+Letters type; Backspace/Delete erase; arrows move (an arrow across the current direction switches direction first); Space switches direction; Tab/Shift+Tab or Enter go to the next/previous clue; Esc starts or finishes a rebus. Typing goes into a hidden input over the grid, so phone keyboards, input methods and paste work; Tab only moves between clues while the grid has focus, and moves between controls as usual otherwise.

@@ -189,6 +189,7 @@ function updateKeyboardVisibility() {
 
 function wireUi() {
   $('board').addEventListener('click', (e) => {
+    focusEntry();
     const el = e.target.closest('.cell');
     if (!el || el.classList.contains('block')) return;
     clickCell(Number(el.dataset.x), Number(el.dataset.y));
@@ -198,6 +199,7 @@ function wireUi() {
       const li = e.target.closest('li');
       if (!li) return;
       selectWord(Number(li.dataset.i));
+      focusEntry();
       if (id.startsWith('sheet')) closeSheets();
     });
   }
@@ -265,7 +267,19 @@ function wireUi() {
 
   $('done-close').addEventListener('click', () => { $('done-modal').hidden = true; $('scrim').hidden = true; });
 
-  window.addEventListener('keydown', onKey);
+  // Keys go to the entry input when it has focus. From anywhere else they
+  // still reach the grid, except Tab, Enter and Space on a button or link,
+  // which keep their usual jobs so the page can be used from the keyboard.
+  $('entry').addEventListener('keydown', onKey);
+  $('entry').addEventListener('beforeinput', onBeforeInput);
+  $('entry').addEventListener('input', onInput);
+  $('entry').addEventListener('compositionend', onInput);
+  window.addEventListener('keydown', (e) => {
+    if (e.target === $('entry')) return;
+    if (['Tab', 'Enter', ' '].includes(e.key) && e.target.closest?.('button, a, summary, [tabindex]')) return;
+    onKey(e);
+    if (e.defaultPrevented) focusEntry();
+  });
 }
 
 function menuAction(act, scope) {
@@ -313,7 +327,7 @@ function modalOpen() {
 // ---------- keyboard ----------
 
 function onKey(e) {
-  if (e.target.closest?.('input, textarea')) return;
+  if (e.target !== $('entry') && e.target.closest?.('input, textarea')) return;
   if (modalOpen()) return;
   if (!snap?.started) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -332,6 +346,41 @@ function onKey(e) {
   else if (k === 'Escape' || k === 'Insert') toggleRebus();
   else handled = false;
   if (handled) e.preventDefault();
+}
+
+// Text that arrives without a keydown the player can use: phone keyboards,
+// input methods, dictation, paste.
+function onBeforeInput(e) {
+  if (e.inputType.startsWith('delete')) {
+    e.preventDefault();
+    backspace();
+  } else if (['insertText', 'insertReplacementText', 'insertFromPaste'].includes(e.inputType)) {
+    e.preventDefault();
+    typeText(e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
+  }
+}
+
+// Composition (input methods, some phone keyboards) can't be cancelled, so
+// it lands in the input; take it out once it's finished.
+function onInput(e) {
+  if (e.isComposing) return;
+  typeText($('entry').value);
+  $('entry').value = '';
+}
+
+// Letters and digits type, with accents dropped; a space switches direction.
+function typeText(text) {
+  if (modalOpen() || !snap?.started) return;
+  for (const ch of text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) {
+    if (/^[A-Z0-9]$/.test(ch)) typeLetter(ch);
+    else if (ch === ' ') toggleDir();
+  }
+}
+
+// Not while the on-screen keyboard is up: the phone's own would open too.
+function focusEntry() {
+  if (!$('kbd').hidden || modalOpen()) return;
+  $('entry').focus({ preventScroll: true });
 }
 
 // ---------- grid model ----------
@@ -607,6 +656,10 @@ function renderClues(w) {
     num.className = 'num';
     num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
     $('cluebar').append(num, document.createTextNode(clueText(w.clue)));
+    // What a screen reader says for the entry input.
+    const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
+    const here = cells[cur.y][cur.x]?.v || 'empty';
+    $('entry').setAttribute('aria-label', `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.`);
     scrollList(clueEls.get(w.i)[0]);
     if (cross) scrollList(clueEls.get(cross.i)[0]);
   }
