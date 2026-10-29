@@ -776,20 +776,27 @@ function tickClock() {
   if ($('timer').textContent !== text) $('timer').textContent = text;
 }
 
-// The home page lists this browser's rooms with their progress. Written when
-// the grid, the solve or the company changes, and at most every half minute
-// otherwise.
-function remember(s) {
+// The home page lists this browser's rooms with their progress. Each write
+// rewrites the whole list (and redraws an open home page), so: right away
+// when the solve or the company changes, at most every 10 seconds while the
+// grid changes, every half minute otherwise, and when the page is hidden.
+let lastSnap = null;
+function remember(s, now = false) {
+  lastSnap = s;
   const grid = progressGrid(s.cells);
   const others = s.players.filter((p) => !p.you).map((p) => p.name);
   const company = [...new Set([...(saved.with ?? []), ...others])].slice(-6);
   const solvedAt = s.solved?.at ?? null;
-  if (grid === saved.grid && solvedAt === (saved.solved?.at ?? null)
-    && company.length === (saved.with?.length ?? 0) && Date.now() - saved.seenAt < 30_000) return;
+  const news = !saved.grid || solvedAt !== (saved.solved?.at ?? null) || company.join('\n') !== (saved.with ?? []).join('\n');
+  const due = Date.now() - saved.seenAt >= (grid === saved.grid ? 30_000 : 10_000);
+  if (!now && !news && !due) return;
   saved = saveRoom(roomId, {
     grid, elapsedMs: s.clock.elapsedMs, solved: s.solved, with: company, seenAt: Date.now(),
   });
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && lastSnap) remember(lastSnap, true);
+});
 
 // ---------- chat ----------
 

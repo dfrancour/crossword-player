@@ -99,7 +99,7 @@ export function parseIpuz(text) {
 function readAnswer(v, EMPTY) {
   const raw = v === null || v === undefined ? '' : String(v);
   if (raw === '' || raw === EMPTY) throw new Error('This .ipuz file is missing part of its solution.');
-  const s = raw.normalize('NFD').replace(/[̀-ͯ\s]/g, '').toUpperCase();
+  const s = raw.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toUpperCase();
   if (!ANSWER_RE.test(s)) throw new Error(`This puzzle has an answer the player can’t handle: “${raw}”.`);
   return s;
 }
