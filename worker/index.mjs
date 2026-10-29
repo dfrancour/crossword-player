@@ -122,10 +122,16 @@ function randomId() {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// Pages and client files may be kept by the browser, which checks with us
+// before each use (304 when unchanged), so a deploy shows up straight away.
 async function asset(request, env, path) {
-  const res = await env.ASSETS.fetch(new URL(path, request.url));
+  const headers = new Headers();
+  const tag = request.headers.get('If-None-Match');
+  if (tag) headers.set('If-None-Match', tag);
+  const res = await env.ASSETS.fetch(new Request(new URL(path, request.url), { headers }));
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  out.headers.set('Cache-Control', 'no-cache');
   return out;
 }
 

@@ -113,6 +113,12 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   }
   assert.match((await fetch(`${w.base}/static/puz.mjs`)).headers.get('content-type'), /javascript/);
   assert.equal((await fetch(`${w.base}/static/nope.js`)).status, 404);
+  // Files are revalidated rather than downloaded again; API answers aren't kept.
+  const first = await fetch(`${w.base}/static/game.js`);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const again = await fetch(`${w.base}/static/game.js`, { headers: { 'If-None-Match': first.headers.get('etag') } });
+  assert.equal(again.status, 304);
+  assert.match(again.headers.get('content-security-policy'), /default-src 'self'/);
   assert.match((await fetch(`${w.base}/core/grid.mjs`)).headers.get('content-type'), /javascript/);
   for (const p of ['/core/nope.mjs', '/static/core/grid.mjs', '/package.json', '/worker/index.mjs', '/core/../package.json']) {
     assert.equal((await fetch(`${w.base}${p}`)).status, 404, p);
@@ -120,6 +126,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
 
   const pub = await (await fetch(`${w.base}/api/room/${roomId}`)).json();
   assert.equal(pub.title, 'Test');
+  assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).headers.get('cache-control'), 'no-store');
   assert.equal(pub.solution, undefined);
   assert.equal(pub.notes, undefined);
   assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
