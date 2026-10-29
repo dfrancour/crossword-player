@@ -2,7 +2,8 @@
 // state, applies the player's own typing optimistically, and sends intents.
 
 import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
-import { isLocked as lockedSquare, progressGrid, wordIndex } from '../core/grid.mjs';
+import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
+import * as nav from './nav.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,9 +18,9 @@ const MAX_PLAYERS = 4;        // as in core/room.mjs
 const inviteUrl = `${location.origin}/r/${roomId}`;
 
 let P = null;                 // puzzle (no answers)
+let B = null;                 // P indexed for moving around (nav.mjs)
 let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
 let numAt = null;             // numAt[y][x] -> clue number or ''
-let order = [];               // word indices in clue-list order
 let cellEls = [];             // cellEls[y][x] -> { el, n, v }
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
 
@@ -82,13 +83,13 @@ async function init() {
 }
 
 function index() {
-  wordAt = wordIndex(P.w, P.h, P.words);
+  B = nav.makeBoard(P);
+  wordAt = B.wordAt;
   numAt = Array.from({ length: P.h }, () => Array(P.w).fill(''));
   for (const w of P.words) {
     const [x0, y0] = w.cells[0];
     numAt[y0][x0] = w.num;
   }
-  order = [...P.words.filter((w) => w.dir === 'across'), ...P.words.filter((w) => w.dir === 'down')].map((w) => w.i);
   cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
 }
 
@@ -335,22 +336,24 @@ function onKey(e) {
 
 // ---------- grid model ----------
 
-const isCell = (x, y) => x >= 0 && y >= 0 && x < P.w && y < P.h && !P.blocks[y][x];
 const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
 const curWord = () => wordOf(cur.x, cur.y, cur.dir);
 const isLocked = (c) => !c || lockedSquare(c);
 const canEdit = () => snap?.started && !snap.solved && !snap.paused;
-const posIn = (w, x, y) => w.cells.findIndex(([cx, cy]) => cx === x && cy === y);
-const isEmpty = ([x, y]) => !cells[y][x].v;
 
-function select(x, y, dir = cur.dir) {
-  if (!isCell(x, y)) return;
-  if (wordAt[dir][y][x] < 0) dir = dir === 'across' ? 'down' : 'across';
-  if (rebus !== null && (x !== cur.x || y !== cur.y)) commitRebus(false);
-  cur = { x, y, dir };
+// Moves the cursor (entering a rebus being typed, if it leaves the square).
+// Null stays put.
+function moveTo(next) {
+  if (!next) return;
+  if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
+  cur = next;
   cursorDue = true;
   queueFlush();
   render();
+}
+
+function select(x, y, dir = cur.dir) {
+  moveTo(nav.place(B, x, y, dir));
 }
 
 function clickCell(x, y) {
@@ -358,33 +361,15 @@ function clickCell(x, y) {
   else select(x, y);
 }
 
-function toggleDir() {
-  const other = cur.dir === 'across' ? 'down' : 'across';
-  if (wordAt[other][cur.y][cur.x] >= 0) select(cur.x, cur.y, other);
-}
+function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
+function selectWord(i) { moveTo(nav.enterWord(B, cells, i, settings.skip)); }
+function nextWord(delta) { moveTo(nav.nextWord(B, cells, cur, delta, settings.skip)); }
+function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
-function selectWord(i, preferEmpty = true) {
-  const w = P.words[i];
-  const target = (preferEmpty && settings.skip && w.cells.find(isEmpty)) || w.cells[0];
-  select(target[0], target[1], w.dir);
-}
-
-function nextWord(delta) {
-  const start = order.indexOf(curWord()?.i ?? order[0]);
-  for (let step = 1; step <= order.length; step++) {
-    const i = order[(start + delta * step + order.length * 2) % order.length];
-    if (!settings.skip || P.words[i].cells.some(isEmpty) || step === order.length) return selectWord(i);
-  }
-}
-
-function arrow(dx, dy) {
-  const dir = dx ? 'across' : 'down';
-  if (dir !== cur.dir && wordAt[dir][cur.y][cur.x] >= 0) return select(cur.x, cur.y, dir);
-  let x = cur.x + dx, y = cur.y + dy;
-  while (x >= 0 && y >= 0 && x < P.w && y < P.h) {
-    if (isCell(x, y)) return select(x, y, cur.dir);
-    x += dx; y += dy;
-  }
+// What a key did (from nav.mjs): its edits, then its move.
+function apply({ edits, cur: next }) {
+  if (edits.length) setEntries(edits);
+  moveTo(next);
 }
 
 function typeLetter(ch) {
@@ -393,29 +378,7 @@ function typeLetter(ch) {
     if (rebus.length < 8) rebus += ch;
     return render();
   }
-  enter(ch);
-}
-
-function enter(value) {
-  const c = cells[cur.y][cur.x];
-  const wasEmpty = !c.v;
-  if (!isLocked(c) && c.v !== value) setEntries([[cur.x, cur.y, value]]);
-  advance(wasEmpty);
-}
-
-function advance(wasEmpty) {
-  const w = curWord();
-  if (!w) return render();
-  const i = posIn(w, cur.x, cur.y);
-  if (settings.skip) {
-    const after = w.cells.slice(i + 1).find(isEmpty);
-    const before = w.cells.slice(0, i).find(isEmpty);
-    const target = after || before;
-    if (target) return select(target[0], target[1]);
-    if (wasEmpty) return nextWord(1); // just completed this word
-  }
-  if (i < w.cells.length - 1) return select(w.cells[i + 1][0], w.cells[i + 1][1]);
-  render();
+  apply(nav.enter(B, cells, cur, ch, settings.skip));
 }
 
 function backspace() {
@@ -424,20 +387,11 @@ function backspace() {
     rebus = rebus.slice(0, -1);
     return render();
   }
-  const c = cells[cur.y][cur.x];
-  if (c.v && !isLocked(c)) return setEntries([[cur.x, cur.y, '']]);
-  const w = curWord();
-  const i = w ? posIn(w, cur.x, cur.y) : -1;
-  if (i > 0) {
-    const [x, y] = w.cells[i - 1];
-    select(x, y);
-    if (!isLocked(cells[y][x]) && cells[y][x].v) setEntries([[x, y, '']]);
-  }
+  apply(nav.backspace(B, cells, cur));
 }
 
 function clearCurrent() {
-  const c = cells[cur.y][cur.x];
-  if (canEdit() && c.v && !isLocked(c)) setEntries([[cur.x, cur.y, '']]);
+  if (canEdit()) apply(nav.clearSquare(cells, cur));
 }
 
 function toggleRebus() {
@@ -455,11 +409,8 @@ function toggleRebus() {
 function commitRebus(move) {
   const value = rebus;
   rebus = null;
-  const c = cells[cur.y][cur.x];
-  const wasEmpty = !c.v;
-  if (value !== c.v && !isLocked(c)) setEntries([[cur.x, cur.y, value]]);
-  if (move && value) advance(wasEmpty);
-  else render();
+  apply(nav.enter(B, cells, cur, value, settings.skip, move));
+  render();
 }
 
 function setEntries(list) {
