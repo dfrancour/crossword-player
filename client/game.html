@@ -17,39 +17,54 @@
 <link rel="modulepreload" href="/core/format.mjs">
 </head>
 <body data-phase="connecting">
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-clues" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+</svg>
 <div class="app">
   <header class="topbar">
-    <a class="back" href="/" aria-label="Home">&lsaquo;</a>
+    <a class="back" href="/" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></a>
     <div class="titles">
       <div class="title" id="title">Loading…</div>
       <div class="byline" id="byline"></div>
     </div>
-    <div class="players" id="players"></div>
-    <button class="btn quiet timer play-only" id="timer" type="button" title="Pause">0:00</button>
+    <div class="people">
+      <div class="players" id="players"></div>
+      <button class="invite play-only" type="button" id="invite-btn" title="Copy invite link" aria-label="Copy invite link"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </div>
+    <button class="timer play-only" id="timer" type="button" title="Pause"><svg class="icon pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon play" aria-hidden="true"><use href="#i-play"/></svg><span id="clock">0:00</span></button>
     <div class="tools">
       <div class="menu-wrap play-only">
-        <button class="btn" type="button" data-menu="check-menu"><span class="label-long">Check</span><span class="label-short">Chk</span></button>
-        <div class="menu" id="check-menu" hidden>
-          <button type="button" data-act="check" data-scope="square">Check square</button>
-          <button type="button" data-act="check" data-scope="word">Check word</button>
-          <button type="button" data-act="check" data-scope="puzzle">Check puzzle</button>
+        <button class="tool" type="button" data-menu="help-menu" title="Check and reveal" aria-label="Check and reveal"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Help</span><svg class="icon caret" aria-hidden="true"><use href="#i-caret"/></svg></button>
+        <div class="menu help-menu" id="help-menu" hidden>
+          <div class="help-grid">
+            <span>Check</span>
+            <button type="button" data-act="check" data-scope="square" aria-label="Check square">Square</button>
+            <button type="button" data-act="check" data-scope="word" aria-label="Check word">Word</button>
+            <button type="button" data-act="check" data-scope="puzzle" aria-label="Check puzzle">Puzzle</button>
+            <span>Reveal</span>
+            <button type="button" data-act="reveal" data-scope="square" aria-label="Reveal square">Square</button>
+            <button type="button" data-act="reveal" data-scope="word" aria-label="Reveal word">Word</button>
+            <button type="button" class="danger" data-act="reveal" data-scope="puzzle" aria-label="Reveal puzzle" data-confirm="Reveal the whole puzzle for everyone?">Puzzle…</button>
+          </div>
           <div class="sep"></div>
-          <label><input type="checkbox" id="opt-autocheck"> Autocheck</label>
+          <label>Autocheck <input type="checkbox" id="opt-autocheck"></label>
         </div>
       </div>
-      <div class="menu-wrap play-only">
-        <button class="btn" type="button" data-menu="reveal-menu"><span class="label-long">Reveal</span><span class="label-short">Rvl</span></button>
-        <div class="menu" id="reveal-menu" hidden>
-          <button type="button" data-act="reveal" data-scope="square">Reveal square</button>
-          <button type="button" data-act="reveal" data-scope="word">Reveal word</button>
-          <button type="button" data-act="reveal" data-scope="puzzle" data-confirm="Reveal the whole puzzle for everyone?">Reveal puzzle</button>
-        </div>
-      </div>
+      <button class="tool clues-btn play-only" type="button" id="clues-btn" title="Clues" aria-label="Clues"><svg class="icon" aria-hidden="true"><use href="#i-clues"/></svg><span class="label">Clues</span></button>
+      <button class="tool chat-btn" type="button" id="chat-btn" title="Chat" aria-label="Chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span class="label">Chat</span><span class="unread" id="unread" hidden></span></button>
       <div class="menu-wrap">
-        <button class="btn" type="button" data-menu="more-menu" aria-label="More">&middot;&middot;&middot;</button>
+        <button class="tool" type="button" data-menu="more-menu" title="More" aria-label="More"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
         <div class="menu" id="more-menu" hidden>
-          <button type="button" class="narrow-only" data-act="invite">Copy invite link</button>
-          <div class="sep narrow-only"></div>
+          <button type="button" class="narrow-only play-only" data-act="invite">Copy invite link</button>
+          <div class="sep narrow-only play-only"></div>
           <button type="button" data-act="clear" data-scope="word">Clear word</button>
           <button type="button" data-act="clear" data-scope="incorrect">Clear incorrect</button>
           <button type="button" data-act="clear" data-scope="puzzle" data-confirm="Clear every square for everyone?">Clear puzzle</button>
@@ -57,16 +72,13 @@
           <div class="sep"></div>
           <button type="button" data-act="rebus">Rebus <kbd>Esc</kbd><small>Several letters in one square</small></button>
           <div class="sep"></div>
-          <label><input type="checkbox" id="opt-skip" checked> Skip filled squares</label>
-          <label><input type="checkbox" id="opt-colors"> Color letters by player</label>
-          <label><input type="checkbox" id="opt-kbd"> On-screen keyboard</label>
+          <label>Skip filled squares <input type="checkbox" id="opt-skip" checked></label>
+          <label>Color letters by player <input type="checkbox" id="opt-colors"></label>
+          <label>On-screen keyboard <input type="checkbox" id="opt-kbd"></label>
           <div class="sep"></div>
           <button type="button" data-act="theme">Theme: <span id="theme-name">System</span></button>
         </div>
       </div>
-      <button class="btn wide-only play-only" type="button" id="invite-btn">Invite</button>
-      <button class="btn clues-btn play-only" type="button" id="clues-btn">Clues</button>
-      <button class="btn chat-btn" type="button" id="chat-btn">Chat<span class="badge" id="unread" hidden>0</span></button>
     </div>
   </header>
 

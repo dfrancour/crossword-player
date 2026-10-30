@@ -214,19 +214,67 @@ a.row-link:hover { background: var(--hover); }
 .topbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 8px max(12px, env(safe-area-inset-left, 0px));
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   min-width: 0;
 }
-.topbar .back { text-decoration: none; color: var(--muted); padding: 4px 6px; font-size: 1.2rem; line-height: 1; }
+.icon {
+  width: 18px; height: 18px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.topbar .back { display: grid; place-items: center; width: 28px; height: 34px; margin-left: -6px; border-radius: var(--radius); color: var(--muted); }
+.topbar .back:hover { background: var(--hover); color: var(--ink); }
 .topbar .titles { min-width: 0; flex: 1; }
 .topbar .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .byline { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.timer { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 4.5em; text-align: center; }
-.tools { display: flex; gap: 4px; flex-wrap: nowrap; }
-.players { display: flex; gap: 2px; }
+/* The timer is a pill that pauses and resumes. */
+.timer {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 5.2em; height: 30px; padding: 0 10px;
+  border: 0; border-radius: 999px; background: var(--hover); cursor: pointer;
+  font-weight: 600; font-variant-numeric: tabular-nums;
+  transition: background-color 150ms;
+}
+.timer:hover { background: var(--border); }
+.timer .icon { width: 12px; height: 12px; color: var(--muted); stroke-width: 2.5; }
+.timer .play { fill: currentColor; }
+.timer .play, [data-phase="paused"] .timer .pause { display: none; }
+[data-phase="paused"] .timer .play { display: block; }
+
+/* Status (who's here, the time) sits left of a divider, actions right. */
+.tools { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; padding-left: 8px; border-left: 1px solid var(--border); }
+.tool {
+  position: relative;
+  display: flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 10px;
+  border: 0; border-radius: var(--radius); background: transparent; cursor: pointer;
+  font-weight: 500; white-space: nowrap;
+  transition: background-color 150ms;
+}
+.tool:hover, .tool[aria-expanded="true"] { background: var(--hover); }
+.tool .caret { width: 14px; height: 14px; margin-left: -2px; color: var(--muted); }
+.unread {
+  position: absolute; top: 5px; left: 22px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--wrong); box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* Everyone here as overlapping badges, then a dashed one that invites more. */
+.people { display: flex; align-items: center; }
+.players { display: flex; }
+.players .dot { box-shadow: 0 0 0 2px var(--surface); }
+.players .dot + .dot { margin-left: -5px; }
+.invite {
+  display: grid; place-items: center;
+  width: 24px; height: 24px; margin-left: 3px; padding: 0;
+  border: 1.5px dashed var(--border); border-radius: 50%; background: transparent;
+  color: var(--muted); cursor: pointer;
+  transition: border-color 150ms, color 150ms;
+}
+.invite:hover { border-color: var(--accent); color: var(--accent); }
+.invite .icon { width: 13px; height: 13px; stroke-width: 2.5; }
 .dot {
   width: 24px; height: 24px; border-radius: 50%;
   display: grid; place-items: center;
@@ -236,12 +284,6 @@ a.row-link:hover { background: var(--hover); }
 /* The player's own badge changes their name. */
 button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outline-offset: 1px; }
-.chat-btn { position: relative; }
-.badge {
-  position: absolute; top: -6px; right: -6px;
-  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
-  background: var(--wrong); color: #fff; font-size: 0.7rem; display: grid; place-items: center;
-}
 
 .main {
   display: grid;
@@ -567,7 +609,35 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .menu button small { display: block; color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
 @media (pointer: coarse) { .menu kbd { display: none; } }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
-.menu label { display: flex; gap: 8px; align-items: center; padding: 8px 10px; cursor: pointer; }
+.menu label { display: flex; gap: 16px; white-space: nowrap; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.menu label:hover { background: var(--hover); }
+/* Settings in menus are switches. */
+.menu input[type="checkbox"] {
+  appearance: none; flex: none; margin: 0; cursor: pointer;
+  position: relative; width: 32px; height: 18px; border-radius: 9px;
+  background: var(--border); transition: background-color 150ms;
+}
+.menu input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.25);
+  transition: transform 150ms;
+}
+.menu input[type="checkbox"]:checked { background: var(--accent); }
+.menu input[type="checkbox"]:checked::after { transform: translateX(14px); }
+
+/* Check and reveal, by square, word or puzzle. */
+.help-menu { min-width: 270px; padding: 10px 12px; }
+.help-menu label { padding: 4px 0 2px; }
+.help-menu label:hover { background: none; }
+.help-grid { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 5px 5px; align-items: center; }
+.help-grid > span { font-weight: 600; font-size: 0.9rem; padding-right: 6px; }
+.menu .help-grid button {
+  text-align: center; padding: 7px 4px; font-size: 0.9rem;
+  border: 1px solid var(--border); border-radius: 6px;
+}
+.menu .help-grid button.danger { color: var(--wrong); }
+.help-menu .sep { margin: 10px 0 6px; }
 
 .sheet {
   position: fixed; z-index: 40; right: 0; top: 0; bottom: 0;
@@ -632,13 +702,19 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 /* phones: compact tool labels */
 @media (max-width: 559px) {
-  .tools .label-long, .wide-only { display: none; }
-  .topbar { gap: 4px; }
-  .topbar .btn { padding: 6px 7px; }
-  .players { display: none; }
+  .topbar { gap: 4px; padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px)); }
+  .people { display: none; }
+  .tools { padding-left: 0; border-left: 0; gap: 0; }
+  .timer { min-width: 0; padding: 0 9px; }
+  .timer .icon { display: none !important; }
 }
 @media (min-width: 560px) {
-  .tools .label-short, .narrow-only { display: none; }
+  .narrow-only { display: none; }
+}
+/* Icons alone until there's room for their names. */
+@media (max-width: 759px) {
+  .tool { padding: 0; width: 34px; justify-content: center; }
+  .tool .label, .tool .caret { display: none; }
 }
 
 /* wide screens: board beside clue columns */

@@ -252,6 +252,7 @@ function wireUi() {
     for (const m of document.querySelectorAll('.menu')) {
       if (opener && m.id === opener.dataset.menu) m.hidden = !m.hidden;
       else if (!m.contains(e.target)) m.hidden = true;
+      document.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', !m.hidden);
     }
   });
   for (const b of document.querySelectorAll('.menu [data-act]')) {
@@ -854,7 +855,7 @@ function initials(name) {
 function tickClock() {
   const ms = clock.ms + (clock.running ? performance.now() - clock.at : 0);
   const text = fmtTime(Math.floor(ms / 1000));
-  if ($('timer').textContent !== text) $('timer').textContent = text;
+  if ($('clock').textContent !== text) $('clock').textContent = text;
 }
 
 // The home page lists this browser's rooms with their progress. Each write
@@ -901,9 +902,10 @@ function addChat(m, live) {
   }
 }
 
+// A dot on the chat button; the count is for screen readers.
 function updateUnread() {
   $('unread').hidden = unread === 0;
-  $('unread').textContent = unread > 9 ? '9+' : String(unread);
+  $('chat-btn').setAttribute('aria-label', unread ? `Chat, ${unread} unread` : 'Chat');
 }
 
 // ---------- dialogs ----------
