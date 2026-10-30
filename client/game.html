@@ -93,23 +93,20 @@
     </div>
     <section class="lobby" id="lobby" aria-labelledby="lobby-title" hidden>
       <div class="lobby-card">
-        <div>
+        <header class="lobby-head">
           <h2 id="lobby-title">Get your group together</h2>
-          <p>Send this link to the people you’re solving with. The grid, the clues and the timer stay hidden until someone starts.</p>
-        </div>
-        <div class="link-row">
+          <p>Send this link to the people you’re solving with. The puzzle stays hidden until someone starts it for everyone.</p>
+        </header>
+        <div class="link-field">
           <input id="lobby-link" readonly aria-label="Invite link">
-          <button class="btn" type="button" id="lobby-copy">Copy</button>
-          <button class="btn" type="button" id="lobby-share" hidden>Share</button>
+          <button type="button" id="lobby-copy">Copy</button>
+          <button type="button" id="lobby-share" hidden>Share</button>
         </div>
-        <div>
+        <div class="room">
           <h3>In the room <span id="seat-count"></span></h3>
           <ul class="seats" id="seats"></ul>
         </div>
-        <div class="lobby-go">
-          <button class="btn primary" type="button" id="start">Start puzzle</button>
-          <p>Starts the puzzle for everyone in the room.</p>
-        </div>
+        <button class="btn primary start" type="button" id="start">Start puzzle</button>
       </div>
     </section>
   </main>

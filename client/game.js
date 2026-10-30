@@ -215,7 +215,7 @@ function wireUi() {
   $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
   // lobby
-  $('lobby-link').value = inviteUrl;
+  $('lobby-link').value = inviteUrl.replace(/^https?:\/\//, '');
   $('lobby-link').addEventListener('focus', (e) => e.target.select());
   $('lobby-copy').addEventListener('click', invite);
   if (navigator.share) {
@@ -756,26 +756,31 @@ function renderSeats() {
     const li = document.createElement('li');
     const d = document.createElement('span');
     d.className = 'dot';
-    if (p?.you) {
+    const name = document.createElement('span');
+    name.className = 'name';
+    if (p) {
       d.style.setProperty('--pc', p.color);
       d.textContent = initials(p.name);
-      const b = badge('span', p);
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = `${p.name} (you)`;
-      const edit = document.createElement('span');
-      edit.className = 'edit';
-      edit.textContent = 'Change';
-      b.append(d, name, edit);
-      li.className = 'me';
-      li.append(b);
-    } else if (p) {
-      d.style.setProperty('--pc', p.color);
-      d.textContent = initials(p.name);
-      li.append(d, p.name);
+      name.textContent = p.name;
     } else {
       li.className = 'open';
-      li.append(d, 'Waiting for others…');
+      name.textContent = 'Waiting…';
+    }
+    if (p?.you) {
+      // A pencil on their own badge says the name can be changed.
+      const edit = document.createElement('span');
+      edit.className = 'edit';
+      d.append(edit);
+      const you = document.createElement('span');
+      you.className = 'you';
+      you.textContent = 'You';
+      const b = badge('span', p);
+      b.append(d, name, you);
+      li.className = 'me';
+      li.append(b);
+    } else {
+      if (p) li.title = p.name;
+      li.append(d, name);
     }
     seats.push(li);
   }

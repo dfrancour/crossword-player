@@ -401,44 +401,77 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   overflow-y: auto;
 }
 .lobby-card {
-  width: min(480px, 100%);
-  display: grid; gap: 22px;
-  padding: 24px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  width: min(460px, 100%);
+  display: grid; gap: 24px;
+  padding: 32px 28px 28px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.04), 0 12px 32px -12px oklch(18% 0.008 220 / 0.12);
 }
-.lobby h2 { margin: 0 0 6px; font-size: 1.3rem; text-wrap: balance; }
+.lobby h2 { margin: 0 0 8px; font-size: 1.4rem; letter-spacing: -0.01em; text-wrap: balance; }
 .lobby h3 {
   margin: 0 0 8px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
 }
-.lobby h3 span { margin-left: 6px; letter-spacing: normal; text-transform: none; font-weight: 500; }
 .lobby p { margin: 0; color: var(--muted); text-wrap: pretty; }
-.link-row { display: flex; gap: 6px; }
-.link-row input {
-  flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink);
-  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+.lobby-head { text-align: center; }
+.lobby-head p { max-width: 34ch; margin-inline: auto; }
+
+/* The invite link and its buttons sit in one field. */
+.link-field {
+  display: flex; align-items: center;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
 }
-.seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.seats li {
-  display: flex; align-items: center; gap: 10px; min-width: 0;
-  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius);
-  font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.link-field:focus-within { border-color: var(--accent); }
+.link-field input {
+  flex: 1; min-width: 0; padding: 11px 12px;
+  border: 0; background: none; outline: none;
+  font: inherit; font-size: 16px; color: var(--muted); text-overflow: ellipsis;
 }
-.seats .dot { width: 28px; height: 28px; flex: none; font-size: 0.75rem; }
-.seats li.open { border-style: dashed; color: var(--muted); font-weight: 400; }
-.seats li.open .dot { background: transparent; border: 1.5px dashed var(--border); }
-.seats li.me { padding: 0; }
+.link-field input:focus { color: var(--ink); }
+.link-field button {
+  flex: none; align-self: stretch; padding: 0 14px;
+  border: 0; border-left: 1px solid var(--border); background: none;
+  font: inherit; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.link-field button:hover { background: var(--hover); }
+.link-field button:last-child { border-radius: 0 9px 9px 0; }
+
+/* Everyone in the room as a row of badges, then an open seat. */
+.room { display: grid; gap: 14px; }
+.room h3 { margin: 0; text-align: center; }
+.room h3 span { margin-left: 4px; letter-spacing: normal; text-transform: none; font-weight: 500; }
+.seats {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 4px;
+}
+.seats li, .seats li.me button {
+  display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0;
+}
+.seats li { width: 72px; }
 .seats li.me button {
-  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
-  padding: 8px 10px; border: 0; border-radius: inherit; background: none;
-  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  width: 100%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer;
 }
-.seats li.me button:hover { background: var(--hover); }
-.seats li.me .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.seats li.me .edit { margin-left: auto; color: var(--accent); font-size: 0.85rem; font-weight: 500; }
-.lobby-go { display: grid; gap: 8px; justify-items: center; text-align: center; }
-.lobby-go .btn { width: 100%; padding: 12px 20px; font-size: 1.05rem; }
-.lobby-go p { font-size: 0.85rem; }
+.seats .dot { position: relative; width: 44px; height: 44px; font-size: 0.95rem; }
+.seats .name {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.85rem; font-weight: 600;
+}
+.seats .you { margin-top: -6px; font-size: 0.75rem; color: var(--muted); }
+.seats li.me button:hover .dot, .seats li.me button:focus-visible .dot { outline: 2px solid var(--pc); outline-offset: 2px; }
+.seats li.me button:focus-visible { outline: none; }
+.seats .edit {
+  position: absolute; right: -3px; bottom: -3px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--border);
+}
+.seats .edit::before {
+  content: ""; position: absolute; inset: 4px; background: var(--ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.seats li.open .dot { background: transparent; border: 1.5px dashed color-mix(in oklch, var(--muted) 55%, transparent); }
+.seats li.open .name { color: var(--muted); font-weight: 400; }
+.lobby .start { padding: 13px 20px; font-size: 1.05rem; border-radius: 10px; }
 
 /* clue lists */
 .clues {
@@ -582,6 +615,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .flag { transition: left 140ms ease-out, top 140ms ease-out; animation: pop 180ms ease-out; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   .card-status.live i { animation: breathe 2.4s ease-in-out infinite; }
+  .seats li.open .dot { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
   @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 }
