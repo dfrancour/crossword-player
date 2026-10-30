@@ -178,6 +178,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   c.send({ t: 'set', seq: 1, cells: [[2, 0, 'T']] });
   const done = await c.until((m) => m.t === 'state' && m.solved);
   assert.equal(done.solved.revealedSquares, 1);
+  assert.equal(done.solved.revealed.length, 1);
   assert.equal(typeof done.solved.seconds, 'number');
   c.ws.close();
   await c.closed;

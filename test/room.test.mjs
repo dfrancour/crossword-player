@@ -75,6 +75,7 @@ test('solving stops the clock and records the time and reveals', async () => {
   type(room, a, ALL.filter(([x, y]) => !(x === 1 && y === 0)), 1);
   assert.ok(room.solved);
   assert.equal(room.solved.revealedSquares, 1);
+  assert.deepEqual(room.solved.revealed, [[1, 0]]);
   assert.equal(typeof room.solved.seconds, 'number');
   assert.equal(room.runningSince, null);
   type(room, a, [[0, 0, '']], 2);

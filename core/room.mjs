@@ -347,9 +347,8 @@ export class Room {
     if (full && correct) {
       this.updateClock();
       const seconds = Math.floor(this.elapsed() / 1000);
-      let revealedSquares = 0;
-      for (const [x, y] of this.allCells()) if (this.cells[y][x].o === REVEALED) revealedSquares++;
-      this.solved = { at: this.now(), seconds, revealedSquares };
+      const revealed = this.allCells().filter(([x, y]) => this.cells[y][x].o === REVEALED);
+      this.solved = { at: this.now(), seconds, revealedSquares: revealed.length, revealed };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
