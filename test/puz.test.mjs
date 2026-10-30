@@ -5,7 +5,7 @@ import { validatePuzzle } from '../core/format.mjs';
 
 // Builds a .puz file. rows: strings with '.' for blocks; rebus: { "x,y": "WORD" };
 // circles: [[x, y]]; key: lock the solution with this 4-digit key.
-function makePuz({ rows, clues, title = 'T', author = 'A', copyright = '', rebus = {}, circles = [], key = null, version = '1.3', kind = 1 }) {
+function makePuz({ rows, clues, title = 'T', author = 'A', copyright = '', notes = '', rebus = {}, circles = [], key = null, version = '1.3', kind = 1 }) {
   const w = rows[0].length, h = rows.length;
   let sol = rows.join('');
   const realChecksum = checksum(columnMajorLetters(sol, w, h).map((c) => c.charCodeAt(0)));
@@ -20,7 +20,7 @@ function makePuz({ rows, clues, title = 'T', author = 'A', copyright = '', rebus
   header[0x30] = kind & 0xff; header[0x31] = kind >> 8;
   if (key) header[0x32] = 4;
   const bytes = [...header, ...[...sol].map((c) => c.charCodeAt(0)), ...[...sol].map((c) => (c === '.' ? 0x2e : 0x2d))];
-  for (const s of [title, author, copyright, ...clues, '']) bytes.push(...enc(s), 0);
+  for (const s of [title, author, copyright, ...clues, notes]) bytes.push(...enc(s), 0);
   const section = (name, data) => {
     bytes.push(...[...name].map((c) => c.charCodeAt(0)), data.length & 0xff, data.length >> 8, 0, 0, ...data, 0);
   };
@@ -74,6 +74,14 @@ test('parses grid, numbering, clues and metadata', () => {
     '1a Pet', '1d Poem', '2d Net', '3d Bovine', '4a Dawn', '5a Wager',
   ]);
   assert.deepEqual(p.words[1].cells, [[0, 0], [0, 1], [0, 2]]);
+});
+
+test('keeps the notepad', () => {
+  const clues = ['Pet', 'Poem', 'Net', 'Bovine', 'Dawn', 'Wager'];
+  const p = parsePuz(makePuz({ rows: ['CAT', 'ODE', 'WEB'], clues, notes: 'Some squares\r\nhold a word. ' }).buffer);
+  assert.doesNotThrow(() => validatePuzzle(p));
+  assert.equal(p.notes, 'Some squares\nhold a word.');
+  assert.equal(parsePuz(makePuz({ rows: ['CAT', 'ODE', 'WEB'], clues }).buffer).notes, '');
 });
 
 test('blocks, rebus squares and circles', () => {

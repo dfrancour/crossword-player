@@ -49,15 +49,16 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 
 ```
 { format: 1, title, author, copyright, w, h,
+  notes,                                   # optional; shown to solvers as plain text
   solution: [[answer or null]],            # row-major; null = block; A-Z/0-9, 1-8 chars
   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
   preRevealed: [[x, y]],
   words: [{ i, dir, num, clue, cells, linked }] }
 ```
 
-The `.puz` reader handles rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
+The `.puz` reader handles the notepad, rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
 
-The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, and the intro and notes (joined into one note). Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
 
 Neither reader supports diagramless puzzles.
 

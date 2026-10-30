@@ -2,11 +2,12 @@
 // Runs in the browser; the server only sees the resulting JSON, which it
 // validates.
 //
-// Supports rebus squares (GRBS/RTBL), circled squares (GEXT) and scrambled
-// ("locked") solutions, which are unlocked by trying every 4-digit key.
+// Supports the notepad, rebus squares (GRBS/RTBL), circled squares (GEXT) and
+// scrambled ("locked") solutions, which are unlocked by trying every 4-digit
+// key.
 // File checksums are not checked: many real files have wrong ones.
 
-import { MAX_SIZE } from '../core/format.mjs';
+import { MAX_SIZE, NOTES_TEXT } from '../core/format.mjs';
 
 const MAGIC = 'ACROSS&DOWN\0';
 const DOT = 0x2e; // '.', a block
@@ -42,7 +43,7 @@ export function parsePuz(input) {
   };
   const title = readString(), author = readString(), copyright = readString();
   const clues = Array.from({ length: clueCount }, readString);
-  if (b.indexOf(0, pos) >= 0) readString(); // notes (unused)
+  const notes = b.indexOf(0, pos) >= 0 ? readString().replace(/\r\n?/g, '\n') : '';
   const ext = readExtensions(b, pos);
 
   if (scrambled) grid = unlock(grid, w, h, u16(0x1e));
@@ -71,6 +72,7 @@ export function parsePuz(input) {
     title: title || 'Untitled',
     author,
     copyright,
+    notes: notes.slice(0, NOTES_TEXT),
     w, h,
     solution,
     styles,

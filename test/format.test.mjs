@@ -35,6 +35,8 @@ test('rejects malformed grids and words', () => {
   rejects((p) => { p.words[1].i = 5; }, /i = 1/);
   rejects((p) => { p.words[1].linked = [9]; }, /linked/);
   rejects((p) => { p.preRevealed = [[1, 1]]; }, /preRevealed/);
+  rejects((p) => { p.notes = 5; }, /notes/);
+  rejects((p) => { p.notes = 'x'.repeat(2001); }, /notes/);
 });
 
 test('style colors are limited to plain color syntax', () => {
@@ -56,11 +58,18 @@ test('the public view has no answers', () => {
   assert.ok(!JSON.stringify(pub).includes('"CAT"'));
 });
 
+test('notes are optional, and rooms stored without them show none', () => {
+  assert.equal(cleanPuzzle(puzzle()).notes, '');
+  assert.equal(publicPuzzle(puzzle()).notes, '');
+  assert.equal(publicPuzzle({ ...puzzle(), notes: 'Hi' }).notes, 'Hi');
+});
+
 test('cleanPuzzle keeps only format fields', () => {
-  const p = { ...puzzle(), id: 'x', notes: 'secret', extra: {} };
+  const p = { ...puzzle(), id: 'x', notes: 'A note', extra: {} };
   p.words[0].extra = 1;
   const c = cleanPuzzle(p);
-  assert.deepEqual(Object.keys(c).sort(), ['author', 'copyright', 'format', 'h', 'preRevealed', 'solution', 'styles', 'title', 'w', 'words']);
+  assert.deepEqual(Object.keys(c).sort(), ['author', 'copyright', 'format', 'h', 'notes', 'preRevealed', 'solution', 'styles', 'title', 'w', 'words']);
+  assert.equal(c.notes, 'A note');
   assert.equal(c.words[0].extra, undefined);
   assert.doesNotThrow(() => validatePuzzle(c));
 });

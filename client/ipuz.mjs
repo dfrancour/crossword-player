@@ -3,11 +3,12 @@
 // JSON, which it validates.
 //
 // Supports blocks, omitted squares, rebus answers, given letters, circles,
-// shading, bars, linked ("continued") and cross-referenced clues, and
-// enumerations. Other kinds of ipuz puzzle, diagramless crosswords and
-// directions other than across and down aren't supported.
+// shading, bars, linked ("continued") and cross-referenced clues,
+// enumerations, and the intro and notes shown to solvers. Other kinds of ipuz
+// puzzle, diagramless crosswords and directions other than across and down
+// aren't supported.
 
-import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NUM_TEXT, SHORT_TEXT } from '../core/format.mjs';
+import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from '../core/format.mjs';
 
 const DIRS = ['across', 'down'];
 
@@ -87,6 +88,7 @@ export function parseIpuz(text) {
     title: plain(data.title).slice(0, SHORT_TEXT) || 'Untitled',
     author: plain(data.author).slice(0, SHORT_TEXT),
     copyright: plain(data.copyright).slice(0, SHORT_TEXT),
+    notes: [data.intro, data.notes].map(paragraphs).filter(Boolean).join('\n\n').slice(0, NOTES_TEXT),
     w, h,
     solution,
     styles,
@@ -207,6 +209,11 @@ function readClue(entry) {
   if (typeof entry === 'string') return { clue: entry };
   if (Array.isArray(entry)) return { number: entry[0], clue: entry[1] };
   return entry && typeof entry === 'object' ? entry : { clue: '' };
+}
+
+// Notes are shown as plain text, keeping their line breaks.
+function paragraphs(v) {
+  return plain(String(v ?? '').replace(/\r\n?/g, '\n').replace(/<br\s*\/?>|<\/p>/gi, '\n'));
 }
 
 // Clues keep simple HTML (the player renders it as text); titles and bylines

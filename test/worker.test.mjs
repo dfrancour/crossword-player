@@ -100,7 +100,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   // Only valid puzzles make rooms.
   assert.equal((await createRoom(w.base, { ...puzzle, solution: [['<', 'A', 'T']] })).status, 400);
   assert.equal((await createRoom(w.base, 'not json')).status, 400);
-  const res = await createRoom(w.base, { ...puzzle, notes: 'dropped', id: 'whatever' });
+  const res = await createRoom(w.base, { ...puzzle, notes: 'Hello', extra: 'dropped', id: 'whatever' });
   assert.equal(res.status, 201);
   const { roomId } = await res.json();
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
@@ -128,7 +128,8 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.equal(pub.title, 'Test');
   assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).headers.get('cache-control'), 'no-store');
   assert.equal(pub.solution, undefined);
-  assert.equal(pub.notes, undefined);
+  assert.equal(pub.notes, 'Hello');
+  assert.equal(pub.extra, undefined);
   assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
   assert.equal((await fetch(`${w.base}/api/room/short`)).status, 404);
 

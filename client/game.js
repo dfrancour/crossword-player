@@ -73,6 +73,10 @@ async function init() {
   document.title = P.title;
   $('title').textContent = P.title;
   $('byline').textContent = [P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+  for (const el of document.querySelectorAll('.note')) {
+    el.hidden = !P.notes;
+    el.querySelector('p').textContent = P.notes ?? '';
+  }
   saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, gone: false, seenAt: Date.now() });
   doneShownFor = saved.doneShown ?? null;
 

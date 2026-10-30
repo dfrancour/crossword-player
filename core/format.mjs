@@ -3,6 +3,7 @@
 //
 // {
 //   format: 1, title, author, copyright,
+//   notes,                          optional; the constructor's note to solvers, plain text
 //   w, h,
 //   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
 //                                   (more than one = rebus square)
@@ -20,6 +21,7 @@ const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s
 export const SHORT_TEXT = 300;     // title, author, copyright
 export const CLUE_TEXT = 2000;
 export const NUM_TEXT = 8;         // a clue's number or label
+export const NOTES_TEXT = 2000;
 
 // Throws an Error naming the first problem; returns the puzzle when it's valid.
 export function validatePuzzle(p) {
@@ -32,6 +34,7 @@ export function validatePuzzle(p) {
   if (!p || typeof p !== 'object') fail('not an object');
   if (p.format !== FORMAT) fail(`format must be ${FORMAT}`);
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
+  if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
 
   const { w, h } = p;
   if (!isInt(w, 1, MAX_SIZE) || !isInt(h, 1, MAX_SIZE)) fail(`w and h must be integers from 1 to ${MAX_SIZE}`);
@@ -79,16 +82,17 @@ export function validatePuzzle(p) {
 // Only the fields a room needs, so nothing else from an upload is stored.
 export function cleanPuzzle(p) {
   return {
-    format: FORMAT, title: p.title, author: p.author, copyright: p.copyright,
+    format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
     words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }
 
-// What players' browsers get: everything but the answers.
+// What players' browsers get: everything but the answers. Rooms made before
+// notes existed have none.
 export function publicPuzzle(p) {
   return {
-    title: p.title, author: p.author, copyright: p.copyright,
+    title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     w: p.w, h: p.h,
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,

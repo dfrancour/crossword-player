@@ -35,6 +35,12 @@ test('reads a plain crossword', () => {
   assert.equal(word(p, 'down', '3').clue, 'Pull');
 });
 
+test('joins the intro and notes as plain text', () => {
+  const p = parse(ipuz({ intro: '<p>Some squares hold <b>a word</b>.</p><p>Enjoy!</p>', notes: 'From the editor' }));
+  assert.equal(p.notes, 'Some squares hold a word.\nEnjoy!\n\nFrom the editor');
+  assert.equal(parse(ipuz()).notes, '');
+});
+
 test('accepts the version 1 ipuz(...) wrapper and lowercase or accented answers', () => {
   const src = ipuz({ solution: [['c', 'á', 'T'], ['A', '#', 'O'], ['B', 'E', { value: 'd' }]] });
   const p = validatePuzzle(parseIpuz(`ipuz(${JSON.stringify(src)})`));
