@@ -472,7 +472,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 .lobby-card {
   width: min(460px, 100%);
-  display: grid; gap: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px;
   padding: 32px 28px 28px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.04), 0 12px 32px -12px oklch(18% 0.008 220 / 0.12);
@@ -486,25 +486,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .lobby-head { text-align: center; }
 .lobby-head p { max-width: 34ch; margin-inline: auto; }
 
-/* The invite link and its buttons sit in one field. */
-.link-field {
-  display: flex; align-items: center;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
-}
-.link-field:focus-within { border-color: var(--accent); }
-.link-field input {
-  flex: 1; min-width: 0; padding: 11px 12px;
-  border: 0; background: none; outline: none;
-  font: inherit; font-size: 16px; color: var(--muted); text-overflow: ellipsis;
-}
-.link-field input:focus { color: var(--ink); }
-.link-field button {
-  flex: none; align-self: stretch; padding: 0 14px;
-  border: 0; border-left: 1px solid var(--border); background: none;
-  font: inherit; font-weight: 600; color: var(--accent); cursor: pointer;
-}
-.link-field button:hover { background: var(--hover); }
-.link-field button:last-child { border-radius: 0 9px 9px 0; }
+/* Copy and, where the browser can, share the invite side by side. */
+.invite-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.invite-actions .btn { padding: 11px 14px; border-radius: 10px; font-weight: 600; color: var(--accent); }
 
 /* Everyone in the room as a row of badges, then an open seat. */
 .room { display: grid; gap: 14px; }

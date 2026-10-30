@@ -230,8 +230,6 @@ function wireUi() {
   $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
   // lobby
-  $('lobby-link').value = inviteUrl.replace(/^https?:\/\//, '');
-  $('lobby-link').addEventListener('focus', (e) => e.target.select());
   $('lobby-copy').addEventListener('click', invite);
   if (navigator.share) {
     $('lobby-share').hidden = false;
