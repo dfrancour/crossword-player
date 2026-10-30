@@ -26,6 +26,8 @@
   <symbol id="i-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-clues" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
 </svg>
 <div class="app">
@@ -44,15 +46,14 @@
       <div class="menu-wrap play-only">
         <button class="tool" type="button" data-menu="help-menu" title="Check and reveal" aria-label="Check and reveal"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Help</span><svg class="icon caret" aria-hidden="true"><use href="#i-caret"/></svg></button>
         <div class="menu help-menu" id="help-menu" hidden>
-          <div class="help-grid">
-            <span>Check</span>
-            <button type="button" data-act="check" data-scope="square" aria-label="Check square">Square</button>
-            <button type="button" data-act="check" data-scope="word" aria-label="Check word">Word</button>
-            <button type="button" data-act="check" data-scope="puzzle" aria-label="Check puzzle">Puzzle</button>
-            <span>Reveal</span>
-            <button type="button" data-act="reveal" data-scope="square" aria-label="Reveal square">Square</button>
-            <button type="button" data-act="reveal" data-scope="word" aria-label="Reveal word">Word</button>
-            <button type="button" class="danger" data-act="reveal" data-scope="puzzle" aria-label="Reveal puzzle" data-confirm="Reveal the whole puzzle for everyone?">Puzzle…</button>
+          <div class="scope" role="radiogroup" aria-label="Scope">
+            <label><input type="radio" name="scope" value="square">Square</label>
+            <label><input type="radio" name="scope" value="word">Word</label>
+            <label><input type="radio" name="scope" value="puzzle">Puzzle</label>
+          </div>
+          <div class="help-acts">
+            <button type="button" id="check-btn" data-act="check"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check</button>
+            <button type="button" id="reveal-btn" data-act="reveal"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Reveal</button>
           </div>
           <div class="sep"></div>
           <label>Autocheck <input type="checkbox" id="opt-autocheck"></label>

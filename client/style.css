@@ -610,18 +610,24 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .menu input[type="checkbox"]:checked { background: var(--accent); }
 .menu input[type="checkbox"]:checked::after { transform: translateX(14px); }
 
-/* Check and reveal, by square, word or puzzle. */
-.help-menu { min-width: 270px; padding: 10px 12px; }
-.help-menu label { padding: 4px 0 2px; }
-.help-menu label:hover { background: none; }
-.help-grid { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 5px 5px; align-items: center; }
-.help-grid > span { font-weight: 600; font-size: 0.9rem; padding-right: 6px; }
-.menu .help-grid button {
-  text-align: center; padding: 7px 4px; font-size: 0.9rem;
-  border: 1px solid var(--border); border-radius: 6px;
+/* Check and reveal: pick a scope, then act on it. */
+.help-menu { min-width: 250px; padding: 10px; gap: 8px; }
+.scope { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 8px; background: var(--hover); }
+.menu .scope label { justify-content: center; padding: 5px 0; font-size: 0.9rem; color: var(--muted); }
+.menu .scope label:hover { background: none; color: inherit; }
+.menu .scope label:has(:checked) { background: var(--surface); color: inherit; font-weight: 600; box-shadow: 0 1px 2px oklch(0% 0 0 / 0.15); }
+.menu .scope label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.scope input { position: absolute; opacity: 0; pointer-events: none; }
+.help-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.menu .help-acts button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px; border: 1px solid var(--border); font-weight: 500;
 }
-.menu .help-grid button.danger { color: var(--wrong); }
-.help-menu .sep { margin: 10px 0 6px; }
+.menu .help-acts .icon { width: 16px; height: 16px; }
+.menu .help-acts button.danger { color: var(--wrong); }
+.help-menu > label { padding: 2px 2px 0; }
+.help-menu > label:hover { background: none; }
+.help-menu .sep { margin: 2px 0 0; }
 
 .sheet {
   position: fixed; z-index: 40; right: 0; top: 0; bottom: 0;

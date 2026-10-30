@@ -50,6 +50,7 @@ const settings = {
   colors: store.get('colors', false),
   kbd: store.get('kbd', null),          // null = automatic (touch screens)
   autocheck: store.get('autocheck', false),
+  scope: store.get('scope', 'word'),     // what Check and Reveal act on
   theme: store.get('theme', 'system'),
 };
 
@@ -274,6 +275,24 @@ function wireUi() {
   opt('opt-colors', 'colors', render);
   opt('opt-autocheck', 'autocheck', () => send({ t: 'settings', autocheck: settings.autocheck }));
   opt('opt-kbd', 'kbd', updateKeyboardVisibility);
+
+  // Check and Reveal share one Square / Word / Puzzle picker.
+  const setScope = (scope) => {
+    settings.scope = scope;
+    document.querySelector(`[name="scope"][value="${scope}"]`).checked = true;
+    for (const b of [$('check-btn'), $('reveal-btn')]) {
+      b.dataset.scope = scope;
+      b.setAttribute('aria-label', `${b.textContent} ${scope}`);
+    }
+    const all = scope === 'puzzle';
+    $('reveal-btn').classList.toggle('danger', all);
+    if (all) $('reveal-btn').dataset.confirm = 'Reveal the whole puzzle for everyone?';
+    else delete $('reveal-btn').dataset.confirm;
+  };
+  for (const r of document.querySelectorAll('[name="scope"]')) {
+    r.addEventListener('change', () => { setScope(r.value); store.set('scope', r.value); });
+  }
+  setScope(settings.scope);
   $('theme-name').textContent = cap(settings.theme);
 
   // sheets
