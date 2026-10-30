@@ -1,4 +1,4 @@
-/* Layout: one-screen app. Phones stack clue bar / board / keyboard; wide
+/* Layout: one-screen app. Phones stack board / clue bar / keyboard; wide
    screens put the board beside two scrolling clue columns. */
 :root {
   /* Palette from dfrancour.dev: cool neutrals, purple accent. */
@@ -291,17 +291,34 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
-.board-col { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.board-col {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "banner" "clue" "board";
+  min-height: 0; min-width: 0;
+}
+.board-col > .banner { grid-area: banner; }
+.board-col > .cluebar { grid-area: clue; }
+.board-col > .board-wrap { grid-area: board; }
 
+/* The bar is always two lines tall, so a clue that wraps doesn't move the
+   board. Longer clues get smaller type (data-fit), then scroll. */
 .cluebar {
+  --line: calc(1.02rem * 1.3);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  height: calc(2 * var(--line) + 12px);
   background: var(--word);
-  min-height: 3.2em;
 }
 .cluebar button { border: 0; background: transparent; padding: 8px 14px; font-size: 1.3rem; cursor: pointer; }
-.cluebar .text { padding: 6px 2px; font-family: var(--font-clue); font-size: 1.02rem; line-height: 1.3; cursor: pointer; }
+.cluebar .text {
+  max-height: calc(2 * var(--line)); overflow: hidden;
+  font-family: var(--font-clue); font-size: 1.02rem; line-height: 1.3; cursor: pointer;
+}
+.cluebar .text[data-fit="1"] { font-size: 0.92rem; line-height: 1.2; }
+.cluebar .text[data-fit="2"] { font-size: 0.8rem; line-height: 1.1; }
+.cluebar .text[data-fit="3"] { font-size: 0.8rem; line-height: 1.1; overflow-y: auto; }
 .cluebar .num { font-family: var(--font-ui); font-weight: 700; margin-right: 6px; }
 
 /* Typing goes into this input, out of sight over the board, so phone
@@ -705,6 +722,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 @media (max-width: 759px) {
   .tool { padding: 0; width: 34px; justify-content: center; }
   .tool .label, .tool .caret { display: none; }
+}
+
+/* Stacked: the clue sits under the board, just above the keyboard, with
+   the board resting on it. */
+@media (max-width: 899px) {
+  .board-col { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "banner" "board" "clue"; }
+  .board-wrap { place-items: end center; }
 }
 
 /* wide screens: board beside clue columns */

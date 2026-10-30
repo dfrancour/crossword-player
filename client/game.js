@@ -225,6 +225,8 @@ function wireUi() {
     });
   }
   $('cluebar').addEventListener('click', toggleDir);
+  // A narrower bar wraps the clue onto more lines.
+  new ResizeObserver(fitClue).observe($('cluebar').parentElement);
   $('prev-clue').addEventListener('click', () => nextWord(-1));
   $('next-clue').addEventListener('click', () => nextWord(1));
   $('timer').addEventListener('click', () => sendAction({ t: snap?.paused ? 'resume' : 'pause' }));
@@ -713,6 +715,7 @@ function renderClues(w) {
     num.className = 'num';
     num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
     $('cluebar').append(num, document.createTextNode(clueText(w.clue)));
+    fitClue();
     // What a screen reader says for the entry input.
     const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
     const here = cells[cur.y][cur.x]?.v || 'empty';
@@ -720,6 +723,15 @@ function renderClues(w) {
     scrollList(clueEls.get(w.i)[0]);
     if (cross) scrollList(clueEls.get(cross.i)[0]);
   }
+}
+
+// Steps the clue bar's type down until the clue fits in its two lines; 3
+// scrolls what still doesn't. Rounding and glyphs poking out of the line
+// can overflow by a pixel or two, so only a hidden line counts.
+function fitClue() {
+  const el = $('cluebar');
+  el.dataset.fit = 0;
+  for (let f = 1; f <= 3 && el.scrollHeight > el.clientHeight + 4; f++) el.dataset.fit = f;
 }
 
 function scrollList(li) {
