@@ -348,7 +348,35 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   pointer-events: none;
 }
 .cell .v.rebus { font-size: calc(100cqw / var(--w) * 0.3); letter-spacing: -0.02em; }
-.cell.rebus-edit .v { color: var(--accent); }
+/* Typing several letters into one square: a box over the square, big enough
+   to read, that grows sideways as letters go in. */
+.rebus-box {
+  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --pad: 3px;
+  position: absolute; z-index: 2; /* above the players' badges */
+  left: calc(var(--x) * (var(--sq) + 1px) - var(--pad));
+  top: calc(var(--y) * (var(--sq) + 1px) - var(--pad));
+  min-width: calc(var(--sq) + 2 * var(--pad));
+  height: calc(var(--sq) + 2 * var(--pad));
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 6px;
+  background: var(--sel); color: var(--ink);
+  border: 2px solid var(--accent); border-radius: 4px;
+  box-shadow: var(--shadow);
+  font: 600 clamp(15px, var(--sq) * 0.5, 26px) / 1 var(--font-grid);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rebus-box.from-right { left: auto; right: calc((var(--w) - 1 - var(--x)) * (var(--sq) + 1px) - var(--pad)); }
+.rebus-box::after { content: ""; width: 2px; height: 1.1em; margin-left: 1px; background: var(--accent); }
+.rebus-box .hint {
+  position: absolute; left: -2px; top: calc(100% + 4px);
+  padding: 3px 7px; border-radius: 4px;
+  background: var(--ink); color: var(--bg);
+  font: 500 0.75rem / 1.2 var(--font-ui);
+}
+.rebus-box.from-right .hint { left: auto; right: -2px; }
+.rebus-box.hint-up .hint { top: auto; bottom: calc(100% + 4px); }
 .cell.circle::before {
   content: ""; position: absolute; inset: 1px; border-radius: 50%;
   border: 1px solid var(--muted); pointer-events: none;
@@ -535,6 +563,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 .menu button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .menu button:hover { background: var(--hover); }
+.menu kbd { margin-left: 6px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font: 0.75rem var(--font-ui); }
+.menu button small { display: block; color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+@media (pointer: coarse) { .menu kbd { display: none; } }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
 .menu label { display: flex; gap: 8px; align-items: center; padding: 8px 10px; cursor: pointer; }
 
@@ -621,6 +652,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: rise 160ms ease-out; }
   .flag { transition: left 140ms ease-out, top 140ms ease-out; animation: pop 180ms ease-out; }
+  .rebus-box::after { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   .card-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   .seats li.open .dot { animation: breathe 2.4s ease-in-out infinite; }

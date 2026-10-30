@@ -135,6 +135,17 @@ function buildBoard() {
     }
     cellEls.push(row);
   }
+  // While typing several letters into one square, they show in a box over it.
+  const box = document.createElement('div');
+  box.className = 'rebus-box';
+  box.id = 'rebus-box';
+  box.hidden = true;
+  const text = document.createElement('span');
+  const hint = document.createElement('span');
+  hint.className = 'hint';
+  hint.textContent = 'Enter to finish';
+  box.append(text, hint);
+  board.append(box);
 }
 
 function clueText(html) {
@@ -234,7 +245,6 @@ function wireUi() {
   for (const id of ['players', 'seats', 'who']) {
     $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(); });
   }
-
 
   // menus
   document.addEventListener('click', (e) => {
@@ -643,14 +653,12 @@ function render() {
     const { el, v } = cellEls[y][x];
     const key = `${x},${y}`;
     const isCur = x === cur.x && y === cur.y;
-    const text = isCur && rebus !== null ? rebus : c.v;
-    if (v.textContent !== text) v.textContent = text;
-    v.classList.toggle('rebus', text.length > 1);
+    if (v.textContent !== c.v) v.textContent = c.v;
+    v.classList.toggle('rebus', c.v.length > 1);
     v.style.color = settings.colors && c.by && c.o !== 'revealed' ? c.by : '';
     el.classList.toggle('sel', isCur);
     el.classList.toggle('word', inWord.has(key) && !isCur);
     el.classList.toggle('linked', linked.has(key));
-    el.classList.toggle('rebus-edit', isCur && rebus !== null);
     el.classList.toggle('wrong', c.chk === 'wrong' || !!c.bad);
     el.classList.toggle('right', c.chk === 'right');
     el.classList.toggle('revealed', c.o === 'revealed');
@@ -661,6 +669,7 @@ function render() {
   }
 
   renderFlags();
+  renderRebus();
   renderClues(w);
   renderPlayers();
   $('paused').hidden = !snap?.paused;
@@ -823,6 +832,19 @@ function renderFlags() {
   for (const [id, el] of flagEls) {
     if (!live.has(id)) { el.remove(); flagEls.delete(id); }
   }
+}
+
+// The box grows away from the nearer edge of the grid, and its hint goes
+// above it on the bottom row.
+function renderRebus() {
+  const box = $('rebus-box');
+  box.hidden = rebus === null;
+  if (rebus === null) return;
+  box.firstChild.textContent = rebus;
+  box.style.setProperty('--x', cur.x);
+  box.style.setProperty('--y', cur.y);
+  box.classList.toggle('from-right', cur.x > (P.w - 1) / 2);
+  box.classList.toggle('hint-up', cur.y === P.h - 1);
 }
 
 function initials(name) {
