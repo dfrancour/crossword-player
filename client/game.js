@@ -71,7 +71,7 @@ async function init() {
   const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
   cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
 
-  document.title = P.title;
+  renderTitle('connecting');
   $('title').textContent = P.title;
   $('byline').textContent = [P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
   for (const el of document.querySelectorAll('.note')) {
@@ -653,6 +653,7 @@ function render() {
   document.body.dataset.phase = phase;
   $('lobby').hidden = phase !== 'lobby';
   if (phase === 'lobby') renderSeats();
+  renderTitle(phase);
   const w = curWord();
   const inWord = new Set(w ? w.cells.map(([x, y]) => `${x},${y}`) : []);
   const linked = new Set();
@@ -696,6 +697,18 @@ function render() {
   $('timer').title = snap?.paused ? 'Resume' : 'Pause';
   $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
   tickClock();
+}
+
+// The tab says where the room is at, so it can be watched from another tab:
+// a head count while friends gather, then whether the solve is paused or done.
+function renderTitle(phase) {
+  const n = snap?.players?.length ?? 0;
+  const status = phase === 'lobby' ? `${n} in lobby`
+    : snap?.solved ? 'Solved'
+    : phase === 'paused' ? 'Paused'
+    : '';
+  const title = [status, P.title].filter(Boolean).join(' · ') + ' – Crossword';
+  if (document.title !== title) document.title = title;
 }
 
 function renderClues(w) {
