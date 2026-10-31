@@ -707,7 +707,7 @@ function renderTitle(phase) {
     : snap?.solved ? 'Solved'
     : phase === 'paused' ? 'Paused'
     : '';
-  const title = [status, P.title].filter(Boolean).join(' · ');
+  const title = [status, P.title].filter(Boolean).join(' | ');
   if (document.title !== title) document.title = title;
 }
 
