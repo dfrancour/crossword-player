@@ -33,6 +33,8 @@ The deploy job uses the `CLOUDFLARE_API_TOKEN` secret of the repository's `produ
 
 To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 
+Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`. Without them, voice says it's unavailable. Deleting the token secret turns voice off for new joins. To try voice locally without a key, put `VOICE_DEV_DIRECT=1` in `.dev.vars`; never set it in production.
+
 ## Rooms
 
 - `POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute and `ROOMS_PER_ADDRESS_PER_DAY` (30) a day, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
@@ -41,6 +43,7 @@ To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 - Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history.
 - Changes are saved at most every 2 seconds, and right away when the last player leaves. After `ROOM_IDLE_SECONDS` (7 days) with nobody connected, a room deletes everything it stored; a room nobody ever joined goes after `UNJOINED_ROOM_SECONDS` (1 day).
 - Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are handed back to the sender, unsent).
+- Voice chat is opt-in per player and peer to peer: browsers in voice connect to each other through Cloudflare's TURN relay, so no player sees another's IP address, and the room only passes their connection setup along. See `docs/voice-chat.md`.
 - Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 
 ## Puzzle format

@@ -5,6 +5,7 @@ import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import * as nav from './nav.mjs';
+import { createVoice } from './voice.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,6 +54,13 @@ const settings = {
   scope: store.get('scope', 'word'),     // what Check and Reveal act on
   theme: store.get('theme', 'system'),
 };
+
+const voice = createVoice({
+  send: (msg) => send(msg),
+  onChange: () => renderVoice(),
+  askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?'),
+  notice: (text) => toast(text),
+});
 
 // ---------- boot ----------
 
@@ -301,6 +309,20 @@ function wireUi() {
   $('clues-btn').addEventListener('click', () => openSheet('clue-sheet'));
   $('invite-btn').addEventListener('click', invite);
   $('chat-btn').addEventListener('click', () => openSheet('chat-sheet'));
+
+  // voice: the toolbar button is the mute button while in voice
+  $('voice-btn').addEventListener('click', () => {
+    if (voice.on && !voice.listenOnly) voice.setMuted(!voice.muted);
+    else openSheet('chat-sheet');
+  });
+  $('voice-join').addEventListener('click', joinVoice);
+  $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
+  $('voice-leave').addEventListener('click', () => voice.leave());
+  // Another player's name in the roster mutes them for you.
+  $('who').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mute-peer]');
+    if (b) voice.toggleMuteFor(b.dataset.mutePeer);
+  });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
   $('scrim').addEventListener('click', closeSheets);
   $('chat-form').addEventListener('submit', (e) => {
@@ -538,6 +560,7 @@ function connect() {
     send({ t: 'settings', autocheck: settings.autocheck });
     send({ t: 'cursor', ...cur });
     for (const op of pending) send({ t: 'set', seq: op.seq, cells: op.cells });
+    voice.reconnected();
   };
   ws.onmessage = (e) => {
     let msg;
@@ -550,6 +573,8 @@ function connect() {
     if (e.code === 4009) {
       // This player opened the room in another tab, which took over. Don't
       // reconnect on our own, or the two tabs would take turns kicking each other.
+      // Voice goes with it: the other tab has the room now.
+      voice.replaced();
       closeSheets();
       $('replaced-modal').hidden = false;
       $('scrim').hidden = false;
@@ -616,10 +641,18 @@ function onMessage(msg) {
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
       render();
+      voice.update(msg);
+      renderVoice();
       if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
       remember(msg);
       break;
     }
+    case 'rtc':
+      voice.onRtc(msg);
+      break;
+    case 'turn':
+      voice.onTurn(msg);
+      break;
     case 'chatHistory':
       $('chat-log').replaceChildren();
       for (const m of msg.messages) addChat(m, false);
@@ -636,6 +669,7 @@ function onMessage(msg) {
       if (msg.kind === 'reset') toast(`${msg.by} reset the puzzle.`);
       if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
       if (msg.kind === 'rename') toast(`${msg.from} is now ${msg.to}.`);
+      if (msg.kind === 'voice') toast(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`);
       break;
     case 'error':
       showError(msg.message);
@@ -760,7 +794,21 @@ function scrollList(li) {
 // player's own badge isn't swapped out from under a click or keyboard focus.
 let playersDrawn = null;
 let seatsDrawn = null;
-const playersKey = (people) => JSON.stringify(people.map((p) => [p.name, p.color, p.you]));
+const playersKey = (people) => JSON.stringify(people.map((p) => [
+  p.name, p.color, p.you, p.peer, p.voice ? p.voice.muted : null, voice.mutedForMe(p.peer),
+]));
+
+// A headset on the badge of someone in voice, a slashed mic if they're muted.
+function voiceMark(p) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', `icon vmark${p.voice.muted ? ' off' : ''}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', p.voice.muted ? '#i-mic-off' : '#i-headset');
+  svg.append(use);
+  return svg;
+}
+const voiceLabel = (p) => (!p.voice ? '' : p.voice.muted ? ' (in voice, muted)' : ' (in voice)');
 
 // The player's own badge is a button that changes their name.
 function badge(tag, p) {
@@ -787,16 +835,36 @@ function renderPlayers() {
   for (const p of people) {
     const d = badge('span', p);
     d.className = 'dot';
+    d.dataset.peer = p.peer;
     d.style.setProperty('--pc', p.color);
     d.textContent = initials(p.name);
+    if (p.voice) { d.append(voiceMark(p)); d.title += voiceLabel(p); }
     if (p.you) d.setAttribute('aria-label', d.title);
     dots.append(d);
-    const s = badge('span', p);
+    // Another player in voice: their name mutes them for you.
+    let s;
+    if (!p.you && p.voice) {
+      s = document.createElement('button');
+      s.type = 'button';
+      s.dataset.mutePeer = p.peer;
+      const off = voice.mutedForMe(p.peer);
+      s.title = off ? `Unmute ${p.name} for you` : `Mute ${p.name} for you`;
+      if (off) s.className = 'for-me-muted';
+    } else {
+      s = badge('span', p);
+    }
     const i = document.createElement('i');
+    i.dataset.peer = p.peer;
     i.style.setProperty('--pc', p.color);
     s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
+    if (p.voice) {
+      const m = voiceMark(p);
+      m.setAttribute('class', `icon${p.voice.muted ? ' off' : ''}`);
+      s.append(m);
+    }
     who.append(s);
   }
+  renderSpeaking();
 }
 
 function renderSeats() {
@@ -815,8 +883,10 @@ function renderSeats() {
     const name = document.createElement('span');
     name.className = 'name';
     if (p) {
+      d.dataset.peer = p.peer;
       d.style.setProperty('--pc', p.color);
       d.textContent = initials(p.name);
+      if (p.voice) d.append(voiceMark(p));
       name.textContent = p.name;
     } else {
       li.className = 'open';
@@ -835,12 +905,70 @@ function renderSeats() {
       li.className = 'me';
       li.append(b);
     } else {
-      if (p) li.title = p.name;
+      if (p) li.title = p.name + voiceLabel(p);
       li.append(d, name);
     }
     seats.push(li);
   }
   $('seats').replaceChildren(...seats);
+  renderSpeaking();
+}
+
+// ---------- voice ----------
+
+function joinVoice() {
+  if (store.get('voiceIntro', false)) return voice.join();
+  // The first time, say what joining means. Join from that click, so the
+  // browser still counts it as the player's own.
+  $('voice-modal').hidden = false;
+  $('scrim').hidden = false;
+  const done = () => {
+    $('voice-modal').hidden = true;
+    if ($('chat-sheet').hidden) $('scrim').hidden = true;
+    $('voice-ok').onclick = $('voice-cancel').onclick = null;
+  };
+  $('voice-ok').onclick = () => { store.set('voiceIntro', true); done(); voice.join(); };
+  $('voice-cancel').onclick = done;
+}
+
+// Called whenever voice changes; speaking lights change often, so they're
+// toggled in place rather than redrawn.
+function renderVoice() {
+  const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
+  const btn = $('voice-btn');
+  const icon = !on ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic';
+  btn.querySelector('use').setAttribute('href', icon);
+  const label = !on ? 'Voice chat' : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('aria-pressed', on && !listen ? String(muted) : 'false');
+  btn.classList.toggle('off', on && muted);
+
+  $('voice-join').hidden = on;
+  $('voice-join').disabled = voice.joining;
+  $('voice-join').querySelector('span').textContent = voice.joining ? 'Joining…' : 'Join voice';
+  $('voice-mute').hidden = !on || listen;
+  $('voice-mute').querySelector('use').setAttribute('href', muted ? '#i-mic' : '#i-mic-off');
+  $('voice-mute').querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
+  $('voice-leave').hidden = !on;
+  const n = (snap?.players ?? []).filter((p) => p.voice && !p.you).length;
+  $('voice-note').textContent = listen ? 'Listening only'
+    : on ? (n ? `${n} other${n === 1 ? '' : 's'} in voice` : 'Nobody else in voice yet')
+      : n ? `${n} in voice` : '';
+
+  // The mute-for-you marks live in the roster, so it may need redrawing.
+  if (snap) renderPlayers();
+  if (snap && !snap.started) renderSeats();
+  renderSpeaking();
+}
+
+function renderSpeaking() {
+  const mine = (snap?.players ?? []).find((p) => p.you)?.peer;
+  for (const el of document.querySelectorAll('[data-peer]')) {
+    const id = el.dataset.peer;
+    el.classList.toggle('speaking', voice.on && (id === mine ? voice.speaking() : voice.speaking(id)));
+  }
+  $('voice-btn').classList.toggle('live', voice.on && voice.speaking());
 }
 
 // Each other player's initials ride along with their cursor. Kept per player,
@@ -1014,7 +1142,7 @@ function confirmBox(text) {
     $('scrim').hidden = false;
     const done = (v) => {
       $('confirm-modal').hidden = true;
-      $('scrim').hidden = true;
+      if ($('chat-sheet').hidden && $('clue-sheet').hidden) $('scrim').hidden = true;
       $('confirm-yes').onclick = $('confirm-no').onclick = null;
       resolve(v);
     };

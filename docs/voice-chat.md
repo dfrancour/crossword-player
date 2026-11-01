@@ -1,6 +1,6 @@
 # Voice chat: design
 
-Status: being built on `add-voice-chat`.
+Status: built on `add-voice-chat`; not yet tried with a real TURN key or on phones.
 
 Players in a room can talk while they solve. Voice is opt-in per player, peer to peer, always relayed so no player's IP address reaches another, and stays within free tiers. Text chat stays as it is; voice sits beside it.
 
@@ -166,7 +166,7 @@ Credentials last 4 hours, and the room hands out the same ones while more than h
 
 - One `<audio autoplay>` element per peer holds that peer's stream. Muting someone just for yourself sets that element's `muted`. Per-person volume is left out: iOS ignores `volume` on media elements.
 - Mute replaces the microphone track on every sender with none (`replaceTrack(null)`): no renegotiation, and nothing is sent, which saves relay bandwidth. Unmute puts the track back. Leave stops the track, so the browser's microphone indicator goes off.
-- Speaking indicators for other players come from `RTCRtpReceiver.getSynchronizationSources()`, whose `audioLevel` every current browser reports, polled a few times a second. Your own comes from an `AnalyserNode` on your microphone. Both use a level threshold and a short hold so they don't flicker, and nothing goes over the network.
+- Speaking indicators for other players come from each receiver's stats, polled five times a second: the change in `inbound-rtp` `totalAudioEnergy` over `totalSamplesDuration` gives the level since the last look. (`getSynchronizationSources()` would be simpler, but its `audioLevel` reads 0 in Chrome.) Your own comes from an `AnalyserNode` on your microphone. Both use a level threshold and a short hold so they don't flicker, and nothing goes over the network.
 - A muted microphone (the track's `mute` event, e.g. iOS while the page is in the background) shows as muted until it comes back.
 - Two players in the same physical room will hear echo: echo cancellation only removes a browser's own output. The join dialog suggests headphones.
 
@@ -237,7 +237,7 @@ One release, with TURN in it from the start: the protocol, `voice.mjs`, the UI a
 - **`test/room.test.mjs`:** peer ids are stable per identity, never the player id, and survive `reattach`; `rtc` is forwarded only between voice players, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join/leave throttling and the snapshot that answers a refused one; `resume` isn't announced; leaving, and being replaced by another tab, takes a player out of voice; `turn` answers with the host's credentials or an error; snapshots carry `peer` and `voice`.
 - **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; without TURN secrets, `turn` answers with an error.
 - **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly, and for longer than 30 seconds); reload and rejoin within a few seconds; the 4009 takeover and "Use here"; Listen only on iOS (audio must still play); that voice is refused when TURN credentials can't be had; and that every candidate in `chrome://webrtc-internals` is `relay`.
-- **Later, if hand testing proves too slow:** Playwright with Chrome's fake microphone (`--use-fake-device-for-media-stream`) can run three real browsers against `wrangler dev` with `VOICE_DEV_DIRECT=1` and cover the reconnect, reload and takeover cases.
+- **Tried so far:** three Chromium browsers with fake microphones (`--use-fake-device-for-media-stream`) against `wrangler dev` with `VOICE_DEV_DIRECT=1`: the mesh, speaking lights, mute, reload and rejoin, the 4009 takeover and a new tab rejoining, and leave. That script isn't in the repo (it needs Playwright); adding it is worth it if voice keeps changing.
 
 ## Open questions
 
