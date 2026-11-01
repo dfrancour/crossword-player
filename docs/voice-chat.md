@@ -1,50 +1,75 @@
 # Voice chat: design
 
-Status: proposal. Nothing here is built yet.
+Status: being built on `add-voice-chat`.
 
-Players in a room can talk while they solve. Voice is opt-in per player, peer to peer, hides players' IP addresses from each other by default, and stays within free tiers. Text chat stays as it is; voice sits beside it.
+Players in a room can talk while they solve. Voice is opt-in per player, peer to peer, always relayed so no player's IP address reaches another, and stays within free tiers. Text chat stays as it is; voice sits beside it.
 
 ## Goals
 
 - **Opt-in, every time.** No microphone, no peer connections and no network address leaves the browser until the player presses Join voice on this page. A reload doesn't rejoin; a reconnect within the page does.
 - **The browsers do the work.** Capture, encoding, echo cancellation and mixing run in the players' browsers. Audio never passes through the Worker or the Durable Object.
-- **Free tier.** No new paid service. The room's Durable Object relays a few hundred small setup messages per room; the TURN relay fits many times over in Cloudflare's free 1,000 GB a month.
-- **Nobody's IP address is shown to other players** unless they choose a direct connection. This holds from the first release; there's no version of voice that exposes addresses by default.
+- **Free tier.** No new paid service. The room's Durable Object relays a few hundred small setup messages per room; the TURN relay fits comfortably in Cloudflare's free 1,000 GB a month.
+- **Nobody's IP address is shown to other players.** Every connection goes through the TURN relay. There's no direct mode.
 - **Text chat is unchanged** and remains the way to talk for anyone not in voice.
 
-Not goals: video, screen sharing, more than `MAX_PLAYERS` (8) people, recording, push-to-talk.
+Not goals: video, screen sharing, more than `MAX_PLAYERS` (8) people, recording, push-to-talk, direct (non-relayed) connections.
 
 ## Architecture
 
-A full mesh of WebRTC connections between the players who have joined voice, with the room's Durable Object as the signaling channel.
+A full mesh of WebRTC connections between the players who have joined voice, with the room's Durable Object as the signaling channel and Cloudflare TURN carrying the audio.
 
 ```
  browser A ──── WebSocket ────┐                ┌──── WebSocket ──── browser B
      │                        └── RoomObject ──┘                        │
      │            relays offers, answers, candidates (rtc)              │
      │                                                                  │
-     └──────────── DTLS-SRTP audio, direct (or via TURN) ───────────────┘
+     └──────── DTLS-SRTP audio, through Cloudflare TURN ────────────────┘
 ```
 
 - Each pair of voice players has one `RTCPeerConnection`. With 8 players that's at most 7 per browser and 28 in the room.
-- Each browser sends its microphone to each peer: about 7 × 32 kbps ≈ 225 kbps up at most, the same down. Any home or mobile connection handles that; it would not for video.
-- STUN (`stun:stun.cloudflare.com:3478`, free, no account) finds a public address for players who choose a direct connection. Cloudflare TURN relays audio for everyone else (the default), and for direct pairs that can't connect.
+- Each browser sends its microphone to each peer. Opus at ~32 kbps plus packet headers (RTP, SRTP, UDP, IP, TURN framing at 50 packets a second) is about 50 kbps a stream: at most 7 × 50 ≈ 350 kbps up, the same down. Any home or mobile connection handles that; it would not for video.
+- Every connection uses `iceTransportPolicy: 'relay'`: the browser offers only TURN addresses, so the other players see a Cloudflare address, never yours. TURN over TCP and TLS on 443 also gets through networks that block UDP.
 
 ### Rejected
 
 - **Relaying audio through the Durable Object.** Opus sends 50 frames a second per speaker. Four people talking is ~200 incoming messages a second, or ~10 billed requests a second at the 20:1 WebSocket ratio, so one room spends the free 100,000 requests a day in under three hours, and the object never hibernates. TCP also adds jitter. Workers can't speak WebRTC or UDP, so there's no cheaper way to relay.
-- **Cloudflare Realtime SFU.** Each browser would send one stream to Cloudflare and receive the others back. It's free up to 1,000 GB a month and is the right step if video or bigger rooms ever come, but it needs server-side session and track management in the Worker, an API secret, and puts Cloudflare in every audio path. Mesh is simpler at 8 people.
+- **Cloudflare Realtime SFU.** Each browser would send one stream to Cloudflare and receive the others back. It's free up to 1,000 GB a month and is the right step if video or bigger rooms ever come, but it needs server-side session and track management in the Worker and an API secret. Mesh is simpler at 8 people.
 - **Hosted SDKs (LiveKit, Daily, Agora).** Another vendor, account and script origin for nothing mesh can't do here.
+- **A Direct option (STUN, no relay).** Cloudflare's TURN servers are anycast and near the players, so a direct path saves little delay. Offering it would add a setting, a warning, a second connection path to test, and the case where you can see someone's address but they can't see yours. Add it only if someone asks.
 
 ## Protocol
 
-Two new client messages, one new server message, and two new fields on each player in the `state` snapshot. All go over the room's existing WebSocket.
+Three new client messages and three new server messages, and two new fields on each player in the `state` snapshot. All go over the room's existing WebSocket.
 
 ### Peer ids
 
 Peers need an address to send setup messages to. The player id can't be it: it's the credential that opens a socket as that player (`/ws?player=`), so it must never reach other browsers.
 
-`Room` gets `peerOf: identity -> peer id`, beside `colorOf`. A peer id is 64 random bits, made the first time an identity joins and kept for the life of the in-memory room. It goes in the connection's attachment (`CONN_FIELDS`) so it survives hibernation. Because it's per identity rather than per socket, a player who reconnects keeps the same peer id, and the other browsers can keep their connection to them.
+`Room` gets `peerOf: identity -> peer id`, beside `colorOf`. A peer id is 64 random bits, made the first time an identity joins and kept while the room is in memory. It goes in the connection's attachment (`CONN_FIELDS`), and `reattach` restores `peerOf` from it after hibernation. Because it's per identity rather than per socket, a player whose socket reconnects keeps the same peer id, and the other browsers keep the audio they already have.
+
+### Connection ids
+
+A peer id says who; it doesn't say which of their connections. The same player can come back with a new `RTCPeerConnection` under the same peer id:
+
+- they reload and press Join again;
+- the room opens in another tab (`4009`) and that tab joins voice, or the old tab takes over again with "Use here";
+- their socket is down longer than the others' grace period (below), so the others close their connections while theirs stays open.
+
+An offer for a new connection, arriving on an old one, fails: browsers don't let the DTLS fingerprint change in a renegotiation. So each browser gives every `RTCPeerConnection` it makes a random connection id, `cid`, and every `rtc` message carries the sender's `cid` and the `cid` it believes it's talking to (`rcid`, or null if it doesn't know yet). For a message from peer P, the receiver:
+
+1. drops it if `rcid` is set and isn't its own connection's `cid` for P (it was meant for a connection that no longer exists);
+2. replaces its connection to P with a new one if it knows P's `cid` and this one is different (P started over);
+3. otherwise, records P's `cid` if it didn't know it, and handles the message.
+
+A browser that makes a connection for a peer it sees in voice sends a message straight away, with `rcid` null: an offer, or a bare hello (no `sdp`, no `ice`) if it isn't the side that offers. A browser that replaces its connection because of rule 2 sends its hello or offer with `rcid` set to the new remote `cid`. Messages from one browser arrive in order, and a browser stops sending for a connection when it closes it, so an old `cid` never follows a new one.
+
+### Who offers
+
+Of each pair, the browser with the higher peer id makes every offer, and the other only answers. Nothing else needs renegotiating (mute and leave use `replaceTrack`, below), so the two sides never offer at once and there's no need for perfect negotiation's rollback.
+
+- The offerer adds one audio transceiver (`sendrecv`, with the microphone track, or no track while muted or listening only) and sends the offer.
+- The answerer sets the offer, finds the transceiver it created, gives it the microphone track (or none) and `sendrecv`, and answers.
+- If the connection's state goes to `failed`, the offerer restarts ICE (`restartIce()`), which makes a new offer on the same connection.
 
 ### Snapshot
 
@@ -60,128 +85,131 @@ Each entry in `state.players` gains:
 ### Client → server
 
 ```
-{ t: 'voice', on: bool, muted: bool }
+{ t: 'voice', on: bool, muted: bool, resume?: bool }
 ```
 
-Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown as a toast like a rename. Like chat, at most two `voice` messages a second per connection; faster ones are dropped. Each join or leave makes every other voice player set up or tear down a connection, so toggling quickly would otherwise turn into a flood.
+Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown as a toast like a rename. A client that was in voice sends `resume: true` when its socket reconnects, and the Room doesn't announce that.
+
+Joining or leaving is accepted at most every 500 ms per connection, because each one makes every other voice player set up or tear down a connection. One that comes too soon isn't applied; the sender gets a snapshot, which shows its real state. The client throttles itself to the same gap, keeps the state the player asked for, and sends it again whenever a snapshot disagrees, so a well-behaved client never hits the limit and never ends up out of step. Mute changes aren't limited: they only change a snapshot.
 
 ```
-{ t: 'rtc', to: peerId, sdp?: { type: 'offer' | 'answer', sdp }, ice?: [candidate, ...] }
+{ t: 'rtc', to: peerId, cid, rcid?, sdp?: { type: 'offer' | 'answer', sdp }, ice?: [candidate, ...] }
 ```
 
-Session descriptions and connection candidates for one peer. The Room forwards it only if **both** the sender and the target are in voice, and refuses it otherwise. Limits: the whole message ≤ 16 KB, `ice` ≤ 20 entries, each `RTCIceCandidateInit` with a `candidate` string ≤ 512 characters. The Room checks shapes and sizes but doesn't parse SDP.
+Session descriptions and connection candidates for one peer. The Room forwards it only if **both** the sender and the target are in voice, and refuses it otherwise. Limits: the whole message ≤ 16 KB; `cid` and `rcid` up to 16 URL-safe characters; `ice` ≤ 20 entries, each `RTCIceCandidateInit` with a `candidate` string ≤ 512 characters. The Room checks shapes and sizes but doesn't parse SDP.
+
+```
+{ t: 'turn' }
+```
+
+Asks for relay credentials (below). Any connection in the room may ask; at most one a second per connection.
 
 ### Server → client
 
 ```
-{ t: 'rtc', from: peerId, sdp?, ice? }
+{ t: 'rtc', from: peerId, cid, rcid, sdp?, ice? }
 ```
 
 The Room sets `from` from the sender's connection; whatever the client wrote there is ignored.
 
+```
+{ t: 'turn', iceServers: [...], expiresAt, policy: 'relay' }   // or
+{ t: 'turn', error: 'Voice isn’t available right now.' }
+```
+
+`policy` is always `'relay'` in production. Only local development sets `'all'` (below). A request that comes within a second of the last one gets the error.
+
 ### Staying under the flood limit
 
-Each connection may send 60 messages a second before it's closed (`FLOOD_PER_SECOND` in `worker/room-object.mjs`). A player joining a full voice room starts 7 connections at once, and trickling every candidate as its own message could go over that in the first second.
-
-So the client batches. Each peer has an outgoing queue; a description goes out at once with whatever candidates are queued, and candidates on their own are sent at most every 250 ms. That's at most 4 messages a second per peer, 28 with 7 peers, leaving room for typing. The flood limit stays as it is.
+Each connection may send 60 messages a second before it's closed (`FLOOD_PER_SECOND` in `worker/room-object.mjs`). The client batches: each peer has an outgoing queue; a description goes out at once with whatever candidates are queued, and candidates on their own go at most every 250 ms. With relay only, a browser finds just a few candidates per connection (one per TURN transport), so joining a full room is a few dozen messages over a second or two. The flood limit stays as it is.
 
 ### Cost
 
-Setting up one pair takes 4–8 messages. Everyone joining a full room is about 28 × 8 ≈ 220 messages, roughly 11 billed requests. Mute, unmute and speaking indicators send no `rtc` messages at all. Signaling doesn't noticeably change the room's request count.
+Setting up one pair takes 3–6 messages. Everyone joining a full room is about 28 × 6 ≈ 170 messages, roughly 9 billed requests. Mute, unmute and speaking indicators send no `rtc` messages at all. Signaling doesn't noticeably change the room's request count.
 
 ## Server changes
 
-All in `core/room.mjs`, tested in `test/room.test.mjs`; `worker/room-object.mjs` only gains the new `CONN_FIELDS`.
-
-- `peerOf` map and `peer`, `voice` in `snapshotFor`.
-- `handle` cases `voice` and `rtc`, with the checks above.
+- `core/room.mjs`: `peerOf` and `peer`, `voice` in `snapshotFor`; `handle` cases `voice`, `rtc` and `turn`, with the checks above; `reattach` restores `peerOf`. The Room gets relay credentials from a `turn()` function its host supplies, so it stays free of network code and the tests can fake it.
 - `leave(conn)` already sends a snapshot; it now shows that player out of voice, which is how the others learn to close their connection to them.
-- `join` closing an old tab's connection (`open in another tab`) also takes that tab out of voice.
-- `turn`: TURN credentials for voice players (below).
+- `join` closing an old tab's connection (`open in another tab`) takes that tab out of voice with it.
+- `worker/room-object.mjs`: `peer` and `voice` in `CONN_FIELDS`, and `turn()`, which calls the Cloudflare API (below).
+- `worker/index.mjs`: the `Permissions-Policy` header.
 
-About 60 lines plus tests, and the TURN credential call in `worker/room-object.mjs`.
+Tested in `test/room.test.mjs` and `test/worker.test.mjs`.
 
 ## Client
 
-A new `client/voice.mjs`, kept apart from `game.js` the way `nav.mjs` is. `game.js` hands it each snapshot and each `rtc` message and gives it a `send` function; it owns the microphone, the peer connections and the audio elements.
+A new `client/voice.mjs`, kept apart from `game.js` the way `nav.mjs` is. `game.js` hands it each snapshot and each `rtc` and `turn` message and gives it a `send` function; it owns the microphone, the peer connections and the audio elements, and tells `game.js` when something on screen should change.
 
 ### Joining
 
 1. Press Join voice. The first time per browser, a short dialog says what joining means (see [Security and privacy](#security-and-privacy)).
-2. Ask the room for TURN credentials (`{ t: 'turn' }`) and wait for them; no peer connection is made before they arrive.
-3. `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`, called from the click so mobile browsers allow it and so the audio elements can play.
-4. If the browser refuses the microphone, offer Listen only: join with `muted: true` and receive-only transceivers. A listener still connects to the other voice players, so the same address rules apply.
-5. Send `{ t: 'voice', on: true, muted: false }`.
+2. In the same click: call `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`, unlock audio playback (resume an `AudioContext` and start a silent `<audio>`), and send `{ t: 'turn' }`. Doing these straight from the click, rather than after waiting for the server, keeps Safari treating them as the player's own action.
+3. If the browser refuses the microphone, offer Listen only: join with `muted: true` and no microphone track. A listener still connects to the other voice players through the relay.
+4. Wait for the credentials. If they don't come, or come with an error, say voice is unavailable right now, stop the microphone, and stay out of voice.
+5. Send `{ t: 'voice', on: true, muted }`.
 
 ### Connections
 
 On each snapshot, `voice.mjs` compares the voice players with its connections:
 
-- **A peer in voice with no connection:** create an `RTCPeerConnection`, add the microphone track and negotiate.
-- **A connection whose peer is no longer in voice:** keep it for 10 seconds, then close it. A player whose socket drops and reconnects shows as out of voice for a moment, and the grace period stops that from tearing down working audio. The peer id is the same when they come back, so the connection carries on.
+- **A peer in voice with no connection:** create an `RTCPeerConnection` with the relay credentials and `iceTransportPolicy: 'relay'`, and send the offer or hello.
+- **A connection whose peer is no longer in voice:** keep it for 30 seconds, then close it. A player whose socket drops and reconnects shows as out of voice for a while (the client's retry delay grows to 10 seconds), and the grace period stops that from tearing down audio that's still flowing. If the gap is longer, connection ids sort it out when they come back.
 
-Negotiation uses the [perfect negotiation](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Perfect_negotiation) pattern: of each pair, the browser with the lower peer id is polite and gives way when both make an offer at once. If a connection's ICE state goes to `failed`, the impolite side restarts ICE (`restartIce()`).
+The page's WebSocket reconnecting doesn't touch the peer connections; audio keeps flowing while the banner says Reconnecting…. On reconnect the client sends its `voice` state again with `resume: true`. A `4009` close (the room opened in another tab) leaves voice entirely: the microphone track stops and every connection closes. The new tab isn't in voice until its player presses Join.
 
-The page's WebSocket reconnecting doesn't touch the peer connections; audio keeps flowing while the banner says Reconnecting…. On reconnect the client sends its `voice` state again. A `4009` close (the room opened in another tab) leaves voice entirely: the microphone track stops and every connection closes. The new tab isn't in voice until its player presses Join.
+### Credentials over time
+
+Credentials last 4 hours, and the room hands out the same ones while more than half of that is left. The client asks again when less than 30 minutes remain, then calls `setConfiguration()` on each connection with the new servers, and the offerer of each pair restarts ICE so the relay allocation is made again with them. The answerer gathers with its new configuration when the restart offer arrives. The restart is needed: Cloudflare disconnects an allocation shortly after its credentials expire.
 
 ### Audio
 
-- One `<audio autoplay playsinline>` element per peer holds that peer's stream. Muting someone just for yourself sets that element's `muted`. Per-person volume is left out: iOS ignores `volume` on media elements, and Web Audio gain on remote WebRTC streams is unreliable across browsers.
-- Mute sets the microphone track's `enabled` to false: no renegotiation, and the browser sends silence. Leave stops the track, so the browser's microphone indicator goes off.
-- Speaking indicators come from an `AnalyserNode` on each stream (your own included), with a level threshold and a short hold so they don't flicker. They're computed in each browser for the streams it receives; nothing goes over the network.
-- Optional: cap each sender at 32 kbps (`RTCRtpSender.setParameters`). Browsers' Opus defaults are already close.
+- One `<audio autoplay>` element per peer holds that peer's stream. Muting someone just for yourself sets that element's `muted`. Per-person volume is left out: iOS ignores `volume` on media elements.
+- Mute replaces the microphone track on every sender with none (`replaceTrack(null)`): no renegotiation, and nothing is sent, which saves relay bandwidth. Unmute puts the track back. Leave stops the track, so the browser's microphone indicator goes off.
+- Speaking indicators for other players come from `RTCRtpReceiver.getSynchronizationSources()`, whose `audioLevel` every current browser reports, polled a few times a second. Your own comes from an `AnalyserNode` on your microphone. Both use a level threshold and a short hold so they don't flicker, and nothing goes over the network.
+- A muted microphone (the track's `mute` event, e.g. iOS while the page is in the background) shows as muted until it comes back.
+- Two players in the same physical room will hear echo: echo cancellation only removes a browser's own output. The join dialog suggests headphones.
 
 ## Alongside text chat
 
 Text chat stays the room's shared record and the one channel everyone is in. Voice adds who's talking and how to join, in the places people already look for who's in the room:
 
 - **Toolbar.** A headset button sits beside Chat. Out of voice, it opens the chat sheet, where Join voice is. In voice, it becomes the mute button (mic / mic with a slash) and lights up while you're speaking, so muting is one tap away while solving. Below 560 px it's icon-only, like the other tools.
-- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. Under it, Join voice, or Mute and Leave while in voice. Each voice player's name has a menu to mute them for you only.
-- **Player dots** in the top bar and the **lobby seats** get the same headset, muted and speaking marks, so you can see who's talking without opening the sheet. The cursor badges on the grid could pulse while their player speaks; that's optional.
+- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. Under it, Join voice, or Mute and Leave while in voice. Clicking another voice player's name mutes them for you only.
+- **Player dots** in the top bar and the **lobby seats** get the same marks, so you can see who's talking without opening the sheet.
 - **Events.** Joining and leaving voice show as toasts ("Alex joined voice"), like renames. They aren't saved to the chat history: the roster shows who's in voice now, and a log of joins would push out messages.
 - **Phases.** Voice works in the lobby (that's when people are gathering), while paused and after the solve. Pause hides the grid, not the people.
 - **Unread** dots and chat toasts work as before, whether or not you're in voice.
 
 ## Security and privacy
 
-### What other players learn
+### What other players could learn
 
-WebRTC finds a route between two browsers by having each one list its network addresses, and those lists pass through the other browser. Once a page has microphone permission, browsers no longer hide local addresses behind `.local` names, so a voice player's lists include:
+WebRTC finds a route between two browsers by having each one list its network addresses, and those lists pass through the other browser. Once a page has microphone permission, browsers stop hiding local addresses behind `.local` names, so without a relay a voice player's lists would include their public IP address and their local network address, readable from the other players' developer tools. A room's link is its only lock, so anyone with the link can join the room and then join voice.
 
-- their **public IP address** (from STUN), which roughly locates them and identifies their network;
-- their **local network address** (e.g. `192.168.1.23`).
+With `iceTransportPolicy: 'relay'` the browser gathers and lists only TURN relay addresses: no STUN, no host addresses. That's why it's the only mode.
 
-Any voice player in the room can read these from their browser's developer tools. A room's link is its only lock, so anyone with the link can join the room and then join voice.
-
-The server already sees every player's IP address (`CF-Connecting-IP`); voice doesn't add exposure to the site, only to other players.
+The server already sees every player's IP address (`CF-Connecting-IP`), and so does Cloudflare's TURN service; voice doesn't add exposure to the site, and none to other players.
 
 ### The rules
 
-1. **Nothing until Join.** No `getUserMedia`, no `RTCPeerConnection`, no candidate gathering until the player presses Join voice on this page. The Room refuses `rtc` from or to anyone not in voice, so a player who never joins never connects to anyone and nobody learns their address.
+1. **Nothing until Join.** No `getUserMedia`, no `RTCPeerConnection`, no candidate gathering until the player presses Join voice on this page. The Room refuses `rtc` from or to anyone not in voice, so a player who never joins never connects to anyone.
 2. **Only voice players connect.** Being in voice is consent to connect with the other voice players, and only them. Every voice player shows in the roster and on their dot, and joining posts a toast, so nobody is listening unseen.
-3. **Say it before it happens.** The first Join explains, in a line or two, that your audio goes through a relay so the other players can't see your network address, and that a direct connection, if you choose it, shows it to them.
+3. **Say it before it happens.** The first Join explains, in a line or two, that the other players in voice will hear you, that audio goes through a relay so they can't see your network address, and that headphones avoid echo.
 4. **The server sets who a message is from.** A client can't pose as another peer, and can only reach peers that are in voice.
 5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page.
-6. **Lock the microphone to this site.** Add `Permissions-Policy: microphone=(self), camera=(), geolocation=()` to `SECURITY_HEADERS` in `worker/index.mjs`. The CSP's `frame-ancestors 'none'` already stops other sites from framing the player.
-
-### Hiding IP addresses
-
-Set `iceTransportPolicy: 'relay'` and the browser only offers TURN relay addresses: no STUN, no local addresses. The other players see a Cloudflare address instead of yours. This choice protects the player who makes it, not the others: in a pair where you're private and they aren't, they can't see your address, but you can see theirs.
-
-**Private is the default**, with Direct as an option under the voice controls ("Use a direct connection: a little lower delay; others in voice can see your IP address"). Then nobody's address is shown unless they choose it, and the cost still fits the free tier (see below). The setting is kept per browser like the other settings.
-
-**Private fails closed.** If the room can't get TURN credentials (the API is down, or the key is revoked), a private player doesn't fall back to a direct connection: Join voice says voice is unavailable right now and stays out of voice, and a player already in voice keeps their existing connections but makes no new ones until credentials come back. Only a player who chose Direct connects without TURN.
+6. **Relay or nothing.** If the room can't get TURN credentials (the API is down, the key is revoked, the secrets are missing), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
+7. **Lock the microphone to this site.** `Permissions-Policy: microphone=(self), camera=(), geolocation=()` in `SECURITY_HEADERS` in `worker/index.mjs`. The CSP's `frame-ancestors 'none'` already stops other sites from framing the player.
 
 ### TURN credentials
 
 The TURN key is a secret that can mint unlimited relay credentials, and anything relayed beyond the free 1,000 GB a month costs $0.05/GB. So:
 
 - The key id and API token live in Worker secrets (`wrangler secret put TURN_KEY_ID`, `TURN_KEY_API_TOKEN`), never in the client.
-- Credentials are handed out only over the room's WebSocket, only to a connection in voice: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresAt }`. There's no HTTP endpoint for it, so they can't be fetched in a loop from outside a room.
-- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 14400 }` (4 hours) and gives that room's voice players the same credentials until half the time is gone. That's one API call per room every 2 hours or so.
-- The client calls `setConfiguration()` with fresh credentials before the old ones expire, and drops `:53` URLs, which browsers block.
-- Without the secrets (`wrangler dev`, the tests), the room answers `turn` with no servers, so only Direct connects there, which is enough to test signaling.
-- A Cloudflare usage notification on Realtime egress, well under 1,000 GB, catches abuse before it costs anything.
+- Credentials are handed out only over a room's WebSocket: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresAt }`. There's no HTTP endpoint for them.
+- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 14400 }` (4 hours) and gives that room's players the same credentials while more than half the time is left. That's one API call per live room every 2 hours or so, and so at most one per room created; creating rooms is already limited per address and site-wide (`worker/quota.mjs`). It drops STUN and `:53` URLs, which relay-only doesn't use and browsers block.
+- Anyone in a room can copy the credentials and relay other traffic until they expire. That's bounded by the 4 hours, by the room quotas, and by a Cloudflare usage notification on Realtime egress set well under 1,000 GB. The notification only tells; acting on it means deleting the `TURN_KEY_API_TOKEN` secret (which turns voice off for new joins, rule 6), revoking the credentials (`POST …/credentials/<username>/revoke`), or deleting the key in the dashboard.
+- For local development, `VOICE_DEV_DIRECT=1` (in `.dev.vars`, never in production) makes the room answer `turn` with no servers and `policy: 'all'`, so the client allows host candidates, so two tabs on one machine can talk without a TURN key. Without the secrets and without that flag, voice is unavailable, as in production.
 
 ### Encryption
 
@@ -195,24 +223,22 @@ A player who joined with the link can be loud. Mute-for-me covers it; there's no
 
 | Resource | Use | Free allowance |
 |---|---|---|
-| Durable Object requests | ~11 billed requests per full-room voice setup; nothing per minute of talking | 100,000 a day |
+| Durable Object requests | ~9 billed requests per full-room voice setup; nothing per minute of talking | 100,000 a day |
 | Durable Object duration | Signaling wakes the object briefly; audio never does | 13,000 GB-s a day |
-| TURN | ~14 MB an hour per relayed stream; a full room relaying everything ≈ 8 × 7 × 14 MB ≈ 800 MB an hour | 1,000 GB a month shared with the SFU, ≈ 1,250 full-room hours |
-| TURN API | One credential request per room per ~2 hours | — |
+| TURN | ~22 MB an hour per relayed stream (≈50 kbps on the wire); a full room, everyone unmuted ≈ 8 × 7 × 22 MB ≈ 1.2 GB an hour. Muted players send nothing. | 1,000 GB a month shared with the SFU, ≈ 800 full-room hours |
+| TURN API | One credential request per live room per ~2 hours | — |
 
 ## Release
 
-One release, with TURN and the private default in it from the start: the protocol, `voice.mjs`, the UI above, the join explanation, the `Permissions-Policy` header and TURN credentials over the socket. Shipping a direct-only version first would expose addresses in the meantime, so there isn't one.
-
-It can still be built in that order behind the scenes: signaling and the mesh tested over STUN in `wrangler dev`, then TURN added, before anything merges to `main`. Before release, set up the Cloudflare TURN key, the two Worker secrets and the usage notification.
+One release, with TURN in it from the start: the protocol, `voice.mjs`, the UI above, the join explanation, the `Permissions-Policy` header and TURN credentials over the socket. Before it merges to `main`: create the Cloudflare TURN key, set the two Worker secrets and the usage notification.
 
 ## Testing
 
-- **`test/room.test.mjs`:** peer ids are stable per identity and never the player id; `rtc` is forwarded only between voice players, with `from` set by the server; size, count and shape limits; `voice` throttling; leaving, and being replaced by another tab, takes a player out of voice; snapshots carry `peer` and `voice`.
-- **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them.
-- **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly); the 4009 takeover; that voice is refused, not made direct, when TURN credentials can't be had; and that a private player's candidates in `chrome://webrtc-internals` are all `relay`.
+- **`test/room.test.mjs`:** peer ids are stable per identity, never the player id, and survive `reattach`; `rtc` is forwarded only between voice players, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join/leave throttling and the snapshot that answers a refused one; `resume` isn't announced; leaving, and being replaced by another tab, takes a player out of voice; `turn` answers with the host's credentials or an error; snapshots carry `peer` and `voice`.
+- **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; without TURN secrets, `turn` answers with an error.
+- **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly, and for longer than 30 seconds); reload and rejoin within a few seconds; the 4009 takeover and "Use here"; Listen only on iOS (audio must still play); that voice is refused when TURN credentials can't be had; and that every candidate in `chrome://webrtc-internals` is `relay`.
+- **Later, if hand testing proves too slow:** Playwright with Chrome's fake microphone (`--use-fake-device-for-media-stream`) can run three real browsers against `wrangler dev` with `VOICE_DEV_DIRECT=1` and cover the reconnect, reload and takeover cases.
 
 ## Open questions
 
-- Does Cloudflare Realtime need a payment method on file even within the free allowance? Check before starting on TURN.
-- Should the cursor badges pulse while their player speaks, or is that too busy on the grid?
+- Does Cloudflare Realtime need a payment method on file even within the free allowance? Check before creating the key.
