@@ -110,6 +110,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+    assert.match(r.headers.get('permissions-policy'), /microphone=\(self\)/);
   }
   assert.match((await fetch(`${w.base}/static/puz.mjs`)).headers.get('content-type'), /javascript/);
   assert.equal((await fetch(`${w.base}/static/nope.js`)).status, 404);
@@ -151,6 +152,9 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA/summary`)).status, 404);
   b.send({ t: 'chat', text: 'hello' });
   await a.until((m) => m.t === 'chat');
+  // Without TURN secrets there's no voice: no relay, no direct fallback.
+  a.send({ t: 'turn' });
+  assert.equal((await a.until((m) => m.t === 'turn')).error, 'Voice isn’t available right now.');
   a.ws.send('ping');
   await a.until((m) => m === 'pong');
   a.ws.close(); b.ws.close();
@@ -255,4 +259,39 @@ test('opening a room in a second tab closes the first', { timeout: 60_000 }, asy
   assert.ok(s.players[0].you);
   second.ws.close();
   await second.closed;
+});
+
+test('voice setup passes only between players in voice', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir, { VOICE_DEV_DIRECT: '1' });
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const a = connect(w.base, roomId, 'Ann');
+  const b = connect(w.base, roomId, 'Bo');
+  const c = connect(w.base, roomId, 'Cy');
+  await Promise.all([a.opened, b.opened, c.opened]);
+  const all = await a.until((m) => m.t === 'state' && m.players.length === 3);
+  const peer = Object.fromEntries(all.players.map((p) => [p.name, p.peer]));
+
+  a.send({ t: 'turn' });
+  assert.deepEqual(await a.until((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresAt: null, policy: 'all' });
+
+  a.send({ t: 'voice', on: true, muted: false });
+  b.send({ t: 'voice', on: true, muted: true });
+  await c.until((m) => m.t === 'state' && m.players.filter((p) => p.voice).length === 2);
+  assert.ok(c.inbox.some((m) => m.t === 'event' && m.kind === 'voice' && m.name === 'Ann'));
+
+  c.send({ t: 'rtc', to: peer.Ann, cid: 'cy1', sdp: { type: 'offer', sdp: 'v=0' } });
+  a.send({ t: 'rtc', to: peer.Cy, cid: 'ann1', sdp: { type: 'offer', sdp: 'v=0' } });
+  a.send({ t: 'rtc', to: peer.Bo, cid: 'ann1', from: peer.Cy, sdp: { type: 'offer', sdp: 'v=0' } });
+  const got = await b.until((m) => m.t === 'rtc');
+  assert.deepEqual(got, { t: 'rtc', from: peer.Ann, cid: 'ann1', rcid: null, sdp: { type: 'offer', sdp: 'v=0' } });
+  b.send({ t: 'rtc', to: peer.Ann, cid: 'bo1', rcid: 'ann1', sdp: { type: 'answer', sdp: 'v=0' } });
+  const answer = await a.until((m) => m.t === 'rtc');
+  assert.equal(answer.from, peer.Bo);
+  assert.equal(a.inbox.filter((m) => m.t === 'rtc').length, 1, 'nothing from Cy, who isn’t in voice');
+  assert.ok(!c.inbox.some((m) => m.t === 'rtc'), 'nothing to Cy');
+  for (const x of [a, b, c]) x.ws.close();
+  await Promise.all([a.closed, b.closed, c.closed]);
 });

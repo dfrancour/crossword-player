@@ -15,20 +15,32 @@ export const MAX_PLAYERS = 8;
 const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599', '#8a5a00', '#495057'];
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
+const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh
+const TURN_GAP_MS = 1000;
+const RTC_MAX = 16 * 1024;
+const RTC_ICE_MAX = 20;
+const RTC_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
+const VOICE_UNAVAILABLE = 'Voice isn’t available right now.';
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
   // onChange: called whenever state worth saving changes
   // now:      clock in ms (default Date.now)
   // defer:    runs a callback soon, after the current burst of messages
-  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer } = {}) {
+  // turn:     resolves to voice relay servers { iceServers, expiresAt, policy? },
+  //           or null if voice isn't available
+  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null } = {}) {
     this.puzzle = puzzle;
     this.onChange = onChange;
     this.now = now;
     this.defer = defer;
+    this.turn = turn;
     this.conns = new Set();
     this.snapshotDue = false;
     this.colorOf = new Map(); // identity -> color index, stable while the room lives
+    // identity -> peer id, the address other browsers send voice setup to. Not
+    // the player id, which opens a socket as that player and so stays private.
+    this.peerOf = new Map();
     const { w, h } = puzzle;
 
     this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
@@ -135,6 +147,9 @@ export class Room {
       this.colorOf.set(conn.identity, idx);
     }
     conn.color = COLORS[this.colorOf.get(conn.identity)];
+    if (!this.peerOf.has(conn.identity)) this.peerOf.set(conn.identity, randomId());
+    conn.peer = this.peerOf.get(conn.identity);
+    conn.voice = null; // a new connection isn't in voice until it asks
     this.conns.add(conn);
     this.updateClock();
     conn.send({ t: 'chatHistory', messages: this.chat });
@@ -143,10 +158,11 @@ export class Room {
   }
 
   // Re-adds a connection that stayed open while the host reloaded the room.
-  // It already has its color and has seen the chat.
+  // It already has its color and peer id and has seen the chat.
   reattach(conn) {
     const idx = COLORS.indexOf(conn.color);
     if (idx >= 0) this.colorOf.set(conn.identity, idx);
+    if (conn.peer) this.peerOf.set(conn.identity, conn.peer);
     this.conns.add(conn);
   }
 
@@ -179,6 +195,9 @@ export class Room {
       case 'settings':
         conn.autocheck = !!msg.autocheck;
         return conn.send(this.snapshotFor(conn));
+      case 'voice': return this.setVoice(conn, msg);
+      case 'rtc': return this.relay(conn, msg);
+      case 'turn': return this.giveTurn(conn);
       default:
     }
   }
@@ -308,6 +327,74 @@ export class Room {
     this.changed(false);
   }
 
+  // ---------- voice ----------
+  // Audio goes between the players' browsers; the room only says who's in
+  // voice and passes their connection setup along (docs/voice-chat.md).
+
+  // A refused join or leave answers with a snapshot, which shows the sender
+  // its real state, so its client can try again.
+  setVoice(conn, msg) {
+    if (typeof msg.on !== 'boolean') return;
+    if (msg.on !== !!conn.voice) {
+      const now = this.now();
+      if (now - (conn.lastVoiceAt ?? -Infinity) < VOICE_GAP_MS) return conn.send(this.snapshotFor(conn));
+      conn.lastVoiceAt = now;
+      // A socket coming back after a drop rejoins quietly; it never left for the others' ears.
+      if (!(msg.on && msg.resume === true)) {
+        for (const c of this.conns) if (c !== conn) c.send({ t: 'event', kind: 'voice', name: conn.name, on: msg.on });
+      }
+    }
+    conn.voice = msg.on ? { muted: !!msg.muted } : null;
+    this.changed(false);
+  }
+
+  // Offers, answers and candidates, only between two players in voice. The
+  // room sets who it's from and copies only the fields it knows.
+  relay(conn, msg) {
+    if (!conn.voice || typeof msg.to !== 'string') return;
+    if (!RTC_ID_RE.test(msg.cid ?? '') || (msg.rcid != null && !RTC_ID_RE.test(msg.rcid))) return;
+    let target = null;
+    for (const c of this.conns) if (c.peer === msg.to && c !== conn) target = c;
+    if (!target?.voice) return;
+    const out = { t: 'rtc', from: conn.peer, cid: msg.cid, rcid: msg.rcid ?? null };
+    if (msg.sdp !== undefined) {
+      const { type, sdp } = msg.sdp ?? {};
+      if ((type !== 'offer' && type !== 'answer') || typeof sdp !== 'string') return;
+      out.sdp = { type, sdp };
+    }
+    if (msg.ice !== undefined) {
+      if (!Array.isArray(msg.ice) || msg.ice.length > RTC_ICE_MAX) return;
+      out.ice = [];
+      for (const c of msg.ice) {
+        if (typeof c?.candidate !== 'string' || c.candidate.length > 512) return;
+        const mid = c.sdpMid ?? null, line = c.sdpMLineIndex ?? null, frag = c.usernameFragment ?? null;
+        if (mid !== null && (typeof mid !== 'string' || mid.length > 32)) return;
+        if (line !== null && !(Number.isInteger(line) && line >= 0 && line < 64)) return;
+        if (frag !== null && (typeof frag !== 'string' || frag.length > 256)) return;
+        out.ice.push({ candidate: c.candidate, sdpMid: mid, sdpMLineIndex: line, usernameFragment: frag });
+      }
+    }
+    if (JSON.stringify(out).length > RTC_MAX) return;
+    target.send(out);
+  }
+
+  // Relay credentials, from the host. Anyone in the room may ask: anyone with
+  // the link could join voice anyway.
+  async giveTurn(conn) {
+    const now = this.now();
+    if (now - (conn.lastTurnAt ?? -Infinity) < TURN_GAP_MS) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
+    conn.lastTurnAt = now;
+    let servers = null;
+    try {
+      servers = await this.turn();
+    } catch {
+      // The host logs it; the player only needs to know voice is out.
+    }
+    if (!servers) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
+    const { iceServers, expiresAt, policy } = servers;
+    conn.send({ t: 'turn', iceServers, expiresAt, policy: policy === 'all' ? 'all' : 'relay' });
+  }
+
   // ---------- grid helpers ----------
 
   playing() {
@@ -373,7 +460,10 @@ export class Room {
     }));
     const players = [];
     for (const p of this.conns) {
-      players.push({ name: p.name, color: p.color, cursor: p.cursor ?? null, you: p === conn });
+      players.push({
+        name: p.name, color: p.color, cursor: p.cursor ?? null, you: p === conn,
+        peer: p.peer, voice: p.voice ? { muted: !!p.voice.muted } : null,
+      });
     }
     return {
       t: 'state',
@@ -424,6 +514,12 @@ const defaultDefer = (fn) => (globalThis.setImmediate ? setImmediate(fn) : setTi
 // Display names: letters, digits, spaces and a little punctuation, 24 chars max.
 export function cleanName(s) {
   return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 24);
+}
+
+// 64 random bits as 11 base64url characters.
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function grid(w, h, fill) {
