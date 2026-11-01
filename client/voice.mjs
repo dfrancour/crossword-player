@@ -23,7 +23,9 @@ const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b)
 // send(msg) -> whether it went out; onChange() redraws; askListenOnly() -> Promise<bool>;
 // notice(text) shows a toast.
 export function createVoice({ send, onChange, askListenOnly, notice }) {
+  let available = false;          // the room says voice is set up (welcome)
   let on = false;                 // in voice, as this browser wants
+  let confirmed = false;          // the room's latest snapshot shows this player in voice
   let joining = false;
   let wantMuted = false;          // the player's own mute
   let micMuted = false;           // the browser muted the microphone (e.g. iOS in the background)
@@ -51,6 +53,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   // Call from the click, so the browser lets the microphone and sound start.
   async function join() {
     if (on || joining) return;
+    if (!available) { notice(UNAVAILABLE); return; }
     joining = true;
     onChange();
     unlockAudio();
@@ -90,6 +93,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   }
 
   function teardown() {
+    confirmed = false;
     for (const p of peers.values()) closePeer(p);
     stop(stream);
     stream = null;
@@ -165,9 +169,14 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     });
   }
 
+  // The room says how long the credentials last; the deadline goes on this
+  // browser's clock, which may not agree with the server's.
   function onTurn(msg) {
-    const v = msg.error || !Array.isArray(msg.iceServers) ? null
-      : { iceServers: msg.iceServers, expiresAt: msg.expiresAt ?? null, policy: msg.policy === 'all' ? 'all' : 'relay' };
+    const v = msg.error || !Array.isArray(msg.iceServers) ? null : {
+      iceServers: msg.iceServers,
+      expiresAt: Number.isFinite(msg.expiresIn) ? Date.now() + msg.expiresIn : null,
+      policy: msg.policy === 'all' ? 'all' : 'relay',
+    };
     for (const w of [...turnWaiters]) w(v);
   }
 
@@ -196,7 +205,11 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     const mine = s.players.find((p) => p.you)?.voice ?? null;
     // The room disagrees (a refused join, a lost message): say it again.
     if (!joining && (on !== !!mine || (on && mine.muted !== muted()))) sendVoice();
-    if (!on) return;
+    // Setup held back until now can go: the room relays it only from a player in voice.
+    const was = confirmed;
+    confirmed = on && !!mine;
+    if (confirmed && !was) for (const p of peers.values()) flush(p);
+    if (!on) { onChange(); return; }
     const now = Date.now();
     const inVoice = new Set(voicePlayers().map((p) => p.peer));
     for (const id of inVoice) {
@@ -216,6 +229,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   // The socket came back: the connections never noticed, so just tell the room again.
   function reconnected() {
     if (!on) return;
+    confirmed = false; // a new socket isn't in voice until the room says so
     resumeNext = true;
     lastVoiceSent = -Infinity;
     sendVoice();
@@ -244,7 +258,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     document.body.append(audio);
     const p = {
       id, pc, offerer, audio, cid: randomId(), rcid,
-      tx: null, described: false, ice: [], flushTimer: null, lastFlush: -Infinity,
+      tx: null, described: false, hello: false, desc: null, ice: [], flushTimer: null, lastFlush: -Infinity,
       chain: Promise.resolve(), goneAt: null, connectTimer: null, closed: false,
     };
     peers.set(id, p);
@@ -278,7 +292,8 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       };
       watchConnect(p);
     } else {
-      flush(p, true); // hello: tells the offerer which connection to offer to
+      p.hello = true; // tells the offerer which connection to offer to
+      flush(p);
     }
     return p;
   }
@@ -308,8 +323,10 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   // A description goes out at once with any queued candidates; candidates on
   // their own wait so a connection sends a few messages, not dozens.
   function describe(p) {
+    const { type, sdp } = p.pc.localDescription;
     p.described = true;
-    flush(p, false, p.pc.localDescription);
+    p.desc = { type, sdp };
+    flush(p);
   }
 
   function scheduleFlush(p) {
@@ -320,13 +337,20 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     }, Math.max(0, p.lastFlush + ICE_GAP_MS - Date.now()));
   }
 
-  function flush(p, hello = false, desc = null) {
+  // Sends what's waiting for this peer. Nothing goes until the room shows this
+  // player in voice, since it would drop it, and nothing is lost while the
+  // socket is down: it all goes once the room has this player back.
+  function flush(p) {
+    if (p.closed || !confirmed) return;
     const msg = { t: 'rtc', to: p.id, cid: p.cid, rcid: p.rcid };
-    if (desc) msg.sdp = { type: desc.type, sdp: desc.sdp };
-    const ice = p.described ? p.ice.splice(0, MAX_ICE) : [];
+    if (p.desc) msg.sdp = p.desc;
+    const ice = p.described ? p.ice.slice(0, MAX_ICE) : [];
     if (ice.length) msg.ice = ice;
-    if (!hello && !desc && !ice.length) return;
-    send(msg);
+    if (!p.hello && !p.desc && !ice.length) return;
+    if (!send(msg)) return;
+    p.hello = false;
+    p.desc = null;
+    p.ice.splice(0, ice.length);
     p.lastFlush = Date.now();
     if (p.ice.length) scheduleFlush(p);
   }
@@ -442,8 +466,14 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     if (changed) onChange();
   }
 
+  function setAvailable(v) {
+    available = !!v;
+    onChange();
+  }
+
   return {
-    join, leave, setMuted, toggleMuteFor, update, reconnected, replaced, onRtc, onTurn,
+    join, leave, setMuted, toggleMuteFor, update, reconnected, replaced, onRtc, onTurn, setAvailable,
+    get available() { return available; },
     get on() { return on; },
     get joining() { return joining; },
     get muted() { return muted(); },
@@ -451,5 +481,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     get soundBlocked() { return soundBlocked; },
     speaking: (id) => speaking.has(id ?? 'me'),
     mutedForMe: (id) => mutedForMe.has(id),
+    // Whether audio with this peer is flowing, as far as this browser can tell.
+    linked: (id) => peers.get(id)?.pc.connectionState === 'connected',
   };
 }

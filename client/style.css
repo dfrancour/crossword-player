@@ -690,6 +690,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .who .icon { width: 14px; height: 14px; }
 .who .off { color: var(--muted); }
 .who .for-me-muted { color: var(--muted); text-decoration-line: line-through; }
+.who .connecting .icon { opacity: 0.4; }
 
 .voice-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .voice-bar .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; }

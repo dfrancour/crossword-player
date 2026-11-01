@@ -1,63 +1,10 @@
 // End to end: runs the Worker and its Durable Objects under `wrangler dev`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const rootDir = fileURLToPath(new URL('..', import.meta.url));
-const wrangler = path.join(rootDir, 'node_modules/.bin/wrangler');
-
-const puzzle = {
-  format: 1, title: 'Test', author: 'Me', copyright: '',
-  w: 3, h: 1,
-  solution: [['C', 'A', 'T']],
-  styles: {}, preRevealed: [],
-  words: [{ i: 0, dir: 'across', num: '1', clue: 'Pet', cells: [[0, 0], [1, 0], [2, 0]], linked: [] }],
-};
-
-async function freePort() {
-  const srv = createServer().listen(0, '127.0.0.1');
-  await new Promise((r) => srv.once('listening', r));
-  const { port } = srv.address();
-  await new Promise((r) => srv.close(r));
-  return port;
-}
-
-// Starts wrangler dev; storage lives in persistDir so a restart keeps it.
-async function start(persistDir, vars = {}) {
-  const port = await freePort();
-  const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
-    '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
-  for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
-  const proc = spawn(wrangler, args, { cwd: rootDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  proc.stdout.on('data', (d) => { log += d; });
-  proc.stderr.on('data', (d) => { log += d; });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; ; i++) {
-    try { if ((await fetch(`${base}/healthz`)).ok) break; } catch { /* starting */ }
-    if (i > 120 || proc.exitCode !== null) throw new Error(`wrangler dev didn't start:\n${log}`);
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return {
-    base,
-    async stop() {
-      const exited = new Promise((r) => proc.once('exit', r));
-      process.kill(-proc.pid, 'SIGTERM'); // wrangler and its workerd child
-      await exited;
-    },
-  };
-}
-
-const createRoom = (base, body) => fetch(`${base}/api/rooms`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: typeof body === 'string' ? body : JSON.stringify(body),
-});
+import { createRoom, puzzle, start } from './wrangler.mjs';
 
 let players = 0;
 function connect(base, room, name, player = `player${++players}xyz`) {
@@ -152,7 +99,8 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA/summary`)).status, 404);
   b.send({ t: 'chat', text: 'hello' });
   await a.until((m) => m.t === 'chat');
-  // Without TURN secrets there's no voice: no relay, no direct fallback.
+  // Without TURN secrets there's no voice: no controls, no relay, no direct fallback.
+  assert.equal((await a.until((m) => m.t === 'welcome')).voice, false);
   a.send({ t: 'turn' });
   assert.equal((await a.until((m) => m.t === 'turn')).error, 'Voice isn’t available right now.');
   a.ws.send('ping');
@@ -274,8 +222,9 @@ test('voice setup passes only between players in voice', { timeout: 60_000 }, as
   const all = await a.until((m) => m.t === 'state' && m.players.length === 3);
   const peer = Object.fromEntries(all.players.map((p) => [p.name, p.peer]));
 
+  assert.equal((await a.until((m) => m.t === 'welcome')).voice, true);
   a.send({ t: 'turn' });
-  assert.deepEqual(await a.until((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresAt: null, policy: 'all' });
+  assert.deepEqual(await a.until((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresIn: null, policy: 'all' });
 
   a.send({ t: 'voice', on: true, muted: false });
   b.send({ t: 'voice', on: true, muted: true });

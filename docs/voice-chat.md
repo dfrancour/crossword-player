@@ -1,6 +1,6 @@
 # Voice chat: design
 
-Status: built on `add-voice-chat`; not yet tried with a real TURN key or on phones.
+Status: built on `add-voice-chat`, with a browser test (`npm run test:voice`); not yet tried with a real TURN key or on phones.
 
 Players in a room can talk while they solve. Voice is opt-in per player, peer to peer, always relayed so no player's IP address reaches another, and stays within free tiers. Text chat stays as it is; voice sits beside it.
 
@@ -39,7 +39,7 @@ A full mesh of WebRTC connections between the players who have joined voice, wit
 
 ## Protocol
 
-Three new client messages and three new server messages, and two new fields on each player in the `state` snapshot. All go over the room's existing WebSocket.
+Three new client messages and two new server messages, a `voice` field on `welcome`, and two new fields on each player in the `state` snapshot. All go over the room's existing WebSocket.
 
 ### Peer ids
 
@@ -61,7 +61,7 @@ An offer for a new connection, arriving on an old one, fails: browsers don't let
 2. replaces its connection to P with a new one if it knows P's `cid` and this one is different (P started over);
 3. otherwise, records P's `cid` if it didn't know it, and handles the message.
 
-A browser that makes a connection for a peer it sees in voice sends a message straight away, with `rcid` null: an offer, or a bare hello (no `sdp`, no `ice`) if it isn't the side that offers. A browser that replaces its connection because of rule 2 sends its hello or offer with `rcid` set to the new remote `cid`. Messages from one browser arrive in order, and a browser stops sending for a connection when it closes it, so an old `cid` never follows a new one.
+A browser that makes a connection for a peer it sees in voice sends a message as soon as the room shows it in voice too (below), with `rcid` null: an offer, or a bare hello (no `sdp`, no `ice`) if it isn't the side that offers. A browser that replaces its connection because of rule 2 sends its hello or offer with `rcid` set to the new remote `cid`. Messages from one browser arrive in order, and a browser stops sending for a connection when it closes it, so an old `cid` never follows a new one.
 
 ### Who offers
 
@@ -88,7 +88,7 @@ Each entry in `state.players` gains:
 { t: 'voice', on: bool, muted: bool, resume?: bool }
 ```
 
-Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown as a toast like a rename. A client that was in voice sends `resume: true` when its socket reconnects, and the Room doesn't announce that.
+Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown as a toast like a rename. A client that was in voice sends `resume: true` when its socket reconnects, and the Room doesn't announce that, but only if it saw that player's previous socket go while in voice in the last 60 seconds; otherwise `resume` is ignored and the join is announced, so nobody joins unannounced. (A room that hibernated in between has forgotten, and announces it.)
 
 Joining or leaving is accepted at most every 500 ms per connection, because each one makes every other voice player set up or tear down a connection. One that comes too soon isn't applied; the sender gets a snapshot, which shows its real state. The client throttles itself to the same gap, keeps the state the player asked for, and sends it again whenever a snapshot disagrees, so a well-behaved client never hits the limit and never ends up out of step. Mute changes aren't limited: they only change a snapshot.
 
@@ -96,7 +96,7 @@ Joining or leaving is accepted at most every 500 ms per connection, because each
 { t: 'rtc', to: peerId, cid, rcid?, sdp?: { type: 'offer' | 'answer', sdp }, ice?: [candidate, ...] }
 ```
 
-Session descriptions and connection candidates for one peer. The Room forwards it only if **both** the sender and the target are in voice, and refuses it otherwise. Limits: the whole message ≤ 16 KB; `cid` and `rcid` up to 16 URL-safe characters; `ice` ≤ 20 entries, each `RTCIceCandidateInit` with a `candidate` string ≤ 512 characters. The Room checks shapes and sizes but doesn't parse SDP.
+Session descriptions and connection candidates for one peer. The Room forwards it only if **both** the sender and the target are in voice, and drops it otherwise. So a client holds its `rtc` messages until a snapshot shows it in voice: after Join, after a reconnect, and while a join is waiting out the 500 ms gap. It also keeps them while its socket is down, and sends them once the room has it back. Limits: the whole message ≤ 16 KB; `cid` and `rcid` up to 16 URL-safe characters; `ice` ≤ 20 entries, each `RTCIceCandidateInit` with a `candidate` string ≤ 512 characters. The Room checks shapes and sizes but doesn't parse SDP.
 
 ```
 { t: 'turn' }
@@ -113,11 +113,17 @@ Asks for relay credentials (below). Any connection in the room may ask; at most 
 The Room sets `from` from the sender's connection; whatever the client wrote there is ignored.
 
 ```
-{ t: 'turn', iceServers: [...], expiresAt, policy: 'relay' }   // or
+{ t: 'turn', iceServers: [...], expiresIn, policy: 'relay' }   // or
 { t: 'turn', error: 'Voice isn’t available right now.' }
 ```
 
-`policy` is always `'relay'` in production. Only local development sets `'all'` (below). A request that comes within a second of the last one gets the error.
+`expiresIn` is milliseconds from now, not a time, so a browser whose clock is wrong still renews in time. `policy` is always `'relay'` in production. Only local development sets `'all'` (below). A request that comes within a second of the last one gets the error.
+
+```
+{ t: 'welcome', name, color, voice: bool }
+```
+
+`voice` says whether the site has voice set up (the TURN secrets, or local development). Without it the page shows no voice controls, and never asks for the microphone.
 
 ### Staying under the flood limit
 
@@ -132,7 +138,7 @@ Setting up one pair takes 3–6 messages. Everyone joining a full room is about 
 - `core/room.mjs`: `peerOf` and `peer`, `voice` in `snapshotFor`; `handle` cases `voice`, `rtc` and `turn`, with the checks above; `reattach` restores `peerOf`. The Room gets relay credentials from a `turn()` function its host supplies, so it stays free of network code and the tests can fake it.
 - `leave(conn)` already sends a snapshot; it now shows that player out of voice, which is how the others learn to close their connection to them.
 - `join` closing an old tab's connection (`open in another tab`) takes that tab out of voice with it.
-- `worker/room-object.mjs`: `peer` and `voice` in `CONN_FIELDS`, and `turn()`, which calls the Cloudflare API (below).
+- `worker/room-object.mjs`: `peer` and `voice` in `CONN_FIELDS`, `voice` on `welcome`, and `turn()`, which calls the Cloudflare API (below).
 - `worker/index.mjs`: the `Permissions-Policy` header.
 
 Tested in `test/room.test.mjs` and `test/worker.test.mjs`.
@@ -174,8 +180,8 @@ Credentials last 4 hours, and the room hands out the same ones while more than h
 
 Text chat stays the room's shared record and the one channel everyone is in. Voice adds who's talking and how to join, in the places people already look for who's in the room:
 
-- **Toolbar.** A headset button sits beside Chat. Out of voice, it opens the chat sheet, where Join voice is. In voice, it becomes the mute button (mic / mic with a slash) and lights up while you're speaking, so muting is one tap away while solving. Below 560 px it's icon-only, like the other tools.
-- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. Under it, Join voice, or Mute and Leave while in voice. Clicking another voice player's name mutes them for you only.
+- **Toolbar.** A headset button sits beside Chat. Out of voice, it opens the chat sheet, where Join voice is. In voice, it becomes the mute button and lights up while you're speaking, so muting is one tap away while solving. Below 560 px it's icon-only, like the other tools. Both mute buttons show the microphone as it is (slashed while muted), say what a press does, and to a screen reader are a Mute toggle pressed while muted.
+- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. While you're in voice, a faded mark means your connection to that player hasn't come up yet. Under it, Join voice, or Mute and Leave while in voice. Clicking another voice player's name mutes them for you only.
 - **Player dots** in the top bar and the **lobby seats** get the same marks, so you can see who's talking without opening the sheet.
 - **Events.** Joining and leaving voice show as toasts ("Alex joined voice"), like renames. They aren't saved to the chat history: the roster shows who's in voice now, and a log of joins would push out messages.
 - **Phases.** Voice works in the lobby (that's when people are gathering), while paused and after the solve. Pause hides the grid, not the people.
@@ -198,7 +204,7 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 3. **Say it before it happens.** The first Join explains, in a line or two, that the other players in voice will hear you, that audio goes through a relay so they can't see your network address, and that headphones avoid echo.
 4. **The server sets who a message is from.** A client can't pose as another peer, and can only reach peers that are in voice.
 5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page.
-6. **Relay or nothing.** If the room can't get TURN credentials (the API is down, the key is revoked, the secrets are missing), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
+6. **Relay or nothing.** Without the secrets there are no voice controls. If the room can't get TURN credentials (the API is down, the key is revoked), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
 7. **Lock the microphone to this site.** `Permissions-Policy: microphone=(self), camera=(), geolocation=()` in `SECURITY_HEADERS` in `worker/index.mjs`. The CSP's `frame-ancestors 'none'` already stops other sites from framing the player.
 
 ### TURN credentials
@@ -206,8 +212,8 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 The TURN key is a secret that can mint unlimited relay credentials, and anything relayed beyond the free 1,000 GB a month costs $0.05/GB. So:
 
 - The key id and API token live in Worker secrets (`wrangler secret put TURN_KEY_ID`, `TURN_KEY_API_TOKEN`), never in the client.
-- Credentials are handed out only over a room's WebSocket: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresAt }`. There's no HTTP endpoint for them.
-- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 14400 }` (4 hours) and gives that room's players the same credentials while more than half the time is left. That's one API call per live room every 2 hours or so, and so at most one per room created; creating rooms is already limited per address and site-wide (`worker/quota.mjs`). It drops STUN and `:53` URLs, which relay-only doesn't use and browsers block.
+- Credentials are handed out only over a room's WebSocket: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresIn }`. There's no HTTP endpoint for them.
+- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 14400 }` (4 hours) and gives that room's players the same credentials while more than half the time is left. It keeps them in memory, so a room asks again after it hibernates: about one API call per voice session, and at most one every 2 hours while a session runs; creating rooms is already limited per address and site-wide (`worker/quota.mjs`). After a failed call it answers "unavailable" for 30 seconds without asking again, so a down API isn't called once per player per second. It drops STUN and `:53` URLs, which relay-only doesn't use and browsers block.
 - Anyone in a room can copy the credentials and relay other traffic until they expire. That's bounded by the 4 hours, by the room quotas, and by a Cloudflare usage notification on Realtime egress set well under 1,000 GB. The notification only tells; acting on it means deleting the `TURN_KEY_API_TOKEN` secret (which turns voice off for new joins, rule 6), revoking the credentials (`POST …/credentials/<username>/revoke`), or deleting the key in the dashboard.
 - For local development, `VOICE_DEV_DIRECT=1` (in `.dev.vars`, never in production) makes the room answer `turn` with no servers and `policy: 'all'`, so the client allows host candidates, so two tabs on one machine can talk without a TURN key. Without the secrets and without that flag, voice is unavailable, as in production.
 
@@ -226,7 +232,7 @@ A player who joined with the link can be loud. Mute-for-me covers it; there's no
 | Durable Object requests | ~9 billed requests per full-room voice setup; nothing per minute of talking | 100,000 a day |
 | Durable Object duration | Signaling wakes the object briefly; audio never does | 13,000 GB-s a day |
 | TURN | ~22 MB an hour per relayed stream (≈50 kbps on the wire); a full room, everyone unmuted ≈ 8 × 7 × 22 MB ≈ 1.2 GB an hour. Muted players send nothing. | 1,000 GB a month shared with the SFU, ≈ 800 full-room hours |
-| TURN API | One credential request per live room per ~2 hours | — |
+| TURN API | About one credential request per voice session, and one per ~2 hours while it runs | — |
 
 ## Release
 
@@ -235,9 +241,10 @@ One release, with TURN in it from the start: the protocol, `voice.mjs`, the UI a
 ## Testing
 
 - **`test/room.test.mjs`:** peer ids are stable per identity, never the player id, and survive `reattach`; `rtc` is forwarded only between voice players, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join/leave throttling and the snapshot that answers a refused one; `resume` isn't announced; leaving, and being replaced by another tab, takes a player out of voice; `turn` answers with the host's credentials or an error; snapshots carry `peer` and `voice`.
-- **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; without TURN secrets, `turn` answers with an error.
+- **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; without TURN secrets, `welcome` says there's no voice and `turn` answers with an error.
+- **`test/voice.browser.mjs`** (`npm run test:voice`, not in CI): three headless Chromiums with fake microphones against `wrangler dev` with `VOICE_DEV_DIRECT=1`: the mesh, speaking lights, mute, leaving and joining again at once, reload and rejoin, the 4009 takeover and a new tab rejoining, and leave.
 - **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly, and for longer than 30 seconds); reload and rejoin within a few seconds; the 4009 takeover and "Use here"; Listen only on iOS (audio must still play); that voice is refused when TURN credentials can't be had; and that every candidate in `chrome://webrtc-internals` is `relay`.
-- **Tried so far:** three Chromium browsers with fake microphones (`--use-fake-device-for-media-stream`) against `wrangler dev` with `VOICE_DEV_DIRECT=1`: the mesh, speaking lights, mute, reload and rejoin, the 4009 takeover and a new tab rejoining, and leave. That script isn't in the repo (it needs Playwright); adding it is worth it if voice keeps changing.
+- **Tried so far:** only `test/voice.browser.mjs`: Chromium, one machine, no TURN.
 
 ## Open questions
 

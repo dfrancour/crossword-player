@@ -17,6 +17,9 @@ const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh
 const TURN_GAP_MS = 1000;
+// A player whose socket went while they were in voice and comes back within
+// this long rejoins without an announcement.
+const VOICE_RESUME_MS = 60_000;
 const RTC_MAX = 16 * 1024;
 const RTC_ICE_MAX = 20;
 const RTC_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
@@ -27,8 +30,8 @@ export class Room {
   // onChange: called whenever state worth saving changes
   // now:      clock in ms (default Date.now)
   // defer:    runs a callback soon, after the current burst of messages
-  // turn:     resolves to voice relay servers { iceServers, expiresAt, policy? },
-  //           or null if voice isn't available
+  // turn:     resolves to voice relay servers { iceServers, expiresAt (ms on
+  //           the host's clock), policy? }, or null if voice isn't available
   constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null } = {}) {
     this.puzzle = puzzle;
     this.onChange = onChange;
@@ -41,6 +44,7 @@ export class Room {
     // identity -> peer id, the address other browsers send voice setup to. Not
     // the player id, which opens a socket as that player and so stays private.
     this.peerOf = new Map();
+    this.voiceGoneAt = new Map(); // identity -> when their socket went while in voice
     const { w, h } = puzzle;
 
     this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
@@ -134,6 +138,7 @@ export class Room {
     for (const old of this.conns) {
       if (old.identity !== conn.identity) continue;
       this.conns.delete(old);
+      if (old.voice) this.voiceGoneAt.set(conn.identity, this.now());
       old.close();
     }
     const ids = this.identities();
@@ -167,7 +172,7 @@ export class Room {
   }
 
   leave(conn) {
-    this.conns.delete(conn);
+    if (this.conns.delete(conn) && conn.voice) this.voiceGoneAt.set(conn.identity, this.now());
     this.updateClock();
     this.changed(true);
   }
@@ -339,8 +344,12 @@ export class Room {
       const now = this.now();
       if (now - (conn.lastVoiceAt ?? -Infinity) < VOICE_GAP_MS) return conn.send(this.snapshotFor(conn));
       conn.lastVoiceAt = now;
-      // A socket coming back after a drop rejoins quietly; it never left for the others' ears.
-      if (!(msg.on && msg.resume === true)) {
+      // A socket coming back after a drop rejoins quietly; it never left for
+      // the others' ears. Only one the room saw go, so nobody joins unannounced.
+      const goneAt = this.voiceGoneAt.get(conn.identity) ?? -Infinity;
+      this.voiceGoneAt.delete(conn.identity);
+      const resumed = msg.on && msg.resume === true && now - goneAt < VOICE_RESUME_MS;
+      if (!resumed) {
         for (const c of this.conns) if (c !== conn) c.send({ t: 'event', kind: 'voice', name: conn.name, on: msg.on });
       }
     }
@@ -391,8 +400,11 @@ export class Room {
       // The host logs it; the player only needs to know voice is out.
     }
     if (!servers) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
+    // How long they last rather than when they end, so a browser whose clock
+    // is off still renews them in time.
     const { iceServers, expiresAt, policy } = servers;
-    conn.send({ t: 'turn', iceServers, expiresAt, policy: policy === 'all' ? 'all' : 'relay' });
+    const expiresIn = expiresAt == null ? null : Math.max(0, expiresAt - this.now());
+    conn.send({ t: 'turn', iceServers, expiresIn, policy: policy === 'all' ? 'all' : 'relay' });
   }
 
   // ---------- grid helpers ----------

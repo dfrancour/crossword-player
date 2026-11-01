@@ -23,6 +23,7 @@ const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'autocheck', 'lastSe
 // while more than half of that is left.
 const TURN_TTL_SECONDS = 4 * 60 * 60;
 const TURN_API = 'https://rtc.live.cloudflare.com/v1/turn/keys';
+const TURN_RETRY_MS = 30_000; // after the API fails, voice stays unavailable this long before asking again
 
 // Opens a socket and closes it at once with a reason. A plain HTTP error
 // reaches the browser's WebSocket only as a failed connection, which it would
@@ -42,6 +43,7 @@ export class RoomObject extends DurableObject {
     this.saveTimer = null;
     this.turnServers = null;  // { iceServers, expiresAt } shared by the room's players
     this.turnFetch = null;
+    this.turnFailedAt = -Infinity;
     // Answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
@@ -86,18 +88,25 @@ export class RoomObject extends DurableObject {
     return (Number(this.env.UNJOINED_ROOM_SECONDS) || DEFAULT_UNJOINED_SECONDS) * 1000;
   }
 
+  // Whether voice is set up here at all: the TURN secrets, or local development.
+  // The page shows no voice controls otherwise.
+  voiceConfigured() {
+    return this.env.VOICE_DEV_DIRECT === '1' || !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN);
+  }
+
   // Cloudflare TURN credentials for voice (docs/voice-chat.md). Without the
   // secrets voice is unavailable, except that VOICE_DEV_DIRECT=1 (local
   // development only) lets browsers connect without a relay.
   async turn() {
     if (this.env.VOICE_DEV_DIRECT === '1') return { iceServers: [], expiresAt: null, policy: 'all' };
-    const id = this.env.TURN_KEY_ID, token = this.env.TURN_KEY_API_TOKEN;
-    if (!id || !token) return null;
+    if (!this.voiceConfigured()) return null;
     const left = (this.turnServers?.expiresAt ?? 0) - Date.now();
-    if (left > TURN_TTL_SECONDS * 500) return this.turnServers;
-    this.turnFetch ??= generateIceServers(id, token)
+    if (left > TURN_TTL_SECONDS * 1000 / 2) return this.turnServers;
+    // The API is down or the key revoked: don't ask it again for every player.
+    if (Date.now() - this.turnFailedAt < TURN_RETRY_MS) return null;
+    this.turnFetch ??= generateIceServers(this.env.TURN_KEY_ID, this.env.TURN_KEY_API_TOKEN)
       .then((servers) => { this.turnServers = servers; return servers; })
-      .catch((e) => { console.error('TURN credentials:', e); return null; })
+      .catch((e) => { console.error('TURN credentials:', e); this.turnFailedAt = Date.now(); return null; })
       .finally(() => { this.turnFetch = null; });
     return this.turnFetch;
   }
@@ -141,7 +150,7 @@ export class RoomObject extends DurableObject {
       this.conns.delete(server);
       server.close(4003, 'room full');
     } else {
-      conn.send({ t: 'welcome', name: conn.name, color: conn.color });
+      conn.send({ t: 'welcome', name: conn.name, color: conn.color, voice: this.voiceConfigured() });
       this.remember(server, conn);
       await this.armSweep();
     }

@@ -632,6 +632,7 @@ function onMessage(msg) {
   switch (msg.t) {
     case 'welcome':
       myColor = msg.color;
+      voice.setAvailable(msg.voice === true);
       break;
     case 'state': {
       snap = msg;
@@ -641,8 +642,7 @@ function onMessage(msg) {
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
       render();
-      voice.update(msg);
-      renderVoice();
+      voice.update(msg); // redraws the voice parts
       if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
       remember(msg);
       break;
@@ -795,8 +795,11 @@ function scrollList(li) {
 let playersDrawn = null;
 let seatsDrawn = null;
 const playersKey = (people) => JSON.stringify(people.map((p) => [
-  p.name, p.color, p.you, p.peer, p.voice ? p.voice.muted : null, voice.mutedForMe(p.peer),
+  p.name, p.color, p.you, p.peer, p.voice ? p.voice.muted : null, voice.mutedForMe(p.peer), connecting(p),
 ]));
+
+// Another voice player this browser should hear but has no audio from yet.
+const connecting = (p) => voice.on && !p.you && !!p.voice && !voice.linked(p.peer);
 
 // A headset on the badge of someone in voice, a slashed mic if they're muted.
 function voiceMark(p) {
@@ -861,6 +864,10 @@ function renderPlayers() {
       const m = voiceMark(p);
       m.setAttribute('class', `icon${p.voice.muted ? ' off' : ''}`);
       s.append(m);
+    }
+    if (connecting(p)) {
+      s.classList.add('connecting');
+      s.title += ' (connecting…)';
     }
     who.append(s);
   }
@@ -933,23 +940,31 @@ function joinVoice() {
 
 // Called whenever voice changes; speaking lights change often, so they're
 // toggled in place rather than redrawn.
+// Mute buttons show the microphone as it is (slashed while muted) and say what
+// a press does; to a screen reader each is one Mute toggle, pressed while muted.
 function renderVoice() {
   const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
+  // Without a TURN key (or local development) there's no voice to offer.
+  $('voice-btn').hidden = !voice.available;
+  $('voice-bar').hidden = !voice.available;
   const btn = $('voice-btn');
-  const icon = !on ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic';
-  btn.querySelector('use').setAttribute('href', icon);
-  const label = !on ? 'Voice chat' : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
-  btn.title = label;
-  btn.setAttribute('aria-label', label);
-  btn.setAttribute('aria-pressed', on && !listen ? String(muted) : 'false');
+  const toggle = on && !listen;
+  btn.querySelector('use').setAttribute('href', !on ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic');
+  btn.title = !on ? 'Voice chat' : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
+  btn.setAttribute('aria-label', toggle ? 'Mute' : btn.title);
+  if (toggle) btn.setAttribute('aria-pressed', String(muted));
+  else btn.removeAttribute('aria-pressed');
   btn.classList.toggle('off', on && muted);
 
   $('voice-join').hidden = on;
   $('voice-join').disabled = voice.joining;
   $('voice-join').querySelector('span').textContent = voice.joining ? 'Joining…' : 'Join voice';
-  $('voice-mute').hidden = !on || listen;
-  $('voice-mute').querySelector('use').setAttribute('href', muted ? '#i-mic' : '#i-mic-off');
-  $('voice-mute').querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
+  const mute = $('voice-mute');
+  mute.hidden = !on || listen;
+  mute.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
+  mute.querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
+  mute.setAttribute('aria-label', 'Mute');
+  mute.setAttribute('aria-pressed', String(muted));
   $('voice-leave').hidden = !on;
   const n = (snap?.players ?? []).filter((p) => p.voice && !p.you).length;
   $('voice-note').textContent = listen ? 'Listening only'

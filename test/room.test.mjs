@@ -375,12 +375,39 @@ test('joining or leaving voice too quickly is refused with a snapshot of the rea
 });
 
 test('a socket that comes back rejoins voice without an announcement', () => {
-  const room = new Room(puzzle());
+  let t = 1000;
+  const room = new Room(puzzle(), { now: () => t });
   const a = conn('a'), b = conn('b');
   room.join(a); room.join(b);
+  const announced = () => b.inbox.filter((m) => m.kind === 'voice').length;
+
+  // Claiming to resume without having been in voice is a join like any other.
   voice(room, a, true, { resume: true });
   assert.deepEqual(a.voice, { muted: false });
-  assert.ok(!b.inbox.some((m) => m.kind === 'voice'));
+  assert.equal(announced(), 1);
+
+  // The socket drops and a new one comes back: quiet.
+  room.leave(a);
+  t += 5000;
+  const a2 = conn('a');
+  room.join(a2);
+  voice(room, a2, true, { resume: true });
+  assert.deepEqual(a2.voice, { muted: false });
+  assert.equal(announced(), 1);
+
+  // Replaced by a reconnect before the room noticed the old socket go: quiet too.
+  const a3 = conn('a');
+  room.join(a3);
+  voice(room, a3, true, { resume: true });
+  assert.equal(announced(), 1);
+
+  // Gone too long, and it's news again.
+  room.leave(a3);
+  t += 61_000;
+  const a4 = conn('a');
+  room.join(a4);
+  voice(room, a4, true, { resume: true });
+  assert.equal(announced(), 2);
 });
 
 test('leaving the room or being replaced by another tab takes a player out of voice', async () => {
@@ -454,13 +481,15 @@ test('rtc messages are checked for shape and size', () => {
 
 test('turn hands out the host’s relay servers, or says voice is unavailable', async () => {
   let t = 1000;
-  const servers = { iceServers: [{ urls: ['turn:turn.example:3478'], username: 'u', credential: 'p' }], expiresAt: 99 };
+  const iceServers = [{ urls: ['turn:turn.example:3478'], username: 'u', credential: 'p' }];
+  const servers = { iceServers, expiresAt: t + 5000 };
   let calls = 0;
   const room = new Room(puzzle(), { now: () => t, turn: async () => { calls++; return servers; } });
   const a = conn('a');
   room.join(a);
   await room.handle(a, { t: 'turn' });
-  assert.deepEqual(a.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', ...servers, policy: 'relay' });
+  // How long they last, not when they end: the browser's clock may be off.
+  assert.deepEqual(a.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', iceServers, expiresIn: 5000, policy: 'relay' });
   await room.handle(a, { t: 'turn' });
   assert.ok(a.inbox.findLast((m) => m.t === 'turn').error, 'at most one a second');
   assert.equal(calls, 1);
@@ -477,5 +506,5 @@ test('turn hands out the host’s relay servers, or says voice is unavailable', 
   const d = conn('d');
   dev.join(d);
   await dev.handle(d, { t: 'turn' });
-  assert.equal(d.inbox.findLast((m) => m.t === 'turn').policy, 'all');
+  assert.deepEqual(d.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresIn: null, policy: 'all' });
 });

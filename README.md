@@ -11,7 +11,7 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 | `client/` | The home page and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
 | `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), and the game rules (`room.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. |
-| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), and an end-to-end test of the Worker under `wrangler dev`. |
+| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), an end-to-end test of the Worker under `wrangler dev`, and a browser test of voice chat (`voice.browser.mjs`). |
 
 Answers stay on the server. Players' browsers get the grid and clues without them, and checks and reveals run in the room.
 
@@ -21,7 +21,10 @@ Answers stay on the server. Players' browsers get the grid and clues without the
 npm install
 npm run dev     # http://localhost:8787, with local Durable Objects
 npm test        # about 30 seconds
+npm run test:voice   # voice chat in three headless Chromiums; first: npx playwright-core install chromium
 ```
+
+`test:voice` isn't part of `npm test` or CI, since it needs a browser. Run it after changing voice chat.
 
 Node 22 or later.
 
@@ -33,7 +36,7 @@ The deploy job uses the `CLOUDFLARE_API_TOKEN` secret of the repository's `produ
 
 To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 
-Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`. Without them, voice says it's unavailable. Deleting the token secret turns voice off for new joins. To try voice locally without a key, put `VOICE_DEV_DIRECT=1` in `.dev.vars`; never set it in production.
+Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`. Without them, the player shows no voice controls. Deleting the token secret hides them for players who connect afterwards; anyone already on the page is told voice is unavailable when they try to join. To try voice locally without a key, put `VOICE_DEV_DIRECT=1` in `.dev.vars`; never set it in production.
 
 ## Rooms
 
