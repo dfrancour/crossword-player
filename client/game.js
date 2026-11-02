@@ -1174,6 +1174,24 @@ function showDone(s) {
   const n = s.revealedSquares;
   $('done-detail').textContent = n ? `${n} square${n === 1 ? '' : 's'} revealed` : '';
   $('done-detail').hidden = !n;
+  // Who typed how much, once there was more than one of them.
+  const scores = s.scores ?? [];
+  $('done-scores').replaceChildren(...scores.map((p) => {
+    const li = document.createElement('li');
+    const d = document.createElement('span');
+    d.className = 'dot';
+    if (p.color) d.style.setProperty('--pc', p.color);
+    d.textContent = initials(p.name);
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name;
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = `${p.letters} letter${p.letters === 1 ? '' : 's'}`;
+    li.append(d, name, count);
+    return li;
+  }));
+  $('done-scores').hidden = scores.length < 2;
   $('done-modal').hidden = false;
   $('scrim').hidden = false;
 }

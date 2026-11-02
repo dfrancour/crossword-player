@@ -45,6 +45,8 @@ export class Room {
     // the player id, which opens a socket as that player and so stays private.
     this.peerOf = new Map();
     this.voiceGoneAt = new Map(); // identity -> when their socket went while in voice
+    // identity -> last name seen, so a solve can credit players who have left.
+    this.nameOf = new Map();
     const { w, h } = puzzle;
 
     this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
@@ -85,6 +87,9 @@ export class Room {
     for (const [identity, idx] of Object.entries(s.colors ?? {})) {
       if (Number.isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
     }
+    for (const [identity, name] of Object.entries(s.names ?? {})) {
+      if (typeof name === 'string') this.nameOf.set(identity, name);
+    }
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -105,6 +110,7 @@ export class Room {
       solved: this.solved,
       chat: this.chat,
       colors: Object.fromEntries(this.colorOf),
+      names: Object.fromEntries(this.nameOf),
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
     };
   }
@@ -152,6 +158,7 @@ export class Room {
       this.colorOf.set(conn.identity, idx);
     }
     conn.color = COLORS[this.colorOf.get(conn.identity)];
+    this.nameOf.set(conn.identity, conn.name);
     if (!this.peerOf.has(conn.identity)) this.peerOf.set(conn.identity, randomId());
     conn.peer = this.peerOf.get(conn.identity);
     conn.voice = null; // a new connection isn't in voice until it asks
@@ -167,6 +174,7 @@ export class Room {
   reattach(conn) {
     const idx = COLORS.indexOf(conn.color);
     if (idx >= 0) this.colorOf.set(conn.identity, idx);
+    this.nameOf.set(conn.identity, conn.name);
     if (conn.peer) this.peerOf.set(conn.identity, conn.peer);
     this.conns.add(conn);
   }
@@ -328,6 +336,7 @@ export class Room {
     if (!name || name === conn.name) return;
     const was = conn.name;
     conn.name = name;
+    this.nameOf.set(conn.identity, name);
     for (const c of this.conns) if (c !== conn) c.send({ t: 'event', kind: 'rename', from: was, to: name });
     this.changed(false);
   }
@@ -447,7 +456,7 @@ export class Room {
       this.updateClock();
       const seconds = Math.floor(this.elapsed() / 1000);
       const revealed = this.allCells().filter(([x, y]) => this.cells[y][x].o === REVEALED);
-      this.solved = { at: this.now(), seconds, revealedSquares: revealed.length, revealed };
+      this.solved = { at: this.now(), seconds, revealedSquares: revealed.length, revealed, scores: this.scores() };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
@@ -455,6 +464,20 @@ export class Room {
     }
     this.wasFullAndWrong = full && !correct;
     this.changed(true);
+  }
+
+  // Squares each player typed into the finished grid, most first. A square
+  // counts for whoever typed the letter that stands; revealed ones count for
+  // nobody. Names and colors only: identities stay private.
+  scores() {
+    const count = new Map();
+    for (const [x, y] of this.allCells()) {
+      const c = this.cells[y][x];
+      if (c.o === TYPED && c.by) count.set(c.by, (count.get(c.by) ?? 0) + 1);
+    }
+    return [...count]
+      .map(([id, letters]) => ({ name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), letters }))
+      .sort((a, b) => b.letters - a.letters || a.name.localeCompare(b.name));
   }
 
   // ---------- output ----------

@@ -82,6 +82,38 @@ test('solving stops the clock and records the time and reveals', async () => {
   assert.equal(room.cells[0][0].v, 'C', 'solved grid is frozen');
 });
 
+test('a solve credits each player with the squares they typed', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b'), c = conn('c');
+  room.join(a); room.join(b); room.join(c);
+  start(room, a);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'X']], 1);
+  type(room, b, [[2, 0, 'T'], [0, 0, 'C']], 1); // a's C stands; b fixes the X
+  room.handle(c, { t: 'reveal', scope: 'square', x: 0, y: 1 });
+  room.handle(b, { t: 'name', name: 'Bea' });
+  room.leave(b);
+  type(room, a, [[2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']], 2);
+  assert.ok(room.solved);
+  assert.deepEqual(room.solved.scores, [
+    { name: 'a', color: a.color, letters: 6 },
+    { name: 'Bea', color: b.color, letters: 1 },
+  ]);
+});
+
+test('player names survive a reload for crediting a solve', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, b, [[0, 0, 'C']], 1);
+  room.leave(b);
+  const again = new Room(puzzle(), { saved: room.serialize() });
+  const a2 = conn('a');
+  again.join(a2);
+  type(again, a2, ALL.slice(1), 1);
+  assert.deepEqual(again.solved.scores.map((p) => [p.name, p.letters]), [['a', 7], ['b', 1]]);
+});
+
 test('full but wrong grid sends one notQuite event', () => {
   const room = new Room(puzzle());
   const a = conn('a');

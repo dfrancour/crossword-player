@@ -722,6 +722,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 #name-form input { flex: 1 1 100%; }
 .big-time { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .done-detail { color: var(--muted); margin: -6px 0 0; }
+.scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.scores li { display: flex; align-items: center; gap: 10px; }
+.scores .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scores .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .toast {
   position: fixed; z-index: 60; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
