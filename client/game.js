@@ -237,7 +237,11 @@ function wireUi() {
   new ResizeObserver(fitClue).observe($('cluebar').parentElement);
   $('prev-clue').addEventListener('click', () => nextWord(-1));
   $('next-clue').addEventListener('click', () => nextWord(1));
-  $('timer').addEventListener('click', () => sendAction({ t: snap?.paused ? 'resume' : 'pause' }));
+  // Once solved, the clock holds the final time and opens the results again.
+  $('timer').addEventListener('click', () => {
+    if (snap?.solved) showDone(snap.solved, { again: true });
+    else sendAction({ t: snap?.paused ? 'resume' : 'pause' });
+  });
   $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
   // lobby
@@ -324,7 +328,7 @@ function wireUi() {
     if (b) voice.toggleMuteFor(b.dataset.mutePeer);
   });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
-  $('scrim').addEventListener('click', closeSheets);
+  $('scrim').addEventListener('click', () => { if (!$('done-modal').hidden) closeDone(); else closeSheets(); });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('chat-input').value.trim();
@@ -332,7 +336,9 @@ function wireUi() {
     $('chat-input').value = '';
   });
 
-  $('done-close').addEventListener('click', () => { $('done-modal').hidden = true; $('scrim').hidden = true; });
+  $('done-close').addEventListener('click', closeDone);
+  $('done-share').addEventListener('click', shareResult);
+  if (!navigator.share) $('done-share').lastElementChild.textContent = 'Copy result';
 
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
@@ -395,6 +401,7 @@ function modalOpen() {
 
 function onKey(e) {
   if (e.target !== $('entry') && e.target.closest?.('input, textarea')) return;
+  if (e.key === 'Escape' && !$('done-modal').hidden) { e.preventDefault(); return closeDone(); }
   if (modalOpen()) return;
   if (!snap?.started) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -685,6 +692,7 @@ function render() {
   // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
   const phase = !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
   document.body.dataset.phase = phase;
+  document.body.toggleAttribute('data-solved', !!snap?.solved);
   $('lobby').hidden = phase !== 'lobby';
   if (phase === 'lobby') renderSeats();
   renderTitle(phase);
@@ -728,7 +736,7 @@ function render() {
   renderClues(w);
   renderPlayers();
   $('paused').hidden = !snap?.paused;
-  $('timer').title = snap?.paused ? 'Resume' : 'Pause';
+  $('timer').title = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
   $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
   tickClock();
 }
@@ -1166,34 +1174,119 @@ function confirmBox(text) {
   });
 }
 
-function showDone(s) {
+// The results of a solve. Shown once by itself, with a burst; the clock
+// opens it again.
+function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
   saved = saveRoom(roomId, { doneShown: s.at });
-  $('done-title').textContent = s.revealedSquares ? 'Finished' : 'Solved';
-  $('done-time').textContent = fmtTime(s.seconds);
-  const n = s.revealedSquares;
-  $('done-detail').textContent = n ? `${n} square${n === 1 ? '' : 's'} revealed` : '';
-  $('done-detail').hidden = !n;
-  // Who typed how much, once there was more than one of them.
+  const revealed = s.revealedSquares ?? 0;
   const scores = s.scores ?? [];
-  $('done-scores').replaceChildren(...scores.map((p) => {
-    const li = document.createElement('li');
-    const d = document.createElement('span');
-    d.className = 'dot';
-    if (p.color) d.style.setProperty('--pc', p.color);
-    d.textContent = initials(p.name);
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = p.name;
-    const count = document.createElement('span');
-    count.className = 'count';
-    count.textContent = `${p.letters} letter${p.letters === 1 ? '' : 's'}`;
-    li.append(d, name, count);
-    return li;
-  }));
-  $('done-scores').hidden = scores.length < 2;
+  const total = cells.flat().filter(Boolean).length;
+  $('done-title').textContent = revealed ? 'Finished' : 'Solved';
+  $('done-puzzle').textContent = [P.title, P.author].filter(Boolean).join(' · ');
+  $('done-time').textContent = fmtTime(s.seconds);
+  $('done-detail').textContent = [
+    plural(total, 'square'),
+    scores.length > 1 && `${scores.length} solvers`,
+    revealed ? `${revealed} revealed` : 'no reveals',
+  ].filter(Boolean).join(' · ');
+
+  // Every square, by who typed it, then what was revealed.
+  const rows = scores.map((p) => scoreRow(p.name, p.color, p.letters, total, p.you));
+  if (revealed) rows.push(scoreRow('Revealed', null, revealed, total, false));
+  rows.forEach((li, i) => li.style.setProperty('--i', i));
+  $('done-scores').replaceChildren(...rows);
+  $('done-scores-wrap').hidden = rows.length < 2;
+
   $('done-modal').hidden = false;
   $('scrim').hidden = false;
+  $('done-close').focus({ preventScroll: true });
+  if (!again) burst(scores.map((p) => p.color).filter(Boolean));
+}
+
+function scoreRow(name, color, n, total, you) {
+  const li = document.createElement('li');
+  const d = document.createElement('span');
+  d.className = 'dot';
+  if (color) {
+    li.style.setProperty('--pc', color);
+    d.textContent = initials(name);
+  } else {
+    li.className = 'revealed';
+    d.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>';
+  }
+  const label = document.createElement('span');
+  label.className = 'name';
+  label.textContent = name;
+  if (you) {
+    const tag = document.createElement('span');
+    tag.className = 'you';
+    tag.textContent = 'You';
+    label.append(tag);
+  }
+  const pct = total ? Math.round((100 * n) / total) : 0;
+  const count = document.createElement('span');
+  count.className = 'count';
+  count.textContent = n;
+  const small = document.createElement('small');
+  small.textContent = `${pct}%`;
+  count.append(small);
+  const bar = document.createElement('span');
+  bar.className = 'bar';
+  bar.innerHTML = '<i></i>';
+  bar.firstChild.style.setProperty('--share', `${total ? (100 * n) / total : 0}%`);
+  li.title = `${name}: ${plural(n, color ? 'letter' : 'square')}, ${pct}%`;
+  li.setAttribute('aria-label', `${li.title}${you ? ' (you)' : ''}`);
+  li.append(d, label, count, bar);
+  return li;
+}
+
+function closeDone() {
+  $('done-modal').hidden = true;
+  $('confetti').replaceChildren();
+  if (!modalOpen()) $('scrim').hidden = true;
+  focusEntry();
+}
+
+// Confetti in the solvers' colors, from the badge.
+function burst(colors) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!colors.length) colors = ['var(--accent)'];
+  const pieces = Array.from({ length: 36 }, (_, i) => {
+    const piece = document.createElement('i');
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 80 + Math.random() * 140;
+    piece.style.setProperty('--pc', colors[i % colors.length]);
+    piece.style.setProperty('--x', `${Math.cos(angle) * dist}px`);
+    piece.style.setProperty('--y', `${Math.sin(angle) * dist * 0.7 + 60}px`);
+    piece.style.setProperty('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
+    piece.style.setProperty('--d', `${Math.round(Math.random() * 120)}ms`);
+    return piece;
+  });
+  $('confetti').replaceChildren(...pieces);
+  setTimeout(() => $('confetti').replaceChildren(), 1600);
+}
+
+// The result as text, for a group chat: no link into the room, just the site.
+async function shareResult() {
+  const s = snap?.solved;
+  if (!s) return;
+  const people = (s.scores ?? []).map((p) => `${p.name} ${p.letters}`);
+  if (s.revealedSquares) people.push(`${s.revealedSquares} revealed`);
+  const text = [`Solved “${P.title}” in ${fmtTime(s.seconds)}`, people.length > 1 ? people.join(' · ') : ''].filter(Boolean).join('\n');
+  if (navigator.share) {
+    return navigator.share({ title: P.title, text, url: location.origin }).catch(() => {});
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${location.origin}`);
+    toast('Result copied');
+  } catch {
+    prompt('Copy this result:', `${text} ${location.origin}`);
+  }
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
 async function invite() {

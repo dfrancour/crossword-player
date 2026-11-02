@@ -94,10 +94,13 @@ test('a solve credits each player with the squares they typed', () => {
   room.leave(b);
   type(room, a, [[2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']], 2);
   assert.ok(room.solved);
-  assert.deepEqual(room.solved.scores, [
-    { name: 'a', color: a.color, letters: 6 },
+  assert.deepEqual(room.solvedFor(a).scores, [
+    { name: 'a', color: a.color, letters: 6, you: true },
     { name: 'Bea', color: b.color, letters: 1 },
   ]);
+  assert.deepEqual(room.solvedFor(c).scores.map((p) => p.you), [undefined, undefined]);
+  const leaks = JSON.stringify([room.snapshotFor(c), room.summary()]);
+  assert.ok(!/"id"/.test(leaks), 'identities stay in the room');
 });
 
 test('player names survive a reload for crediting a solve', () => {

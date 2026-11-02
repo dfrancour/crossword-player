@@ -242,6 +242,9 @@ a.row-link:hover { background: var(--hover); }
 .timer .play { fill: currentColor; }
 .timer .play, [data-phase="paused"] .timer .pause { display: none; }
 [data-phase="paused"] .timer .play { display: block; }
+/* Solved: the clock shows the final time, and opens the results. */
+.timer .solved-mark, [data-solved] .timer .pause { display: none; }
+[data-solved] .timer .solved-mark { display: block; color: var(--accent); }
 
 /* Status (who's here, the time) sits left of a divider, actions right. */
 .tools { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; padding-left: 8px; border-left: 1px solid var(--border); }
@@ -722,10 +725,55 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 #name-form input { flex: 1 1 100%; }
 .big-time { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .done-detail { color: var(--muted); margin: -6px 0 0; }
-.scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.scores li { display: flex; align-items: center; gap: 10px; }
-.scores .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scores .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* The solved screen: what was solved, how fast, and who typed what. */
+.done-modal { gap: 20px; }
+.done-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.done-badge {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink);
+}
+.done-badge .icon { width: 22px; height: 22px; stroke-width: 3; }
+.done-heading { min-width: 0; }
+.modal .done-puzzle { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.done-hero {
+  display: grid; justify-items: center; gap: 8px; padding: 18px 12px;
+  border-radius: 10px; background: var(--hover);
+}
+.done-hero .done-detail { margin: 0; font-size: 0.9rem; text-align: center; }
+.done-scores h3 {
+  margin: 0 0 10px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 40vh; overflow-y: auto; }
+.scores li {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 5px; align-items: center;
+}
+.scores .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.scores .you {
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px; vertical-align: 1px;
+  font-size: 0.7rem; font-weight: 600; color: var(--muted); border: 1px solid var(--border);
+}
+.scores .count { font-variant-numeric: tabular-nums; font-weight: 700; }
+.scores .count small { margin-left: 6px; font-weight: 400; color: var(--muted); }
+.scores .bar { grid-column: 2 / -1; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.scores .bar i {
+  display: block; height: 100%; width: var(--share); border-radius: inherit; background: var(--pc, var(--muted));
+}
+.scores .revealed .dot { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
+.scores .revealed .dot .icon { width: 13px; height: 13px; }
+.scores .revealed .name { font-weight: 400; color: var(--muted); }
+.scores .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 6px); opacity: 0.6; }
+.btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.btn.with-icon .icon { width: 16px; height: 16px; }
+.done-modal .actions .btn { text-decoration: none; color: inherit; }
+.done-modal .actions .btn.primary { color: var(--accent-ink); }
+
+/* A burst from the badge, the first time a solve is shown. */
+.confetti { position: absolute; left: 44px; top: 44px; width: 0; height: 0; pointer-events: none; }
+.confetti i {
+  position: absolute; width: 8px; height: 12px; border-radius: 2px; background: var(--pc);
+  opacity: 0; transform: translate(-50%, -50%);
+}
 
 .toast {
   position: fixed; z-index: 60; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
@@ -769,6 +817,16 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: rise 160ms ease-out; }
+  .done-modal:not([hidden]) { animation: arrive 220ms ease-out; }
+  @keyframes arrive { from { transform: translate(-50%, -46%); opacity: 0; } }
+  .scores .bar i { animation: grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 70ms + 120ms); }
+  @keyframes grow { from { width: 0; } }
+  .confetti i { animation: burst 1100ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards; animation-delay: var(--d); }
+  @keyframes burst {
+    0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); }
+  }
   .flag { transition: left 140ms ease-out, top 140ms ease-out; animation: pop 180ms ease-out; }
   .rebus-box::after { animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }

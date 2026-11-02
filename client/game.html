@@ -32,6 +32,7 @@
   <symbol id="i-headset" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
   <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m2 2 20 20M18.9 13.2A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M12 19v3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
 </svg>
 <div class="app">
@@ -45,7 +46,7 @@
       <div class="players" id="players"></div>
       <button class="invite play-only" type="button" id="invite-btn" title="Copy invite link" aria-label="Copy invite link"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
     </div>
-    <button class="timer play-only" id="timer" type="button" title="Pause"><svg class="icon pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon play" aria-hidden="true"><use href="#i-play"/></svg><span id="clock">0:00</span></button>
+    <button class="timer play-only" id="timer" type="button" title="Pause"><svg class="icon pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon play" aria-hidden="true"><use href="#i-play"/></svg><svg class="icon solved-mark" aria-hidden="true"><use href="#i-check"/></svg><span id="clock">0:00</span></button>
     <div class="tools">
       <div class="menu-wrap play-only">
         <button class="tool" type="button" data-menu="help-menu" title="Check and reveal" aria-label="Check and reveal"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Help</span><svg class="icon caret" aria-hidden="true"><use href="#i-caret"/></svg></button>
@@ -179,12 +180,28 @@
   </div>
 </div>
 
-<div class="modal" id="done-modal" hidden role="dialog" aria-labelledby="done-title">
-  <h2 id="done-title">Solved</h2>
-  <div class="big-time" id="done-time"></div>
-  <p class="done-detail" id="done-detail"></p>
-  <ol class="scores" id="done-scores" hidden aria-label="Letters each player typed"></ol>
-  <div class="actions"><button class="btn primary" type="button" id="done-close">Done</button></div>
+<div class="modal done-modal" id="done-modal" hidden role="dialog" aria-labelledby="done-title">
+  <div class="done-head">
+    <span class="done-badge" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
+    <div class="done-heading">
+      <h2 id="done-title">Solved</h2>
+      <p class="done-puzzle" id="done-puzzle"></p>
+    </div>
+  </div>
+  <div class="done-hero">
+    <div class="big-time" id="done-time"></div>
+    <p class="done-detail" id="done-detail"></p>
+  </div>
+  <section class="done-scores" id="done-scores-wrap" hidden aria-labelledby="done-scores-title">
+    <h3 id="done-scores-title">Who typed what</h3>
+    <ol class="scores" id="done-scores"></ol>
+  </section>
+  <div class="actions">
+    <button class="btn with-icon" type="button" id="done-share"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share</span></button>
+    <a class="btn" href="/">New puzzle</a>
+    <button class="btn primary" type="button" id="done-close">Done</button>
+  </div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
 </div>
 
 <div class="modal" id="error-modal" hidden role="dialog" aria-labelledby="error-text">

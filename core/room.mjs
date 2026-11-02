@@ -468,7 +468,7 @@ export class Room {
 
   // Squares each player typed into the finished grid, most first. A square
   // counts for whoever typed the letter that stands; revealed ones count for
-  // nobody. Names and colors only: identities stay private.
+  // nobody. The identities stay in the room: see solvedFor.
   scores() {
     const count = new Map();
     for (const [x, y] of this.allCells()) {
@@ -476,11 +476,19 @@ export class Room {
       if (c.o === TYPED && c.by) count.set(c.by, (count.get(c.by) ?? 0) + 1);
     }
     return [...count]
-      .map(([id, letters]) => ({ name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), letters }))
+      .map(([id, letters]) => ({ id, name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), letters }))
       .sort((a, b) => b.letters - a.letters || a.name.localeCompare(b.name));
   }
 
   // ---------- output ----------
+
+  // The solve as a player sees it: the scores without identities, and which
+  // one is theirs (none, for conn null).
+  solvedFor(conn) {
+    if (!this.solved?.scores) return this.solved;
+    const scores = this.solved.scores.map(({ id, ...s }) => (conn && id === conn.identity ? { ...s, you: true } : s));
+    return { ...this.solved, scores };
+  }
 
   snapshotFor(conn) {
     const sol = this.puzzle.solution;
@@ -508,7 +516,7 @@ export class Room {
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
       started: this.started,
       paused: this.paused,
-      solved: this.solved,
+      solved: this.solvedFor(conn),
     };
   }
 
@@ -519,7 +527,7 @@ export class Room {
     const grid = progressGrid(this.cells);
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
-    return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solved, players };
+    return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
   }
 
   colorFor(identity) {
