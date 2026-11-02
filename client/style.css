@@ -766,10 +766,6 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .scores .revealed .dot .icon { width: 13px; height: 13px; }
 .scores .revealed .name { font-weight: 400; color: var(--muted); }
 .scores .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 6px); opacity: 0.6; }
-.btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
-.btn.with-icon .icon { width: 16px; height: 16px; }
-.done-modal .actions .btn { text-decoration: none; color: inherit; }
-.done-modal .actions .btn.primary { color: var(--accent-ink); }
 
 /* A burst from the badge, the first time a solve is shown. */
 .confetti { position: absolute; left: 44px; top: 44px; width: 0; height: 0; pointer-events: none; }

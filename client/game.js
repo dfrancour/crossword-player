@@ -337,8 +337,6 @@ function wireUi() {
   });
 
   $('done-close').addEventListener('click', closeDone);
-  $('done-share').addEventListener('click', shareResult);
-  if (!navigator.share) $('done-share').lastElementChild.textContent = 'Copy result';
 
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
@@ -1282,24 +1280,6 @@ function burst(colors) {
   });
   $('confetti').replaceChildren(...pieces);
   setTimeout(() => $('confetti').replaceChildren(), 1600);
-}
-
-// The result as text, for a group chat: no link into the room, just the site.
-async function shareResult() {
-  const s = snap?.solved;
-  if (!s) return;
-  const people = (s.scores ?? []).map((p) => `${p.name} ${p.letters}`);
-  if (s.revealedSquares) people.push(`${s.revealedSquares} revealed`);
-  const text = [`Solved “${P.title}” in ${fmtTime(s.seconds)}`, people.length > 1 ? people.join(' · ') : ''].filter(Boolean).join('\n');
-  if (navigator.share) {
-    return navigator.share({ title: P.title, text, url: location.origin }).catch(() => {});
-  }
-  try {
-    await navigator.clipboard.writeText(`${text}\n${location.origin}`);
-    toast('Result copied');
-  } catch {
-    prompt('Copy this result:', `${text} ${location.origin}`);
-  }
 }
 
 function plural(n, word) {
