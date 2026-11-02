@@ -269,6 +269,8 @@ a.row-link:hover { background: var(--hover); }
 .players { display: flex; }
 .players .dot { box-shadow: 0 0 0 2px var(--surface); }
 .players .dot + .dot { margin-left: -5px; }
+/* Someone who has been here and isn't now. */
+.dot.away { background: color-mix(in oklch, var(--pc, var(--muted)) 35%, var(--surface)); }
 .invite {
   display: grid; place-items: center;
   width: 24px; height: 24px; margin-left: 3px; padding: 0;
@@ -691,7 +693,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .who i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); display: inline-block; }
 .who i.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc); }
 .who .icon { width: 14px; height: 14px; }
-.who .off { color: var(--muted); }
+.who .off, .who .away { color: var(--muted); }
+.who .away i { background: color-mix(in oklch, var(--pc) 35%, var(--surface)); }
 .who .for-me-muted { color: var(--muted); text-decoration-line: line-through; }
 .who .connecting .icon { opacity: 0.4; }
 

@@ -836,7 +836,8 @@ function badge(tag, p) {
 
 function renderPlayers() {
   const people = snap?.players ?? [];
-  const key = playersKey(people);
+  const away = snap?.away ?? [];
+  const key = playersKey(people) + JSON.stringify(away);
   if (key === playersDrawn) return;
   playersDrawn = key;
   const dots = $('players');
@@ -877,6 +878,22 @@ function renderPlayers() {
       s.classList.add('connecting');
       s.title += ' (connecting…)';
     }
+    who.append(s);
+  }
+  // Everyone who has been here and isn't now, faded, after those who are.
+  for (const p of away) {
+    const d = document.createElement('span');
+    d.className = 'dot away';
+    d.style.setProperty('--pc', p.color);
+    d.textContent = initials(p.name);
+    d.title = `${p.name} (not here)`;
+    dots.append(d);
+    const s = document.createElement('span');
+    s.className = 'away';
+    s.title = d.title;
+    const i = document.createElement('i');
+    i.style.setProperty('--pc', p.color);
+    s.append(i, document.createTextNode(p.name));
     who.append(s);
   }
   renderSpeaking();

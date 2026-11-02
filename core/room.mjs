@@ -45,7 +45,8 @@ export class Room {
     // the player id, which opens a socket as that player and so stays private.
     this.peerOf = new Map();
     this.voiceGoneAt = new Map(); // identity -> when their socket went while in voice
-    // identity -> last name seen, so a solve can credit players who have left.
+    // identity -> last name seen, so a solve can credit players who have left
+    // and the board can show who has been here.
     this.nameOf = new Map();
     const { w, h } = puzzle;
 
@@ -513,6 +514,7 @@ export class Room {
       ack: conn.lastSeq,
       cells,
       players,
+      away: this.away(),
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
       started: this.started,
       paused: this.paused,
@@ -528,6 +530,18 @@ export class Room {
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
     return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+  }
+
+  // Everyone who has been in the room and isn't now, in the order they first
+  // came. Name and color only: a returning player keeps a color that may have
+  // gone to someone else since.
+  away() {
+    const here = this.identities();
+    const out = [];
+    for (const [id, name] of this.nameOf) {
+      if (!here.has(id)) out.push({ name, color: this.colorFor(id) });
+    }
+    return out;
   }
 
   colorFor(identity) {

@@ -543,3 +543,20 @@ test('turn hands out the host’s relay servers, or says voice is unavailable', 
   await dev.handle(d, { t: 'turn' });
   assert.deepEqual(d.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresIn: null, policy: 'all' });
 });
+
+test('players who have left are listed as away, by name and color', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b'), c = conn('c');
+  room.join(a); room.join(b); room.join(c);
+  assert.deepEqual(room.snapshotFor(a).away, []);
+  room.leave(b);
+  room.leave(c);
+  assert.deepEqual(room.snapshotFor(a).away, [{ name: 'b', color: b.color }, { name: 'c', color: c.color }]);
+  room.join(conn('b'));
+  assert.deepEqual(room.snapshotFor(a).away.map((p) => p.name), ['c'], 'back again');
+
+  const reloaded = new Room(puzzle(), { saved: room.serialize() });
+  const a2 = conn('a');
+  reloaded.join(a2);
+  assert.deepEqual(reloaded.snapshotFor(a2).away.map((p) => p.name), ['b', 'c'], 'and after a reload');
+});
