@@ -9,11 +9,11 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 | Path | What's there |
 |---|---|
 | `client/` | The home page and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
-| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), and the game rules (`room.mjs`). No dependencies. The browser loads these too, from `/core/`. |
+| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), and the `.ipuz` writer for downloads (`ipuz.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. |
 | `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), an end-to-end test of the Worker under `wrangler dev`, and a browser test of voice chat (`voice.browser.mjs`). |
 
-Answers stay on the server. Players' browsers get the grid and clues without them, and checks and reveals run in the room.
+Answers stay on the server while players solve. Players' browsers get the grid and clues without them, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for.
 
 ## Develop
 
@@ -44,6 +44,7 @@ Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangle
 - Players are a random id kept in their browser plus a name they type. They can change the name at any time from their own badge: their seat in the lobby, their initials in the top bar, or their name in the chat. Chat already sent keeps the old name.
 - A new room opens in a lobby: players see the invite link and who has joined, but not the grid, the clues or a running clock, until one of them presses Start. Pausing hides the grid and the clues again.
 - When the puzzle is solved, the room counts each player's letters: the squares where the letter that stands is one they typed. Revealed squares count for nobody. Players who have left still count, under the last name the room saw. The solved screen shows each player's share, and marks the viewer's own; once solved, the clock opens it again.
+- Anyone in a room can download its puzzle from the More menu (`GET /api/room/<id>/ipuz`): an `.ipuz` file built from what the room stored, answers included, whether the room was opened from a `.puz` or an `.ipuz`. The original upload isn't kept.
 - Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history.
 - Changes are saved at most every 2 seconds, and right away when the last player leaves. After `ROOM_IDLE_SECONDS` (7 days) with nobody connected, a room deletes everything it stored; a room nobody ever joined goes after `UNJOINED_ROOM_SECONDS` (1 day).
 - Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are handed back to the sender, unsent).

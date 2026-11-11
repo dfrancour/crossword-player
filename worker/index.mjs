@@ -12,9 +12,11 @@
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
+//   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /ws?room=&player=&name=   WebSocket into a room
 
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
+import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { cleanName } from '../core/room.mjs';
 import { limitKey } from './limit-key.mjs';
 
@@ -64,11 +66,13 @@ async function route(request, env) {
   if (/^\/core\/[A-Za-z0-9_-]+\.mjs$/.test(p)) return asset(request, env, p);
   if (p === '/healthz') return json(200, { ok: true });
 
-  const m = p.match(/^\/api\/room\/([^/]+)(\/summary)?$/);
+  const m = p.match(/^\/api\/room\/([^/]+)(?:\/(summary|ipuz))?$/);
   if (m) {
     const stub = ROOM_RE.test(m[1]) ? room(env, m[1]) : null;
-    const body = stub && await (m[2] ? stub.summary() : stub.publicPuzzle());
-    return body ? json(200, body) : json(404, { error: 'This room doesn’t exist or has expired.' });
+    const what = { summary: 'summary', ipuz: 'puzzle' }[m[2]] ?? 'publicPuzzle';
+    const body = stub && await stub[what]();
+    if (!body) return json(404, { error: 'This room doesn’t exist or has expired.' });
+    return m[2] === 'ipuz' ? download(ipuzFilename(body.title), toIpuz(body)) : json(200, body);
   }
 
   if (p === '/ws') return socket(request, env, url);
@@ -135,6 +139,23 @@ async function asset(request, env, path) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   out.headers.set('Cache-Control', 'no-cache');
   return out;
+}
+
+// A JSON file the browser saves rather than shows. The name goes in both
+// forms: plain ASCII for old browsers, and UTF-8 for the rest.
+function download(filename, body) {
+  const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return new Response(JSON.stringify(body, null, 2), {
+    headers: {
+      ...SECURITY_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeRfc5987(filename)}`,
+    },
+  });
+}
+
+function encodeRfc5987(s) {
+  return encodeURIComponent(s).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 function json(status, body) {

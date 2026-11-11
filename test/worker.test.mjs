@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRoom, puzzle, start } from './wrangler.mjs';
+import { parseIpuz } from '../client/ipuz.mjs';
 
 let players = 0;
 function connect(base, room, name, player = `player${++players}xyz`) {
@@ -80,6 +81,15 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.equal(pub.extra, undefined);
   assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
   assert.equal((await fetch(`${w.base}/api/room/short`)).status, 404);
+
+  // The puzzle downloads as .ipuz, answers included, and opens again as the same puzzle.
+  const file = await fetch(`${w.base}/api/room/${roomId}/ipuz`);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-disposition'), 'attachment; filename="Test.ipuz"; filename*=UTF-8\'\'Test.ipuz');
+  assert.match(file.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.deepEqual(parseIpuz(await file.text()), { ...puzzle, notes: 'Hello' });
+  assert.equal((await fetch(`${w.base}/api/room/AAAAAAAAAAAAAAAAAAAAAA/ipuz`)).status, 404);
+  assert.equal((await fetch(`${w.base}/api/room/${roomId}/nope`)).status, 404);
 
   // Two players with the same name are still two players; unicode names survive.
   const a = connect(w.base, roomId, 'Zoë');

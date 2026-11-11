@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseIpuz } from '../client/ipuz.mjs';
 import { validatePuzzle } from '../core/format.mjs';
+import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 
 // C A T
 // A # O
@@ -120,4 +121,45 @@ test('says what is wrong with files it cannot play', () => {
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ solution: [['C', 'A', 'T'], ['A', '#', 'O'], ['B', 'E', null]] }))), /missing part/);
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ solution: [['C', 'A', '?'], ['A', '#', 'O'], ['B', 'E', 'D']] }))), /can’t handle/);
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ dimensions: { width: 60, height: 3 } }))), /too big/);
+});
+
+test('writes a puzzle that reads back the same', () => {
+  const p = parse(ipuz({
+    title: 'Cats &lt;&amp;&gt; Dogs',
+    intro: 'Line one<br>Line <i>two</i> &amp; more',
+    styles: { ring: { shapebg: 'circle' } },
+    puzzle: [[{ cell: 1, style: 'ring' }, { cell: 2, style: { barred: 'B' } }, { cell: 3, style: { color: 'FFCC00' } }], [4, '#', { cell: 0, value: 'O' }], [5, 0, 0]],
+    solution: [['CAT', 'A', 'T'], ['A', '#', 'O'], ['B', 'E', 'D']],
+    clues: {
+      Across: [{ number: 1, clue: '<i>Pet</i>', continued: [{ direction: 'Down', number: 3 }] }, [5, 'Taxi']],
+      Down: [[1, 'Taxi'], [2, 'Ae']],
+    },
+  }));
+  assert.equal(p.title, 'Cats <&> Dogs');
+  assert.equal(p.notes, 'Line one\nLine two & more');
+  assert.deepEqual(parse(toIpuz(p)), p);
+
+  // Omitted squares, bars on the right, the second row of a puzzle with no words
+  // starting in it, and a cell numbered out of order.
+  const q = parse({
+    kind: ['http://ipuz.org/crossword#1'],
+    dimensions: { width: 3, height: 2 },
+    puzzle: [['7a', { cell: 2, style: { barred: 'R' } }, 3], [0, null, 0]],
+    solution: [['A', 'B', 'C'], ['D', null, 'E']],
+    clues: { Across: [['7a', 'Ab']], Down: [['7a', 'Ad'], [3, 'Ce']] },
+  });
+  assert.deepEqual(parse(toIpuz(q)), q);
+});
+
+test('writes any color the format allows as ipuz hex', () => {
+  const p = parse(ipuz());
+  p.styles = { '0,0': { bg: '#abcd' }, '1,0': { bg: 'rgb(255, 0, 50%)' }, '2,0': { bg: '#11223344' } };
+  const cells = toIpuz(p).puzzle[0].map((c) => c.style.color);
+  assert.deepEqual(cells, ['abc', 'ff0080', '112233']);
+});
+
+test('names the file after the title', () => {
+  assert.equal(ipuzFilename('Sunday: "Big" / Small?'), 'Sunday Big Small.ipuz');
+  assert.equal(ipuzFilename('Café'), 'Café.ipuz');
+  assert.equal(ipuzFilename(' / '), 'puzzle.ipuz');
 });

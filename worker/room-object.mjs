@@ -126,6 +126,11 @@ export class RoomObject extends DurableObject {
     return this.room ? publicPuzzle(this.room.puzzle) : null;
   }
 
+  // With the answers, for downloading as .ipuz.
+  puzzle() {
+    return this.room?.puzzle ?? null;
+  }
+
   // Read-only, so checking on a room from the home page doesn't keep it alive.
   summary() {
     return this.room?.summary() ?? null;

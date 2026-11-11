@@ -268,6 +268,8 @@ function wireUi() {
       document.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', !m.hidden);
     }
   });
+  $('download').href = `/api/room/${encodeURIComponent(roomId)}/ipuz`;
+  $('download').addEventListener('click', () => { $('more-menu').hidden = true; });
   for (const b of document.querySelectorAll('.menu [data-act]')) {
     b.addEventListener('click', async () => {
       b.closest('.menu').hidden = true;
