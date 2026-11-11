@@ -185,6 +185,10 @@ test('limits how fast one address can create rooms', { timeout: 60_000 }, async 
   t.after(() => rm(dir, { recursive: true, force: true }));
   const w = await start(dir);
   t.after(() => w.stop());
+  // The local limiter counts in windows on the clock's minutes. A burst that
+  // crosses into the next minute starts counting again, so begin well inside one.
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 15_000) await new Promise((r) => setTimeout(r, left + 100));
   const codes = [];
   for (let i = 0; i < 12; i++) codes.push((await createRoom(w.base, puzzle)).status);
   assert.deepEqual(codes.slice(0, 10), Array(10).fill(201));
