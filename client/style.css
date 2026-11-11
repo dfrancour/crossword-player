@@ -85,15 +85,27 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 /* ---------- home ---------- */
 
+/* A column: the hero and shelves centred in what the footer leaves, the footer at the bottom. */
 .home {
   min-height: 100%;
-  display: grid;
-  align-content: center;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 48px;
-  padding: 32px max(16px, env(safe-area-inset-left, 0px)) calc(48px + env(safe-area-inset-bottom, 0px));
+  padding: 32px max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
 }
-.has-rooms .home { align-content: start; padding-top: clamp(32px, 9vh, 88px); }
+.hero { margin-top: auto; }
+.has-rooms .home { padding-top: clamp(32px, 9vh, 88px); }
+.has-rooms .hero { margin-top: 0; }
+/* Home: dfrancour.dev under the DF avatar all the author's sites share. */
+.foot { margin-top: auto; font-size: 0.8rem; }
+.foot a {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding-inline: 4px;
+  color: var(--muted); text-decoration: none; transition: color 150ms;
+}
+.foot a:hover { color: var(--ink); }
+.foot img { border-radius: 3px; }
 .hero { display: grid; justify-items: center; gap: 24px; }
 .wordmark {
   --size: clamp(30px, 9.5vw, 64px);
