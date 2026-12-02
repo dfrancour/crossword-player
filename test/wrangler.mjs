@@ -24,7 +24,18 @@ async function freePort() {
 }
 
 // Starts wrangler dev; storage lives in persistDir so a restart keeps it.
+// Something else can take a port between freePort and wrangler binding it, so
+// a clash tries again on new ports.
 export async function start(persistDir, vars = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const { server, log } = await tryStart(persistDir, vars);
+    if (server) return server;
+    if (attempt === 4 || !log.includes('Address already in use')) throw new Error(`wrangler dev didn't start:\n${log}`);
+  }
+}
+
+// { server } once it answers, or { log } if it exits first or never does.
+async function tryStart(persistDir, vars) {
   const port = await freePort();
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
@@ -36,15 +47,18 @@ export async function start(persistDir, vars = {}) {
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${base}/healthz`)).ok) break; } catch { /* starting */ }
-    if (i > 120 || proc.exitCode !== null) throw new Error(`wrangler dev didn't start:\n${log}`);
-    await new Promise((r) => setTimeout(r, 250));
+    const exited = proc.exitCode !== null;
+    await new Promise((r) => setTimeout(r, 250)); // after an exit, for the last of its output
+    if (exited || i > 120) return { log };
   }
   return {
-    base,
-    async stop() {
-      const exited = new Promise((r) => proc.once('exit', r));
-      process.kill(-proc.pid, 'SIGTERM'); // wrangler and its workerd child
-      await exited;
+    server: {
+      base,
+      async stop() {
+        const exited = new Promise((r) => proc.once('exit', r));
+        process.kill(-proc.pid, 'SIGTERM'); // wrangler and its workerd child
+        await exited;
+      },
     },
   };
 }
