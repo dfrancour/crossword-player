@@ -323,7 +323,9 @@ function wireUi() {
   });
   $('voice-join').addEventListener('click', joinVoice);
   $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
-  $('voice-leave').addEventListener('click', () => voice.leave());
+  $('voice-leave').addEventListener('click', () => { forgetVoice(); voice.leave(); });
+  $('rejoin-btn').addEventListener('click', () => { $('rejoin').hidden = true; joinVoice(); });
+  $('rejoin-no').addEventListener('click', () => { $('rejoin').hidden = true; forgetVoice(); });
   // Another player's name in the roster mutes them for you.
   $('who').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mute-peer]');
@@ -963,6 +965,50 @@ function joinVoice() {
   $('voice-cancel').onclick = done;
 }
 
+// ---------- leaving while in voice ----------
+//
+// Voice lives in this page, so leaving it (the Home link, back, reload,
+// closing the tab) ends it. While in voice the browser asks first, where it
+// will: phones mostly don't. And this browser notes the room it was last in
+// voice in and when, so coming back soon offers to rejoin with one press. It
+// never rejoins by itself: joining is always the player's own choice.
+
+const REJOIN_MS = 10 * 60_000;
+let wasInVoice = false;
+let rejoinOffered = false;
+
+function warnLeaving(e) {
+  e.preventDefault();
+  e.returnValue = ''; // older browsers ask only when this is set
+}
+
+function markVoice() {
+  store.set('voiceAt', { room: roomId, at: Date.now() });
+}
+
+// The player left voice on purpose: don't offer it back.
+function forgetVoice() {
+  if (store.get('voiceAt', null)?.room === roomId) store.set('voiceAt', null);
+}
+
+function noteVoice() {
+  const on = voice.on;
+  if (on) $('rejoin').hidden = true;
+  if (!rejoinOffered && voice.available) {
+    rejoinOffered = true;
+    const last = store.get('voiceAt', null);
+    if (!on && last?.room === roomId && Date.now() - last.at < REJOIN_MS) $('rejoin').hidden = false;
+  }
+  if (on === wasInVoice) return;
+  wasInVoice = on;
+  if (on) {
+    markVoice();
+    addEventListener('beforeunload', warnLeaving);
+  } else {
+    removeEventListener('beforeunload', warnLeaving);
+  }
+}
+
 // Called whenever voice changes; speaking lights change often, so they're
 // toggled in place rather than redrawn.
 // Mute buttons show the microphone as it is (slashed while muted) and say what
@@ -998,6 +1044,7 @@ function renderVoice() {
 
   // The mute-for-you marks live in the roster, so it may need redrawing.
   if (snap) renderPlayers();
+  noteVoice();
   if (snap && !snap.started) renderSeats();
   renderSpeaking();
 }
@@ -1087,7 +1134,9 @@ function remember(s, now = false) {
   });
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && lastSnap) remember(lastSnap, true);
+  if (document.visibilityState !== 'hidden') return;
+  if (lastSnap) remember(lastSnap, true);
+  if (voice.on) markVoice(); // the rejoin window runs from when the player was last here
 });
 
 // ---------- chat ----------

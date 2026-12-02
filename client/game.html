@@ -89,6 +89,15 @@
     </div>
   </header>
 
+  <!-- Always in the grid, so a hidden notice doesn't shift the rows. -->
+  <div class="notices">
+    <div class="rejoin" id="rejoin" hidden>
+      <span>You were in voice.</span>
+      <button class="btn" type="button" id="rejoin-btn"><svg class="icon" aria-hidden="true"><use href="#i-headset"/></svg><span>Rejoin voice</span></button>
+      <button class="btn quiet" type="button" id="rejoin-no">Not now</button>
+    </div>
+  </div>
+
   <main class="main">
     <section class="board-col">
       <div class="banner" id="banner" hidden>Reconnecting…</div>

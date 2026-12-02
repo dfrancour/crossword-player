@@ -107,10 +107,27 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     assert.ok(took < CONNECT_MS / 2, `took ${took} ms`);
   });
 
-  await t.test('reloading and joining again reconnects under the same peer id', async () => {
+  await t.test('downloading the puzzle doesn’t ask about leaving', async () => {
+    let asked = false;
+    const onDialog = (d) => { asked = true; d.dismiss(); };
+    c.page.on('dialog', onDialog);
+    const download = c.page.waitForEvent('download');
+    await c.page.evaluate(() => document.getElementById('download').click());
+    await download;
+    c.page.off('dialog', onDialog);
+    assert.equal(asked, false);
+  });
+
+  // The page asks before it goes, then offers voice back with one press, and
+  // the player comes back under the same peer id.
+  await t.test('reloading asks first, then offers to rejoin', async () => {
+    const asked = new Promise((resolve) => c.page.once('dialog', (d) => { resolve(d.type()); d.accept(); }));
     await c.page.reload();
-    await c.page.waitForSelector('#seats li:not(.open)');
-    await joinVoice(c);
+    assert.equal(await asked, 'beforeunload');
+    await c.page.waitForSelector('#rejoin:not([hidden])');
+    await c.page.click('#rejoin-btn');
+    await c.page.waitForFunction(() => !document.getElementById('voice-leave').hidden, null, { timeout: 15_000 });
+    assert.ok(await c.page.isHidden('#rejoin'));
     await meshUp([a, b, c], 30_000);
   });
 
@@ -127,5 +144,14 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
   await t.test('leaving closes every connection on the leaving side', async () => {
     await b.page.click('#voice-leave');
     await waitFor('Bo hears nobody', async () => (await state(b)).audios === 0);
+  });
+
+  await t.test('after leaving, the page goes without asking and offers nothing', async () => {
+    let asked = false;
+    b.page.on('dialog', (d) => { asked = true; d.accept(); });
+    await b.page.reload();
+    await b.page.waitForSelector('#seats li:not(.open)');
+    assert.equal(asked, false);
+    assert.ok(await b.page.isHidden('#rejoin'));
   });
 });

@@ -6,7 +6,7 @@ Players in a room can talk while they solve. Voice is opt-in per player, peer to
 
 ## Goals
 
-- **Opt-in, every time.** No microphone, no peer connections and no network address leaves the browser until the player presses Join voice on this page. A reload doesn't rejoin; a reconnect within the page does.
+- **Opt-in, every time.** No microphone, no peer connections and no network address leaves the browser until the player presses Join voice on this page. A reload doesn't rejoin by itself (it offers a one-press Rejoin); a reconnect within the page does.
 - **The browsers do the work.** Capture, encoding, echo cancellation and mixing run in the players' browsers. Audio never passes through the Worker or the Durable Object.
 - **Free tier.** No new paid service. The room's Durable Object relays a few hundred small setup messages per room; the TURN relay fits comfortably in Cloudflare's free 1,000 GB a month.
 - **Nobody's IP address is shown to other players.** Every connection goes through the TURN relay. There's no direct mode.
@@ -164,6 +164,13 @@ On each snapshot, `voice.mjs` compares the voice players with its connections:
 
 The page's WebSocket reconnecting doesn't touch the peer connections; audio keeps flowing while the banner says Reconnecting…. On reconnect the client sends its `voice` state again with `resume: true`. A `4009` close (the room opened in another tab) leaves voice entirely: the microphone track stops and every connection closes. The new tab isn't in voice until its player presses Join.
 
+### Leaving the page
+
+Voice lives in the page, so leaving it ends voice: the Home link, back, a swipe back, reload, closing the tab. Two things make that harder to do by accident and cheap to undo:
+
+- **The browser asks first.** While in voice, the page has a `beforeunload` handler, so the browser shows its own "Leave site?" dialog. Its text can't be changed. It's added only while in voice, because a page with one can be kept out of the back/forward cache. Desktop browsers show it; phones mostly don't (iOS Safari never does). Downloading the puzzle doesn't trigger it.
+- **Coming back offers voice again.** This browser keeps `xw.voiceAt = { room, at }` in local storage: set on joining, and again whenever the page is hidden while in voice. Opening that room within 10 minutes of `at` shows a bar under the top bar: "You were in voice. Rejoin voice / Not now". Rejoin is the Join voice press, so the microphone and audio still start from the player's own click. Leaving voice with Leave, or Not now, clears it. Being replaced by another tab (`4009`) doesn't, so the new tab offers to rejoin.
+
 ### Credentials over time
 
 Credentials last 4 hours, and the room hands out the same ones while more than half of that is left. The client asks again when less than 30 minutes remain, then calls `setConfiguration()` on each connection with the new servers, and the offerer of each pair restarts ICE so the relay allocation is made again with them. The answerer gathers with its new configuration when the restart offer arrives. The restart is needed: Cloudflare disconnects an allocation shortly after its credentials expire.
@@ -203,7 +210,7 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 2. **Only voice players connect.** Being in voice is consent to connect with the other voice players, and only them. Every voice player shows in the roster and on their dot, and joining posts a toast, so nobody is listening unseen.
 3. **Say it before it happens.** The first Join explains, in a line or two, that the other players in voice will hear you, that audio goes through a relay so they can't see your network address, and that headphones avoid echo.
 4. **The server sets who a message is from.** A client can't pose as another peer, and can only reach peers that are in voice.
-5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page.
+5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page. After a reload it may offer Rejoin, which is that click.
 6. **Relay or nothing.** Without the secrets there are no voice controls. If the room can't get TURN credentials (the API is down, the key is revoked), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
 7. **Lock the microphone to this site.** `Permissions-Policy: microphone=(self), camera=(), geolocation=()` in `SECURITY_HEADERS` in `worker/index.mjs`. The CSP's `frame-ancestors 'none'` already stops other sites from framing the player.
 
@@ -242,8 +249,8 @@ One release, with TURN in it from the start: the protocol, `voice.mjs`, the UI a
 
 - **`test/room.test.mjs`:** peer ids are stable per identity, never the player id, and survive `reattach`; `rtc` is forwarded only between voice players, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join/leave throttling and the snapshot that answers a refused one; `resume` isn't announced; leaving, and being replaced by another tab, takes a player out of voice; `turn` answers with the host's credentials or an error; snapshots carry `peer` and `voice`.
 - **`test/worker.test.mjs`:** two sockets join voice and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; without TURN secrets, `welcome` says there's no voice and `turn` answers with an error.
-- **`test/voice.browser.mjs`** (`npm run test:voice`, not in CI): three headless Chromiums with fake microphones against `wrangler dev` with `VOICE_DEV_DIRECT=1`: the mesh, speaking lights, mute, leaving and joining again at once, reload and rejoin, the 4009 takeover and a new tab rejoining, and leave.
-- **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly, and for longer than 30 seconds); reload and rejoin within a few seconds; the 4009 takeover and "Use here"; Listen only on iOS (audio must still play); that voice is refused when TURN credentials can't be had; and that every candidate in `chrome://webrtc-internals` is `relay`.
+- **`test/voice.browser.mjs`** (`npm run test:voice`, not in CI): three headless Chromiums with fake microphones against `wrangler dev` with `VOICE_DEV_DIRECT=1`: the mesh, speaking lights, mute, leaving and joining again at once, downloading without the leave prompt, reload asking first and then rejoining from the bar, the 4009 takeover and a new tab rejoining, and leave, after which a reload neither asks nor offers to rejoin.
+- **By hand:** WebRTC itself can't run in the Node tests. Check on Chrome, Firefox, desktop Safari and iOS Safari, with at least one phone on mobile data; a room of 4–5 people; reconnecting (toggle airplane mode briefly, and for longer than 30 seconds); reload and rejoin within a few seconds; the leave prompt and the Rejoin bar on each browser, including swipe back on iOS (no prompt, but the bar); the 4009 takeover and "Use here"; Listen only on iOS (audio must still play); that voice is refused when TURN credentials can't be had; and that every candidate in `chrome://webrtc-internals` is `relay`.
 - **Tried so far:** only `test/voice.browser.mjs`: Chromium, one machine, no TURN.
 
 ## Open questions
