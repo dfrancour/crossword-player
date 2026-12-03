@@ -17,6 +17,10 @@ const SPEAKING_RMS = 0.02;      // audio level, 0..1, averaged over LEVEL_MS
 const SPEAKING_HOLD_MS = 450;
 const MAX_ICE = 20;             // per message, as the room allows
 const UNAVAILABLE = 'Voice isn’t available right now.';
+// Noise suppression: GTCRN, a small speech-enhancement network, cleans the
+// microphone before it's sent. It runs at 48 kHz (docs/voice-chat.md).
+const DENOISER = '@sapphi-red/web-noise-suppressor/gtcrn';
+const DENOISE_RATE = 48000;
 
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('');
 
@@ -30,6 +34,8 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   let wantMuted = false;          // the player's own mute
   let micMuted = false;           // the browser muted the microphone (e.g. iOS in the background)
   let stream = null;              // microphone, or null listening only
+  let clean = null;               // { source, node, track }: the microphone denoised, or null
+  let denoiser = null;            // Promise of the model's bytes, or of null if this browser can't run it
   let servers = null;             // { iceServers, policy, expiresAt }
   let snap = null;
   let me = null;                  // this player's peer id
@@ -45,7 +51,13 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   let audioCtx = null, analyser = null, levelTimer = null, renewTimer = null;
 
   const muted = () => wantMuted || micMuted || !stream;
-  const track = () => (muted() ? null : stream.getAudioTracks()[0] ?? null);
+  // What the others get: the denoised microphone while the AudioContext runs
+  // (iOS suspends it, e.g. in the background), otherwise the microphone as it is.
+  const track = () => {
+    if (muted()) return null;
+    if (clean && audioCtx.state === 'running') return clean.track;
+    return stream.getAudioTracks()[0] ?? null;
+  };
   const voicePlayers = () => (snap?.players ?? []).filter((p) => !p.you && p.voice);
 
   // ---------- joining and leaving ----------
@@ -60,7 +72,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     const mic = navigator.mediaDevices?.getUserMedia
       ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => null)
       : Promise.resolve(null);
-    const [got, relay] = await Promise.all([mic, requestTurn()]);
+    const [got, relay, wasm] = await Promise.all([mic, requestTurn(), loadDenoiser()]);
     try {
       if (!relay) {
         stop(got);
@@ -70,6 +82,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       if (!got && !(await askListenOnly())) return;
       servers = relay;
       stream = got;
+      clean = denoise(stream, wasm);
       wantMuted = false;
       micMuted = false;
       watchMic();
@@ -95,6 +108,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   function teardown() {
     confirmed = false;
     for (const p of peers.values()) closePeer(p);
+    undenoise();
     stop(stream);
     stream = null;
     analyser = null;
@@ -115,10 +129,14 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   }
 
   function applyTrack() {
-    const t = track();
-    for (const p of peers.values()) p.tx?.sender.replaceTrack(t).catch(() => {});
+    sendTrack();
     sendVoice();
     onChange();
+  }
+
+  function sendTrack() {
+    const t = track();
+    for (const p of peers.values()) p.tx?.sender.replaceTrack(t).catch(() => {});
   }
 
   function watchMic() {
@@ -127,20 +145,77 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     t.onmute = () => { micMuted = true; applyTrack(); };
     t.onunmute = () => { micMuted = false; applyTrack(); };
     // The microphone went away (unplugged, permission revoked): keep listening.
-    t.onended = () => { stream = null; applyTrack(); notice('Your microphone stopped. You’re listening only.'); };
+    t.onended = () => { undenoise(); stream = null; applyTrack(); notice('Your microphone stopped. You’re listening only.'); };
+    // The light for yourself shows what the others hear.
     try {
       const a = audioCtx.createAnalyser();
       a.fftSize = 512;
-      audioCtx.createMediaStreamSource(stream).connect(a);
+      (clean?.node ?? audioCtx.createMediaStreamSource(stream)).connect(a);
       analyser = a;
-    } catch { /* no context, or Firefox with a mismatched sample rate: no light for yourself */ }
+    } catch { /* no context, or a microphone at another sample rate (Firefox): no light for yourself */ }
   }
 
-  // An AudioContext resumed in the click measures this player's own level;
-  // starting it there is also what lets later sound play on some browsers.
+  // The worklet and its model, loaded once per page while the join waits for
+  // the microphone. Without them, the microphone goes as it is.
+  function loadDenoiser() {
+    denoiser ??= (async () => {
+      if (audioCtx?.sampleRate !== DENOISE_RATE || !audioCtx.audioWorklet) return null;
+      const [wasm] = await Promise.all([
+        fetch(new URL('gtcrn.wasm', import.meta.url)).then((r) => {
+          if (!r.ok) throw new Error(`gtcrn.wasm: ${r.status}`);
+          return r.arrayBuffer();
+        }),
+        audioCtx.audioWorklet.addModule(new URL('gtcrn-worklet.js', import.meta.url)),
+      ]);
+      // The worklet sends silence if it can't compile the model, without
+      // saying so, so check here that this browser can.
+      await WebAssembly.compile(wasm);
+      return wasm;
+    })().catch((e) => {
+      console.warn('Noise suppression is off:', e);
+      denoiser = null; // try again on the next join
+      return null;
+    });
+    return denoiser;
+  }
+
+  // Microphone -> denoiser -> a new track, in mono.
+  function denoise(s, wasm) {
+    if (!s || !wasm) return null;
+    try {
+      const source = audioCtx.createMediaStreamSource(s);
+      const node = new AudioWorkletNode(audioCtx, DENOISER, {
+        channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
+        processorOptions: { maxChannels: 1, wasmBinary: wasm },
+      });
+      const dest = audioCtx.createMediaStreamDestination();
+      dest.channelCount = 1;
+      source.connect(node).connect(dest);
+      return { source, node, track: dest.stream.getAudioTracks()[0] };
+    } catch (e) {
+      console.warn('Noise suppression is off:', e);
+      return null;
+    }
+  }
+
+  function undenoise() {
+    if (!clean) return;
+    clean.source.disconnect();
+    clean.node.disconnect();
+    clean.node.port.postMessage('destroy');
+    clean.track.stop();
+    clean = null;
+  }
+
+  // An AudioContext resumed in the click denoises and measures this player's
+  // microphone; starting it there is also what lets later sound play on some
+  // browsers. When it stops running, the others get the microphone as it is.
   function unlockAudio() {
     try {
-      audioCtx ??= new AudioContext();
+      if (!audioCtx) {
+        audioCtx = new AudioContext({ sampleRate: DENOISE_RATE });
+        audioCtx.onstatechange = () => { if (on && clean) sendTrack(); };
+      }
       audioCtx.resume().catch(() => {});
     } catch { /* no Web Audio: no speaking light for yourself */ }
   }

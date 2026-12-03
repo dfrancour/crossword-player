@@ -37,7 +37,9 @@ const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  // wasm-unsafe-eval lets voice chat's noise suppression compile its model;
+  // it doesn't allow eval.
+  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   // Voice chat may use the microphone, only on this site; nothing else may.
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
