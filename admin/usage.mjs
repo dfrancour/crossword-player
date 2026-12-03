@@ -33,15 +33,17 @@ const DATASETS = {
   doInvocations: {
     dataset: 'durableObjectsInvocationsAdaptiveGroups',
     sum: ['requests', 'errors', 'wallTime'],
-    dims: ['namespaceId'],
+    // 'hibernation' invocations are incoming WebSocket messages.
+    dims: ['namespaceId', 'type'],
   },
   doPeriodic: {
     dataset: 'durableObjectsPeriodicGroups',
-    sum: ['activeTime', 'cpuTime', 'rowsRead', 'rowsWritten', 'inboundWebsocketMsgCount', 'outboundWebsocketMsgCount', 'subrequests', 'exceededCpuErrors', 'exceededMemoryErrors'],
+    sum: ['activeTime', 'cpuTime', 'rowsRead', 'rowsWritten', 'subrequests', 'exceededCpuErrors', 'exceededMemoryErrors'],
     dims: ['namespaceId'],
   },
   doStorage: {
-    dataset: 'durableObjectsStorageGroups',
+    // SQLite-backed objects, the only kind on the Free plan.
+    dataset: 'durableObjectsSqlStorageGroups',
     max: ['storedBytes'],
     dims: ['namespaceId'],
   },

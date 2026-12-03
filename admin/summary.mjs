@@ -50,15 +50,12 @@ export function summarize(raw, ctx) {
   // CPU quantiles are per group; the worst day's p99 across scripts.
   const cpuP99Ms = byDay(rows('workers'), (r) => (r.quantiles.cpuTimeP99 ?? 0) / 1000, Math.max);
 
-  // Durable Objects. With WebSocket Hibernation, each incoming message is an
-  // invocation, so this counts every message as a request: an upper bound.
-  const doInvocations = byDay(rows('doInvocations'), (r) => r.sum.requests);
-  const wsIn = byDay(rows('doPeriodic'), (r) => r.sum.inboundWebsocketMsgCount);
-  const doBilled = new Map(days.map((d) => {
-    const inv = doInvocations.get(d) ?? 0;
-    const msgs = Math.min(wsIn.get(d) ?? 0, inv);
-    return [d, inv - msgs + msgs / WS_MESSAGES_PER_REQUEST];
-  }));
+  // Durable Objects. Under WebSocket Hibernation each incoming message is an
+  // invocation of type 'hibernation', billed at 20:1; without the type
+  // dimension every message counts in full, an upper bound.
+  const split = rows('doInvocations').some((r) => 'type' in r.dims);
+  const doBilled = byDay(rows('doInvocations'), billed);
+  const wsMessages = byDay(rows('doInvocations').filter(isMessage), (r) => r.sum.requests);
   const gbSeconds = byDay(rows('doPeriodic'), (r) => (r.sum.activeTime ?? 0) / 1e6 * GB_PER_DO);
   const rowsRead = byDay(rows('doPeriodic'), (r) => r.sum.rowsRead);
   const rowsWritten = byDay(rows('doPeriodic'), (r) => r.sum.rowsWritten);
@@ -88,10 +85,10 @@ export function summarize(raw, ctx) {
       note: `${ctx.scriptName}: ${fmtCount(ourRequests.get(today) ?? 0)} today`,
       parts: series(ourRequests),
     }),
-    daily('doRequests', 'Durable Object requests', doInvocations, LIMITS.doRequestsPerDay, 'count', {
+    daily('doRequests', 'Durable Object requests', doBilled, LIMITS.doRequestsPerDay, 'count', {
       source: 'doInvocations',
-      note: wsIn.size
-        ? `≈ ${fmtCount(Math.round(doBilled.get(today) ?? 0))} billed today, counting incoming WebSocket messages 20:1`
+      note: split
+        ? `Incoming WebSocket messages bill 20:1: ${fmtCount(wsMessages.get(today) ?? 0)} today count as ${fmtCount((wsMessages.get(today) ?? 0) / WS_MESSAGES_PER_REQUEST)}`
         : 'Counts every WebSocket message as a request: an upper bound on what’s billed (20:1)',
     }),
     daily('doDuration', 'Durable Object duration', gbSeconds, LIMITS.doGbSecondsPerDay, 'gbs', { source: 'doPeriodic', field: 'activeTime' }),
@@ -127,13 +124,14 @@ export function summarize(raw, ctx) {
     meters: meters.map((m) => ({ ...m, status: m.unavailable || m.error ? null : status(m) })),
     scripts: group(rows('workers'), (r) => r.dims.scriptName ?? '(unknown)', today, { requests: (r) => r.sum.requests, errors: (r) => r.sum.errors }),
     namespaces: mergeGroups(
-      group(rows('doInvocations'), (r) => label(r.dims.namespaceId), today, { requests: (r) => r.sum.requests }),
+      group(rows('doInvocations'), (r) => label(r.dims.namespaceId), today, {
+        requests: billed,
+        wsMessages: (r) => (isMessage(r) ? r.sum.requests : 0),
+      }),
       group(rows('doPeriodic'), (r) => label(r.dims.namespaceId), today, {
         gbSeconds: (r) => (r.sum.activeTime ?? 0) / 1e6 * GB_PER_DO,
         rowsRead: (r) => r.sum.rowsRead,
         rowsWritten: (r) => r.sum.rowsWritten,
-        wsIn: (r) => r.sum.inboundWebsocketMsgCount,
-        wsOut: (r) => r.sum.outboundWebsocketMsgCount,
       }),
     ),
     errors,
@@ -146,6 +144,14 @@ export function status(m) {
   const worst = Math.max(m.today ?? 0, m.peak?.value ?? 0, m.projected ?? 0);
   const share = worst / m.limit;
   return share >= 1 ? 'critical' : share >= 0.8 ? 'serious' : share >= 0.5 ? 'warning' : 'good';
+}
+
+function isMessage(r) {
+  return r.dims.type === 'hibernation';
+}
+
+function billed(r) {
+  return isMessage(r) ? r.sum.requests / WS_MESSAGES_PER_REQUEST : r.sum.requests;
 }
 
 function missing(key, label, source, errors) {

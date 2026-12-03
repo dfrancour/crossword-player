@@ -310,8 +310,8 @@ function render() {
   const scripts = breakdown('Worker', data.scripts, [['requests', `Requests, ${days}`], ['requests', 'Today', 'count', 'today'], ['errors', 'Errors']]);
   if (scripts) body.push(el('h2', {}, 'Workers on the account'), scripts);
   const ns = breakdown('Durable Object class', data.namespaces, [
-    ['requests', 'Requests'], ['requests', 'Today', 'count', 'today'], ['gbSeconds', 'GB-s', 'gbs'],
-    ['rowsRead', 'Rows read'], ['rowsWritten', 'Rows written'], ['wsIn', 'WS in'], ['wsOut', 'WS out'],
+    ['requests', 'Billed requests'], ['requests', 'Today', 'count', 'today'], ['gbSeconds', 'GB-s', 'gbs'],
+    ['wsMessages', 'WebSocket messages'], ['rowsRead', 'Rows read'], ['rowsWritten', 'Rows written'],
   ]);
   if (ns) body.push(el('h2', {}, `Durable Objects, ${days}`), ns);
 

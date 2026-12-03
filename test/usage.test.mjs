@@ -30,17 +30,21 @@ test('counts every Worker on the account toward the daily limit', () => {
 
 test('Durable Object duration bills wall time at 128 MB, and incoming messages 20:1', () => {
   const s = summarize({
-    doInvocations: ok('durableObjectsInvocationsAdaptiveGroups', [row('2026-12-03', { namespaceId: 'a' }, { sum: { requests: 2100 } })], ['requests']),
+    doInvocations: ok('durableObjectsInvocationsAdaptiveGroups', [
+      row('2026-12-03', { namespaceId: 'a', type: 'hibernation' }, { sum: { requests: 2000 } }),
+      row('2026-12-03', { namespaceId: 'a', type: 'jsrpc' }, { sum: { requests: 100 } }),
+    ], ['requests']),
     doPeriodic: ok('durableObjectsPeriodicGroups', [
-      row('2026-12-03', { namespaceId: 'a' }, { sum: { activeTime: 1000e6, rowsRead: 10, rowsWritten: 5, inboundWebsocketMsgCount: 2000 } }),
-    ], ['activeTime', 'rowsRead', 'rowsWritten', 'inboundWebsocketMsgCount']),
+      row('2026-12-03', { namespaceId: 'a' }, { sum: { activeTime: 1000e6, rowsRead: 10, rowsWritten: 5 } }),
+    ], ['activeTime', 'rowsRead', 'rowsWritten']),
   }, { now, scriptName: 'crossword', namespaces: [{ id: 'a', script: 'crossword', class: 'RoomObject' }] });
   assert.equal(meter(s, 'doDuration').today, 128);
-  assert.match(meter(s, 'doRequests').note, /≈ 200 billed today/);
+  assert.equal(meter(s, 'doRequests').today, 200);
+  assert.match(meter(s, 'doRequests').note, /2,000 today count as 100/);
   const ns = s.namespaces[0];
   assert.equal(ns.name, 'crossword · RoomObject');
-  assert.equal(ns.total.requests, 2100);
-  assert.equal(ns.total.wsIn, 2000);
+  assert.equal(ns.total.requests, 200);
+  assert.equal(ns.total.wsMessages, 2000);
 });
 
 test('a field the schema lacks reads as unavailable, not zero', () => {
