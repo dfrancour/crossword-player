@@ -270,6 +270,27 @@ test('summary shows progress and who is there, not answers', () => {
   assert.ok(!JSON.stringify(s).includes('"T"'));
 });
 
+test('summary and the public puzzle carry a daily room’s date', () => {
+  assert.equal(new Room({ ...puzzle(), daily: '2026-12-03' }).summary().daily, '2026-12-03');
+  assert.equal(new Room(puzzle()).summary().daily, null);
+});
+
+test('the explanation reaches players only once the puzzle is solved', () => {
+  const room = new Room({ ...puzzle(), explanation: 'It was cats all along' });
+  const a = conn('a');
+  room.join(a);
+  start(room, a);
+  type(room, a, ALL.slice(0, -1), 1);
+  const before = room.snapshotFor(a);
+  assert.equal(before.explanation, null);
+  assert.ok(!JSON.stringify(room.summary()).includes('cats'));
+  type(room, a, ALL.slice(-1), 2);
+  assert.ok(room.solved);
+  assert.equal(room.snapshotFor(a).explanation, 'It was cats all along');
+  assert.ok(!JSON.stringify(room.summary()).includes('cats'), 'not in the summary, which anyone with the link can read');
+  assert.equal(new Room(puzzle()).snapshotFor(conn('b')).explanation, null);
+});
+
 test('a new room waits in the lobby until a player starts it', () => {
   let t = 1000;
   const room = new Room(puzzle(), { now: () => t });

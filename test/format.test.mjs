@@ -64,11 +64,27 @@ test('notes are optional, and rooms stored without them show none', () => {
   assert.equal(publicPuzzle({ ...puzzle(), notes: 'Hi' }).notes, 'Hi');
 });
 
+test('the explanation is optional and kept, but not shown before the solve', () => {
+  const c = cleanPuzzle({ ...puzzle(), explanation: 'The theme, explained' });
+  assert.equal(c.explanation, 'The theme, explained');
+  assert.equal(cleanPuzzle(puzzle()).explanation, '');
+  assert.doesNotThrow(() => validatePuzzle(c));
+  rejects((p) => { p.explanation = 7; }, /explanation/);
+  rejects((p) => { p.explanation = 'x'.repeat(2001); }, /explanation/);
+  assert.equal(publicPuzzle(c).explanation, undefined);
+});
+
+test('a daily date comes only from the server', () => {
+  assert.equal(cleanPuzzle({ ...puzzle(), daily: '2026-12-03' }).daily, undefined, 'an upload can’t set it');
+  assert.equal(publicPuzzle({ ...puzzle(), daily: '2026-12-03' }).daily, '2026-12-03');
+  assert.equal(publicPuzzle(puzzle()).daily, null, 'uploads and older rooms have none');
+});
+
 test('cleanPuzzle keeps only format fields', () => {
   const p = { ...puzzle(), id: 'x', notes: 'A note', extra: {} };
   p.words[0].extra = 1;
   const c = cleanPuzzle(p);
-  assert.deepEqual(Object.keys(c).sort(), ['author', 'copyright', 'format', 'h', 'notes', 'preRevealed', 'solution', 'styles', 'title', 'w', 'words']);
+  assert.deepEqual(Object.keys(c).sort(), ['author', 'copyright', 'explanation', 'format', 'h', 'notes', 'preRevealed', 'solution', 'styles', 'title', 'w', 'words']);
   assert.equal(c.notes, 'A note');
   assert.equal(c.words[0].extra, undefined);
   assert.doesNotThrow(() => validatePuzzle(c));

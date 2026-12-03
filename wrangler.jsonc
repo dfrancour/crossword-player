@@ -20,14 +20,16 @@
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomObject" },
-      { "name": "QUOTA", "class_name": "Quota" }
+      { "name": "QUOTA", "class_name": "Quota" },
+      { "name": "DAILY", "class_name": "Daily" }
     ]
   },
   // Already applied in production; append new ones, never edit these.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomObject", "Library"] },
     { "tag": "v2", "deleted_classes": ["Library"] },
-    { "tag": "v3", "new_sqlite_classes": ["Quota"] }
+    { "tag": "v3", "new_sqlite_classes": ["Quota"] },
+    { "tag": "v4", "new_sqlite_classes": ["Daily"] }
   ],
   // New rooms per IP address (IPv6: per /64).
   "ratelimits": [
@@ -42,6 +44,9 @@
     // New rooms across the whole site, per UTC day.
     "ROOMS_PER_DAY": "1000",
     // ...and from one address (IPv6: one /64), per UTC day.
-    "ROOMS_PER_ADDRESS_PER_DAY": "30"
+    "ROOMS_PER_ADDRESS_PER_DAY": "30",
+    // Crossbot's daily puzzles (docs/daily-puzzles.md): the repository's raw
+    // files. Empty turns them off.
+    "DAILY_SOURCE": "https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main"
   }
 }

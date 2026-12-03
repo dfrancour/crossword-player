@@ -56,6 +56,7 @@ export function toIpuz(p) {
     clues,
   };
   if (p.notes) out.notes = html(p.notes).replace(/\n/g, '<br>');
+  if (p.explanation) out.explanation = html(p.explanation).replace(/\n/g, '<br>');
   return out;
 }
 

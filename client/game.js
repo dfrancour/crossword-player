@@ -81,12 +81,14 @@ async function init() {
 
   renderTitle('connecting');
   $('title').textContent = P.title;
-  $('byline').textContent = [P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+  // A daily puzzle's date, as a day (so in UTC, where its midday is the same day everywhere).
+  const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  $('byline').textContent = [P.author, day, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
   for (const el of document.querySelectorAll('.note')) {
     el.hidden = !P.notes;
     el.querySelector('p').textContent = P.notes ?? '';
   }
-  saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, gone: false, seenAt: Date.now() });
+  saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, daily: P.daily ?? null, gone: false, seenAt: Date.now() });
   doneShownFor = saved.doneShown ?? null;
 
   if (!myName) {
@@ -1263,6 +1265,9 @@ function showDone(s, { again = false } = {}) {
   rows.forEach((li, i) => li.style.setProperty('--i', i));
   $('done-scores').replaceChildren(...rows);
   $('done-scores-wrap').hidden = rows.length < 2;
+  // The constructor's note: the room sends it only once the puzzle is solved.
+  $('done-note').hidden = !snap?.explanation;
+  $('done-note-text').textContent = snap?.explanation ?? '';
 
   $('done-modal').hidden = false;
   $('scrim').hidden = false;

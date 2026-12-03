@@ -519,6 +519,8 @@ export class Room {
       started: this.started,
       paused: this.paused,
       solved: this.solvedFor(conn),
+      // The constructor's note, which may give the theme away: only once solved.
+      explanation: (this.solved && this.puzzle.explanation) || null,
     };
   }
 
@@ -529,7 +531,7 @@ export class Room {
     const grid = progressGrid(this.cells);
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
-    return { title, author, w, h, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+    return { title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
   }
 
   // Everyone who has been in the room and isn't now, in the order they first

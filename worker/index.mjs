@@ -5,7 +5,8 @@
 // are 128-bit random values.
 //
 // Routes:
-//   GET  /                 home page: open a puzzle, return to your rooms
+//   GET  /                 home page: the daily puzzle, open a file, return to your rooms
+//   GET  /puzzles          every daily puzzle
 //   GET  /r/<room>         the player
 //   GET  /static/<file>    client files (client/)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
@@ -13,8 +14,13 @@
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
+//   GET  /api/daily        { today, puzzles: the newest RECENT, more } (core/daily.mjs)
+//   GET  /api/daily/all    { today, puzzles: every one }
+//   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
 //   GET  /ws?room=&player=&name=   WebSocket into a room
 
+import { parseIpuz } from '../client/ipuz.mjs';
+import { RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { cleanName } from '../core/room.mjs';
@@ -22,6 +28,7 @@ import { limitKey } from './limit-key.mjs';
 
 export { RoomObject } from './room-object.mjs';
 export { Quota } from './quota.mjs';
+export { Daily } from './daily.mjs';
 
 const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -39,6 +46,7 @@ const SECURITY_HEADERS = {
 };
 
 const room = (env, roomId) => env.ROOMS.get(env.ROOMS.idFromName(roomId));
+const daily = (env) => env.DAILY.get(env.DAILY.idFromName('daily'));
 
 export default {
   async fetch(request, env) {
@@ -56,15 +64,19 @@ async function route(request, env) {
   const p = url.pathname;
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
+  const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
+  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1]);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return asset(request, env, '/client/index.html');
+  if (p === '/puzzles') return asset(request, env, '/client/puzzles.html');
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, '/client/game.html');
   if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, `/client/${p.slice('/static/'.length)}`);
   if (/^\/core\/[A-Za-z0-9_-]+\.mjs$/.test(p)) return asset(request, env, p);
   if (p === '/healthz') return json(200, { ok: true });
+  if (p === '/api/daily' || p === '/api/daily/all') return listDaily(env, p.endsWith('/all'));
 
   const m = p.match(/^\/api\/room\/([^/]+)(?:\/(summary|ipuz))?$/);
   if (m) {
@@ -80,11 +92,19 @@ async function route(request, env) {
   return json(404, { error: 'Not found.' });
 }
 
-async function createRoom(request, env) {
+// The per-address key for room limits, or a 429 if this address is opening
+// rooms too fast.
+async function rateLimit(request, env) {
   const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
   if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key })).success) {
-    return json(429, { error: 'Too many new rooms. Try again in a minute.' });
+    return { refused: json(429, { error: 'Too many new rooms. Try again in a minute.' }) };
   }
+  return { key };
+}
+
+async function createRoom(request, env) {
+  const { key, refused } = await rateLimit(request, env);
+  if (refused) return refused;
   if (Number(request.headers.get('Content-Length')) > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
   const body = await request.text();
   if (body.length > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
@@ -94,6 +114,43 @@ async function createRoom(request, env) {
   } catch (e) {
     return json(400, { error: e instanceof SyntaxError ? 'Expected a puzzle.' : e.message });
   }
+  return openRoom(env, key, puzzle);
+}
+
+// A room for a daily puzzle. The Worker reads it, so the opener's browser
+// never gets the answers, and stamps the room with its date.
+async function createDailyRoom(env, request, date) {
+  const { key, refused } = await rateLimit(request, env);
+  if (refused) return refused;
+  const got = await daily(env).puzzle(date);
+  if (got.missing) return json(404, { error: 'There’s no puzzle for that day.' });
+  if (got.unavailable) return json(503, { error: 'That puzzle isn’t available right now. Try again in a minute.' });
+  let puzzle;
+  try {
+    puzzle = validatePuzzle(cleanPuzzle(parseIpuz(got.text)));
+  } catch (e) {
+    console.error(`daily ${date}: ${e.message}`);
+    return json(503, { error: 'That puzzle can’t be opened right now.' });
+  }
+  return openRoom(env, key, { ...puzzle, daily: date });
+}
+
+// The newest puzzles for the home page, or all of them for the archive. No
+// puzzles, or none to be had, is an empty list: the site works without them.
+async function listDaily(env, all) {
+  let puzzles = [];
+  try {
+    puzzles = await daily(env).list();
+  } catch (e) {
+    console.error('daily list:', e);
+  }
+  const body = { today: today(), puzzles: all ? puzzles : puzzles.slice(0, RECENT) };
+  if (!all) body.more = puzzles.length > RECENT;
+  return json(200, body);
+}
+
+// Counts the room against the day's limits, then makes it.
+async function openRoom(env, key, puzzle) {
   const quota = await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(key, {
     perDay: Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY,
     perAddress: Number(env.ROOMS_PER_ADDRESS_PER_DAY) || DEFAULT_ROOMS_PER_ADDRESS_PER_DAY,

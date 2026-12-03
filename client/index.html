@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="/static/style.css">
 <script type="module" src="/static/home.js"></script>
 <link rel="modulepreload" href="/static/common.mjs">
+<link rel="modulepreload" href="/static/daily.mjs">
+<link rel="modulepreload" href="/core/daily.mjs">
 <link rel="modulepreload" href="/static/ipuz.mjs">
 <link rel="modulepreload" href="/static/puz.mjs">
 <link rel="modulepreload" href="/core/format.mjs">
@@ -19,17 +21,29 @@
 <main class="home">
   <header class="hero">
     <h1 class="wordmark" aria-label="Crossword"><span><i>1</i>C</span><span>R</span><span>O</span><span>S</span><span>S</span><span>W</span><span>O</span><span>R</span><span>D</span></h1>
-    <p class="tagline">Open a .puz or .ipuz file, share the link, solve it together.</p>
+    <p class="tagline" id="tagline">Open a .puz or .ipuz file, share the link, solve it together.</p>
     <button class="btn primary open" type="button" id="open">Open a puzzle</button>
     <input type="file" id="file" accept=".puz,.ipuz" hidden>
     <p class="status" id="status" role="alert"></p>
   </header>
-  <section class="shelf" id="active-shelf" hidden>
-    <h2>In progress</h2>
-    <ul class="cards" id="active"></ul>
+  <section class="lead" id="lead" hidden aria-labelledby="lead-title">
+    <div class="lead-thumb" id="lead-thumb"></div>
+    <div class="lead-body">
+      <time class="lead-day" id="lead-day"></time>
+      <h2 class="lead-title" id="lead-title"></h2>
+      <p class="lead-byline" id="lead-byline"></p>
+      <div class="lead-room" id="lead-room"></div>
+    </div>
+    <button class="btn primary" type="button" id="lead-go"></button>
   </section>
-  <section class="shelf" id="done-shelf" hidden>
-    <h2>Completed</h2>
+  <section class="shelf" id="recent-shelf" hidden>
+    <h2>Recent puzzles</h2>
+    <ul class="rows" id="recent"></ul>
+    <a class="shelf-more" id="all-puzzles" href="/puzzles" hidden>All puzzles</a>
+  </section>
+  <section class="shelf" id="games-shelf" hidden>
+    <h2>Your puzzles</h2>
+    <ul class="cards" id="active"></ul>
     <ul class="rows" id="done"></ul>
   </section>
   <footer class="foot">

@@ -1,6 +1,8 @@
 // Shared by the home page and the player: what this browser remembers, the
 // theme, and time formatting.
 
+import { BLOCK, FILLED } from '../core/grid.mjs';
+
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
@@ -17,9 +19,17 @@ export function fmtTime(s) {
   return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
 }
 
+// The share of a progress grid's open squares that are filled, 0 to 1.
+export function progress(grid) {
+  if (typeof grid !== 'string') return 0;
+  const open = [...grid].filter((ch) => ch !== BLOCK);
+  return open.length ? open.filter((ch) => ch === FILLED).length / open.length : 0;
+}
+
 // ---------- rooms this browser has played ----------
 //
 // { id, title, author, w, h,
+//   daily,       the date of the daily puzzle it was opened for, or null
 //   grid,        progressGrid() from core/grid.mjs
 //   elapsedMs, solved,                     as in the room's state
 //   with,        names of the other people seen in the room

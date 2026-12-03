@@ -1,9 +1,10 @@
-// Home page: open a .puz file to start a room, or go back to one of the rooms
-// this browser has played.
+// Home page: play the daily puzzle, open a .puz or .ipuz file to start a
+// room, or go back to one of the rooms this browser has played.
 
 import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
-import { applyTheme, fmtTime, forgetRoom, rooms, saveRoom } from './common.mjs';
+import { applyTheme, fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
+import { byline as dailyByline, dailyRow, dayLabel, fetchDaily, openDaily, roomHref, savedDaily, stateFor, stateLabel } from './daily.mjs';
 import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -12,15 +13,22 @@ applyTheme();
 
 // ---------- opening a puzzle ----------
 
-const LABEL = $('open').textContent;
-
-function busy(on) {
+// While a puzzle is opening, every way to open one waits.
+let opening = false;
+function busy(on, btn = $('open')) {
+  opening = on;
   $('open').disabled = on;
-  $('open').textContent = on ? 'Opening…' : LABEL;
+  for (const b of document.querySelectorAll('.daily-link, #lead-go')) b.toggleAttribute('aria-disabled', on);
+  if (on) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = 'Opening…';
+  } else {
+    for (const b of document.querySelectorAll('[data-label]')) { b.textContent = b.dataset.label; delete b.dataset.label; }
+  }
 }
 
 async function open(file) {
-  if (!file) return;
+  if (!file || opening) return;
   $('status').textContent = '';
   busy(true);
   try {
@@ -65,14 +73,92 @@ addEventListener('drop', (e) => {
   open(e.dataTransfer.files[0]);
 });
 
+// ---------- the daily puzzle ----------
+
+let daily = savedDaily(); // { today, puzzles, more }, or null until it comes
+// A first visit has nothing saved to draw: hold the page back until the list
+// comes (or doesn't), rather than draw it without puzzles and then rearrange it.
+// ...but not for long: uploading shouldn't wait on a slow list.
+if (!daily) {
+  document.body.classList.add('daily-pending');
+  setTimeout(() => document.body.classList.remove('daily-pending'), 1500);
+}
+
+async function loadDaily() {
+  try {
+    daily = await fetchDaily();
+  } catch {
+    // Keep what was shown; files still open.
+  } finally {
+    render();
+    // A frame later, so the upload button doesn't fade from its old look.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('daily-pending')));
+  }
+}
+
+async function play(date, btn) {
+  if (opening) return;
+  $('status').textContent = '';
+  busy(true, btn);
+  try {
+    await openDaily(date);
+  } catch (e) {
+    $('status').textContent = e.message;
+    busy(false);
+  }
+}
+
+// The newest puzzle leads the page, and uploading one becomes a header button.
+// With no puzzles, the page is just the uploader.
+function renderDaily() {
+  const [lead, ...recent] = daily?.puzzles ?? [];
+  document.body.classList.toggle('has-daily', !!lead);
+  $('lead').hidden = !lead;
+  $('recent-shelf').hidden = !recent.length;
+  $('open').classList.toggle('primary', !lead);
+  if (!opening) $('open').textContent = lead ? 'Upload a puzzle' : 'Open a puzzle';
+  $('tagline').hidden = !!lead;
+  if (!lead) return;
+
+  const { today } = daily;
+  // The title carries the date; the label only says when it's today's or yesterday's.
+  const day = dayLabel(lead.date, today);
+  $('lead-day').hidden = day !== 'Today' && day !== 'Yesterday';
+  $('lead-day').textContent = day;
+  $('lead-day').dateTime = lead.date;
+  $('lead-title').textContent = lead.title;
+  $('lead-byline').textContent = dailyByline(lead);
+  const state = stateFor(lead.date);
+  const r = state.room;
+  $('lead-thumb').replaceChildren(...(r ? [thumb(r)] : []));
+  $('lead-room').replaceChildren(...(state.kind === 'resume' ? roomStatus(r) : []));
+  if (!opening) {
+    const go = $('lead-go');
+    const href = roomHref(state);
+    // The progress bar already says how far along it is.
+    go.textContent = state.kind === 'resume' ? 'Resume' : stateLabel(state);
+    go.classList.toggle('primary', state.kind !== 'solved');
+    go.onclick = () => { if (href) location.href = href; else play(lead.date, go); };
+
+    $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play)));
+  }
+  $('all-puzzles').hidden = !daily.more;
+}
+
 // ---------- your rooms ----------
 
 const live = new Map(); // room id -> { players connected now, started }, from the server
 const SVG = 'http://www.w3.org/2000/svg';
 
 refresh();
+loadDaily();
 // Coming back with the Back button can restore this page without rerunning it.
-addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  busy(false);
+  refresh();
+  loadDaily();
+});
 addEventListener('storage', (e) => { if (e.key === 'xw.rooms') render(); });
 
 // Draws the list from this browser's records, then asks each room how it's
@@ -89,8 +175,8 @@ async function refresh() {
       if (r.solved) saveRoom(r.id, { gone: true });
       else forgetRoom(r.id);
     } else if (s) {
-      const { title, author, w, h, grid, elapsedMs, solved } = s;
-      saveRoom(r.id, { title, author, w, h, grid, elapsedMs, solved });
+      const { title, author, w, h, daily, grid, elapsedMs, solved } = s;
+      saveRoom(r.id, { title, author, w, h, daily: daily ?? null, grid, elapsedMs, solved });
       live.set(r.id, { players: s.players, started: s.started });
     }
   }));
@@ -98,17 +184,36 @@ async function refresh() {
 }
 
 function render() {
-  const list = rooms();
+  // A daily puzzle shown above stands for its room, so that room isn't listed again.
+  const shown = new Set((daily?.puzzles ?? []).map((p) => stateFor(p.date).room?.id).filter(Boolean));
+  const list = rooms().filter((r) => !shown.has(r.id));
   const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
   const done = list.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at);
   $('active').replaceChildren(...active.map(activeCard));
   $('done').replaceChildren(...done.map(doneRow));
-  $('active-shelf').hidden = !active.length;
-  $('done-shelf').hidden = !done.length;
-  document.body.classList.toggle('has-rooms', active.length + done.length > 0);
+  $('active').hidden = !active.length;
+  $('done').hidden = !done.length;
+  $('games-shelf').hidden = !active.length && !done.length;
+  renderDaily();
+  document.body.classList.toggle('has-rooms', active.length + done.length > 0 || !!daily?.puzzles?.length);
 }
 
 function activeCard(r) {
+  const a = el('a', 'card-link');
+  a.href = `/r/${r.id}`;
+  a.append(
+    thumb(r),
+    el('div', 'card-body', [
+      el('div', 'card-title', r.title),
+      el('div', 'card-byline', byline(r)),
+      ...roomStatus(r),
+    ]),
+  );
+  return el('li', 'card', [a, forgetButton(r)]);
+}
+
+// An unfinished room's progress, clock, and who's there now (or who was, and when).
+function roomStatus(r) {
   const filled = progress(r.grid);
   const bar = el('div', 'bar');
   const fill = el('span');
@@ -128,19 +233,10 @@ function activeCard(r) {
   } else {
     status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
   }
-
-  const a = el('a', 'card-link');
-  a.href = `/r/${r.id}`;
-  a.append(
-    thumb(r),
-    el('div', 'card-body', [
-      el('div', 'card-title', r.title),
-      el('div', 'card-byline', byline(r)),
-      el('div', 'card-meta', [bar, el('span', null, `${Math.round(filled * 100)}%`), el('span', null, fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000)))]),
-      status,
-    ]),
-  );
-  return el('li', 'card', [a, forgetButton(r)]);
+  return [
+    el('div', 'card-meta', [bar, el('span', null, `${Math.round(filled * 100)}%`), el('span', null, fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000)))]),
+    status,
+  ];
 }
 
 function doneRow(r) {
@@ -202,12 +298,6 @@ function el(tag, cls, children) {
   if (cls) e.className = cls;
   if (children !== undefined) e.append(...[].concat(children));
   return e;
-}
-
-function progress(grid) {
-  if (typeof grid !== 'string') return 0;
-  const open = [...grid].filter((ch) => ch !== BLOCK);
-  return open.length ? open.filter((ch) => ch === FILLED).length / open.length : 0;
 }
 
 function byline(r) {

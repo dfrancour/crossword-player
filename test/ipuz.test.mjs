@@ -42,6 +42,11 @@ test('joins the intro and notes as plain text', () => {
   assert.equal(parse(ipuz()).notes, '');
 });
 
+test('keeps the explanation, as plain text', () => {
+  assert.equal(parse(ipuz({ explanation: 'The <b>theme</b>:<br>cats &amp; dogs' })).explanation, 'The theme:\ncats & dogs');
+  assert.equal(parse(ipuz()).explanation, '');
+});
+
 test('accepts the version 1 ipuz(...) wrapper and lowercase or accented answers', () => {
   const src = ipuz({ solution: [['c', 'á', 'T'], ['A', '#', 'O'], ['B', 'E', { value: 'd' }]] });
   const p = validatePuzzle(parseIpuz(`ipuz(${JSON.stringify(src)})`));
@@ -127,6 +132,7 @@ test('writes a puzzle that reads back the same', () => {
   const p = parse(ipuz({
     title: 'Cats &lt;&amp;&gt; Dogs',
     intro: 'Line one<br>Line <i>two</i> &amp; more',
+    explanation: 'Cats <i>and</i> dogs<br>&amp; more',
     styles: { ring: { shapebg: 'circle' } },
     puzzle: [[{ cell: 1, style: 'ring' }, { cell: 2, style: { barred: 'B' } }, { cell: 3, style: { color: 'FFCC00' } }], [4, '#', { cell: 0, value: 'O' }], [5, 0, 0]],
     solution: [['CAT', 'A', 'T'], ['A', '#', 'O'], ['B', 'E', 'D']],
@@ -137,6 +143,7 @@ test('writes a puzzle that reads back the same', () => {
   }));
   assert.equal(p.title, 'Cats <&> Dogs');
   assert.equal(p.notes, 'Line one\nLine two & more');
+  assert.equal(p.explanation, 'Cats and dogs\n& more');
   assert.deepEqual(parse(toIpuz(p)), p);
 
   // Omitted squares, bars on the right, the second row of a puzzle with no words

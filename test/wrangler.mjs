@@ -24,6 +24,8 @@ async function freePort() {
 }
 
 // Starts wrangler dev; storage lives in persistDir so a restart keeps it.
+// Daily puzzles come from a dead local address unless vars say otherwise, so
+// tests never reach GitHub.
 // Something else can take a port between freePort and wrangler binding it, so
 // a clash tries again on new ports.
 export async function start(persistDir, vars = {}) {
@@ -39,7 +41,7 @@ async function tryStart(persistDir, vars) {
   const port = await freePort();
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
-  for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
+  for (const [k, v] of Object.entries({ DAILY_SOURCE: 'http://127.0.0.1:9', ...vars })) args.push('--var', `${k}:${v}`);
   const proc = spawn(wrangler, args, { cwd: rootDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });

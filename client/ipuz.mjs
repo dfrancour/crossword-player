@@ -4,7 +4,8 @@
 //
 // Supports blocks, omitted squares, rebus answers, given letters, circles,
 // shading, bars, linked ("continued") and cross-referenced clues,
-// enumerations, and the intro and notes shown to solvers. Other kinds of ipuz
+// enumerations, the intro and notes shown to solvers, and the explanation
+// shown once the puzzle is solved. Other kinds of ipuz
 // puzzle, diagramless crosswords and directions other than across and down
 // aren't supported.
 
@@ -89,6 +90,7 @@ export function parseIpuz(text) {
     author: plain(data.author).slice(0, SHORT_TEXT),
     copyright: plain(data.copyright).slice(0, SHORT_TEXT),
     notes: [data.intro, data.notes].map(paragraphs).filter(Boolean).join('\n\n').slice(0, NOTES_TEXT),
+    explanation: paragraphs(data.explanation).slice(0, NOTES_TEXT),
     w, h,
     solution,
     styles,

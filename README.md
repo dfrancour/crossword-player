@@ -1,6 +1,6 @@
 # Crossword Player
 
-Solve a crossword together in real time. Open a `.puz` or `.ipuz` file, share the room's link, and up to eight people fill in the same grid.
+Solve a crossword together in real time. Play the daily puzzle, or open a `.puz` or `.ipuz` file, then share the room's link, and up to eight people fill in the same grid.
 
 Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
@@ -8,9 +8,9 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
 | Path | What's there |
 |---|---|
-| `client/` | The home page and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms. |
-| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), and the `.ipuz` writer for downloads (`ipuz.mjs`). No dependencies. The browser loads these too, from `/core/`. |
-| `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. |
+| `client/` | The home page, the archive of daily puzzles (`puzzles.html`) and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms; `daily.mjs` lists the daily puzzles and opens them. |
+| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), the `.ipuz` writer for downloads (`ipuz.mjs`), and the daily puzzles' dates and index (`daily.mjs`). No dependencies. The browser loads these too, from `/core/`. |
+| `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. `Daily` (`daily.mjs`) keeps a copy of the daily puzzles; `Quota` counts new rooms. |
 | `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), an end-to-end test of the Worker under `wrangler dev`, and a browser test of voice chat (`voice.browser.mjs`). |
 
 Answers stay on the server while players solve. Players' browsers get the grid and clues without them, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for.
@@ -38,6 +38,17 @@ To deploy by hand: `CLOUDFLARE_API_TOKEN=… npm run deploy`.
 
 Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`. Without them, the player shows no voice controls. Deleting the token secret hides them for players who connect afterwards; anyone already on the page is told voice is unavailable when they try to join. To try voice locally without a key, put `VOICE_DEV_DIRECT=1` in `.dev.vars`; never set it in production.
 
+## Daily puzzles
+
+The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzles)'s puzzle of the day, then the six before it; `/puzzles` lists them all, by month. Opening a file is still there, below the day's puzzle. See `docs/daily-puzzles.md`.
+
+- The puzzles are a public repository, `crossbot-puzzles`: an `index.json` and one `.ipuz` per day. `DAILY_SOURCE` is the address of its raw files; empty turns daily puzzles off, and so does an empty repository: the home page then looks as it did before.
+- One Durable Object, `Daily`, is all that talks to the repository. It keeps the last good copy of the index and of each puzzle it has opened, and checks a copy that's more than `DAILY_FRESH_SECONDS` (300) old before using it, waiting up to 3 seconds. If the repository fails, it serves the saved copy and asks again after a minute. A new or corrected puzzle can take about 10 minutes to show: GitHub's cache, then this one.
+- `GET /api/daily` lists the newest 7 and `GET /api/daily/all` every one, without answers. `POST /api/daily/<YYYY-MM-DD>` opens a room for a listed day: the Worker reads the puzzle, so the answers never reach the browser, and the room records its date (`daily`). It counts against the same limits as an upload.
+- "Today" is the date in San Francisco (`America/Los_Angeles`): puzzles come out at midnight there.
+- Each puzzle shows what this browser has done with it: *Play*, *Resume* or *Solved in*, from its rooms with that date, including rooms joined from someone else's link. A puzzle with a room only ever goes back to it; a new room is offered only once that one has expired. Rooms for the puzzles shown aren't listed again under *Your puzzles*.
+- The puzzle's `explanation`, the constructor's note, may give the theme away, so the room sends it only once the puzzle is solved, and the solved screen shows it. Uploaded `.ipuz` files that have one get the same.
+
 ## Rooms
 
 - `POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute and `ROOMS_PER_ADDRESS_PER_DAY` (30) a day, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
@@ -58,6 +69,7 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 ```
 { format: 1, title, author, copyright, w, h,
   notes,                                   # optional; shown to solvers as plain text
+  explanation,                             # optional; shown once the puzzle is solved
   solution: [[answer or null]],            # row-major; null = block; A-Z/0-9, 1-8 chars
   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
   preRevealed: [[x, y]],
@@ -66,7 +78,7 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 
 The `.puz` reader handles the notepad, rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
 
-The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, and the intro and notes (joined into one note). Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, the intro and notes (joined into one note), and the explanation. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
 
 Neither reader supports diagramless puzzles.
 

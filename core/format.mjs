@@ -4,6 +4,8 @@
 // {
 //   format: 1, title, author, copyright,
 //   notes,                          optional; the constructor's note to solvers, plain text
+//   explanation,                    optional; the constructor's note for after the solve
+//                                   (it may give the theme away), plain text
 //   w, h,
 //   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
 //                                   (more than one = rebus square)
@@ -12,6 +14,9 @@
 //   words: [{ i, dir: "across"|"down", num, clue, cells: [[x, y]], linked: [word index] }],
 //                                   clue may contain simple HTML; the client renders it as text
 // }
+//
+// A room for a daily puzzle also has daily: its date (YYYY-MM-DD). The Worker
+// sets it; it isn't part of what a client may send.
 const FORMAT = 1;
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
@@ -35,6 +40,7 @@ export function validatePuzzle(p) {
   if (p.format !== FORMAT) fail(`format must be ${FORMAT}`);
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
   if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
+  if (p.explanation !== undefined) text(p.explanation, NOTES_TEXT, 'explanation');
 
   const { w, h } = p;
   if (!isInt(w, 1, MAX_SIZE) || !isInt(h, 1, MAX_SIZE)) fail(`w and h must be integers from 1 to ${MAX_SIZE}`);
@@ -83,16 +89,18 @@ export function validatePuzzle(p) {
 export function cleanPuzzle(p) {
   return {
     format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
+    explanation: p.explanation ?? '',
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
     words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }
 
-// What players' browsers get: everything but the answers. Rooms made before
-// notes existed have none.
+// What players' browsers get: everything but the answers, and the
+// explanation, which the room sends once the puzzle is solved. Rooms made
+// before notes existed have none.
 export function publicPuzzle(p) {
   return {
-    title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
+    title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '', daily: p.daily ?? null,
     w: p.w, h: p.h,
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,

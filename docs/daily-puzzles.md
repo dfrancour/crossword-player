@@ -1,0 +1,164 @@
+# Daily puzzles: design
+
+Status: built in this repository, not yet deployed; waiting on the first published puzzle. Written 2026-12-02.
+
+Today the site is only useful to someone who brings a `.puz` or `.ipuz` file. With this, anyone who opens it can play: the home page leads with Crossbot's daily crossword, and opening your own file becomes the second thing it offers.
+
+Three repositories, each with one job:
+
+| | Job | Knows about |
+|---|---|---|
+| `crossbot` | makes a puzzle and publishes it | crossbot-puzzles |
+| [`crossbot-puzzles`](https://github.com/dfrancour/crossbot-puzzles) | the public store: one `.ipuz` per day, and an index | nothing |
+| `crossword-player` (this one) | lists the puzzles and opens rooms for them | crossbot-puzzles' paths and index |
+
+The player never talks to crossbot, and crossbot never opens rooms for visitors. Publishing is a git push; the site notices by itself.
+
+## What changes for a visitor
+
+```
+ [C R O S S W O R D]                     [ Upload a puzzle ]
+ ┌──────────────────────────────────────────────────────────┐
+ │ ▦▦▦  TODAY                                               │
+ │ ▦▦▦  Wed, Dec 2, 2026 - "WORKING TITLES"      [ Resume ] │
+ │ ▦▦▦  By Crossbot · 15×15                                 │
+ │      ━━━━━━━━━━━━━━━━━━━━  30%  4:12                     │
+ │      ● Ann is solving now                                │
+ └──────────────────────────────────────────────────────────┘
+ RECENT PUZZLES
+ ┌──────────────────────────────────────────────────────────┐
+ │ Tue, Dec 1, 2026 - "ROUND TRIPS"          Solved in 7:56 │
+ │ Mon, Nov 30, 2026 - "…"                     Resume · 30% │
+ └──────────────────────────────────────────────────────────┘
+ All puzzles →
+ YOUR PUZZLES   (uploads, and daily rooms not shown above)
+```
+
+One column, every section on the same edges, and each puzzle on the page once.
+
+- **The lead puzzle** is the newest one. Its title carries its date (the weekday sets the difficulty); above it, Today or Yesterday when that's true in San Francisco, and nothing otherwise, so a late or missed day is never mislabeled. Once this browser has a room for it, the card shows that room as the room cards do: the grid, progress and clock, and who's there now.
+- **Recent puzzles** is the six before it, and **All puzzles** (`/puzzles`) is every one, newest first, grouped by month. The home page never lists more than seven.
+- **Each puzzle's button** follows this browser's rooms for that date: *Play* (none), *Resume* with the percentage (unfinished, the latest one), or *Solved in 7:56*, which opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
+- **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
+- **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
+- **Your puzzles** lists this browser's other rooms: uploads, and daily rooms that no row above stands for. A daily room shown above isn't listed again.
+- **Uploading** is a button in the header, and the whole page still takes a dropped file.
+- **No puzzles** (empty index, or nothing fetched yet): the page is today's page, with Open a puzzle as the main button. So this can ship before the first puzzle is published.
+
+## How it works
+
+```
+                                        ┌────────────── Daily (one Durable Object) ─────────────┐
+browser ── GET /api/daily ───► Worker ──► list()         saved index,   ──(if over 5 min old)──► GitHub
+                                        │ puzzle(date)   saved .ipuz                             raw files
+browser ── POST /api/daily/<date> ─────► Worker          └───────────────────────────────────────┘
+                                          puzzle(date) → parseIpuz → validatePuzzle
+                                          quota → new room, stamped with the date
+        ◄── { roomId } ──────────────────
+        go to /r/<roomId>
+```
+
+After that the room has its own copy. A later correction, withdrawal or GitHub outage doesn't touch a solve in progress.
+
+### Reading crossbot-puzzles
+
+Its README is the reference. The player relies on:
+
+- `index.json`: `{ schema_version: 1, puzzles: [{ date, title, author, difficulty, width, height }] }`, newest first, no answers. The player doesn't use `difficulty`.
+- `puzzles/YYYY/YYYY-MM-DD.ipuz`, worked out from the date.
+
+`DAILY_SOURCE`, a Worker variable, holds the base address (`https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main`). Moving to GitHub Pages or R2 is a change to it alone.
+
+### The Daily object
+
+`worker/daily.mjs`, one instance for the whole site, like `Quota`. It's the only thing that talks to GitHub.
+
+- **`list()`** returns every entry; the Worker cuts it to the newest 7 for the home page. **`puzzle(date)`** returns that day's `.ipuz` text, or null if the saved index doesn't list the date, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
+- **Freshness.** A copy checked in the last 5 minutes is served as is. An older one is checked first, with `If-None-Match` and a 3-second limit, and the request waits: on a quiet site, serving the old copy while refreshing would show the morning's first visitor yesterday's puzzle.
+- **Failure.** Timeout, error status, not JSON, unknown `schema_version`: keep and serve the saved copy, log it, and don't try again for a minute (or `DAILY_FRESH_SECONDS`, if that's shorter, as in the tests). With no saved copy, the list is empty and a puzzle is "unavailable right now, try again in a minute".
+- **Storage.** The index and each puzzle that has been opened, with their ETags, written only when they change. A puzzle the index stops listing is deleted. When each was last checked stays in memory; losing it costs one 304.
+- **One request at a time** per file, shared by everyone waiting.
+- **Limits.** 1 MB for the index, 256 KB for a puzzle, no redirects. Index entries that aren't well formed are skipped and unknown fields ignored.
+
+A new puzzle shows up at most about 10 minutes after it's pushed: GitHub's 5 and ours.
+
+### Routes
+
+| | |
+|---|---|
+| `GET /api/daily` | `{ today, puzzles: [{ date, title, author, width, height }], more }`: the newest 7, and whether there are others. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
+| `GET /api/daily/all` | `{ today, puzzles }`: every one, for the archive |
+| `POST /api/daily/<YYYY-MM-DD>` | opens a room: `201 { roomId }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
+
+`POST /api/rooms` is unchanged, so uploads are unaffected.
+
+Order inside the POST: per-minute rate limit, fetch, parse and validate, daily quota, create. The last two steps are shared with `createRoom`. A puzzle that fails to parse doesn't use up a room.
+
+### The date on a room
+
+The Worker sets `puzzle.daily = date` after validating. `cleanPuzzle` keeps only the fields it names, so an upload can't set it. `publicPuzzle` and `summary()` return it (null for uploads and older rooms), and `client/game.js` and the home page save it with `saveRoom`.
+
+The home page matches puzzles to rooms by it. It has to come from the room: kept only where the room was opened, friends who joined by link would see *Play* on a puzzle they had solved.
+
+### The constructor's note
+
+Crossbot's puzzles carry an `explanation` that gives away the theme. `parseIpuz` keeps it as `explanation` (plain text, like `notes`), `cleanPuzzle` and `validatePuzzle` take it as optional, and `publicPuzzle` leaves it out. Snapshots include it only once the room is solved, and the solved screen shows it. It doesn't go in `summary()`. This also works for an uploaded `.ipuz` that has one. `toIpuz` writes it back out, since the download has the answers anyway.
+
+## Why this way
+
+**The Worker opens the room, not the browser.** For an upload the browser has the file, so it parses. Here it would download the answers only to send them back. Opening it on the server:
+- keeps the README's promise that answers stay on the server while people solve;
+- makes the date trustworthy, for anything built on it later;
+- is one request, and needs no route that hands out answer files.
+
+The reader already runs outside a browser (the tests and crossbot use it), parses a full-size Crossbot puzzle in under 2 ms, and a Worker importing it builds. It stays at `client/ipuz.mjs`, because crossbot imports it from there.
+
+**A Durable Object, not the edge cache.** The cache is separate in each Cloudflare location and may drop a file at any time, so an outage or a refusal from GitHub would show. GitHub limits unauthenticated requests, and Workers share outgoing addresses with other sites, so refusals are likely enough to plan for. One object makes at most one check per file per 5 minutes worldwide and always has the last good copy. It costs one extra hop per home page view.
+
+**Not the browser straight from GitHub.** The Content-Security-Policy stays `connect-src 'self'`, GitHub doesn't see visitors, and it works where GitHub is blocked.
+
+**Not copying puzzles into this repository or R2 when publishing.** It adds a deploy or a credential to each publish. R2 is the next step if GitHub proves unreliable.
+
+**Not one shared room per day.** Rooms hold 8 people and anyone in one can reveal the answers.
+
+## What to change
+
+| File | Change |
+|---|---|
+| `worker/daily.mjs` | new: the Daily object |
+| `core/daily.mjs` | new, pure: read an index, the date in San Francisco (`DAILY_TZ`), `puzzlePath` |
+| `worker/index.mjs` | the routes, and `/puzzles`; `createRoom` split so both ways share the limits and `openRoom` |
+| `wrangler.jsonc` | `DAILY` binding, `DAILY_SOURCE`, migration `v4` (`new_sqlite_classes: ["Daily"]`) |
+| `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
+| `client/ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
+| `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
+| `client/index.html`, `home.js`, `style.css` | the lead puzzle, recent puzzles, your puzzles, the upload button in the header |
+| `client/puzzles.html`, `puzzles.js` | new: the archive |
+| `client/game.html`, `game.js` | save `daily`, the date in the byline, the note on the solved screen |
+| `test/wrangler.mjs` | point `DAILY_SOURCE` at a dead local address by default, so tests never reach GitHub |
+| `README.md` | routes, variable, room fields, home page |
+
+Migration `v4` can't be undone by reverting the commit, like the earlier ones.
+
+## Tests
+
+- `core/daily.mjs` (`test/daily.test.mjs`): good, partly bad, empty and unknown-version indexes; real dates; the date in San Francisco around midnight, in winter and summer.
+- The Worker, against a fake repository (`test/worker.test.mjs`): nothing published; list and open; the newest seven and the rest; a listed day without its file; a date not listed and one that doesn't exist; `If-None-Match`; an unreadable puzzle; the repository down (saved copies served, asked again only every so often); a restart; a new puzzle and a withdrawn one; an index of an unknown version; no source at all.
+- Rooms: `daily` is set by the server, ignored in an upload and null on old rooms; `explanation` is absent from `publicPuzzle`, `summary()` and unsolved snapshots, and present once solved.
+- By hand (done 2026-12-02 in Chromium, against a fake repository of Crossbot's example puzzle): no puzzles, Play, Resume, Solved, the solved screen's note, the archive, phone and desktop, light and dark. Not yet: a late day, Safari, a real phone.
+
+## Order
+
+All of it is built. With an empty repository the site looks as it does now, so it can be deployed before the first puzzle; publishing that puzzle is the launch.
+
+## To expect
+
+- **Limits.** Daily rooms count against the same limits as uploads: 30 a day per address and 1000 for the site. A school or a mobile network sharing one address could reach 30. Raise `ROOMS_PER_ADDRESS_PER_DAY` if people hit it.
+- **Two friends who both press Play** get two rooms. Sharing the link is still how people meet.
+- **A browser remembers 30 rooms**, so an old one can fall back to *Play*.
+
+## Decided
+
+- **A full archive**, on its own page; the home page shows the newest seven.
+- **No difficulty label**: a Friday puzzle comes out on a Friday.
+- **Midnight in San Francisco** starts each day.
