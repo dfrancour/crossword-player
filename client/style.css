@@ -118,6 +118,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   background: var(--grid-line);
   border: 2px solid var(--grid-line);
   font: 500 calc(var(--size) * 0.56) / 1 var(--font-grid);
+  -webkit-user-select: none; user-select: none;
 }
 .has-rooms:not(.has-daily) .wordmark { --size: clamp(28px, 8.5vw, 52px); }
 .wordmark span {
