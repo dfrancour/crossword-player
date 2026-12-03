@@ -47,8 +47,13 @@ export function summarize(raw, ctx) {
   const workerRequests = byDay(rows('workers'), (r) => r.sum.requests);
   const ourRequests = byDay(rows('workers').filter((r) => r.dims.scriptName === ctx.scriptName), (r) => r.sum.requests);
   const workerErrors = byDay(rows('workers'), (r) => r.sum.errors);
-  // CPU quantiles are per group; the worst day's p99 across scripts.
-  const cpuP99Ms = byDay(rows('workers'), (r) => (r.quantiles.cpuTimeP99 ?? 0) / 1000, Math.max);
+  // CPU: the slowest request each day, and the requests stopped for going
+  // over a limit (status exceededResources: CPU or memory), which is what a
+  // visitor would notice. A daily p99 of a few hundred requests is just the
+  // slowest one or two, so it isn't shown.
+  const slowestMs = byDay(rows('workers'), (r) => (r.max.cpuTime ?? 0) / 1000, Math.max);
+  const limitHits = byDay(rows('workers'), (r) => (isLimitHit(r) ? r.sum.requests : 0));
+  const hits = sumWhere(limitHits, () => true);
 
   // Durable Objects. Under WebSocket Hibernation each incoming message is an
   // invocation of type 'hibernation', billed at 20:1; without the type
@@ -107,12 +112,15 @@ export function summarize(raw, ctx) {
       series: series(stored),
     } : missing('storage', 'Durable Object storage', 'doStorage', errors),
     has('workers') ? {
-      key: 'cpu', label: 'Worker CPU, p99', unit: 'ms', limit: LIMITS.workerCpuMsPerInvocation, period: 'invocation',
-      today: cpuP99Ms.get(today) ?? 0,
-      peak: peakOf(cpuP99Ms, days),
-      series: series(cpuP99Ms),
+      key: 'cpu', label: 'Worker CPU, slowest request', unit: 'ms', limit: LIMITS.workerCpuMsPerInvocation, period: 'invocation',
+      source: 'workers', field: 'cpuTime',
+      today: slowestMs.get(today) ?? 0,
+      peak: peakOf(slowestMs, days),
+      series: series(slowestMs),
+      status: hits ? 'warning' : 'good',
+      statusLabel: hits ? `${fmtCount(hits)} stopped at a limit in ${windowDays} days` : `None stopped at a limit in ${windowDays} days`,
       note: `${fmtCount(sumWhere(workerErrors, () => true))} errors over ${windowDays} days`,
-    } : missing('cpu', 'Worker CPU, p99', 'workers', errors),
+    } : missing('cpu', 'Worker CPU, slowest request', 'workers', errors),
   ];
   // A metric the schema doesn't have comes back as no rows with a value of
   // undefined; flag it rather than show a confident zero.
@@ -121,7 +129,7 @@ export function summarize(raw, ctx) {
   return {
     generatedAt: now.toISOString(),
     today, month, windowDays,
-    meters: meters.map((m) => ({ ...m, status: m.unavailable || m.error ? null : status(m) })),
+    meters: meters.map((m) => ({ ...m, status: m.unavailable || m.error ? null : m.status ?? status(m) })),
     scripts: group(rows('workers'), (r) => r.dims.scriptName ?? '(unknown)', today, { requests: (r) => r.sum.requests, errors: (r) => r.sum.errors }),
     namespaces: mergeGroups(
       group(rows('doInvocations'), (r) => label(r.dims.namespaceId), today, {
@@ -144,6 +152,10 @@ export function status(m) {
   const worst = Math.max(m.today ?? 0, m.peak?.value ?? 0, m.projected ?? 0);
   const share = worst / m.limit;
   return share >= 1 ? 'critical' : share >= 0.8 ? 'serious' : share >= 0.5 ? 'warning' : 'good';
+}
+
+function isLimitHit(r) {
+  return /^exceeded/i.test(r.dims.status ?? '');
 }
 
 function isMessage(r) {

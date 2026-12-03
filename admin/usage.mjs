@@ -27,8 +27,9 @@ const DATASETS = {
   workers: {
     dataset: 'workersInvocationsAdaptive',
     sum: ['requests', 'errors', 'subrequests'],
-    quantiles: ['cpuTimeP50', 'cpuTimeP99'],
-    dims: ['scriptName'],
+    max: ['cpuTime'],
+    // exceededResources: stopped for going over the CPU or memory limit.
+    dims: ['scriptName', 'status'],
   },
   doInvocations: {
     dataset: 'durableObjectsInvocationsAdaptiveGroups',

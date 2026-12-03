@@ -11,10 +11,10 @@ const meter = (s, key) => s.meters.find((m) => m.key === key);
 test('counts every Worker on the account toward the daily limit', () => {
   const s = summarize({
     workers: ok('workersInvocationsAdaptive', [
-      row('2026-12-03', { scriptName: 'crossword' }, { sum: { requests: 600, errors: 1 }, quantiles: { cpuTimeP99: 4200 } }),
-      row('2026-12-03', { scriptName: 'other' }, { sum: { requests: 400, errors: 0 }, quantiles: { cpuTimeP99: 1000 } }),
-      row('2026-12-01', { scriptName: 'crossword' }, { sum: { requests: 90_000, errors: 0 }, quantiles: { cpuTimeP99: 11_000 } }),
-    ], ['requests', 'errors', 'cpuTimeP99']),
+      row('2026-12-03', { scriptName: 'crossword', status: 'success' }, { sum: { requests: 600, errors: 1 }, max: { cpuTime: 4200 } }),
+      row('2026-12-03', { scriptName: 'other', status: 'success' }, { sum: { requests: 400, errors: 0 }, max: { cpuTime: 1000 } }),
+      row('2026-12-01', { scriptName: 'crossword', status: 'success' }, { sum: { requests: 90_000, errors: 0 }, max: { cpuTime: 9_500 } }),
+    ], ['requests', 'errors', 'cpuTime']),
   }, { now, scriptName: 'crossword' });
   const m = meter(s, 'workerRequests');
   assert.equal(m.today, 1000);
@@ -22,10 +22,25 @@ test('counts every Worker on the account toward the daily limit', () => {
   assert.equal(m.status, 'serious');
   assert.match(m.note, /crossword: 600 today/);
   assert.equal(m.series.length, 30);
-  const cpu = meter(s, 'cpu');
-  assert.equal(cpu.today, 4.2);
-  assert.equal(cpu.status, 'critical');
   assert.deepEqual(s.scripts.find((g) => g.name === 'crossword').total, { requests: 90_600, errors: 1 });
+});
+
+test('Worker CPU shows the slowest request, and warns only when one was stopped', () => {
+  const rows = [
+    row('2026-12-03', { scriptName: 'crossword', status: 'success' }, { sum: { requests: 600 }, max: { cpuTime: 4200 } }),
+    row('2026-12-01', { scriptName: 'crossword', status: 'success' }, { sum: { requests: 300 }, max: { cpuTime: 9_500 } }),
+  ];
+  const calm = meter(summarize({ workers: ok('workersInvocationsAdaptive', rows, ['requests', 'cpuTime']) }, { now, scriptName: 'crossword' }), 'cpu');
+  assert.equal(calm.today, 4.2);
+  assert.deepEqual(calm.peak, { day: '2026-12-01', value: 9.5 });
+  // 95% of the limit, but nothing was stopped.
+  assert.equal(calm.status, 'good');
+  assert.equal(calm.statusLabel, 'None stopped at a limit in 30 days');
+
+  rows.push(row('2026-12-02', { scriptName: 'crossword', status: 'exceededResources' }, { sum: { requests: 3 }, max: { cpuTime: 10_400 } }));
+  const hit = meter(summarize({ workers: ok('workersInvocationsAdaptive', rows, ['requests', 'cpuTime']) }, { now, scriptName: 'crossword' }), 'cpu');
+  assert.equal(hit.status, 'warning');
+  assert.equal(hit.statusLabel, '3 stopped at a limit in 30 days');
 });
 
 test('Durable Object duration bills wall time at 128 MB, and incoming messages 20:1', () => {

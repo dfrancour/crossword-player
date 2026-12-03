@@ -191,7 +191,8 @@ function meterCard(m) {
     meter.append(Object.assign(el('span', { class: 'projected' }), { style: `width:${(Math.min(m.projected / m.limit, 1) - used) * 100}%;background:${color}` }));
   }
   card.append(meter);
-  const [icon, text] = STATUS[m.status];
+  const [icon, label] = STATUS[m.status];
+  const text = m.statusLabel ?? label;
   card.append(el('div', { class: `status ${m.status}` }, Object.assign(el('i', { 'aria-hidden': 'true' }, icon), { style: `background:${color}` }), text));
   if (m.peak && m.period !== 'total') {
     card.append(el('div', { class: 'line' }, `Worst of the last ${data.windowDays} days: ${fmt(m.peak.value, m.unit)} on ${shortDay(m.peak.day)} (${pct(m.peak.value, m.limit)})`));
