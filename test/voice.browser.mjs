@@ -234,7 +234,7 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     let cySpoke = false;
     for (const end = Date.now() + 5000; Date.now() < end;) {
       const [ann, dee] = [await state(a2), await state(d)];
-      assert.ok(!ann.speaking.includes('D'), 'Ann heard Dee’s noise');
+      assert.ok(!ann.speaking.includes('D'), `Ann heard Dee’s noise ${JSON.stringify(ann)} at ${5000 - (end - Date.now())} ms`);
       assert.ok(!dee.speaking.includes('D'), 'Dee’s own light shows noise');
       cySpoke ||= ann.speaking.includes('C');
       await new Promise((r) => setTimeout(r, 200));
