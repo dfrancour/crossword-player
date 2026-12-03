@@ -6,7 +6,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
-    "test:voice": "node --test test/voice.browser.mjs"
+    "test:voice": "node --test test/voice.browser.mjs",
+    "usage": "node admin/usage.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.64.1",
