@@ -17,14 +17,17 @@ const SPEAKING_RMS = 0.02;      // audio level, 0..1, averaged over LEVEL_MS
 const SPEAKING_HOLD_MS = 450;
 const MAX_ICE = 20;             // per message, as the room allows
 const UNAVAILABLE = 'Voice isn’t available right now.';
-// Before it's sent, the microphone goes through GTCRN, a small
-// speech-enhancement network that removes noise (it runs at 48 kHz), and then
+// Before it's sent, the microphone goes through a high-pass filter for rumble
+// and bass through the floor; GTCRN, a small speech-enhancement network that
+// removes noise (it runs at 48 kHz); a gate that turns it down between words;
 // a compressor that makes speech louder and more even, since phones play
-// calls quietly, and a limiter (docs/voice-chat.md).
+// calls quietly; and a limiter (docs/voice-chat.md).
+const HIGH_PASS_HZ = 110;
 const DENOISER = '@sapphi-red/web-noise-suppressor/gtcrn';
+const GATE = 'voice-gate';
 const DENOISE_RATE = 48000;
-// Speech at -22 dBFS comes out about 5 dB louder; anything quiet, including
-// what's left of the noise, about 11 dB louder (the compressor's own makeup gain).
+// Speech at -22 dBFS comes out about 5 dB louder; anything quiet about 11 dB
+// louder (the compressor's own makeup gain), which the gate takes back between words.
 const LEVELER = { threshold: -24, knee: 10, ratio: 4, attack: 0.003, release: 0.25 };
 const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.1 };
 
@@ -41,7 +44,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   let micMuted = false;           // the browser muted the microphone (e.g. iOS in the background)
   let stream = null;              // microphone, or null listening only
   let micChain = null;            // { nodes, out, track }: the microphone denoised and leveled, or null
-  let denoiser = null;            // Promise of the model's bytes, or of null if this browser can't run it
+  let worklets = null;            // Promise of { wasm, gate }: the model's bytes, or null if this browser can't run it, and whether the gate loaded
   let servers = null;             // { iceServers, policy, expiresAt }
   let snap = null;
   let me = null;                  // this player's peer id
@@ -78,7 +81,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     const mic = navigator.mediaDevices?.getUserMedia
       ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => null)
       : Promise.resolve(null);
-    const [got, relay, wasm] = await Promise.all([mic, requestTurn(), loadDenoiser()]);
+    const [got, relay, loaded] = await Promise.all([mic, requestTurn(), loadWorklets()]);
     try {
       if (!relay) {
         stop(got);
@@ -88,7 +91,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       if (!got && !(await askListenOnly())) return;
       servers = relay;
       stream = got;
-      micChain = buildChain(stream, wasm);
+      micChain = buildChain(stream, loaded);
       wantMuted = false;
       micMuted = false;
       watchMic();
@@ -161,11 +164,24 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     } catch { /* no context, or a microphone at another sample rate (Firefox): no light for yourself */ }
   }
 
-  // The worklet and its model, loaded once per page while the join waits for
-  // the microphone. Without them, the microphone is only leveled.
-  function loadDenoiser() {
-    denoiser ??= (async () => {
-      if (audioCtx?.sampleRate !== DENOISE_RATE || !audioCtx.audioWorklet) return null;
+  // The denoiser and its model, and the gate, loaded once per page while the
+  // join waits for the microphone. Each can fail on its own; without the
+  // denoiser the microphone is still filtered, gated and leveled.
+  function loadWorklets() {
+    worklets ??= (async () => {
+      if (audioCtx?.sampleRate !== DENOISE_RATE || !audioCtx.audioWorklet) return { wasm: null, gate: false };
+      const [wasm, gate] = await Promise.all([loadDenoiser(), audioCtx.audioWorklet.addModule(new URL('gate-worklet.js', import.meta.url)).then(() => true, (e) => {
+        console.warn('The microphone gate is off:', e);
+        return false;
+      })]);
+      if (!wasm || !gate) worklets = null; // try again on the next join
+      return { wasm, gate };
+    })();
+    return worklets;
+  }
+
+  async function loadDenoiser() {
+    try {
       const [wasm] = await Promise.all([
         fetch(new URL('gtcrn.wasm', import.meta.url)).then((r) => {
           if (!r.ok) throw new Error(`gtcrn.wasm: ${r.status}`);
@@ -177,28 +193,32 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       // saying so, so check here that this browser can.
       await WebAssembly.compile(wasm);
       return wasm;
-    })().catch((e) => {
+    } catch (e) {
       console.warn('Noise suppression is off:', e);
-      denoiser = null; // try again on the next join
       return null;
-    });
-    return denoiser;
+    }
   }
 
-  // Microphone -> denoiser (if it loaded) -> leveler -> limiter -> a new
-  // track, in mono.
-  function buildChain(s, wasm) {
+  // Microphone -> high-pass -> denoiser and gate (whichever loaded) ->
+  // leveler -> limiter -> a new track, in mono.
+  function buildChain(s, { wasm, gate } = {}) {
     if (!s || !audioCtx) return null;
     try {
-      const nodes = [audioCtx.createMediaStreamSource(s)];
+      const mono = { channelCount: 1, channelCountMode: 'explicit' };
+      const nodes = [
+        audioCtx.createMediaStreamSource(s),
+        // Two second-order sections: a fourth-order Butterworth, 24 dB an octave.
+        new BiquadFilterNode(audioCtx, { ...mono, type: 'highpass', frequency: HIGH_PASS_HZ, Q: 0.541 }),
+        new BiquadFilterNode(audioCtx, { ...mono, type: 'highpass', frequency: HIGH_PASS_HZ, Q: 1.307 }),
+      ];
       if (wasm) {
         nodes.push(new AudioWorkletNode(audioCtx, DENOISER, {
-          channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
-          processorOptions: { maxChannels: 1, wasmBinary: wasm },
+          ...mono, outputChannelCount: [1], processorOptions: { maxChannels: 1, wasmBinary: wasm },
         }));
       }
+      if (gate) nodes.push(new AudioWorkletNode(audioCtx, GATE, { ...mono, outputChannelCount: [1] }));
       nodes.push(
-        new DynamicsCompressorNode(audioCtx, { ...LEVELER, channelCount: 1, channelCountMode: 'explicit' }),
+        new DynamicsCompressorNode(audioCtx, { ...LEVELER, ...mono }),
         new DynamicsCompressorNode(audioCtx, LIMITER),
       );
       const dest = audioCtx.createMediaStreamDestination();

@@ -96,6 +96,14 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
 
   async function player(name, from = browser) {
     const ctx = await from.newContext({ permissions: ['microphone'] });
+    // Keep the connections where the noise test can read how loud what's sent is.
+    await ctx.addInitScript(() => {
+      const PC = window.RTCPeerConnection;
+      window.peerConnections = [];
+      window.RTCPeerConnection = class extends PC {
+        constructor(...args) { super(...args); window.peerConnections.push(this); }
+      };
+    });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log(`[${name}] pageerror:`, e.message));
     await page.goto(url);
@@ -223,6 +231,16 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
 
   // Dee's microphone hears only noise. Nobody may hear it, so Dee never lights
   // up, while Cy, who is speaking, does.
+  // Audio energy and duration of what a player has sent so far.
+  const sent = (p) => p.page.evaluate(async () => {
+    for (const pc of window.peerConnections.filter((c) => c.connectionState === 'connected')) {
+      for (const s of (await pc.getStats()).values()) {
+        if (s.type === 'media-source' && s.kind === 'audio') return { energy: s.totalAudioEnergy, duration: s.totalSamplesDuration };
+      }
+    }
+    return null;
+  });
+
   await t.test('noise suppression keeps noise off the call', async () => {
     const d = await player('Dee', await launch('noise', noise()));
     await joinVoice(d);
@@ -232,6 +250,7 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     }, 30_000);
     await waitFor('Ann’s connection to Dee is up', async () => (await state(a2)).connecting === 0);
     let cySpoke = false;
+    const before = await sent(d);
     for (const end = Date.now() + 5000; Date.now() < end;) {
       const [ann, dee] = [await state(a2), await state(d)];
       assert.ok(!ann.speaking.includes('D'), `Ann heard Dee’s noise ${JSON.stringify(ann)} at ${5000 - (end - Date.now())} ms`);
@@ -240,5 +259,11 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
       await new Promise((r) => setTimeout(r, 200));
     }
     assert.ok(cySpoke, 'Ann never saw Cy speaking');
+    // With no speech, the gate keeps what the denoiser leaves of the noise well
+    // down (about -80 dBFS here), where the leveler alone would raise it (-55).
+    const after = await sent(d);
+    assert.ok(before && after && after.duration > before.duration, `no stats for what Dee sends: ${JSON.stringify({ before, after })}`);
+    const level = 10 * Math.log10((after.energy - before.energy) / (after.duration - before.duration) + 1e-12);
+    assert.ok(level < -68, `Dee sends noise at ${level.toFixed(1)} dBFS`);
   });
 });
