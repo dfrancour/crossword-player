@@ -782,7 +782,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .voice-btn.off .icon { color: var(--muted); }
 
 .clue-sheet .clues { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; padding: 0 0 8px; }
-.clue-sheet .clues section { display: block; }
+/* One scrolling list: each section takes its full height. With the min-height:
+   0 above, the grid would split the sheet evenly and long lists would overlap. */
+.clue-sheet .clues section { display: block; min-height: auto; }
 .clue-sheet .clues ol { overflow: visible; }
 
 .scrim { position: fixed; inset: 0; background: var(--overlay); z-index: 35; }
