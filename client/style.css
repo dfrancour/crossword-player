@@ -545,11 +545,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   opacity: 0.8;
 }
 .cell.right .v { color: var(--right); }
+/* Revealed letters read like checked ones; a small, faint corner tells them apart. */
+.cell.revealed .v { color: var(--right); }
 .cell.revealed::after {
   content: ""; position: absolute; top: 0; right: 0; pointer-events: none;
   border-style: solid;
-  border-width: 0 calc(100cqw / var(--w) * 0.28) calc(100cqw / var(--w) * 0.28) 0;
-  border-color: transparent var(--wrong) transparent transparent;
+  border-width: 0 calc(100cqw / var(--w) * 0.16) calc(100cqw / var(--w) * 0.16) 0;
+  border-color: transparent color-mix(in srgb, var(--right) 45%, transparent) transparent transparent;
 }
 .cell .v[style] { font-weight: 600; }
 
