@@ -199,8 +199,6 @@ export class Room {
         return this.setEntries(conn, msg.cells);
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
-      case 'clear': return this.clear(conn, msg);
-      case 'reset': return this.reset(conn);
       case 'start': return this.start(conn);
       case 'pause': return this.setPaused(true);
       case 'resume': return this.setPaused(false);
@@ -256,42 +254,6 @@ export class Room {
       Object.assign(c, { v: answer, o: REVEALED, by: conn.identity, chk: null });
     }
     this.afterGridChange();
-  }
-
-  // Clearing a word clears the one at the message's square, like check and
-  // reveal; older players sent their cursor first instead.
-  clear(conn, msg) {
-    const scope = msg.scope;
-    if (!this.playing()) return;
-    let cells;
-    if (scope === 'word') cells = this.scopeCells({ ...(Number.isInteger(msg.x) ? msg : conn.cursor), scope: 'word' });
-    else if (scope === 'puzzle' || scope === 'incorrect') cells = this.allCells();
-    else return;
-    for (const [x, y] of cells) {
-      const c = this.cells[y][x];
-      if (isLocked(c)) continue;
-      if (scope === 'incorrect' && c.chk !== 'wrong') continue;
-      Object.assign(c, { v: '', o: TYPED, by: null, chk: null });
-    }
-    this.afterGridChange();
-  }
-
-  reset(conn) {
-    for (const [x, y] of this.allCells()) {
-      Object.assign(this.cells[y][x], { v: '', o: TYPED, by: null, chk: null });
-    }
-    for (const [x, y] of this.puzzle.preRevealed) {
-      const c = this.cells[y]?.[x];
-      if (c) Object.assign(c, { v: this.puzzle.solution[y][x], o: PRE_REVEALED });
-    }
-    this.elapsedMs = 0;
-    this.runningSince = null;
-    this.solved = null;
-    this.paused = false;
-    this.wasFullAndWrong = false;
-    this.updateClock();
-    this.broadcast({ t: 'event', kind: 'reset', by: conn.name });
-    this.changed(true);
   }
 
   start(conn) {

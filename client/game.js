@@ -358,10 +358,6 @@ function wireUi() {
 
 function menuAction(act, scope) {
   if (act === 'check' || act === 'reveal') sendAction({ t: act, scope, ...cur });
-  else if (act === 'clear') sendAction({ t: 'clear', scope, ...cur });
-  else if (act === 'reset') {
-    if (sendAction({ t: 'reset' })) { doneShownFor = null; saved = saveRoom(roomId, { doneShown: null }); }
-  }
   else if (act === 'rebus') toggleRebus();
   else if (act === 'invite') invite();
   else if (act === 'theme') {
@@ -673,7 +669,6 @@ function onMessage(msg) {
       break;
     case 'event':
       if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');
-      if (msg.kind === 'reset') toast(`${msg.by} reset the puzzle.`);
       if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
       if (msg.kind === 'rename') toast(`${msg.from} is now ${msg.to}.`);
       if (msg.kind === 'voice') toast(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`);
