@@ -23,7 +23,9 @@ export function makeBoard({ w, h, blocks, words }) {
 export const isCell = (b, x, y) => x >= 0 && y >= 0 && x < b.w && y < b.h && !b.blocks[y][x];
 export const wordOf = (b, { x, y, dir }) => b.words[b.wordAt[dir][y][x]];
 const posIn = (word, x, y) => word.cells.findIndex(([cx, cy]) => cx === x && cy === y);
-const emptyIn = (cells) => ([x, y]) => !cells[y][x].v;
+// A gap: a square still to fill, either empty or marked wrong by Check.
+// Locked squares always have a letter, so they're never gaps.
+const gapIn = (cells) => ([x, y]) => !cells[y][x].v || cells[y][x].chk === 'wrong';
 
 // The cursor at (x, y) facing dir, or facing the other way if no word runs
 // in dir there. Null if (x, y) isn't an open square.
@@ -39,23 +41,34 @@ export function toggleDir(b, cur) {
   return b.wordAt[dir][cur.y][cur.x] >= 0 ? { ...cur, dir } : null;
 }
 
-// Into word i: at its first empty square when skipping filled ones, else at its start.
-export function enterWord(b, cells, i, skip) {
+// Into word i: at its first gap, or at its start if it has none.
+export function enterWord(b, cells, i) {
   const word = b.words[i];
-  const [x, y] = (skip && word.cells.find(emptyIn(cells))) || word.cells[0];
+  const [x, y] = word.cells.find(gapIn(cells)) || word.cells[0];
   return place(b, x, y, word.dir);
 }
 
-// The next (delta 1) or previous (-1) clue in list order. When skipping
-// filled squares, the next one that still has an empty square.
-export function nextWord(b, cells, cur, delta, skip) {
+// The next (delta 1) or previous (-1) clue in list order that has a gap,
+// the cursor's own clue last; null if no clue has one.
+function nextGapWord(b, cells, cur, delta) {
   const { order } = b;
   const start = order.indexOf(wordOf(b, cur)?.i ?? order[0]);
   for (let step = 1; step <= order.length; step++) {
     const i = order[(start + delta * step + order.length * 2) % order.length];
-    if (!skip || b.words[i].cells.some(emptyIn(cells)) || step === order.length) return enterWord(b, cells, i, skip);
+    if (b.words[i].cells.some(gapIn(cells))) return enterWord(b, cells, i);
   }
   return null;
+}
+
+// Tab, Enter and the clue bar's arrows: the next (or previous) clue with a
+// gap. Once there are none, just the next clue, so a full grid with a wrong
+// letter in it can still be read clue by clue.
+export function nextWord(b, cells, cur, delta) {
+  const next = nextGapWord(b, cells, cur, delta);
+  if (next) return next;
+  const { order } = b;
+  const start = order.indexOf(wordOf(b, cur)?.i ?? order[0]);
+  return enterWord(b, cells, order[(start + delta + order.length) % order.length]);
 }
 
 // An arrow across the cursor's direction turns it first (where a word runs
@@ -69,19 +82,18 @@ export function arrow(b, cur, dx, dy) {
   return null;
 }
 
-// After filling a square. When skipping filled squares: the word's next
-// empty square (wrapping round to its start), or, if that filled the word's
-// last gap, the next clue. Otherwise: the next square of the word.
-export function advance(b, cells, cur, wasEmpty, skip) {
+// After typing in a square: the word's next gap, wrapping round to its
+// start. If that filled the word's last gap, the next clue with a gap.
+// With no gap to go to, the word's next square, or stay at its end.
+export function advance(b, cells, cur, filledGap) {
   const word = wordOf(b, cur);
   if (!word) return null;
   const i = posIn(word, cur.x, cur.y);
-  if (skip) {
-    const empty = emptyIn(cells);
-    const target = word.cells.slice(i + 1).find(empty) || word.cells.slice(0, i).find(empty);
-    if (target) return place(b, target[0], target[1], cur.dir);
-    if (wasEmpty) return nextWord(b, cells, cur, 1, skip);
-  }
+  const gap = gapIn(cells);
+  const target = word.cells.slice(i + 1).find(gap) || word.cells.slice(0, i).find(gap);
+  if (target) return place(b, target[0], target[1], cur.dir);
+  const next = filledGap && nextGapWord(b, cells, cur, 1);
+  if (next) return next;
   if (i < word.cells.length - 1) return place(b, word.cells[i + 1][0], word.cells[i + 1][1], cur.dir);
   return null;
 }
@@ -91,17 +103,22 @@ export function advance(b, cells, cur, wasEmpty, skip) {
 function withEdits(cells, edits) {
   if (!edits.length) return cells;
   const out = cells.map((row) => row.slice());
-  for (const [x, y, v] of edits) out[y][x] = { ...out[y][x], v };
+  // A new letter drops the square's Check mark, as it does in the room.
+  for (const [x, y, v] of edits) {
+    const { chk, ...c } = out[y][x];
+    out[y][x] = { ...c, v };
+  }
   return out;
 }
 
 // Puts value (a letter, or a rebus; '' empties) in the cursor's square unless
 // it's locked, then advances. move = false stays put (a rebus left by
 // clicking elsewhere).
-export function enter(b, cells, cur, value, skip, move = true) {
+export function enter(b, cells, cur, value, move = true) {
   const c = cells[cur.y][cur.x];
   const edits = !isLocked(c) && c.v !== value ? [[cur.x, cur.y, value]] : [];
-  const next = move && value ? advance(b, withEdits(cells, edits), cur, !c.v, skip) : null;
+  const filledGap = edits.length > 0 && gapIn(cells)([cur.x, cur.y]);
+  const next = move && value ? advance(b, withEdits(cells, edits), cur, filledGap) : null;
   return { edits, cur: next };
 }
 

@@ -18,7 +18,7 @@ const MAX_SOCKETS = 16; // MAX_PLAYERS people, one socket each, plus slack
 const SAVE_MS = 2_000;
 const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
-const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'autocheck', 'lastSeq', 'lastSeen', 'peer', 'voice'];
+const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
 // Voice relay credentials last this long, and a room hands out the same ones
 // while more than half of that is left.
 const TURN_TTL_SECONDS = 4 * 60 * 60;
@@ -147,7 +147,7 @@ export class RoomObject extends DurableObject {
     const conn = this.attach(server, {
       identity: `p:${request.headers.get('X-Player')}`,
       name: decodeURIComponent(request.headers.get('X-Name')),
-      color: null, cursor: null, autocheck: false, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
+      color: null, cursor: null, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
     });
     const err = this.room.join(conn);
     if (err) {

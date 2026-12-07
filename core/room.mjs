@@ -206,9 +206,6 @@ export class Room {
       case 'resume': return this.setPaused(false);
       case 'chat': return this.say(conn, msg.text);
       case 'name': return this.rename(conn, msg.name);
-      case 'settings':
-        conn.autocheck = !!msg.autocheck;
-        return conn.send(this.snapshotFor(conn));
       case 'voice': return this.setVoice(conn, msg);
       case 'rtc': return this.relay(conn, msg);
       case 'turn': return this.giveTurn(conn);
@@ -492,14 +489,12 @@ export class Room {
   }
 
   snapshotFor(conn) {
-    const sol = this.puzzle.solution;
-    const cells = this.cells.map((row, y) => row.map((c, x) => {
+    const cells = this.cells.map((row) => row.map((c) => {
       if (!c) return null;
       const out = { v: c.v };
       if (c.o !== TYPED) out.o = c.o;
       if (c.chk) out.chk = c.chk;
       if (c.by) out.by = this.colorFor(c.by);
-      if (conn.autocheck && c.v && c.o === TYPED && c.v !== sol[y][x]) out.bad = 1;
       return out;
     }));
     const players = [];

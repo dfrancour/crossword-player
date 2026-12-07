@@ -47,10 +47,8 @@ let saved = null;             // what was last written to this browser's list of
 let startedHere = false;      // this browser pressed Start, so it needn't be told who did
 
 const settings = {
-  skip: store.get('skip', true),
   colors: store.get('colors', false),
   kbd: store.get('kbd', null),          // null = automatic (touch screens)
-  autocheck: store.get('autocheck', false),
   scope: store.get('scope', 'word'),     // what Check and Reveal act on
   theme: store.get('theme', 'system'),
 };
@@ -289,9 +287,7 @@ function wireUi() {
       after?.();
     });
   };
-  opt('opt-skip', 'skip');
   opt('opt-colors', 'colors', render);
-  opt('opt-autocheck', 'autocheck', () => send({ t: 'settings', autocheck: settings.autocheck }));
   opt('opt-kbd', 'kbd', updateKeyboardVisibility);
 
   // Check and Reveal share one Square / Word / Puzzle picker.
@@ -489,8 +485,8 @@ function clickCell(x, y) {
 }
 
 function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
-function selectWord(i) { moveTo(nav.enterWord(B, cells, i, settings.skip)); }
-function nextWord(delta) { moveTo(nav.nextWord(B, cells, cur, delta, settings.skip)); }
+function selectWord(i) { moveTo(nav.enterWord(B, cells, i)); }
+function nextWord(delta) { moveTo(nav.nextWord(B, cells, cur, delta)); }
 function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
 // What a key did (from nav.mjs): its edits, then its move.
@@ -505,7 +501,7 @@ function typeLetter(ch) {
     if (rebus.length < 8) rebus += ch;
     return render();
   }
-  apply(nav.enter(B, cells, cur, ch, settings.skip));
+  apply(nav.enter(B, cells, cur, ch));
 }
 
 function backspace() {
@@ -536,7 +532,7 @@ function toggleRebus() {
 function commitRebus(move) {
   const value = rebus;
   rebus = null;
-  apply(nav.enter(B, cells, cur, value, settings.skip, move));
+  apply(nav.enter(B, cells, cur, value, move));
   render();
 }
 
@@ -568,7 +564,6 @@ function connect() {
     unsent = []; // all of pending is sent below
     cursorDue = false;
     $('banner').hidden = true;
-    send({ t: 'settings', autocheck: settings.autocheck });
     send({ t: 'cursor', ...cur });
     for (const op of pending) send({ t: 'set', seq: op.seq, cells: op.cells });
     voice.reconnected();
@@ -726,7 +721,7 @@ function render() {
     el.classList.toggle('sel', isCur);
     el.classList.toggle('word', inWord.has(key) && !isCur);
     el.classList.toggle('linked', linked.has(key));
-    el.classList.toggle('wrong', c.chk === 'wrong' || !!c.bad);
+    el.classList.toggle('wrong', c.chk === 'wrong');
     el.classList.toggle('right', c.chk === 'right');
     el.classList.toggle('revealed', c.o === 'revealed');
     const pw = peerWord.get(key), pc = peerCell.get(key);
