@@ -554,11 +554,16 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* Phases (body[data-phase]): nothing of the puzzle shows until the first
    snapshot says whether the room is still in its lobby, the lobby replaces
    the board and clues, and pausing hides the clues along with the grid. */
-[data-phase="connecting"] .cluebar > *,
+[data-phase="connecting"] .cluebar,
 [data-phase="connecting"] .board-wrap,
-[data-phase="connecting"] .main > .clues,
+[data-phase="connecting"] .main > .clues { visibility: hidden; opacity: 0; }
 [data-phase="paused"] .cluebar > *,
 [data-phase="paused"] .clues ol { visibility: hidden; }
+/* The puzzle fades in as one piece once the first snapshot arrives. The
+   space stays reserved while connecting, so nothing moves when it shows. */
+@media (prefers-reduced-motion: no-preference) {
+  .cluebar, .board-wrap, .main > .clues { transition: opacity 200ms ease-out; }
+}
 [data-phase="lobby"] .main > :not(.lobby),
 [data-phase="lobby"] .play-only,
 [data-phase="lobby"] .kbd { display: none; }
