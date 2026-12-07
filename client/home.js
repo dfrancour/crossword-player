@@ -3,9 +3,10 @@
 
 import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
-import { applyTheme, fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
+import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
-import { byline as dailyByline, dailyRow, dailyThumb, dayLabel, fetchDaily, openDaily, roomHref, savedDaily, shortDate, stateFor, stateLabel, thumb } from './daily.mjs';
+import { dayLabel, fetchDaily, openDaily, roomHref, savedDaily, stateFor, stateLabel } from './daily.mjs';
+import { byline, dailyRow, refreshRooms, roomRow, roomStatus, thumb } from './rows.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,7 +19,7 @@ let opening = false;
 function busy(on, btn = $('open')) {
   opening = on;
   $('open').disabled = on;
-  for (const b of document.querySelectorAll('.daily-link, #lead-go')) b.toggleAttribute('aria-disabled', on);
+  for (const b of document.querySelectorAll('button.row-link, #lead-go')) b.toggleAttribute('aria-disabled', on);
   if (on) {
     btn.dataset.label = btn.textContent;
     btn.textContent = 'Opening…';
@@ -96,10 +97,11 @@ async function loadDaily() {
   }
 }
 
-async function play(date, btn) {
+// label is what says Play: a row's, or the lead's button.
+async function play(date, label) {
   if (opening) return;
   $('status').textContent = '';
-  busy(true, btn);
+  busy(true, label);
   try {
     await openDaily(date);
   } catch (e) {
@@ -127,10 +129,11 @@ function renderDaily() {
   $('lead-day').textContent = day;
   $('lead-day').dateTime = lead.date;
   $('lead-title').textContent = lead.title;
-  $('lead-byline').textContent = dailyByline(lead, today);
+  $('lead-byline').textContent = byline({ date: lead.date, author: lead.author, w: lead.width, h: lead.height }, today);
   const state = stateFor(lead.date);
   const r = state.room;
-  $('lead-thumb').replaceChildren(...[dailyThumb(lead, state)].filter(Boolean));
+  const picture = r?.w && r?.h ? r : lead.blocks && lead.width && lead.height ? { w: lead.width, h: lead.height, grid: lead.blocks } : null;
+  $('lead-thumb').replaceChildren(...(picture ? [thumb(picture)] : []));
   $('lead-room').replaceChildren(...(state.kind === 'resume' ? roomStatus(r) : []));
   if (!opening) {
     const go = $('lead-go');
@@ -147,8 +150,6 @@ function renderDaily() {
 
 // ---------- your rooms ----------
 
-const live = new Map(); // room id -> { players connected now, started }, from the server
-
 refresh();
 loadDaily();
 // Coming back with the Back button can restore this page without rerunning it.
@@ -160,150 +161,24 @@ addEventListener('pageshow', (e) => {
 });
 addEventListener('storage', (e) => { if (e.key === 'xw.rooms') render(); });
 
-// Draws the list from this browser's records, then asks each room how it's
-// doing now: others may have filled squares or finished it, or it may have expired.
+// Draws the list from this browser's records, then again once each room has
+// said how it's doing now.
 async function refresh() {
   render();
-  await Promise.all(rooms().filter((r) => !r.gone).map(async (r) => {
-    let res, s;
-    try {
-      res = await fetch(`/api/room/${encodeURIComponent(r.id)}/summary`);
-      s = res.ok ? await res.json() : null;
-    } catch { return; }
-    if (res.status === 404) {
-      if (r.solved) saveRoom(r.id, { gone: true });
-      else forgetRoom(r.id);
-    } else if (s) {
-      const { title, author, w, h, daily, grid, elapsedMs, solved } = s;
-      saveRoom(r.id, { title, author, w, h, daily: daily ?? null, grid, elapsedMs, solved });
-      live.set(r.id, { players: s.players, started: s.started });
-    }
-  }));
+  await refreshRooms();
   render();
 }
 
+// Unfinished rooms, latest first, then solved ones.
 function render() {
   // A daily puzzle shown above stands for its room, so that room isn't listed again.
   const shown = new Set((daily?.puzzles ?? []).map((p) => stateFor(p.date).room?.id).filter(Boolean));
   const list = rooms().filter((r) => !shown.has(r.id));
   const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
   const done = list.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at);
-  $('active').replaceChildren(...active.map(activeCard));
-  $('done').replaceChildren(...done.map(doneRow));
-  $('active').hidden = !active.length;
-  $('done').hidden = !done.length;
+  const day = daily?.today ?? today();
+  $('mine').replaceChildren(...[...active, ...done].map((r) => roomRow(r, day, render)));
   $('games-shelf').hidden = !active.length && !done.length;
   renderDaily();
   document.body.classList.toggle('has-rooms', active.length + done.length > 0 || !!daily?.puzzles?.length);
 }
-
-function activeCard(r) {
-  const a = el('a', 'card-link');
-  a.href = `/r/${r.id}`;
-  a.append(
-    thumb(r),
-    el('div', 'card-body', [
-      el('div', 'card-title', r.title),
-      el('div', 'card-byline', byline(r)),
-      ...roomStatus(r),
-    ]),
-  );
-  return el('li', 'card', [a, forgetButton(r)]);
-}
-
-// An unfinished room's progress, clock, and who's there now (or who was, and when).
-function roomStatus(r) {
-  const filled = progress(r.grid);
-  const bar = el('div', 'bar');
-  const fill = el('span');
-  fill.style.setProperty('--p', filled);
-  bar.append(fill);
-
-  const { players = [], started } = live.get(r.id) ?? {};
-  const status = el('div', 'card-status');
-  if (players.length) {
-    status.classList.add('live');
-    for (const p of players) {
-      const dot = el('i');
-      dot.style.setProperty('--pc', p.color);
-      status.append(dot);
-    }
-    status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`);
-  } else {
-    status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
-  }
-  return [
-    el('div', 'card-meta', [bar, el('span', null, `${Math.round(filled * 100)}%`), el('span', null, fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000)))]),
-    status,
-  ];
-}
-
-function doneRow(r) {
-  const s = r.solved;
-  const detail = [
-    `${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`,
-    s.revealedSquares ? `${s.revealedSquares} revealed` : '',
-    r.with?.length ? `with ${names(r.with)}` : '',
-  ].filter(Boolean).join(' · ');
-  const inner = [
-    thumb(r),
-    el('div', 'row-body', [el('div', 'row-title', r.title), el('div', 'row-detail', detail)]),
-    el('time', 'row-date', day(s.at)),
-  ];
-  let main;
-  if (r.gone) {
-    main = el('div', 'row-link gone', inner);
-    main.title = 'This room has expired';
-  } else {
-    main = el('a', 'row-link', inner);
-    main.href = `/r/${r.id}`;
-  }
-  return el('li', 'row', [main, forgetButton(r)]);
-}
-
-function forgetButton(r) {
-  const b = el('button', 'forget', '×');
-  b.type = 'button';
-  b.title = 'Remove from this list';
-  b.setAttribute('aria-label', `Remove ${r.title} from this list`);
-  b.addEventListener('click', () => { forgetRoom(r.id); render(); });
-  return b;
-}
-
-// ---------- formatting ----------
-
-function el(tag, cls, children) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (children !== undefined) e.append(...[].concat(children));
-  return e;
-}
-
-// A daily puzzle's room gives its date first, as the daily lists do.
-function byline(r) {
-  return [r.daily && shortDate(r.daily, daily?.today ?? today()), r.author, `${r.w}×${r.h}`].filter(Boolean).join(' · ');
-}
-
-function names(list) {
-  const shown = list.length > 3 ? [...list.slice(0, 2), `${list.length - 2} others`] : list;
-  return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(shown);
-}
-
-function ago(ms) {
-  const s = (ms - Date.now()) / 1000;
-  if (s > -60) return 'Just now';
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-  for (const [unit, size] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
-    if (-s >= size) return cap(rtf.format(Math.round(s / size), unit));
-  }
-  return 'Just now';
-}
-
-function day(ms) {
-  const d = new Date(ms), today = new Date();
-  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400_000);
-  if (days < 2) return cap(new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-days, 'day'));
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
-}
-
-function cap(s) { return s[0].toUpperCase() + s.slice(1); }

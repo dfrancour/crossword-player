@@ -1,8 +1,9 @@
 // The archive: every daily puzzle, newest first, by month. Each row goes to
-// this browser's room for that day, or opens a new one.
+// this browser's room for that day, showing how it's going, or opens a new one.
 
 import { applyTheme } from './common.mjs';
-import { dailyRow, el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
+import { el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
+import { dailyRow, refreshRooms } from './rows.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,10 +23,10 @@ async function load() {
   render();
 }
 
-async function play(date, btn) {
+async function play(date, label) {
   if (opening) return;
   opening = true;
-  btn.querySelector('.row-state').textContent = 'Opening…';
+  label.textContent = 'Opening…';
   try {
     await openDaily(date);
   } catch (e) {
@@ -49,7 +50,13 @@ function render() {
   ])));
 }
 
-load();
-addEventListener('pageshow', (e) => { if (e.persisted) { opening = false; load(); } });
+// The list, and how this browser's rooms are doing now, each drawn as it comes.
+function all() {
+  load();
+  refreshRooms().then(render);
+}
+
+all();
+addEventListener('pageshow', (e) => { if (e.persisted) { opening = false; all(); } });
 // Another tab solved or opened something.
 addEventListener('storage', (e) => { if (e.key === 'xw.rooms') render(); });

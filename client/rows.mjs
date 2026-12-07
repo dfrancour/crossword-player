@@ -1,0 +1,184 @@
+// One row for any puzzle in a list, on the home page and the archive: its
+// grid, title and byline, and then what this browser has done with it. A
+// room shows the same way wherever it's listed: progress, clock and who's
+// there while it's unfinished, the time once it's solved. A daily puzzle
+// without a room offers Play.
+
+import { fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
+import { dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
+import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+// ---------- rooms, as they are now ----------
+
+const live = new Map(); // room id -> { players connected now, started }, from the server
+
+// Asks each of this browser's rooms how it's doing now: others may have
+// filled squares or finished it, or it may have expired. Saves what it hears.
+export async function refreshRooms() {
+  await Promise.all(rooms().filter((r) => !r.gone).map(async (r) => {
+    let res, s;
+    try {
+      res = await fetch(`/api/room/${encodeURIComponent(r.id)}/summary`);
+      s = res.ok ? await res.json() : null;
+    } catch { return; }
+    if (res.status === 404) {
+      if (r.solved) saveRoom(r.id, { gone: true });
+      else forgetRoom(r.id);
+    } else if (s) {
+      const { title, author, w, h, daily, grid, elapsedMs, solved } = s;
+      saveRoom(r.id, { title, author, w, h, daily: daily ?? null, grid, elapsedMs, solved });
+      live.set(r.id, { players: s.players, started: s.started });
+    }
+  }));
+}
+
+// An unfinished room's progress and clock, then who's there now (or who was, and when).
+export function roomStatus(r) {
+  const filled = progress(r.grid);
+  const bar = el('div', 'bar');
+  const fill = el('span');
+  fill.style.setProperty('--p', filled);
+  bar.append(fill);
+
+  const { players = [], started } = live.get(r.id) ?? {};
+  const status = el('div', 'room-status');
+  if (players.length) {
+    status.classList.add('live');
+    for (const p of players) {
+      const dot = el('i');
+      dot.style.setProperty('--pc', p.color);
+      status.append(dot);
+    }
+    status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`);
+  } else {
+    status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
+  }
+  return [
+    el('div', 'room-meta', [bar, el('span', null, `${Math.round(filled * 100)}%`), el('span', null, fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000)))]),
+    status,
+  ];
+}
+
+// A solved room: how long it took, what was revealed, with whom, and when.
+function solvedLine(r) {
+  const s = r.solved;
+  return [
+    `${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`,
+    s.revealedSquares ? `${s.revealedSquares} revealed` : '',
+    r.with?.length ? `with ${names(r.with)}` : '',
+    day(s.at),
+  ].filter(Boolean).join(' · ');
+}
+
+// ---------- rows ----------
+
+// The date first, so it's what's left when a narrow screen cuts the line short.
+export function byline({ date, author, w, h }, today) {
+  return [date && shortDate(date, today), author && `By ${author}`, w && h ? `${w}×${h}` : ''].filter(Boolean).join(' · ');
+}
+
+// A day's puzzle (from the index). Pressing it goes to this browser's room for
+// it, or opens a new one with open(date, label), label being the element that
+// says Play.
+export function dailyRow(p, today, open) {
+  const state = stateFor(p.date);
+  const r = state.room;
+  const li = row({
+    title: p.title,
+    line: byline({ date: p.date, author: p.author, w: p.width, h: p.height }, today),
+    room: r,
+    picture: r?.w && r?.h ? thumb(r) : p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : null,
+    href: roomHref(state),
+    open: (label) => open(p.date, label),
+  });
+  li.firstChild.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);
+  return li;
+}
+
+// One of this browser's rooms, with a button to forget it; forgot() follows.
+export function roomRow(r, today, forgot) {
+  const li = row({
+    title: r.title,
+    line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h }, today),
+    room: r,
+    picture: thumb(r),
+    href: r.gone ? null : `/r/${r.id}`,
+  });
+  const b = el('button', 'forget', '×');
+  b.type = 'button';
+  b.title = 'Remove from this list';
+  b.setAttribute('aria-label', `Remove ${r.title} from this list`);
+  b.addEventListener('click', () => { forgetRoom(r.id); forgot(); });
+  li.append(b);
+  return li;
+}
+
+// A link to the room; else, given open, a button that opens a new one; else
+// (an expired room) just what it was.
+function row({ title, line, room, picture, href, open }) {
+  const main = el(href ? 'a' : open ? 'button' : 'div', 'row-link');
+  const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
+  if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
+  else if (room && !room.gone) body.append(...roomStatus(room));
+  main.append(picture ?? el('div', 'thumb-box'), body);
+  if (href) main.href = href;
+  else if (open) {
+    const label = el('span', 'row-state', 'Play');
+    main.type = 'button';
+    main.append(label);
+    main.addEventListener('click', () => open(label));
+  } else {
+    main.classList.add('gone');
+    main.title = 'This room has expired';
+  }
+  return el('li', 'row', [main]);
+}
+
+// A small picture of a grid ({ w, h, grid } as a room's summary gives it):
+// blocks, empty squares and filled squares.
+export function thumb(r) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'thumb');
+  svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const rect = (x, y, w, h, cls) => {
+    const e = document.createElementNS(SVG, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width: w, height: h })) e.setAttribute(k, v);
+    if (cls) e.setAttribute('class', cls);
+    svg.append(e);
+  };
+  rect(0, 0, r.w, r.h, 'bg');
+  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] !== BLOCK) rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
+  }
+  return el('div', 'thumb-box', [svg]);
+}
+
+// ---------- formatting ----------
+
+function names(list) {
+  const shown = list.length > 3 ? [...list.slice(0, 2), `${list.length - 2} others`] : list;
+  return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(shown);
+}
+
+function ago(ms) {
+  const s = (ms - Date.now()) / 1000;
+  if (s > -60) return 'Just now';
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  for (const [unit, size] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (-s >= size) return cap(rtf.format(Math.round(s / size), unit));
+  }
+  return 'Just now';
+}
+
+function day(ms) {
+  const d = new Date(ms), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400_000);
+  if (days < 2) return cap(new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-days, 'day'));
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+
+function cap(s) { return s[0].toUpperCase() + s.slice(1); }

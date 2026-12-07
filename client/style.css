@@ -153,41 +153,28 @@ input[type="checkbox"] { accent-color: var(--accent); }
   margin: 0; padding: 0 4px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
 }
-.cards, .rows { list-style: none; margin: 0; padding: 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; }
-.card, .row { position: relative; }
-.card-link {
-  display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 18px; align-items: center;
-  height: 100%; padding: 14px 16px 14px 14px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  color: inherit; text-decoration: none;
-  transition: border-color 150ms, box-shadow 150ms;
-}
-.card-link:hover { border-color: color-mix(in oklch, var(--accent) 45%, var(--border)); box-shadow: var(--shadow); }
-.card-body { display: grid; gap: 2px; min-width: 0; }
-.card-title {
-  font-weight: 700; line-height: 1.25; padding-right: 24px; margin-bottom: 2px;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-}
-.card-byline, .card-status { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-meta {
-  display: flex; align-items: center; gap: 10px; margin: 8px 0 4px;
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { position: relative; }
+/* A room's progress and clock, then who's there: in rows and under today's puzzle. */
+.room-meta {
+  display: flex; align-items: center; gap: 10px; margin: 6px 0 2px;
   font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums;
 }
-.card-meta span:last-child { color: var(--muted); font-weight: 500; }
+.room-meta span:last-child { color: var(--muted); font-weight: 500; }
 .bar { flex: 1; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
 .bar span { display: block; height: 100%; width: calc(var(--p) * 100%); border-radius: inherit; background: var(--accent); }
-.card-status.live { color: var(--ink); }
-.card-status i {
+.room-status { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-status.live { color: var(--ink); }
+.room-status i {
   display: inline-block; width: 8px; height: 8px; margin-right: 3px; border-radius: 50%;
   background: var(--pc); vertical-align: 1px;
 }
-.card-status i:last-of-type { margin-right: 7px; }
+.room-status i:last-of-type { margin-right: 7px; }
 
 .rows { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .row + .row { border-top: 1px solid var(--border); }
 .row-link {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center;
   padding: 10px 48px 10px 12px; color: inherit; text-decoration: none;
   transition: background-color 150ms;
 }
@@ -196,8 +183,7 @@ a.row-link:hover { background: var(--hover); }
 .row-body { min-width: 0; }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-detail { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-date { color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
-.row .thumb-box { width: 40px; height: 40px; }
+.row .thumb-box { width: 48px; height: 48px; }
 
 .thumb-box { width: 88px; height: 88px; display: grid; place-items: center; }
 .thumb { width: 100%; height: 100%; display: block; }
@@ -214,7 +200,7 @@ a.row-link:hover { background: var(--hover); }
 }
 .row .forget { top: 50%; right: 10px; transform: translateY(-50%); }
 .forget:hover { background: var(--hover); color: var(--ink); }
-.card:hover .forget, .row:hover .forget, .forget:focus-visible { opacity: 1; }
+.row:hover .forget, .forget:focus-visible { opacity: 1; }
 @media (hover: none) { .forget { opacity: 1; } }
 
 /* ---------- daily puzzles ---------- */
@@ -246,7 +232,7 @@ a.row-link:hover { background: var(--hover); }
 .lead-title { margin: 0; font-size: 1.3rem; line-height: 1.25; text-wrap: pretty; }
 .lead-byline { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .lead-room:empty { display: none; }
-.lead-room .card-meta { margin-top: 10px; }
+.lead-room .room-meta { margin-top: 10px; }
 #lead-go { flex: none; padding: 10px 22px; }
 @media (max-width: 479px) {
   .has-daily .home { gap: 24px; }
@@ -256,17 +242,14 @@ a.row-link:hover { background: var(--hover); }
   .has-daily .btn.open#open { padding: 7px 12px; font-size: 0.85rem; }
 }
 
-/* A day's puzzle in a list: its grid, the puzzle and its day, what this browser has done with it. */
-button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+/* A day's puzzle not played yet: its Play stands where a room row's × would. */
+button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 16px; }
 button.row-link:hover { background: var(--hover); }
-.daily-link { padding: 10px 16px 10px 12px; }
-/* Under today's puzzle, end each state where the text of its button ends
+/* Under today's puzzle, end each Play where the text of its button ends
    (the lead's 18px padding, the button's 1px border and 22px padding), not
    at the edge. Narrower, the button is the lead's full width. */
-@media (min-width: 480px) { .has-daily .daily-link { padding-right: 41px; } }
-.row-state { font-size: 0.85rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.row-state.play { color: var(--accent); }
-.row-state.solved { color: var(--muted); font-weight: 500; }
+@media (min-width: 480px) { .has-daily button.row-link { padding-right: 41px; } }
+.row-state { font-size: 0.85rem; font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
 .shelf-more { justify-self: start; padding: 4px; color: var(--accent); font-weight: 600; font-size: 0.9rem; text-decoration: none; }
 .shelf-more:hover { text-decoration: underline; }
@@ -920,7 +903,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .rebus-box::after { animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
-  .card-status.live i { animation: breathe 2.4s ease-in-out infinite; }
+  .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   .seats li.open .dot { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
   @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
