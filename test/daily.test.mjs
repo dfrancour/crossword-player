@@ -23,7 +23,9 @@ test('reads an index, skipping what it can’t use', () => {
     schema_version: 1,
     puzzles: [
       { date: '2026-12-01', title: ' Older ', author: 'Crossbot', difficulty: 'Tuesday', width: 15, height: 15, extra: 1 },
-      { date: '2026-12-03', title: 'Newest', author: 'Crossbot', width: 15, height: 15 },
+      { date: '2026-12-03', title: 'Rock ’n’ Roll', author: 'Crossbot', width: 3, height: 2, blocks: '#....#' },
+      { date: '2026-11-29', title: 'Wrong shape', width: 3, height: 2, blocks: '#...#' },
+      { date: '2026-11-28', title: 'Not blocks', width: 3, height: 2, blocks: '#..x.#' },
       { date: '2026-12-01', title: 'Same day again' },
       { date: '2026-02-30', title: 'No such day' },
       { date: '2026-12-02', title: '' },
@@ -33,9 +35,11 @@ test('reads an index, skipping what it can’t use', () => {
     ],
   });
   assert.deepEqual(list, [
-    { date: '2026-12-03', title: 'Newest', author: 'Crossbot', width: 15, height: 15 },
-    { date: '2026-12-01', title: 'Older', author: 'Crossbot', width: 15, height: 15 },
-    { date: '2026-11-30', title: 'Odd sizes', author: '', width: null, height: null },
+    { date: '2026-12-03', title: 'Rock ’n’ Roll', author: 'Crossbot', width: 3, height: 2, blocks: '#....#' },
+    { date: '2026-12-01', title: 'Older', author: 'Crossbot', width: 15, height: 15, blocks: null },
+    { date: '2026-11-30', title: 'Odd sizes', author: '', width: null, height: null, blocks: null },
+    { date: '2026-11-29', title: 'Wrong shape', author: '', width: 3, height: 2, blocks: null },
+    { date: '2026-11-28', title: 'Not blocks', author: '', width: 3, height: 2, blocks: null },
   ]);
   assert.deepEqual(readIndex({ schema_version: 1, puzzles: [] }), []);
 });

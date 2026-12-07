@@ -86,7 +86,7 @@ async function route(request, env) {
     const what = { summary: 'summary', ipuz: 'puzzle' }[m[2]] ?? 'publicPuzzle';
     const body = stub && await stub[what]();
     if (!body) return json(404, { error: 'This room doesn’t exist or has expired.' });
-    return m[2] === 'ipuz' ? download(ipuzFilename(body.title), toIpuz(body)) : json(200, body);
+    return m[2] === 'ipuz' ? download(ipuzFilename(body.title, body.daily), toIpuz(body)) : json(200, body);
   }
 
   if (p === '/ws') return socket(request, env, url);

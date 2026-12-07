@@ -295,7 +295,7 @@ const dailyIpuz = (date, extra = {}) => JSON.stringify({
 });
 const indexOf = (dates) => JSON.stringify({
   schema_version: 1,
-  puzzles: dates.map((date) => ({ date, title: `Puzzle for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 3, height: 1 })),
+  puzzles: dates.map((date) => ({ date, title: `Puzzle for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 3, height: 1, blocks: '...' })),
 });
 const publish = (repo, dates, { files = dates } = {}) => {
   repo.files.set('index.json', indexOf(dates));
@@ -330,7 +330,7 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   const recent = await list();
   assert.deepEqual(recent.puzzles.map((p) => p.date), dates.slice(0, 7), 'the newest seven');
   assert.equal(recent.more, true);
-  assert.deepEqual(recent.puzzles[1], { date: '2026-01-08', title: 'Puzzle for 2026-01-08', author: 'Crossbot', width: 3, height: 1 });
+  assert.deepEqual(recent.puzzles[1], { date: '2026-01-08', title: 'Puzzle for 2026-01-08', author: 'Crossbot', width: 3, height: 1, blocks: '...' });
   assert.equal((await list(true)).puzzles.length, 9);
 
   // Opening one makes a room with the date, and the answers and the
@@ -344,6 +344,10 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.equal(pub.solution, undefined);
   assert.equal(pub.explanation, undefined);
   assert.equal((await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json()).daily, '2026-01-08');
+  // It downloads with its date, in the file and its name.
+  const file = await fetch(`${w.base}/api/room/${roomId}/ipuz`);
+  assert.match(file.headers.get('content-disposition'), /filename="2026-01-08 Puzzle for 2026-01-08\.ipuz"/);
+  assert.equal((await file.json()).date, '01/08/2026');
 
   assert.equal((await open('2026-01-09')).status, 503, 'listed, but its file isn’t there');
   assert.equal((await open('2026-01-10')).status, 404, 'not listed');

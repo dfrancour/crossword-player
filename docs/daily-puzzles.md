@@ -20,15 +20,16 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
  [C R O S S W O R D]                     [ Upload a puzzle ]
  ┌──────────────────────────────────────────────────────────┐
  │ ▦▦▦  TODAY                                               │
- │ ▦▦▦  Wed, Dec 2, 2026 - "WORKING TITLES"      [ Resume ] │
- │ ▦▦▦  By Crossbot · 15×15                                 │
+ │ ▦▦▦  Working Titles                           [ Resume ] │
+ │ ▦▦▦  Wed, Dec 2 · By Crossbot · 15×15                    │
  │      ━━━━━━━━━━━━━━━━━━━━  30%  4:12                     │
  │      ● Ann is solving now                                │
  └──────────────────────────────────────────────────────────┘
  RECENT PUZZLES
  ┌──────────────────────────────────────────────────────────┐
- │ Tue, Dec 1, 2026 - "ROUND TRIPS"          Solved in 7:56 │
- │ Mon, Nov 30, 2026 - "…"                     Resume · 30% │
+ │ ▦ Round Trips                             Solved in 7:56 │
+ │ ▦ Tue, Dec 1 · By Crossbot · 15×15                       │
+ │ ▦ …                                         Resume · 30% │
  └──────────────────────────────────────────────────────────┘
  All puzzles →
  YOUR PUZZLES   (uploads, and daily rooms not shown above)
@@ -36,7 +37,8 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 
 One column, every section on the same edges, and each puzzle on the page once.
 
-- **The lead puzzle** is the newest one. Its title carries its date (the weekday sets the difficulty); above it, Today or Yesterday when that's true in San Francisco, and nothing otherwise, so a late or missed day is never mislabeled. Once this browser has a room for it, the card shows that room as the room cards do: the grid, progress and clock, and who's there now.
+- **The lead puzzle** is the newest one. The title is the puzzle's name; its date starts the line under it (the weekday sets the difficulty), so a narrow screen cuts the author and size first. Above the title, Today or Yesterday when that's true in San Francisco, and nothing otherwise, so a late or missed day is never mislabeled. Once this browser has a room for it, the card shows that room as the room cards do: progress and clock, and who's there now.
+- **Every puzzle shows its grid**: this browser's room for it, filled in as far as it got, or else the grid's shape from the index (`blocks`).
 - **Recent puzzles** is the six before it, and **All puzzles** (`/puzzles`) is every one, newest first, grouped by month. The home page never lists more than seven.
 - **Each puzzle's button** follows this browser's rooms for that date: *Play* (none), *Resume* with the percentage (unfinished, the latest one), or *Solved in 7:56*, which opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
@@ -64,7 +66,7 @@ After that the room has its own copy. A later correction, withdrawal or GitHub o
 
 Its README is the reference. The player relies on:
 
-- `index.json`: `{ schema_version: 1, puzzles: [{ date, title, author, difficulty, width, height }] }`, newest first, no answers. The player doesn't use `difficulty`.
+- `index.json`: `{ schema_version: 1, puzzles: [{ date, title, author, difficulty, width, height, blocks }] }`, newest first, no answers. `title` never carries the date. `blocks` is the grid's shape, row by row, `#` for a block and `.` for a square: the same letters as a room's grid, so it draws with the same code. The player doesn't use `difficulty`.
 - `puzzles/YYYY/YYYY-MM-DD.ipuz`, worked out from the date.
 
 `DAILY_SOURCE`, a Worker variable, holds the base address (`https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main`). Moving to GitHub Pages or R2 is a change to it alone.
@@ -86,7 +88,7 @@ A new puzzle shows up at most about 10 minutes after it's pushed: GitHub's 5 and
 
 | | |
 |---|---|
-| `GET /api/daily` | `{ today, puzzles: [{ date, title, author, width, height }], more }`: the newest 7, and whether there are others. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
+| `GET /api/daily` | `{ today, puzzles: [{ date, title, author, width, height, blocks }], more }`: the newest 7, and whether there are others. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
 | `GET /api/daily/all` | `{ today, puzzles }`: every one, for the archive |
 | `POST /api/daily/<YYYY-MM-DD>` | opens a room: `201 { roomId }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
 

@@ -5,8 +5,11 @@
 
 import { fmtTime, progress, rooms, store } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
+import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
-// { today, puzzles: [{ date, title, author, width, height }], more }, newest
+const SVG = 'http://www.w3.org/2000/svg';
+
+// { today, puzzles: [{ date, title, author, width, height, blocks }], more }, newest
 // first: the newest few, or with all, every one.
 export async function fetchDaily(all = false) {
   const res = await fetch(all ? '/api/daily/all' : '/api/daily');
@@ -62,22 +65,57 @@ export function fmtDate(date, opts) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
 }
 
+// The weekday and date ("Mon, Dec 7"), with the year when it isn't today's.
+export function shortDate(date, today, long = false) {
+  const year = date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric';
+  return fmtDate(date, long
+    ? { weekday: 'long', month: 'long', day: 'numeric', year }
+    : { weekday: 'short', month: 'short', day: 'numeric', year });
+}
+
 // "Today", "Yesterday" or the weekday and date, as of the puzzles' today.
 export function dayLabel(date, today, long = false) {
   if (date === today) return 'Today';
   if (date === dayBefore(today)) return 'Yesterday';
-  const thisYear = date.slice(0, 4) === today.slice(0, 4);
-  return fmtDate(date, long
-    ? { weekday: 'long', month: 'long', day: 'numeric', year: thisYear ? undefined : 'numeric' }
-    : { weekday: 'short', month: 'short', day: 'numeric', year: thisYear ? undefined : 'numeric' });
+  return shortDate(date, today, long);
 }
 
-export function byline(p) {
-  return [p.author && `By ${p.author}`, p.width && p.height ? `${p.width}×${p.height}` : ''].filter(Boolean).join(' · ');
+// The date first, so it's what's left when a narrow screen cuts the line short.
+export function byline(p, today) {
+  return [shortDate(p.date, today), p.author && `By ${p.author}`, p.width && p.height ? `${p.width}×${p.height}` : ''].filter(Boolean).join(' · ');
 }
 
-// A row for one day's puzzle: its title (which carries the date) and byline,
-// and its state.
+// A small picture of a grid ({ w, h, grid } as a room's summary gives it):
+// blocks, empty squares and filled squares.
+export function thumb(r) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'thumb');
+  svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const rect = (x, y, w, h, cls) => {
+    const el = document.createElementNS(SVG, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width: w, height: h })) el.setAttribute(k, v);
+    if (cls) el.setAttribute('class', cls);
+    svg.append(el);
+  };
+  rect(0, 0, r.w, r.h, 'bg');
+  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] !== BLOCK) rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
+  }
+  return el('div', 'thumb-box', [svg]);
+}
+
+// A day's puzzle's picture: this browser's room for it, showing how far it
+// got, or else the grid's shape from the index. None if neither is known.
+export function dailyThumb(p, state = stateFor(p.date)) {
+  const r = state.room;
+  if (r?.w && r?.h) return thumb(r);
+  if (p.blocks && p.width && p.height) return thumb({ w: p.width, h: p.height, grid: p.blocks });
+  return null;
+}
+
+// A row for one day's puzzle: its picture, title and byline, and its state.
 // Pressing it goes to this browser's room for it, or opens a new one with
 // open(date, row).
 export function dailyRow(p, today, open) {
@@ -92,7 +130,8 @@ export function dailyRow(p, today, open) {
   }
   const label = el('span', `row-state ${state.kind}`, stateLabel(state));
   main.append(
-    el('div', 'row-body', [el('div', 'row-title', p.title), el('div', 'row-detail', byline(p))]),
+    dailyThumb(p, state) ?? el('div', 'thumb-box'),
+    el('div', 'row-body', [el('div', 'row-title', p.title), el('div', 'row-detail', byline(p, today))]),
     label,
   );
   main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);

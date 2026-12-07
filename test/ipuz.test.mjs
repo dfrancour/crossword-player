@@ -158,6 +158,20 @@ test('writes a puzzle that reads back the same', () => {
   assert.deepEqual(parse(toIpuz(q)), q);
 });
 
+test('titles and bylines show their entities as characters', () => {
+  const p = parse(ipuz({ title: 'Don&rsquo;t &#8220;Stop&#x201D; &amp;lt;', author: 'A &mdash; B&hellip; &bogus; &#0;' }));
+  assert.equal(p.title, 'Don’t “Stop” &lt;');
+  assert.equal(p.author, 'A — B… &bogus; &#0;');
+  assert.equal(parse(ipuz({ title: 'Say "When"' })).title, 'Say "When"');
+});
+
+test('a daily puzzle downloads with its date', () => {
+  const p = { ...parse(ipuz()), daily: '2026-12-07' };
+  assert.equal(toIpuz(p).date, '12/07/2026');
+  assert.equal(toIpuz(parse(ipuz())).date, undefined);
+  assert.equal(ipuzFilename('Shall We?', '2026-12-07'), '2026-12-07 Shall We.ipuz');
+});
+
 test('writes any color the format allows as ipuz hex', () => {
   const p = parse(ipuz());
   p.styles = { '0,0': { bg: '#abcd' }, '1,0': { bg: 'rgb(255, 0, 50%)' }, '2,0': { bg: '#11223344' } };

@@ -79,9 +79,10 @@ async function init() {
 
   renderTitle('connecting');
   $('title').textContent = P.title;
-  // A daily puzzle's date, as a day (so in UTC, where its midday is the same day everywhere).
+  // A daily puzzle's date, as a day (so in UTC, where its midday is the same
+  // day everywhere). It comes first, so a narrow top bar cuts the rest instead.
   const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  $('byline').textContent = [P.author, day, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+  $('byline').textContent = [day, P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
   for (const el of document.querySelectorAll('.note')) {
     el.hidden = !P.notes;
     el.querySelector('p').textContent = P.notes ?? '';

@@ -35,7 +35,7 @@
   :root:not([data-theme="light"]) {
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-    --grid-line: oklch(45% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(11% 0.005 220);
+    --grid-line: oklch(45% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(11% 0.005 220); --thumb-cell: oklch(42% 0.012 220);
     --word: oklch(36% 0.09 310); --sel: oklch(55% 0.12 88); --linked: oklch(29% 0.045 310);
     --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
     --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
@@ -47,7 +47,7 @@
 :root[data-theme="dark"] {
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-  --grid-line: oklch(45% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(11% 0.005 220);
+  --grid-line: oklch(45% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(11% 0.005 220); --thumb-cell: oklch(42% 0.012 220);
   --word: oklch(36% 0.09 310); --sel: oklch(55% 0.12 88); --linked: oklch(29% 0.045 310);
   --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
   --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
@@ -202,8 +202,8 @@ a.row-link:hover { background: var(--hover); }
 .thumb-box { width: 88px; height: 88px; display: grid; place-items: center; }
 .thumb { width: 100%; height: 100%; display: block; }
 .thumb .bg { fill: var(--block); }
-.thumb rect { fill: var(--cell); }
-.thumb rect.f { fill: color-mix(in srgb, var(--accent) 45%, var(--cell)); }
+.thumb rect { fill: var(--thumb-cell, var(--cell)); }
+.thumb rect.f { fill: color-mix(in srgb, var(--accent) 45%, var(--thumb-cell, var(--cell))); }
 
 .forget {
   position: absolute; top: 8px; right: 8px;
@@ -256,10 +256,10 @@ a.row-link:hover { background: var(--hover); }
   .has-daily .btn.open#open { padding: 7px 12px; font-size: 0.85rem; }
 }
 
-/* A day's puzzle in a list: the day, the puzzle, what this browser has done with it. */
+/* A day's puzzle in a list: its grid, the puzzle and its day, what this browser has done with it. */
 button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 button.row-link:hover { background: var(--hover); }
-.daily-link { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; }
+.daily-link { padding: 10px 16px 10px 12px; }
 /* Under today's puzzle, end each state where the text of its button ends
    (the lead's 18px padding, the button's 1px border and 22px padding), not
    at the edge. Narrower, the button is the lead's full width. */

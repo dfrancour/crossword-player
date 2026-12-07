@@ -48,6 +48,7 @@ export function toIpuz(p) {
     title: html(p.title),
     author: html(p.author),
     copyright: html(p.copyright),
+    ...(p.daily ? { date: `${p.daily.slice(5, 7)}/${p.daily.slice(8, 10)}/${p.daily.slice(0, 4)}` } : {}),
     dimensions: { width: p.w, height: p.h },
     block: '#',
     empty: 0,
@@ -60,9 +61,10 @@ export function toIpuz(p) {
   return out;
 }
 
-// A name for the downloaded file: the title, without characters file systems refuse.
-export function ipuzFilename(title) {
-  const name = String(title ?? '').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+// A name for the downloaded file: the title (after the date, for a daily
+// puzzle), without characters file systems refuse.
+export function ipuzFilename(title, daily) {
+  const name = [daily, String(title ?? '')].filter(Boolean).join(' ').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
   return `${name || 'puzzle'}.ipuz`;
 }
 

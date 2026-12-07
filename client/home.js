@@ -4,8 +4,8 @@
 import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
-import { byline as dailyByline, dailyRow, dayLabel, fetchDaily, openDaily, roomHref, savedDaily, stateFor, stateLabel } from './daily.mjs';
-import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
+import { today } from '../core/daily.mjs';
+import { byline as dailyByline, dailyRow, dailyThumb, dayLabel, fetchDaily, openDaily, roomHref, savedDaily, shortDate, stateFor, stateLabel, thumb } from './daily.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -121,16 +121,16 @@ function renderDaily() {
   if (!lead) return;
 
   const { today } = daily;
-  // The title carries the date; the label only says when it's today's or yesterday's.
+  // The byline gives the date; the label only says when it's today's or yesterday's.
   const day = dayLabel(lead.date, today);
   $('lead-day').hidden = day !== 'Today' && day !== 'Yesterday';
   $('lead-day').textContent = day;
   $('lead-day').dateTime = lead.date;
   $('lead-title').textContent = lead.title;
-  $('lead-byline').textContent = dailyByline(lead);
+  $('lead-byline').textContent = dailyByline(lead, today);
   const state = stateFor(lead.date);
   const r = state.room;
-  $('lead-thumb').replaceChildren(...(r ? [thumb(r)] : []));
+  $('lead-thumb').replaceChildren(...[dailyThumb(lead, state)].filter(Boolean));
   $('lead-room').replaceChildren(...(state.kind === 'resume' ? roomStatus(r) : []));
   if (!opening) {
     const go = $('lead-go');
@@ -148,7 +148,6 @@ function renderDaily() {
 // ---------- your rooms ----------
 
 const live = new Map(); // room id -> { players connected now, started }, from the server
-const SVG = 'http://www.w3.org/2000/svg';
 
 refresh();
 loadDaily();
@@ -271,26 +270,6 @@ function forgetButton(r) {
   return b;
 }
 
-// A small picture of the grid: blocks, empty squares and filled squares.
-function thumb(r) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'thumb');
-  svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
-  svg.setAttribute('aria-hidden', 'true');
-  const rect = (x, y, w, h, cls) => {
-    const el = document.createElementNS(SVG, 'rect');
-    for (const [k, v] of Object.entries({ x, y, width: w, height: h })) el.setAttribute(k, v);
-    if (cls) el.setAttribute('class', cls);
-    svg.append(el);
-  };
-  rect(0, 0, r.w, r.h, 'bg');
-  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
-  for (let i = 0; i < grid.length; i++) {
-    if (grid[i] !== BLOCK) rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
-  }
-  return el('div', 'thumb-box', [svg]);
-}
-
 // ---------- formatting ----------
 
 function el(tag, cls, children) {
@@ -300,8 +279,9 @@ function el(tag, cls, children) {
   return e;
 }
 
+// A daily puzzle's room gives its date first, as the daily lists do.
 function byline(r) {
-  return [r.author, `${r.w}×${r.h}`].filter(Boolean).join(' · ');
+  return [r.daily && shortDate(r.daily, daily?.today ?? today()), r.author, `${r.w}×${r.h}`].filter(Boolean).join(' · ');
 }
 
 function names(list) {

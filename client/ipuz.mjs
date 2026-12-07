@@ -219,11 +219,18 @@ function paragraphs(v) {
 }
 
 // Clues keep simple HTML (the player renders it as text); titles and bylines
-// are shown as-is, so they lose it.
+// are shown as-is, so they lose it, and their entities become characters.
+const ENTITIES = {
+  nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', mdash: '—', ndash: '–', hellip: '…',
+};
 function plain(v) {
   return String(v ?? '')
     .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, '\'').replace(/&amp;/g, '&')
+    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (m, dec, hex, name) => {
+      if (name) return ENTITIES[name.toLowerCase()] ?? m;
+      const n = dec ? Number(dec) : parseInt(hex, 16);
+      return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+    })
     .trim();
 }

@@ -29,7 +29,9 @@ export function dayBefore(date) {
 // Where a date's puzzle is, relative to the repository.
 export const puzzlePath = (date) => `puzzles/${date.slice(0, 4)}/${date}.ipuz`;
 
-// The index's puzzles, newest first, as { date, title, author, width, height }.
+// The index's puzzles, newest first, as { date, title, author, width, height,
+// blocks }. blocks is the grid's shape, row by row, # for a block and . for a
+// square (the same letters as a room's grid in core/grid.mjs), or null.
 // Entries that aren't well formed are skipped, as are later ones for a date
 // already listed, and fields this doesn't know are dropped. Null if it isn't
 // an index this understands, which callers treat as a failed fetch.
@@ -41,13 +43,15 @@ export function readIndex(data) {
     if (!e || !isDate(e.date) || seen.has(e.date)) continue;
     if (typeof e.title !== 'string' || !e.title.trim()) continue;
     const size = (n) => (Number.isInteger(n) && n > 0 && n <= 50 ? n : null);
+    const width = size(e.width), height = size(e.height);
     seen.add(e.date);
     out.push({
       date: e.date,
       title: e.title.trim().slice(0, 300),
       author: typeof e.author === 'string' ? e.author.trim().slice(0, 300) : '',
-      width: size(e.width),
-      height: size(e.height),
+      width,
+      height,
+      blocks: typeof e.blocks === 'string' && width && height && e.blocks.length === width * height && /^[#.]+$/.test(e.blocks) ? e.blocks : null,
     });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
