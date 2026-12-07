@@ -1030,10 +1030,6 @@ function renderVoice() {
   mute.setAttribute('aria-label', 'Mute');
   mute.setAttribute('aria-pressed', String(muted));
   $('voice-leave').hidden = !on;
-  const n = (snap?.players ?? []).filter((p) => p.voice && !p.you).length;
-  $('voice-note').textContent = listen ? 'Listening only'
-    : on ? (n ? `${n} other${n === 1 ? '' : 's'} in voice` : 'Nobody else in voice yet')
-      : n ? `${n} in voice` : '';
 
   // The mute-for-you marks live in the roster, so it may need redrawing.
   if (snap) renderPlayers();

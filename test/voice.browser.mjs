@@ -146,6 +146,7 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
 
   await t.test('voice controls show when the room has voice', async () => {
     assert.equal(await a.page.getAttribute('#voice-bar', 'hidden'), null);
+    assert.ok(await a.page.$('#chat-sheet header #voice-join'), 'Join voice sits in the chat sheet\'s header');
     assert.ok(await a.page.isHidden('#voice-btn'), 'the toolbar button waits until you join');
   });
 
