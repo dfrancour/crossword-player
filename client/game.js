@@ -1009,12 +1009,14 @@ function noteVoice() {
 function renderVoice() {
   const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
   // Without a TURN key (or local development) there's no voice to offer.
-  $('voice-bar').hidden = !voice.available;
+  // Someone already in voice keeps its controls, so they can still leave.
+  $('voice-bar').hidden = !voice.available && !on;
   // Voice is joined from the chat sheet; the toolbar button is there only in voice.
   const btn = $('voice-btn');
   btn.hidden = !on;
   btn.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
   btn.title = listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
+  btn.querySelector('.label').textContent = listen ? 'Voice' : muted ? 'Unmute' : 'Mute';
   btn.setAttribute('aria-label', listen ? btn.title : 'Mute');
   if (listen) btn.removeAttribute('aria-pressed');
   else btn.setAttribute('aria-pressed', String(muted));
