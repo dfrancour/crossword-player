@@ -187,7 +187,7 @@ function buildKeyboard() {
   const kbd = $('kbd');
   for (const r of rows) {
     const row = document.createElement('div');
-    row.className = 'row';
+    row.className = 'kbd-row';
     for (const ch of r) {
       const b = document.createElement('button');
       b.type = 'button';
