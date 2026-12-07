@@ -145,11 +145,13 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
   let a2; // Ann in a new tab, from 'opening the room in another tab'
 
   await t.test('voice controls show when the room has voice', async () => {
-    assert.ok(await a.page.isVisible('#voice-btn'));
+    assert.equal(await a.page.getAttribute('#voice-bar', 'hidden'), null);
+    assert.ok(await a.page.isHidden('#voice-btn'), 'the toolbar button waits until you join');
   });
 
   await t.test('three players join and each hears the other two', async () => {
     await joinVoice(a); await joinVoice(b); await joinVoice(c);
+    assert.equal(await a.page.getAttribute('#voice-btn', 'hidden'), null);
     await meshUp([a, b, c]);
   });
 

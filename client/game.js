@@ -315,10 +315,10 @@ function wireUi() {
   $('invite-btn').addEventListener('click', invite);
   $('chat-btn').addEventListener('click', () => openSheet('chat-sheet'));
 
-  // voice: the toolbar button is the mute button while in voice
+  // voice: the toolbar button is there only in voice, as the mute button
   $('voice-btn').addEventListener('click', () => {
-    if (voice.on && !voice.listenOnly) voice.setMuted(!voice.muted);
-    else openSheet('chat-sheet');
+    if (voice.listenOnly) openSheet('chat-sheet');
+    else voice.setMuted(!voice.muted);
   });
   $('voice-join').addEventListener('click', joinVoice);
   $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
@@ -1009,16 +1009,16 @@ function noteVoice() {
 function renderVoice() {
   const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
   // Without a TURN key (or local development) there's no voice to offer.
-  $('voice-btn').hidden = !voice.available;
   $('voice-bar').hidden = !voice.available;
+  // Voice is joined from the chat sheet; the toolbar button is there only in voice.
   const btn = $('voice-btn');
-  const toggle = on && !listen;
-  btn.querySelector('use').setAttribute('href', !on ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic');
-  btn.title = !on ? 'Voice chat' : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
-  btn.setAttribute('aria-label', toggle ? 'Mute' : btn.title);
-  if (toggle) btn.setAttribute('aria-pressed', String(muted));
-  else btn.removeAttribute('aria-pressed');
-  btn.classList.toggle('off', on && muted);
+  btn.hidden = !on;
+  btn.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
+  btn.title = listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
+  btn.setAttribute('aria-label', listen ? btn.title : 'Mute');
+  if (listen) btn.removeAttribute('aria-pressed');
+  else btn.setAttribute('aria-pressed', String(muted));
+  btn.classList.toggle('off', muted);
 
   $('voice-join').hidden = on;
   $('voice-join').disabled = voice.joining;
