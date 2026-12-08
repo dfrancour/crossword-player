@@ -5,8 +5,8 @@ import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
-import { dayLabel, fetchDaily, openDaily, roomHref, savedDaily, stateFor, stateLabel } from './daily.mjs';
-import { byline, dailyRow, refreshRooms, roomRow, roomStatus, thumb } from './rows.mjs';
+import { fetchDaily, openDaily, savedDaily, stateFor } from './daily.mjs';
+import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,7 +19,7 @@ let opening = false;
 function busy(on, btn = $('open')) {
   opening = on;
   $('open').disabled = on;
-  for (const b of document.querySelectorAll('button.row-link, #lead-go')) b.toggleAttribute('aria-disabled', on);
+  for (const b of document.querySelectorAll('button.row-link')) b.toggleAttribute('aria-disabled', on);
   if (on) {
     btn.dataset.label = btn.textContent;
     btn.textContent = 'Opening…';
@@ -97,7 +97,7 @@ async function loadDaily() {
   }
 }
 
-// label is what says Play: a row's, or the lead's button.
+// label is the element that says Play.
 async function play(date, label) {
   if (opening) return;
   $('status').textContent = '';
@@ -122,27 +122,10 @@ function renderDaily() {
   $('tagline').hidden = !!lead;
   if (!lead) return;
 
-  const { today } = daily;
-  // The byline gives the date; the label only says when it's today's or yesterday's.
-  const day = dayLabel(lead.date, today);
-  $('lead-day').hidden = day !== 'Today' && day !== 'Yesterday';
-  $('lead-day').textContent = day;
-  $('lead-day').dateTime = lead.date;
-  $('lead-title').textContent = lead.title;
-  $('lead-byline').textContent = byline({ date: lead.date, author: lead.author, w: lead.width, h: lead.height }, today);
-  const state = stateFor(lead.date);
-  const r = state.room;
-  const picture = r?.w && r?.h ? r : lead.blocks && lead.width && lead.height ? { w: lead.width, h: lead.height, grid: lead.blocks } : null;
-  $('lead-thumb').replaceChildren(...(picture ? [thumb(picture)] : []));
-  $('lead-room').replaceChildren(...(state.kind === 'resume' ? roomStatus(r) : []));
+  // While one is opening, leave them be: its Play says so.
   if (!opening) {
-    const go = $('lead-go');
-    const href = roomHref(state);
-    // The progress bar already says how far along it is.
-    go.textContent = state.kind === 'resume' ? 'Resume' : stateLabel(state);
-    go.classList.toggle('primary', state.kind !== 'solved');
-    go.onclick = () => { if (href) location.href = href; else play(lead.date, go); };
-
+    const { today } = daily;
+    $('lead').replaceChildren(dailyLead(lead, today, play));
     $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play)));
   }
   $('all-puzzles').hidden = !daily.more;

@@ -220,35 +220,37 @@ a.row-link:hover { background: var(--hover); }
 .daily-pending .home > * { visibility: hidden; transition: none; }
 .daily-pending .btn { transition: none; }
 
-/* Today's puzzle, and this browser's room for it once there is one. */
-.lead {
-  display: flex; align-items: center; gap: 18px; padding: 18px 18px 18px 20px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
-}
+/* Today's puzzle: its row (client/rows.mjs), larger, and the whole card
+   presses. Play is a button's shape, not a button. */
+.lead { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
 .lead[hidden] { display: none; }
-.lead-thumb:empty { display: none; }
-.lead-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.lead .row-link { display: flex; align-items: center; gap: 18px; padding: 18px 18px 18px 20px; }
+.lead .row-body { flex: 1; display: grid; gap: 2px; }
 .lead-day { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.lead-title { margin: 0; font-size: 1.3rem; line-height: 1.25; text-wrap: pretty; }
-.lead-byline { margin: 0; color: var(--muted); font-size: 0.88rem; }
-.lead-room:empty { display: none; }
-.lead-room .room-meta { margin-top: 10px; }
-#lead-go { flex: none; padding: 10px 22px; }
+.lead .row-title { font-size: 1.3rem; line-height: 1.25; white-space: normal; text-wrap: pretty; }
+.lead .row-detail, .lead .room-status { font-size: 0.88rem; white-space: normal; text-wrap: pretty; }
+.lead .room-meta { margin-top: 10px; }
+.lead .row-state {
+  flex: none; padding: 10px 22px; border: 1px solid var(--accent); border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-ink); font-size: 1rem; text-align: center;
+  transition: background-color 150ms, border-color 150ms;
+}
+.lead .row-link:hover .row-state { background: var(--accent-hover); border-color: var(--accent-hover); }
 @media (max-width: 479px) {
   .has-daily .home { gap: 24px; }
-  .lead { flex-wrap: wrap; padding: 16px; gap: 14px; }
+  .lead .row-link { flex-wrap: wrap; padding: 16px; gap: 14px; }
   .lead .thumb-box { width: 64px; height: 64px; }
-  #lead-go { width: 100%; }
+  .lead .row-state { flex-basis: 100%; }
   .has-daily .btn.open#open { padding: 7px 12px; font-size: 0.85rem; }
 }
 
 /* A day's puzzle not played yet: its Play stands where a room row's × would. */
 button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 16px; }
 button.row-link:hover { background: var(--hover); }
-/* Under today's puzzle, end each Play where the text of its button ends
-   (the lead's 18px padding, the button's 1px border and 22px padding), not
-   at the edge. Narrower, the button is the lead's full width. */
-@media (min-width: 480px) { .has-daily button.row-link { padding-right: 41px; } }
+/* Under today's puzzle, end each Play where the text of its Play ends
+   (the lead's 18px padding, then 1px border and 22px padding), not at the
+   edge. Narrower, the lead's Play is its full width. */
+@media (min-width: 480px) { .has-daily .row button.row-link { padding-right: 41px; } }
 .row-state { font-size: 0.85rem; font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
 .shelf-more { justify-self: start; padding: 4px; color: var(--accent); font-weight: 600; font-size: 0.9rem; text-decoration: none; }

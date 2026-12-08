@@ -83,9 +83,27 @@ export function byline({ date, author, w, h }, today) {
 // it, or opens a new one with open(date, label), label being the element that
 // says Play.
 export function dailyRow(p, today, open) {
+  return el('li', 'row', [dailyLink(p, today, open)]);
+}
+
+// The newest puzzle, at the top of the home page: the same as its row, larger,
+// with Today or Yesterday over the title when that's so.
+export function dailyLead(p, today, open) {
+  const main = dailyLink(p, today, open);
+  main.classList.add('lead-link');
+  const day = dayLabel(p.date, today);
+  if (day === 'Today' || day === 'Yesterday') {
+    const t = el('time', 'lead-day', day);
+    t.dateTime = p.date;
+    main.querySelector('.row-body').prepend(t);
+  }
+  return main;
+}
+
+function dailyLink(p, today, open) {
   const state = stateFor(p.date);
   const r = state.room;
-  const li = row({
+  const main = link({
     title: p.title,
     line: byline({ date: p.date, author: p.author, w: p.width, h: p.height }, today),
     room: r,
@@ -93,19 +111,19 @@ export function dailyRow(p, today, open) {
     href: roomHref(state),
     open: (label) => open(p.date, label),
   });
-  li.firstChild.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);
-  return li;
+  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);
+  return main;
 }
 
 // One of this browser's rooms, with a button to forget it; forgot() follows.
 export function roomRow(r, today, forgot) {
-  const li = row({
+  const li = el('li', 'row', [link({
     title: r.title,
     line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h }, today),
     room: r,
     picture: thumb(r),
     href: r.gone ? null : `/r/${r.id}`,
-  });
+  })]);
   const b = el('button', 'forget', '×');
   b.type = 'button';
   b.title = 'Remove from this list';
@@ -117,7 +135,7 @@ export function roomRow(r, today, forgot) {
 
 // A link to the room; else, given open, a button that opens a new one; else
 // (an expired room) just what it was.
-function row({ title, line, room, picture, href, open }) {
+function link({ title, line, room, picture, href, open }) {
   const main = el(href ? 'a' : open ? 'button' : 'div', 'row-link');
   const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
   if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
@@ -133,7 +151,7 @@ function row({ title, line, room, picture, href, open }) {
     main.classList.add('gone');
     main.title = 'This room has expired';
   }
-  return el('li', 'row', [main]);
+  return main;
 }
 
 // A small picture of a grid ({ w, h, grid } as a room's summary gives it):
