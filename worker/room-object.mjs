@@ -58,7 +58,7 @@ export class RoomObject extends DurableObject {
   }
 
   start(puzzle, saved) {
-    this.room = new Room(puzzle, { saved, onChange: () => this.save(), turn: () => this.turn() });
+    this.room = new Room(puzzle, { saved, onChange: () => this.save(), turn: () => this.turn(), destroy: () => this.destroy() });
     const live = this.liveSockets();
     if (live.length) {
       // Woke from hibernation with players still connected.
@@ -148,6 +148,40 @@ export class RoomObject extends DurableObject {
     return this.room?.summary() ?? null;
   }
 
+  // ---------- RPC from crossword-player-admin ----------
+  // Its rooms explorer calls these through a Durable Object binding. This
+  // Worker never does, so nothing on the site can reach them.
+
+  // Read-only, like summary(): that plus everyone who has been in the room,
+  // when it was last active, and when it will delete itself (null while
+  // anyone is connected).
+  async inspect() {
+    if (!this.room) return null;
+    const state = await this.ctx.storage.get('state');
+    const lastActive = state?.lastActive ?? null;
+    return {
+      ...this.room.summary(),
+      people: this.room.people(),
+      lastActive,
+      expiresAt: this.liveSockets().length ? null : (lastActive ?? 0) + this.keepMs(state),
+    };
+  }
+
+  // Deletes the room now, as expiring does. Its players' pages say it was
+  // deleted; one opening it afterwards finds no such room. A player can ask
+  // for this too (Room.remove).
+  async destroy() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.room = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      try { ws.close(4010, 'room deleted'); } catch { /* already closing */ }
+    }
+    this.conns.clear();
+    // Deletes the alarm too (compatibility date 2026-02-24 and later).
+    await this.ctx.storage.deleteAll();
+  }
+
   // ---------- WebSockets ----------
 
   // The Worker has already checked origin and identity; it passes them in headers.
@@ -191,7 +225,7 @@ export class RoomObject extends DurableObject {
     try { msg = JSON.parse(data); } catch { return; }
     conn.lastSeen = now;
     const done = this.room.handle(conn, msg);
-    this.remember(ws, conn);
+    if (this.room) this.remember(ws, conn); // no room: the message deleted it
     return done; // a promise while asking for TURN credentials, so the object waits for it
   }
 
@@ -209,7 +243,8 @@ export class RoomObject extends DurableObject {
   // straight away rather than at the next sweep.
   async closed(ws) {
     this.disconnect(ws);
-    if (!this.liveSockets().length) await this.ctx.storage.setAlarm(Date.now());
+    // No room: it was deleted, and an alarm would store something again.
+    if (this.room && !this.liveSockets().length) await this.ctx.storage.setAlarm(Date.now());
   }
 
   async alarm() {

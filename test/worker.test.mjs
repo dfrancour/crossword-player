@@ -41,6 +41,24 @@ function connect(base, room, name, player = `player${++players}xyz`) {
   return { ws, inbox, opened, closed, until, send: (m) => ws.send(JSON.stringify(m)) };
 }
 
+test('any player can delete the room for everyone', { timeout: 120_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const a = connect(w.base, roomId, 'Ann');
+  const b = connect(w.base, roomId, 'Bo');
+  await Promise.all([a.until((m) => m.t === 'welcome'), b.until((m) => m.t === 'welcome')]);
+
+  b.send({ t: 'delete' });
+  assert.deepEqual(await a.until((m) => m.t === 'deleted'), { t: 'deleted', by: 'Bo', you: false });
+  assert.equal((await b.until((m) => m.t === 'deleted')).you, true);
+  assert.deepEqual(await Promise.all([a.closed, b.closed]), [4010, 4010]);
+  assert.equal((await fetch(`${w.base}/api/room/${roomId}/summary`)).status, 404);
+  assert.equal(await connect(w.base, roomId, 'Cy').closed, 4004, 'its link finds no room');
+});
+
 test('create a room, play, and persist across a restart', { timeout: 120_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

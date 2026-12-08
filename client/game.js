@@ -42,6 +42,7 @@ let ws = null;
 let retryMs = 1000;
 let clock = { ms: 0, at: performance.now(), running: false };
 let unread = 0;
+let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
 let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
 let saved = null;             // what was last written to this browser's list of rooms
 let startedHere = false;      // this browser pressed Start, so it needn't be told who did
@@ -360,6 +361,7 @@ function menuAction(act, scope) {
   if (act === 'check' || act === 'reveal') sendAction({ t: act, scope, ...cur });
   else if (act === 'rebus') toggleRebus();
   else if (act === 'invite') invite();
+  else if (act === 'delete') sendAction({ t: 'delete' });
   else if (act === 'theme') {
     const next = { system: 'light', light: 'dark', dark: 'system' }[settings.theme];
     settings.theme = next;
@@ -573,6 +575,12 @@ function connect() {
   ws.onclose = (e) => {
     if (e.code === 4003) return;
     if (e.code === 4004) return showError('This room doesn’t exist or has expired.');
+    if (e.code === 4010) {
+      // Deleted, by a player (who said so just before) or by the site.
+      voice.replaced();
+      closeSheets();
+      return showError(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
+    }
     if (e.code === 4009) {
       // This player opened the room in another tab, which took over. Don't
       // reconnect on our own, or the two tabs would take turns kicking each other.
@@ -675,6 +683,9 @@ function onMessage(msg) {
       break;
     case 'error':
       showError(msg.message);
+      break;
+    case 'deleted':
+      deletedBy = msg.you || msg.by;
       break;
     default:
   }

@@ -61,6 +61,8 @@ The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzle
 - Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are handed back to the sender, unsent).
 - Voice chat is opt-in per player and peer to peer: browsers in voice connect to each other through Cloudflare's TURN relay, so no player sees another's IP address, and the room only passes their connection setup along. See `docs/voice-chat.md`.
 - Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
+- Anyone in a room can delete it for everyone, from the More menu, after a confirmation. Everyone in it is told who did, and the room deletes what it stored as expiring would. After that its link finds no such room, and the home page treats it as expired.
+- The room object has two methods only crossword-player-admin's rooms explorer calls, through a Durable Object binding: `inspect()`, which reads who has been in the room and when it expires, and `destroy()`, which deletes it as a player can. The Worker never calls them, so nothing on the site reaches them.
 
 ## Puzzle format
 

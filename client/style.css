@@ -731,7 +731,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   padding: 8px; border: 1px solid var(--border); font-weight: 500;
 }
 .menu .help-acts .icon { width: 16px; height: 16px; }
-.menu .help-acts button.danger { color: var(--wrong); }
+.menu .help-acts button.danger, .menu > button.danger { color: var(--wrong); }
 
 .sheet {
   position: fixed; z-index: 40; right: 0; top: 0; bottom: 0;

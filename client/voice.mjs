@@ -344,7 +344,8 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     sendVoice();
   }
 
-  // The room opened in another tab, which took over.
+  // The room opened in another tab, which took over, or was deleted: voice
+  // ends here and doesn't come back on its own.
   function replaced() {
     if (!on) return;
     on = false;

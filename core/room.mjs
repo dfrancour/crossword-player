@@ -32,8 +32,11 @@ export class Room {
   // defer:    runs a callback soon, after the current burst of messages
   // turn:     resolves to voice relay servers { iceServers, expiresAt (ms on
   //           the host's clock), policy? }, or null if voice isn't available
-  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null } = {}) {
+  // destroy:  deletes the room for everyone: what the host stored, and its
+  //           connections
+  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null, destroy = async () => {} } = {}) {
     this.puzzle = puzzle;
+    this.destroy = destroy;
     this.onChange = onChange;
     this.now = now;
     this.defer = defer;
@@ -207,8 +210,17 @@ export class Room {
       case 'voice': return this.setVoice(conn, msg);
       case 'rtc': return this.relay(conn, msg);
       case 'turn': return this.giveTurn(conn);
+      case 'delete': return this.remove(conn);
       default:
     }
+  }
+
+  // Any player may delete the room, for everyone. Each hears who did it, then
+  // the host deletes what it stored and closes the connections.
+  remove(conn) {
+    if (!this.conns.has(conn)) return;
+    for (const c of this.conns) c.send({ t: 'deleted', by: conn.name, you: c === conn });
+    return this.destroy();
   }
 
   setCursor(conn, { x, y, dir }) {
@@ -489,6 +501,16 @@ export class Room {
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
     return { title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+  }
+
+  // Everyone who has been in the room, in the order they first came: the name
+  // last seen, their color, whether they're here now, and how many of the
+  // letters standing are theirs. No identities. For crossword-player-admin's
+  // rooms explorer.
+  people() {
+    const here = this.identities();
+    const letters = new Map(this.scores().map((s) => [s.id, s.letters]));
+    return [...this.nameOf].map(([id, name]) => ({ name, color: this.colorFor(id), here: here.has(id), letters: letters.get(id) ?? 0 }));
   }
 
   // Everyone who has been in the room and isn't now, in the order they first

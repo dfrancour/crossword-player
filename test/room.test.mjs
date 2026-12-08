@@ -578,3 +578,34 @@ test('players who have left are listed as away, by name and color', () => {
   reloaded.join(a2);
   assert.deepEqual(reloaded.snapshotFor(a2).away.map((p) => p.name), ['b', 'c'], 'and after a reload');
 });
+
+test('people lists everyone who has been in, with their letters, and no identities', () => {
+  const room = new Room(puzzle());
+  const a = conn('p:alice'), b = conn('p:bob');
+  a.name = 'Alice'; b.name = 'Bob';
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'A']], 1);
+  type(room, b, [[2, 0, 'X']], 1);
+  room.leave(b);
+  const people = room.people();
+  assert.deepEqual(people.map(({ name, here, letters }) => ({ name, here, letters })), [
+    { name: 'Alice', here: true, letters: 2 },
+    { name: 'Bob', here: false, letters: 1 },
+  ]);
+  assert.ok(people.every((p) => p.color));
+  assert.ok(!JSON.stringify(people).includes('p:'));
+});
+
+test('any player can delete the room for everyone, and each hears who did', async () => {
+  let destroyed = 0;
+  const room = new Room(puzzle(), { destroy: async () => { destroyed++; } });
+  const a = conn('a'), b = conn('b'), outsider = conn('c');
+  room.join(a); room.join(b);
+  await room.handle(outsider, { t: 'delete' });
+  assert.equal(destroyed, 0, 'only someone in the room');
+  await room.handle(b, { t: 'delete' });
+  assert.equal(destroyed, 1);
+  assert.deepEqual(a.inbox.at(-1), { t: 'deleted', by: 'b', you: false });
+  assert.deepEqual(b.inbox.at(-1), { t: 'deleted', by: 'b', you: true });
+});
