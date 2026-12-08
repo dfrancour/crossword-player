@@ -244,12 +244,13 @@ a.row-link:hover { background: var(--hover); }
   .has-daily .btn.open#open { padding: 7px 12px; font-size: 0.85rem; }
 }
 
-/* A day's puzzle not played yet: its Play stands where a room row's × would. */
+/* A day's puzzle not played yet: the whole row is the button. Opening…
+   stands where a room row's × would. */
 button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 16px; }
 button.row-link:hover { background: var(--hover); }
-/* Under today's puzzle, end each Play where the text of its Play ends
-   (the lead's 18px padding, then 1px border and 22px padding), not at the
-   edge. Narrower, the lead's Play is its full width. */
+/* Under today's puzzle, end each Opening… where the text of the lead's Play
+   ends (the lead's 18px padding, then 1px border and 22px padding), not at
+   the edge. Narrower, the lead's Play is its full width. */
 @media (min-width: 480px) { .has-daily .row button.row-link { padding-right: 41px; } }
 .row-state { font-size: 0.85rem; font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }

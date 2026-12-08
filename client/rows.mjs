@@ -2,7 +2,7 @@
 // grid, title and byline, and then what this browser has done with it. A
 // room shows the same way wherever it's listed: progress, clock and who's
 // there while it's unfinished, the time once it's solved. A daily puzzle
-// without a room offers Play.
+// without a room is a button to open one; on the lead it says Play.
 
 import { fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
 import { dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
@@ -81,7 +81,7 @@ export function byline({ date, author, w, h }, today) {
 
 // A day's puzzle (from the index). Pressing it goes to this browser's room for
 // it, or opens a new one with open(date, label), label being the element that
-// says Play.
+// says Play on the lead and nothing in a row, until it says Opening….
 export function dailyRow(p, today, open) {
   return el('li', 'row', [dailyLink(p, today, open)]);
 }
@@ -89,7 +89,7 @@ export function dailyRow(p, today, open) {
 // The newest puzzle, at the top of the home page: the same as its row, larger,
 // with Today or Yesterday over the title when that's so.
 export function dailyLead(p, today, open) {
-  const main = dailyLink(p, today, open);
+  const main = dailyLink(p, today, open, 'Play');
   main.classList.add('lead-link');
   const day = dayLabel(p.date, today);
   if (day === 'Today' || day === 'Yesterday') {
@@ -100,7 +100,7 @@ export function dailyLead(p, today, open) {
   return main;
 }
 
-function dailyLink(p, today, open) {
+function dailyLink(p, today, open, say = '') {
   const state = stateFor(p.date);
   const r = state.room;
   const main = link({
@@ -110,6 +110,7 @@ function dailyLink(p, today, open) {
     picture: r?.w && r?.h ? thumb(r) : p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : null,
     href: roomHref(state),
     open: (label) => open(p.date, label),
+    say,
   });
   main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);
   return main;
@@ -133,9 +134,9 @@ export function roomRow(r, today, forgot) {
   return li;
 }
 
-// A link to the room; else, given open, a button that opens a new one; else
-// (an expired room) just what it was.
-function link({ title, line, room, picture, href, open }) {
+// A link to the room; else, given open, a button that opens a new one (saying
+// say); else (an expired room) just what it was.
+function link({ title, line, room, picture, href, open, say }) {
   const main = el(href ? 'a' : open ? 'button' : 'div', 'row-link');
   const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
   if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
@@ -143,7 +144,7 @@ function link({ title, line, room, picture, href, open }) {
   main.append(picture ?? el('div', 'thumb-box'), body);
   if (href) main.href = href;
   else if (open) {
-    const label = el('span', 'row-state', 'Play');
+    const label = el('span', 'row-state', say);
     main.type = 'button';
     main.append(label);
     main.addEventListener('click', () => open(label));

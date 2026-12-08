@@ -97,7 +97,7 @@ async function loadDaily() {
   }
 }
 
-// label is the element that says Play.
+// label is the element that will say Opening….
 async function play(date, label) {
   if (opening) return;
   $('status').textContent = '';
@@ -122,7 +122,7 @@ function renderDaily() {
   $('tagline').hidden = !!lead;
   if (!lead) return;
 
-  // While one is opening, leave them be: its Play says so.
+  // While one is opening, leave them be: it says so.
   if (!opening) {
     const { today } = daily;
     $('lead').replaceChildren(dailyLead(lead, today, play));
