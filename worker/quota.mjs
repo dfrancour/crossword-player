@@ -2,8 +2,13 @@
 // total and per address. The total keeps rooms created from many addresses
 // under a ceiling; the per-address count keeps one address from using up the
 // whole day's rooms for everyone else.
+//
+// The counts are keyed by address, so they're deleted when the day ends
+// rather than kept until the next room is made.
 
 import { DurableObject } from 'cloudflare:workers';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class Quota extends DurableObject {
   // Counts one more room for `key` (from limitKey) and returns 'ok', or
@@ -17,7 +22,15 @@ export class Quota extends DurableObject {
     if (mine >= perAddress) return 'address';
     today.used++;
     today.by[key] = mine + 1;
-    await this.ctx.storage.put('today', today);
+    await Promise.all([
+      this.ctx.storage.put('today', today),
+      this.ctx.storage.setAlarm(Date.parse(`${day}T00:00:00Z`) + DAY_MS),
+    ]);
     return 'ok';
+  }
+
+  // Midnight UTC. Deletes the alarm too (compatibility date 2026-02-24 and later).
+  async alarm() {
+    await this.ctx.storage.deleteAll();
   }
 }

@@ -148,15 +148,30 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   await c.closed;
 });
 
-test('a room nobody joins deletes itself', { timeout: 60_000 }, async (t) => {
+test('rooms delete themselves: sooner once solved, soonest if nobody joined', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const w = await start(dir, { UNJOINED_ROOM_SECONDS: '2' });
+  const w = await start(dir, { UNJOINED_ROOM_SECONDS: '2', SOLVED_ROOM_SECONDS: '2', ROOM_IDLE_SECONDS: '7' });
   t.after(() => w.stop());
-  const { roomId } = await (await createRoom(w.base, puzzle)).json();
-  assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).status, 200);
-  await new Promise((r) => setTimeout(r, 4000));
-  assert.equal((await fetch(`${w.base}/api/room/${roomId}`)).status, 404);
+  const make = async () => (await (await createRoom(w.base, puzzle)).json()).roomId;
+  const [unjoined, solved, unsolved] = [await make(), await make(), await make()];
+  for (const [room, cells] of [[solved, [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T']]], [unsolved, [[0, 0, 'C']]]]) {
+    const c = connect(w.base, room, 'Zoë');
+    await c.opened;
+    c.send({ t: 'start' });
+    c.send({ t: 'set', seq: 1, cells });
+    await c.until((m) => m.t === 'state' && m.cells[0][0].v === 'C' && (cells.length === 1 || m.solved));
+    c.ws.close();
+    await c.closed;
+  }
+  const status = async (room) => (await fetch(`${w.base}/api/room/${room}/summary`)).status;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Asking after a room doesn't keep it alive.
+  assert.deepEqual([await status(unjoined), await status(solved), await status(unsolved)], [200, 200, 200]);
+  await sleep(4000);
+  assert.deepEqual([await status(unjoined), await status(solved), await status(unsolved)], [404, 404, 200]);
+  await sleep(5000);
+  assert.equal(await status(unsolved), 404);
 });
 
 test('limits how many rooms the whole site creates a day', { timeout: 60_000 }, async (t) => {

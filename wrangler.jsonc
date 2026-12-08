@@ -35,12 +35,17 @@
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],
-  "observability": { "enabled": true },
+  // Logs keep what the Worker writes with console, but not a record of every
+  // request: request URLs carry room ids, which are all it takes to get into
+  // a room, and players' names.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
-    // A room deletes itself after this long with nobody connected.
-    "ROOM_IDLE_SECONDS": "604800",
-    // ...or after this long if nobody ever joined it.
-    "UNJOINED_ROOM_SECONDS": "86400",
+    // A room deletes itself after this long with nobody connected...
+    "ROOM_IDLE_SECONDS": "259200",
+    // ...or this long once its puzzle is solved...
+    "SOLVED_ROOM_SECONDS": "86400",
+    // ...or this long after it was made, if nobody ever joined it.
+    "UNJOINED_ROOM_SECONDS": "3600",
     // New rooms across the whole site, per UTC day.
     "ROOMS_PER_DAY": "1000",
     // ...and from one address (IPv6: one /64), per UTC day.

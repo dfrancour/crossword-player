@@ -4,8 +4,9 @@
 // storage and the sockets' attachments when the next message arrives.
 //
 // A room deletes everything it stored once nobody has been connected for
-// ROOM_IDLE_SECONDS (default 7 days), or UNJOINED_ROOM_SECONDS (default 1 day)
-// if nobody ever joined it.
+// ROOM_IDLE_SECONDS (default 3 days), or SOLVED_ROOM_SECONDS (default 1 day)
+// once its puzzle is solved. A room nobody ever joined goes
+// UNJOINED_ROOM_SECONDS (default 1 hour) after it was made.
 
 import { DurableObject } from 'cloudflare:workers';
 import { Room } from '../core/room.mjs';
@@ -16,8 +17,12 @@ const SILENT_CLOSE_MS = 60_000; // clients ping every 20s; drop dead phones afte
 const SWEEP_MS = 30_000;
 const MAX_SOCKETS = 16; // MAX_PLAYERS people, one socket each, plus slack
 const SAVE_MS = 2_000;
-const DEFAULT_IDLE_SECONDS = 7 * 24 * 60 * 60;
-const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
+const DEFAULT_IDLE_SECONDS = 3 * 24 * 60 * 60;
+const DEFAULT_SOLVED_SECONDS = 24 * 60 * 60;
+const DEFAULT_UNJOINED_SECONDS = 60 * 60;
+// After an alarm fails. Cloudflare retries a throwing alarm only six times,
+// after which nothing would ever delete the room, so it never throws.
+const ALARM_RETRY_MS = 10 * 60_000;
 const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
 // Voice relay credentials last this long, and a room hands out the same ones
 // while more than half of that is left.
@@ -80,12 +85,14 @@ export class RoomObject extends DurableObject {
     if (this.room) this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
   }
 
-  idleMs() {
-    return (Number(this.env.ROOM_IDLE_SECONDS) || DEFAULT_IDLE_SECONDS) * 1000;
-  }
-
-  unjoinedMs() {
-    return (Number(this.env.UNJOINED_ROOM_SECONDS) || DEFAULT_UNJOINED_SECONDS) * 1000;
+  // How long the room is kept after its last player leaves, or after it was
+  // made if nobody joined: less once there's little left to come back for.
+  keepMs(state) {
+    const seconds = (name, fallback) => (Number(this.env[name]) || fallback) * 1000;
+    // Everyone who joins gets a color, so no colors means nobody ever joined.
+    if (!Object.keys(state?.colors ?? {}).length) return seconds('UNJOINED_ROOM_SECONDS', DEFAULT_UNJOINED_SECONDS);
+    if (state.solved) return seconds('SOLVED_ROOM_SECONDS', DEFAULT_SOLVED_SECONDS);
+    return seconds('ROOM_IDLE_SECONDS', DEFAULT_IDLE_SECONDS);
   }
 
   // Whether voice is set up here at all: the TURN secrets, or local development.
@@ -113,13 +120,18 @@ export class RoomObject extends DurableObject {
 
   // ---------- RPC from the Worker ----------
 
-  // The Worker validated the puzzle and picked a fresh random id.
+  // The Worker validated the puzzle and picked a fresh random id. The writes
+  // go out together, with no await between them, so they land as one: a
+  // stored room always has the alarm that will delete it.
   async create(puzzle) {
     if (this.room) throw new Error('room already exists');
-    await this.ctx.storage.put('puzzle', puzzle);
     this.start(puzzle, null);
+    const writes = [
+      this.ctx.storage.put('puzzle', puzzle),
+      this.ctx.storage.setAlarm(Date.now() + this.keepMs(null)),
+    ];
     this.flush();
-    await this.ctx.storage.setAlarm(Date.now() + this.unjoinedMs());
+    await Promise.all(writes);
   }
 
   publicPuzzle() {
@@ -183,18 +195,36 @@ export class RoomObject extends DurableObject {
     return done; // a promise while asking for TURN credentials, so the object waits for it
   }
 
+  // Closes our end too, or the browser's socket waits in CLOSING.
   webSocketClose(ws) {
-    this.disconnect(ws);
+    try { ws.close(1000); } catch { /* already closed */ }
+    return this.closed(ws);
   }
 
   webSocketError(ws) {
+    return this.closed(ws);
+  }
+
+  // Once the last player has gone, the alarm works out when the room expires
+  // straight away rather than at the next sweep.
+  async closed(ws) {
     this.disconnect(ws);
+    if (!this.liveSockets().length) await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  async alarm() {
+    try {
+      await this.sweep();
+    } catch (e) {
+      console.error('room alarm:', e);
+      await this.ctx.storage.setAlarm(Date.now() + ALARM_RETRY_MS);
+    }
   }
 
   // While anyone is connected: every SWEEP_MS, close sockets that have gone
   // quiet (no messages, no pings). Otherwise: delete the room once it has been
-  // idle long enough.
-  async alarm() {
+  // left long enough.
+  async sweep() {
     const now = Date.now();
     for (const ws of this.liveSockets()) {
       const conn = this.connFor(ws);
@@ -206,14 +236,10 @@ export class RoomObject extends DurableObject {
     }
     if (this.liveSockets().length) return this.ctx.storage.setAlarm(now + SWEEP_MS);
     const state = await this.ctx.storage.get('state');
-    // Rooms saved before lastActive moved into the state kept it as its own key.
-    const lastActive = state?.lastActive ?? (await this.ctx.storage.get('lastActive'));
-    // Everyone who joins gets a color, so no colors means nobody ever joined.
-    const joined = Object.keys(state?.colors ?? {}).length > 0;
-    const expires = (lastActive ?? 0) + (joined ? this.idleMs() : this.unjoinedMs());
+    const expires = (state?.lastActive ?? 0) + this.keepMs(state);
     if (now < expires) return this.ctx.storage.setAlarm(expires);
     this.room = null;
-    await this.ctx.storage.deleteAlarm();
+    // Deletes the alarm too (compatibility date 2026-02-24 and later).
     await this.ctx.storage.deleteAll();
   }
 
