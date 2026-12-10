@@ -708,11 +708,6 @@ function render() {
   const linked = new Set();
   for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(`${x},${y}`);
 
-  const peerCell = new Map();
-  for (const p of snap?.players ?? []) {
-    if (p.you || !p.cursor) continue;
-    peerCell.set(`${p.cursor.x},${p.cursor.y}`, p.color);
-  }
 
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
@@ -729,9 +724,6 @@ function render() {
     el.classList.toggle('wrong', c.chk === 'wrong');
     el.classList.toggle('right', c.chk === 'right');
     el.classList.toggle('revealed', c.o === 'revealed');
-    const pc = peerCell.get(key);
-    el.classList.toggle('peer-cell', !!pc);
-    if (pc) paint(el, pc);
   }
 
   renderFlags();
