@@ -487,7 +487,10 @@ function clickCell(x, y) {
 
 function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
 function selectWord(i) { moveTo(nav.enterWord(B, cells, i)); }
-function nextWord(delta) { moveTo(nav.nextWord(B, cells, cur, delta)); }
+// Which way the last move went through the clues, so the clue card can
+// slide in from that side: 1 for next, -1 for previous.
+let clueStep = 0;
+function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, cells, cur, delta)); clueStep = 0; }
 function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
 // What a key did (from nav.mjs): its edits, then its move.
@@ -682,6 +685,9 @@ function onMessage(msg) {
       if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
       if (msg.kind === 'rename') toast(`${msg.from} is now ${msg.to}.`);
       if (msg.kind === 'voice') toast(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`);
+      // The pause screen says who paused, so only the rest get a toast.
+      if (msg.kind === 'resume' && !msg.you) toast(`${msg.by} resumed the puzzle.`);
+      if ((msg.kind === 'check' || msg.kind === 'reveal') && !msg.you) toast(`${msg.by} ${msg.kind}ed ${scopeName(msg)}.`);
       break;
     case 'error':
       showError(msg.message);
@@ -691,6 +697,14 @@ function onMessage(msg) {
       break;
     default:
   }
+}
+
+// What a check or reveal covered, as the others hear it: "a square", "24D",
+// "the puzzle".
+function scopeName({ scope, x, y, dir }) {
+  if (scope === 'puzzle') return 'the puzzle';
+  const w = scope === 'word' && wordOf(x, y, dir);
+  return w ? `${w.num}${dir === 'down' ? 'D' : 'A'}` : 'a square';
 }
 
 // ---------- rendering ----------
@@ -732,6 +746,7 @@ function render() {
   renderClues(w);
   renderPlayers();
   $('paused').hidden = !snap?.paused;
+  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused';
   $('timer').title = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
   $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
   tickClock();
@@ -763,9 +778,14 @@ function renderClues(w) {
   if (w) {
     // Built only when the clue changes, so its entrance plays once per clue.
     if ($('cluebar').dataset.w !== String(w.i)) {
+      // Next and Previous, and moving along the same direction, slide the new
+      // clue in from that side; switching direction drops it in from below.
+      const was = P.words[$('cluebar').dataset.w];
+      const step = clueStep || (was?.dir === w.dir ? Math.sign(w.i - was.i) : 0);
       $('cluebar').dataset.w = w.i;
       const clue = document.createElement('span');
       clue.className = 'clue';
+      if (step) clue.dataset.from = step > 0 ? 'next' : 'prev';
       const num = document.createElement('span');
       num.className = 'num';
       num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;

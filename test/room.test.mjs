@@ -164,6 +164,45 @@ test('pause stops entries and the clock', () => {
   assert.equal(room.cells[0][0].v, '');
 });
 
+test('everyone hears who paused, resumed, checked or revealed', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  const events = (c) => c.inbox.filter((m) => m.t === 'event' && m.kind !== 'start');
+  room.handle(b, { t: 'pause' });
+  assert.equal(room.snapshotFor(a).pausedBy, 'b');
+  assert.equal(room.snapshotFor(b).pausedBy, null, 'the pause screen doesn’t name you to yourself');
+  room.handle(a, { t: 'resume' });
+  assert.equal(room.snapshotFor(b).pausedBy, null);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
+  room.handle(b, { t: 'check', scope: 'word', x: 1, y: 0, dir: 'nonsense', extra: 1 });
+  room.handle(b, { t: 'check', scope: 'word', x: 0, y: 2, dir: 'across' }); // nothing typed there: nothing to say
+  room.handle(b, { t: 'reveal', scope: 'square', x: 2, y: 0 });
+  room.handle(b, { t: 'reveal', scope: 'square', x: 2, y: 0 }); // already right
+  room.handle(b, { t: 'check', scope: 'bogus' });
+  assert.deepEqual(events(a), [
+    { t: 'event', kind: 'pause', by: 'b', you: false },
+    { t: 'event', kind: 'resume', by: 'a', you: true },
+    { t: 'event', kind: 'check', scope: 'word', x: 1, y: 0, dir: 'across', by: 'b', you: false },
+    { t: 'event', kind: 'reveal', scope: 'square', x: 2, y: 0, by: 'b', you: false },
+  ]);
+  assert.equal(events(b).length, 4);
+  assert.ok(events(b).every((m) => m.you === (m.by === 'b')));
+});
+
+test('who paused survives serialize/restore', () => {
+  const p = puzzle();
+  const room = new Room(p);
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  room.handle(a, { t: 'pause' });
+  const copy = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())) });
+  copy.join(b);
+  assert.equal(copy.snapshotFor(b).pausedBy, 'a');
+});
+
 test('state survives serialize/restore', () => {
   const p = puzzle();
   const room = new Room(p);

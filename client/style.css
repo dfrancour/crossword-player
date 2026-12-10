@@ -1011,6 +1011,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: var(--ink); color: var(--bg);
   padding: 10px 16px; border-radius: 8px; box-shadow: var(--shadow);
   max-width: calc(100% - 32px); text-align: center;
+  pointer-events: none; /* it can sit over the on-screen keyboard: taps go through to the keys */
 }
 .banner { background: var(--wrong); color: #fff; text-align: center; font-size: 0.85rem; padding: 4px 8px; }
 /* Back in a room this browser just left while in voice: one press rejoins. */
@@ -1025,16 +1026,18 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 @media (max-width: 559px) {
   .topbar { gap: 6px; padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px)); }
   .people { display: none; }
-  .timer { min-width: 0; padding: 0 9px; }
-  .timer .icon { display: none !important; }
+  /* The timer keeps its pause mark, so it reads as the button that pauses
+     everyone, and every control in the bar is a 40px target. */
+  .timer { min-width: 0; height: 40px; padding: 0 12px 0 10px; gap: 5px; }
+  .topbar .back { width: 40px; height: 40px; margin-left: -8px; }
 }
 @media (min-width: 560px) {
   .narrow-only { display: none; }
 }
 /* Icons alone until there's room for their names. */
 @media (max-width: 759px) {
-  .tool { padding: 0; width: 34px; height: 34px; border-radius: 50%; justify-content: center; }
-  .unread { top: 5px; box-shadow: 0 0 0 2px var(--bg); }
+  .tool { padding: 0; width: 40px; height: 40px; border-radius: 50%; justify-content: center; }
+  .unread { top: 8px; left: 25px; box-shadow: 0 0 0 2px var(--bg); }
   .tool .label, .tool .caret { display: none; }
 }
 
@@ -1097,8 +1100,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .clues ol { scroll-behavior: smooth; }
   .clues li { transition: background-color 160ms ease-out, box-shadow 160ms ease-out, color 160ms ease-out; }
   .cell { transition: background-color 90ms ease-out; }
-  .cluebar .clue { animation: clue-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-  @keyframes clue-in { from { opacity: 0; transform: translateY(4px); } }
+  .cluebar .clue { --from: 0, 4px; animation: clue-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .cluebar .clue[data-from="next"] { --from: 12px, 0; }
+  .cluebar .clue[data-from="prev"] { --from: -12px, 0; }
+  @keyframes clue-in { from { opacity: 0; transform: translate(var(--from)); } }
   .kbd button { transition: background-color 80ms, transform 80ms; }
   [data-phase="playing"] .board { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }

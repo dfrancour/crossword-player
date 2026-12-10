@@ -71,6 +71,7 @@ export class Room {
     this.runningSince = null;
     this.started = false;
     this.paused = false;
+    this.pausedBy = null; // the identity of whoever paused, while paused
     this.solved = null;
     this.chat = [];
     this.wasFullAndWrong = false;
@@ -89,6 +90,7 @@ export class Room {
     this.elapsedMs = Number(s.elapsedMs) || 0;
     this.started = s.started ?? true; // rooms saved before the lobby existed were already being solved
     this.paused = !!s.paused;
+    this.pausedBy = (this.paused && s.pausedBy) || null;
     this.solved = s.solved ?? null;
     this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
     for (const [identity, idx] of Object.entries(s.colors ?? {})) {
@@ -114,6 +116,7 @@ export class Room {
       elapsedMs: this.elapsed(),
       started: this.started,
       paused: this.paused,
+      pausedBy: this.pausedBy,
       solved: this.solved,
       chat: this.chat,
       colors: Object.fromEntries(this.colorOf),
@@ -206,8 +209,8 @@ export class Room {
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
       case 'start': return this.start(conn);
-      case 'pause': return this.setPaused(true);
-      case 'resume': return this.setPaused(false);
+      case 'pause': return this.setPaused(conn, true);
+      case 'resume': return this.setPaused(conn, false);
       case 'chat': return this.say(conn, msg.text);
       case 'name': return this.rename(conn, msg.name);
       case 'voice': return this.setVoice(conn, msg);
@@ -252,22 +255,28 @@ export class Room {
 
   check(conn, msg) {
     if (!this.playing()) return;
+    let any = false;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
       if (!c.v || c.o !== TYPED) continue;
       c.chk = c.v === this.puzzle.solution[y][x] ? 'right' : 'wrong';
+      any = true;
     }
+    if (any) this.announce(conn, { kind: 'check', ...scopeOf(msg) });
     this.changed(true);
   }
 
   reveal(conn, msg) {
     if (!this.playing()) return;
+    let any = false;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
       const answer = this.puzzle.solution[y][x];
       if (c.v === answer) continue; // already right: keeps its typed credit
       Object.assign(c, { v: answer, o: REVEALED, by: conn.identity, chk: null });
+      any = true;
     }
+    if (any) this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
     this.afterGridChange();
   }
 
@@ -279,10 +288,14 @@ export class Room {
     this.changed(true);
   }
 
-  setPaused(paused) {
+  // Pausing stops the clock and hides the grid for everyone, so everyone hears
+  // who did it, and the room remembers who paused for the pause screen.
+  setPaused(conn, paused) {
     if (!this.started || this.solved || this.paused === paused) return;
     this.paused = paused;
+    this.pausedBy = paused ? conn.identity : null;
     this.updateClock();
+    this.announce(conn, { kind: paused ? 'pause' : 'resume' });
     this.changed(true);
   }
 
@@ -490,6 +503,7 @@ export class Room {
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
       started: this.started,
       paused: this.paused,
+      pausedBy: this.pausedBy && this.pausedBy !== conn.identity ? this.nameOf.get(this.pausedBy) ?? null : null,
       solved: this.solvedFor(conn),
       // The constructor's note, which may give the theme away: only once solved.
       explanation: (this.solved && this.puzzle.explanation) || null,
@@ -537,6 +551,12 @@ export class Room {
     for (const c of this.conns) c.send(msg);
   }
 
+  // Something one player did to the room for everyone: each hears who, and
+  // whether it was them.
+  announce(conn, event) {
+    for (const c of this.conns) c.send({ t: 'event', ...event, by: conn.name, you: c === conn });
+  }
+
   // Coalesce snapshots so a burst of keystrokes sends one update per tick.
   changed(persist) {
     if (persist) this.onChange();
@@ -565,6 +585,14 @@ function randomId() {
 
 function grid(w, h, fill) {
   return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
+}
+
+// What a check or reveal covered, for telling the others: the cell and
+// direction only where they matter. scopeCells has already vetted them.
+function scopeOf({ scope, x, y, dir }) {
+  if (scope === 'puzzle') return { scope };
+  if (scope === 'square') return { scope, x, y };
+  return { scope: 'word', x, y, dir: dir === 'down' ? 'down' : 'across' };
 }
 
 function pick(obj, keys) {
