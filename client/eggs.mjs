@@ -137,8 +137,8 @@ async function backwards({ calm }) {
   }
 }
 
-// NEWSPAPER: the page as a Sunday paper, printed over the screen. Typed
-// again, it's back; leaving the page leaves it.
+// NEWSPAPER: the page as a Sunday paper, printed over the screen; a few
+// seconds later the page as it was is printed back over it.
 let sheet = null;
 function stylesheet() {
   sheet ??= new Promise((resolve, reject) => {
@@ -152,21 +152,25 @@ function stylesheet() {
 async function newspaper({ calm }) {
   await stylesheet();
   const html = document.documentElement;
-  const change = () => {
-    if (html.dataset.egg === 'newspaper') delete html.dataset.egg;
-    else html.dataset.egg = 'newspaper';
-  };
-  if (calm || !document.startViewTransition) {
-    change();
-  } else {
+  const print = async (on) => {
+    const change = () => {
+      if (on) html.dataset.egg = 'newspaper';
+      else delete html.dataset.egg;
+    };
+    if (calm || !document.startViewTransition) return change();
     html.classList.add('printing');
     try {
       await document.startViewTransition(change).finished;
     } finally {
       html.classList.remove('printing');
     }
+  };
+  try {
+    await print(true);
+    await wait(3000);
+  } finally {
+    await print(false);
   }
-  await wait(500);
 }
 
 // THEMELESS: a puzzle without a theme, and a page without one: every
