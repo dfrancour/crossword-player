@@ -825,6 +825,9 @@ function render() {
   const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
   document.body.dataset.phase = phase;
   document.body.toggleAttribute('data-solved', !!snap?.solved);
+  // Once solved, the player's own word and clue take their color.
+  if (snap?.solved && myColor) paint(document.body, myColor, 'me');
+  else for (const p of ['--me', '--me-ink']) document.body.style.removeProperty(p);
   $('lobby').hidden = phase !== 'lobby';
   if (phase === 'lobby') renderSeats();
   renderTitle(phase);
@@ -1202,27 +1205,31 @@ function renderSpeaking() {
 // word, so another's never reads as theirs, and shows on top of it. Both are
 // kept per player, so they glide instead of being redrawn. Colors alone
 // aren't unique: a returning player keeps theirs even if it's been handed
-// out since.
+// out since. Once solved, the board shows who filled each square, so the
+// player's own word drops its fill for an outline like everyone else's.
 function renderFlags() {
   const live = new Set();
   const onSquare = new Map();   // square -> badges already on it
   const onWord = new Map();     // word -> outlines already around it
   for (const p of snap?.players ?? []) {
-    if (p.you || !p.cursor) continue;
+    const cursor = p.you ? snap.solved && cur : p.cursor;
+    if (!cursor) continue;
     const id = `${p.color} ${p.name}`;
     live.add(id);
-    const key = `${p.cursor.x},${p.cursor.y}`;
-    const k = onSquare.get(key) ?? 0;
-    onSquare.set(key, k + 1);
-    const el = riding(flagEls, id, 'flag');
-    const text = initials(p.name);
-    if (el.textContent !== text) el.textContent = text;
-    paint(el, p.color);
-    el.style.setProperty('--x', p.cursor.x);
-    el.style.setProperty('--y', p.cursor.y);
-    el.style.setProperty('--k', k);
+    if (!p.you) {
+      const key = `${cursor.x},${cursor.y}`;
+      const k = onSquare.get(key) ?? 0;
+      onSquare.set(key, k + 1);
+      const el = riding(flagEls, id, 'flag');
+      const text = initials(p.name);
+      if (el.textContent !== text) el.textContent = text;
+      paint(el, p.color);
+      el.style.setProperty('--x', cursor.x);
+      el.style.setProperty('--y', cursor.y);
+      el.style.setProperty('--k', k);
+    }
 
-    const w = wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
+    const w = wordOf(cursor.x, cursor.y, cursor.dir);
     const box = riding(wordEls, id, 'pword');
     box.hidden = !w;
     if (!w) continue;

@@ -66,9 +66,9 @@ export function playerColor(color) {
 }
 
 // Colors an element and what's inside it for a player: --pc, and --pc-ink
-// for initials on it.
-export function paint(el, color) {
+// for initials on it (or another name's pair, such as --me and --me-ink).
+export function paint(el, color, name = 'pc') {
   const i = COLORS.indexOf(color);
-  el.style.setProperty('--pc', playerColor(color));
-  el.style.setProperty('--pc-ink', i < 0 ? 'var(--player-ink)' : `var(--p${i}-ink, var(--player-ink))`);
+  el.style.setProperty(`--${name}`, playerColor(color));
+  el.style.setProperty(`--${name}-ink`, i < 0 ? 'var(--player-ink)' : `var(--p${i}-ink, var(--player-ink))`);
 }

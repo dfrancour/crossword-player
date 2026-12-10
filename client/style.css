@@ -421,8 +421,8 @@ button.row-link:hover { background: var(--hover); }
 .players { display: flex; }
 .players .dot { box-shadow: 0 0 0 2px var(--bg); }
 .players .dot + .dot { margin-left: -5px; }
-/* Someone who has been here and isn't now. */
-.dot.away { background: color-mix(in oklch, var(--pc, var(--muted)) 35%, var(--surface)); color: var(--muted); }
+/* Someone who has been here and isn't now: a ring in their color, empty. */
+.players .dot.away { background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 2px var(--pc), 0 0 0 2px var(--bg); }
 .invite {
   display: grid; place-items: center;
   width: 24px; height: 24px; margin-left: 3px; padding: 0;
@@ -485,6 +485,12 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: color-mix(in srgb, var(--word) 60%, var(--surface));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 22%, transparent), 0 6px 18px -10px oklch(18% 0.008 220 / 0.3);
 }
+/* Solved: the clue card, its number and the clue list's rows in the
+   player's color, as their word on the board is. */
+[data-solved] { --word: color-mix(in oklab, var(--me, var(--accent)) 25%, var(--surface)); }
+[data-solved] .cluebar { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--me, var(--accent)) 30%, transparent), 0 6px 18px -10px oklch(18% 0.008 220 / 0.3); }
+[data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--me-ink, var(--accent-ink)); }
+[data-solved] .clues li.cross b { color: var(--me, var(--accent)); }
 .cluebar button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
   border: 0; border-radius: 10px; background: transparent; cursor: pointer;
@@ -705,10 +711,19 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   border-color: transparent color-mix(in srgb, var(--right) 45%, transparent) transparent transparent;
 }
 /* Solved: each player's squares take a soft wash of their color (mixed in
-   oklab, which keeps the hue in dark mode). The cursor's word and square,
-   and the puzzle's own shading, still draw as they do. */
-[data-solved] .cell[data-own]:not([data-own=""]):not(.sel, .word, .shaded) {
+   oklab, which keeps the hue in dark mode), the puzzle's own shading still
+   drawn as it is. The player's word gives up its fill for an outline in
+   their color, as everyone else's is drawn, and the selected square is a
+   ring in it inside the square. */
+[data-solved] .cell:is(.word, .sel, .linked) { background: var(--cell); }
+[data-solved] .cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
+[data-solved] .cell[data-own]:not([data-own=""]):not(.shaded) {
   background: color-mix(in oklab, var(--own) var(--own-mix), var(--cell));
+}
+[data-solved] .cell.sel { color: inherit; --num: inherit; --wrong: inherit; --right: inherit; }
+[data-solved] .cell.sel .v {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.06, 2.5px) var(--me, var(--accent));
 }
 
 /* Paused: the grid frosted over. The letters are hidden outright, and the
@@ -987,7 +1002,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .who i.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc); }
 .who .icon { width: 14px; height: 14px; }
 .who .off, .who .away { color: var(--muted); }
-.who .away i { background: color-mix(in oklch, var(--pc) 35%, var(--surface)); }
+.who .away i { background: transparent; box-shadow: inset 0 0 0 2px var(--pc); }
 .who .for-me-muted { color: var(--muted); text-decoration-line: line-through; }
 .who .connecting .icon { opacity: 0.4; }
 
