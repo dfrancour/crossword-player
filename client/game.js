@@ -761,12 +761,18 @@ function renderClues(w) {
     }
   }
   if (w) {
-    $('cluebar').replaceChildren();
-    const num = document.createElement('span');
-    num.className = 'num';
-    num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
-    $('cluebar').append(num, document.createTextNode(clueText(w.clue)));
-    fitClue();
+    // Built only when the clue changes, so its entrance plays once per clue.
+    if ($('cluebar').dataset.w !== String(w.i)) {
+      $('cluebar').dataset.w = w.i;
+      const clue = document.createElement('span');
+      clue.className = 'clue';
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
+      clue.append(num, clueText(w.clue));
+      $('cluebar').replaceChildren(clue);
+      fitClue();
+    }
     // What a screen reader says for the entry input.
     const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
     const here = cells[cur.y][cur.x]?.v || 'empty';
@@ -789,7 +795,9 @@ function scrollList(li) {
   const list = li.parentElement;
   if (!list.offsetParent) return;
   const top = li.offsetTop - list.offsetTop;
-  if (top < list.scrollTop || top + li.offsetHeight > list.scrollTop + list.clientHeight) {
+  // The lists fade out at their ends (style.css), so a clue under a fade isn't in view.
+  const fadeTop = 10, fadeBottom = 44;
+  if (top < list.scrollTop + fadeTop || top + li.offsetHeight > list.scrollTop + list.clientHeight - fadeBottom) {
     list.scrollTop = top - list.clientHeight / 3;
   }
 }
