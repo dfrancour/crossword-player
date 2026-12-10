@@ -75,7 +75,10 @@ $('open').addEventListener('click', () => $('file').click());
   const WORD = letters.map((b) => b.textContent).join('');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // The words that do more; eggs.mjs plays them.
-  const EGGS = ['CROSSWIND', 'SCRAMBLED', 'BACKWARDS', 'NEWSPAPER'];
+  const EGGS = [
+    'CROSSWIND', 'SCRAMBLED', 'BACKWARDS', 'NEWSPAPER',
+    'THEMELESS', 'TEAMMATES', 'SPOTLIGHT', 'CLOCKWISE', 'AVALANCHE',
+  ];
   let at = 0, playing = false, waveTimer = null, eggs = null;
   const loadEggs = () => (eggs ??= import('./eggs.mjs'));
   squares.forEach((s, i) => s.style.setProperty('--d', i));
