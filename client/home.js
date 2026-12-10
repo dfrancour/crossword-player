@@ -62,51 +62,107 @@ $('open').addEventListener('click', () => $('file').click());
 
 // ---------- the wordmark ----------
 
-// The wordmark plays like a word on the board: click a square to move the
-// tile there, type over the letters, Backspace and the arrows as on the
-// board. It borrows the keys only while it has focus, keeps nothing, and
-// spelled out again it plays the solve's wave.
+// The wordmark plays like a word on the board: tap a square to move the tile
+// there, type over the letters, Backspace and the arrows as on the board.
+// Spelled out again it plays the solve's wave; a full word that isn't one
+// shakes, as a wrong answer would; a few words do more (eggs.mjs, loaded
+// only once someone taps here). It keeps nothing: leave it, or let a word
+// play out, and it's CROSSWORD again.
 {
   const mark = document.querySelector('.wordmark');
-  const squares = [...mark.children];
+  const squares = [...mark.querySelectorAll('span')];
   const letters = squares.map((s) => s.querySelector('b'));
-  const word = letters.map((b) => b.textContent).join('');
-  let at = 0, waveTimer = null;
+  const WORD = letters.map((b) => b.textContent).join('');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // The words that do more; eggs.mjs plays them.
+  const EGGS = ['CROSSWIND', 'SCRAMBLED', 'BACKWARDS', 'NEWSPAPER'];
+  let at = 0, playing = false, waveTimer = null, eggs = null;
+  const loadEggs = () => (eggs ??= import('./eggs.mjs'));
   squares.forEach((s, i) => s.style.setProperty('--d', i));
-  mark.tabIndex = -1;
+
+  // The keys come through a field laid over the squares, so a tap on a phone
+  // brings up its keyboard. Phones that don't say which key was pressed
+  // (Android) type into it instead: it holds one space, and whatever is
+  // added to it, or taken from it, is read back as keys.
+  const keys = document.createElement('input');
+  keys.className = 'wordmark-keys';
+  Object.assign(keys, { type: 'text', tabIndex: -1, autocomplete: 'off', spellcheck: false, value: ' ' });
+  keys.setAttribute('autocapitalize', 'characters');
+  keys.setAttribute('autocorrect', 'off');
+  keys.setAttribute('aria-hidden', 'true');
+  mark.append(keys);
+
+  const word = () => letters.map((b) => b.textContent).join('');
   const select = (i) => {
     at = Math.max(0, Math.min(squares.length - 1, i));
     squares.forEach((s, j) => s.classList.toggle('sel', j === at));
   };
-  const put = (ch) => {
-    if (letters[at].textContent === ch) return;
-    letters[at].textContent = ch;
-    if (letters.map((b) => b.textContent).join('') !== word) return;
-    clearTimeout(waveTimer);
-    mark.classList.remove('wave');
+  const restore = () => { letters.forEach((b, i) => { b.textContent = WORD[i]; }); select(0); };
+  const replay = (name, ms) => {
+    mark.classList.remove(name);
     void mark.offsetWidth;
-    mark.classList.add('wave');
-    waveTimer = setTimeout(() => mark.classList.remove('wave'), squares.length * 45 + 600);
+    mark.classList.add(name);
+    clearTimeout(waveTimer);
+    waveTimer = setTimeout(() => mark.classList.remove(name), ms);
   };
-  mark.addEventListener('pointerdown', (e) => {
-    const s = e.target.closest('span');
-    if (!s) return;
-    e.preventDefault(); // no text selection; focus by hand
-    select(squares.indexOf(s));
-    mark.focus({ preventScroll: true });
+  const wave = () => replay('wave', squares.length * 45 + 600);
+
+  async function play(w) {
+    playing = true;
+    try {
+      await (await loadEggs()).play(w, { mark, letters, calm: calm.matches });
+    } catch { /* an egg that fails just ends */ }
+    // Back to the wordmark, typed out again, the wave and all.
+    for (let i = 0; i < squares.length; i++) {
+      select(i);
+      letters[i].textContent = WORD[i];
+      if (!calm.matches) await new Promise((r) => setTimeout(r, 45));
+    }
+    select(0);
+    wave();
+    playing = false;
+  }
+
+  // A letter typed (or cleared) at the tile. Filling the last square is
+  // answering: the word plays, if it's one; otherwise the wordmark shakes.
+  function put(ch) {
+    const last = at === squares.length - 1;
+    const changed = letters[at].textContent !== ch;
+    letters[at].textContent = ch;
+    const w = word();
+    if (!ch || w.length < squares.length) return;
+    if (w === WORD) { if (changed) wave(); return; }
+    if (EGGS.includes(w)) { if (changed) play(w); return; }
+    if (last) replay('miss', 500);
+  }
+  function type(ch) { put(ch.toUpperCase()); if (!playing) select(at + 1); }
+  function erase() { if (!letters[at].textContent) select(at - 1); put(''); }
+
+  keys.addEventListener('pointerdown', (e) => {
+    const i = squares.findIndex((s) => e.clientX < s.getBoundingClientRect().right);
+    select(i < 0 ? squares.length - 1 : i);
   });
-  mark.addEventListener('keydown', (e) => {
+  keys.addEventListener('focus', () => loadEggs().catch(() => { eggs = null; }));
+  keys.addEventListener('blur', () => { if (!playing) restore(); });
+  keys.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if (/^[a-z0-9]$/i.test(k)) { put(k.toUpperCase()); select(at + 1); }
-    else if (k === 'Backspace') {
-      if (!letters[at].textContent) select(at - 1);
-      put('');
-    } else if (k === 'Delete') put('');
+    if (playing) { if (k !== 'Tab') e.preventDefault(); return; }
+    if (/^[a-z0-9]$/i.test(k)) type(k);
+    else if (k === 'Backspace') erase();
+    else if (k === 'Delete') put('');
     else if (k === 'ArrowLeft') select(at - 1);
     else if (k === 'ArrowRight') select(at + 1);
+    else if (k === 'Escape' || k === 'Enter') keys.blur();
     else return;
     e.preventDefault();
+  });
+  keys.addEventListener('input', () => {
+    const v = keys.value;
+    keys.value = ' ';
+    if (playing) return;
+    if (v.length < 1) erase();
+    else for (const ch of v.replace(/[^a-z0-9]/gi, '')) type(ch);
   });
 }
 $('file').addEventListener('change', () => open($('file').files[0]));

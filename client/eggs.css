@@ -1,0 +1,50 @@
+/* The wordmark's other words (client/eggs.mjs), loaded only when one plays. */
+
+/* NEWSPAPER: the page as a Sunday paper. Newsprint and ink whatever the
+   theme, serif type, square corners, hairline rules, halftone dots. */
+:root[data-egg="newspaper"] {
+  --bg: oklch(93.5% 0.022 88);
+  --surface: oklch(95.5% 0.018 88);
+  --ink: oklch(19% 0.01 70);
+  --muted: oklch(40% 0.015 70);
+  --border: oklch(19% 0.01 70 / 0.55);
+  --hover: oklch(90.5% 0.024 88);
+  --grid-line: oklch(19% 0.01 70); --frame: oklch(19% 0.01 70);
+  --cell: oklch(95.5% 0.018 88); --thumb-cell: oklch(95.5% 0.018 88); --block: oklch(19% 0.01 70);
+  --word: oklch(87% 0.014 85); --sel: oklch(76% 0.014 85);
+  --sel-ink: oklch(19% 0.01 70); --num: oklch(19% 0.01 70);
+  --accent: oklch(19% 0.01 70); --accent-hover: oklch(32% 0.01 70); --accent-ink: oklch(95.5% 0.018 88);
+  --wrong: oklch(45% 0.15 28);
+  --shadow: none; --radius: 0;
+  --font-ui: Georgia, "Times New Roman", Times, serif;
+  --font-grid: Georgia, "Times New Roman", Times, serif;
+  color-scheme: light;
+}
+[data-egg="newspaper"] body {
+  background-image: radial-gradient(oklch(19% 0.01 70 / 0.07) 0.6px, transparent 1px);
+  background-size: 3px 3px;
+}
+[data-egg="newspaper"] .hero { padding-bottom: 14px; border-bottom: 3px double var(--ink); }
+[data-egg="newspaper"] .wordmark { border-radius: 0; font-weight: 700; }
+[data-egg="newspaper"] .wordmark span.sel::before { inset: 0; border-radius: 0; box-shadow: none; }
+[data-egg="newspaper"] :is(.lead, .rows, .btn, .lead .row-state) { border-radius: 0; box-shadow: none; }
+[data-egg="newspaper"] .lead { border: 1px solid var(--ink); }
+[data-egg="newspaper"] .shelf h2 {
+  padding-top: 6px; border-top: 1px solid var(--ink);
+  font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.12em; color: var(--ink);
+}
+[data-egg="newspaper"] .lead-day { font-style: italic; letter-spacing: 0.04em; text-transform: none; font-variant: small-caps; }
+[data-egg="newspaper"] :is(.row-title, .lead .row-title) { font-weight: 700; }
+/* Halftone: the puzzles printed through a screen of dots. */
+[data-egg="newspaper"] .thumb-box { position: relative; }
+[data-egg="newspaper"] .thumb-box::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle, oklch(95.5% 0.018 88 / 0.75) 0.7px, transparent 1.2px) 0 0 / 3px 3px;
+}
+
+/* It comes off the press left to right, over the page as it was. */
+@media (prefers-reduced-motion: no-preference) {
+  .printing::view-transition-old(root) { animation: none; }
+  .printing::view-transition-new(root) { animation: print 750ms cubic-bezier(0.3, 0.7, 0.2, 1); }
+  @keyframes print { from { clip-path: inset(0 100% 0 0); } }
+}
