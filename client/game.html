@@ -19,6 +19,7 @@
 <body data-phase="connecting">
 <svg hidden>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
@@ -97,9 +98,9 @@
     <section class="board-col">
       <div class="banner" id="banner" hidden>Reconnecting…</div>
       <div class="cluebar">
-        <button type="button" id="prev-clue" aria-label="Previous clue">&lsaquo;</button>
+        <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
-        <button type="button" id="next-clue" aria-label="Next clue">&rsaquo;</button>
+        <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div class="board-wrap">
         <div class="board" id="board" role="grid" aria-label="Crossword grid"></div>
