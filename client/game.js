@@ -46,11 +46,13 @@ let unread = 0;
 let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
 let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
 let saved = null;             // what was last written to this browser's list of rooms
-let startedHere = false;      // this browser pressed Start, so it needn't be told who did
+let startedHere = false;
+let failed = false;           // an error dialog is up, with no room behind it      // this browser pressed Start, so it needn't be told who did
 
 const settings = {
-  kbd: store.get('kbd', null),          // null = automatic (touch screens)
-  scope: store.get('scope', 'word'),     // what Check and Reveal act on
+  // What Check and Reveal act on. Not remembered: every page starts on Word,
+  // so a whole-puzzle choice from another day can't check everyone's grid.
+  scope: 'word',
   theme: store.get('theme', 'system'),
 };
 
@@ -212,10 +214,9 @@ function buildKeyboard() {
   updateKeyboardVisibility();
 }
 
+// The on-screen keyboard is for touch screens, and only those.
 function updateKeyboardVisibility() {
-  const auto = matchMedia('(pointer: coarse)').matches;
-  $('kbd').hidden = !(settings.kbd ?? auto);
-  $('opt-kbd').checked = !$('kbd').hidden;
+  $('kbd').hidden = !matchMedia('(pointer: coarse)').matches;
 }
 
 // ---------- UI wiring ----------
@@ -239,8 +240,10 @@ function wireUi() {
   $('cluebar').addEventListener('click', toggleDir);
   // A narrower bar wraps the clue onto more lines.
   new ResizeObserver(fitClue).observe($('cluebar').parentElement);
-  $('prev-clue').addEventListener('click', () => nextWord(-1));
-  $('next-clue').addEventListener('click', () => nextWord(1));
+  // The arrows hand the keys back to the grid, so Space after one switches
+  // direction rather than pressing it again.
+  $('prev-clue').addEventListener('click', () => { nextWord(-1); focusEntry(); });
+  $('next-clue').addEventListener('click', () => { nextWord(1); focusEntry(); });
   // Once solved, the clock holds the final time and opens the results again.
   $('timer').addEventListener('click', () => {
     if (snap?.solved) showDone(snap.solved, { again: true });
@@ -282,16 +285,6 @@ function wireUi() {
     });
   }
 
-  const opt = (id, key, after) => {
-    const el = $(id);
-    el.checked = !!settings[key];
-    el.addEventListener('change', () => {
-      settings[key] = el.checked;
-      store.set(key, el.checked);
-      after?.();
-    });
-  };
-  opt('opt-kbd', 'kbd', updateKeyboardVisibility);
 
   // Check and Reveal share one Square / Word / Puzzle picker.
   const setScope = (scope) => {
@@ -301,13 +294,19 @@ function wireUi() {
       b.dataset.scope = scope;
       b.setAttribute('aria-label', `${b.textContent} ${scope}`);
     }
+    // The whole puzzle changes everyone's grid, so both ask first.
     const all = scope === 'puzzle';
     $('reveal-btn').classList.toggle('danger', all);
-    if (all) $('reveal-btn').dataset.confirm = 'Reveal the whole puzzle for everyone?';
-    else delete $('reveal-btn').dataset.confirm;
+    if (all) {
+      $('check-btn').dataset.confirm = 'Check the whole puzzle for everyone?';
+      $('reveal-btn').dataset.confirm = 'Reveal the whole puzzle for everyone?';
+    } else {
+      delete $('check-btn').dataset.confirm;
+      delete $('reveal-btn').dataset.confirm;
+    }
   };
   for (const r of document.querySelectorAll('[name="scope"]')) {
-    r.addEventListener('change', () => { setScope(r.value); store.set('scope', r.value); });
+    r.addEventListener('change', () => setScope(r.value));
   }
   setScope(settings.scope);
   $('theme-name').textContent = cap(settings.theme);
@@ -346,6 +345,7 @@ function wireUi() {
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
   // which keep their usual jobs so the page can be used from the keyboard.
+  window.addEventListener('keydown', onEscape, true);
   $('entry').addEventListener('keydown', onKey);
   $('entry').addEventListener('beforeinput', onBeforeInput);
   $('entry').addEventListener('input', onInput);
@@ -377,6 +377,8 @@ function openSheet(id) {
   $(id).hidden = false;
   $('scrim').hidden = false;
   if (id === 'chat-sheet') {
+    // The messages are right there now.
+    if ($('toast').hasAttribute('data-chat')) hideToast();
     unread = 0;
     updateUnread();
     const log = $('chat-log');
@@ -397,11 +399,35 @@ function modalOpen() {
   return [...document.querySelectorAll('.modal, .sheet')].some((m) => !m.hidden);
 }
 
+function closeMenus() {
+  for (const m of document.querySelectorAll('.menu')) {
+    if (m.hidden) continue;
+    m.hidden = true;
+    const opener = document.querySelector(`[data-menu="${m.id}"]`);
+    opener.setAttribute('aria-expanded', false);
+    if (m.contains(document.activeElement)) opener.focus();
+  }
+}
+
+// Esc closes what's on top: an open menu, then a dialog that can be
+// cancelled, then a sheet. Only with nothing open does it reach the grid,
+// where it starts or ends a rebus. The name dialog handles its own Esc, and
+// the error dialogs have nothing to go back to.
+function onEscape(e) {
+  if (e.key !== 'Escape' || e.isComposing) return;
+  const stop = () => { e.preventDefault(); e.stopPropagation(); };
+  if ([...document.querySelectorAll('.menu')].some((m) => !m.hidden)) return stop(), closeMenus();
+  if (!$('name-modal').hidden || !$('error-modal').hidden || !$('replaced-modal').hidden) return;
+  if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
+  if (!$('voice-modal').hidden) return stop(), $('voice-cancel').click();
+  if (!$('done-modal').hidden) return stop(), closeDone();
+  if (!$('chat-sheet').hidden || !$('clue-sheet').hidden) return stop(), closeSheets(), focusEntry();
+}
+
 // ---------- keyboard ----------
 
 function onKey(e) {
   if (e.target !== $('entry') && e.target.closest?.('input, textarea')) return;
-  if (e.key === 'Escape' && !$('done-modal').hidden) { e.preventDefault(); return closeDone(); }
   if (modalOpen()) return;
   if (!snap?.started) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -796,7 +822,7 @@ function countUp(el, seconds) {
 function render() {
   if (!P || !cells) return;
   // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
-  const phase = !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
+  const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
   document.body.dataset.phase = phase;
   document.body.toggleAttribute('data-solved', !!snap?.solved);
   $('lobby').hidden = phase !== 'lobby';
@@ -1295,7 +1321,7 @@ function addChat(m, live) {
   if (live && $('chat-sheet').hidden) {
     unread++;
     updateUnread();
-    toast(`${m.name}: ${m.text}`);
+    toast(`${m.name}: ${m.text}`, { chat: true });
   }
 }
 
@@ -1308,12 +1334,20 @@ function updateUnread() {
 // ---------- dialogs ----------
 
 let toastTimer = null;
-function toast(text, ms = 3500) {
+function toast(text, { chat = false } = {}) {
   const el = $('toast');
   el.textContent = text;
   el.hidden = false;
+  el.toggleAttribute('data-chat', chat);
+  $('announce').textContent = text;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  toastTimer = setTimeout(hideToast, 3500);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $('toast').hidden = true;
+  $('announce').textContent = '';
 }
 
 // Asks for a name before joining, or, given the current one, offers to change
@@ -1493,6 +1527,9 @@ async function invite() {
 }
 
 function showError(text) {
+  // Nothing of the game behind it: there's no game to go back to.
+  failed = true;
+  document.body.dataset.phase = 'error';
   $('error-text').textContent = text;
   $('error-modal').hidden = false;
   $('scrim').hidden = false;
