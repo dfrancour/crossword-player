@@ -8,7 +8,10 @@
   --muted: oklch(52% 0.02 220);
   --border: oklch(88% 0.012 220);
   --hover: oklch(95% 0.008 220);
-  --grid-line: oklch(18% 0.008 220);
+  /* The grid: hairlines between squares, a frame around them. */
+  --grid-line: oklch(58% 0.012 220);
+  --frame: oklch(18% 0.008 220);
+  --wall: oklch(18% 0.008 220); /* bars between squares */
   --cell: #ffffff;
   --block: oklch(18% 0.008 220);
   --word: oklch(92% 0.05 310);
@@ -47,7 +50,7 @@
   :root:not([data-theme="light"]) {
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-    --grid-line: oklch(32% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
+    --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
     --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
     --num: oklch(78% 0.012 220); --peer-line: 72%;
@@ -64,7 +67,7 @@
 :root[data-theme="dark"] {
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-  --grid-line: oklch(32% 0.012 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
+  --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
   --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
     --num: oklch(78% 0.012 220); --peer-line: 72%;
@@ -139,8 +142,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   gap: 1px;
   margin: 0 0 8px;
   padding: 0;
-  background: var(--grid-line);
-  border: 2px solid var(--grid-line);
+  background: var(--frame);
+  border: 2px solid var(--frame);
   font: 500 calc(var(--size) * 0.56) / 1 var(--font-grid);
   -webkit-user-select: none; user-select: none;
 }
@@ -479,31 +482,55 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   display: grid;
   grid-template-columns: repeat(var(--w), minmax(0, 1fr));
   grid-template-rows: repeat(var(--h), minmax(0, 1fr));
-  border: 2px solid var(--grid-line);
-  background: var(--grid-line);
+  border: 2px solid transparent;
+  background: var(--block);
   gap: 1px;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
   position: relative;
+  isolation: isolate; /* so a gap in the shape (z-index -1) stays above the board's background */
+}
+/* The gaps between squares take the black squares' color and each white
+   square draws its own hairline, so runs of black squares are solid shapes.
+   The frame goes over the edge, one width all round, with its corners
+   rounded off by a ring of the page's color. */
+.board::after {
+  content: ""; position: absolute; inset: -2px; pointer-events: none;
+  border: 2px solid var(--frame); border-radius: 6px;
+  box-shadow: 0 0 0 6px var(--bg);
 }
 .cell {
+  --sq1: calc(100cqw / var(--w));
   position: relative;
   background: var(--cell);
+  box-shadow: 0 0 0 1px var(--grid-line);
   cursor: pointer;
   overflow: hidden;
   font-family: var(--font-grid);
 }
-.cell.block { background: var(--block); cursor: default; }
-.cell.void { background: var(--bg); }
+.cell.block { background: var(--block); box-shadow: none; cursor: default; }
+/* A gap in the grid's shape covers the lines around it with the page, under
+   its neighbors' hairlines. */
+.cell.void { z-index: -1; background: var(--bg); box-shadow: 0 0 0 1px var(--bg); }
 /* Puzzle colors are chosen for white squares; soften them in dark mode. */
 .cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
 .cell.linked { background: var(--linked); }
 .cell.word { background: var(--word); }
+/* The selected square: a rounded yellow tile set into the word. */
 .cell.sel {
-  background: var(--sel); color: var(--sel-ink);
+  background: var(--word); color: var(--sel-ink);
   --num: var(--sel-ink); --wrong: var(--sel-wrong); --right: var(--sel-right);
 }
+.cell.sel .v {
+  inset: calc(var(--sq1) * 0.07);
+  padding-top: calc(var(--sq1) * 0.07);
+  background-color: var(--sel);
+  border-radius: calc(var(--sq1) * 0.16);
+  box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
+}
+.cell.sel .n, .cell.sel::before { z-index: 1; }
+.cell.sel .n { top: calc(var(--sq1) * 0.1); left: calc(var(--sq1) * 0.13); }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. A second player
    in the same word draws inside the first. Their badge marks their square.
@@ -539,9 +566,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   pointer-events: none;
 }
 .cell .n {
-  position: absolute; top: 1px; left: 2px;
+  position: absolute; top: calc(var(--sq1) * 0.05); left: calc(var(--sq1) * 0.07);
   color: var(--num);
-  font-size: calc(100cqw / var(--w) * 0.27);
+  font-size: calc(var(--sq1) * 0.25); font-weight: 500;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   line-height: 1;
   pointer-events: none;
 }
@@ -568,7 +596,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   display: flex; align-items: center; justify-content: center;
   padding: 0 6px;
   background: var(--sel); color: var(--sel-ink);
-  border: 2px solid var(--accent); border-radius: 4px;
+  border: 2px solid var(--accent); border-radius: 8px;
   box-shadow: var(--shadow);
   font: 600 clamp(15px, var(--sq) * 0.5, 26px) / 1 var(--font-grid);
   white-space: nowrap;
@@ -589,16 +617,22 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   border: 1px solid var(--muted); pointer-events: none;
 }
 /* Bars: drawn inside the square, since the next square would paint over them. */
-.cell.wall-r { box-shadow: inset calc(-0.06 * 100cqw / var(--w)) 0 0 var(--grid-line); }
-.cell.wall-b { box-shadow: inset 0 calc(-0.06 * 100cqw / var(--w)) 0 var(--grid-line); }
+.cell.wall-r { box-shadow: 0 0 0 1px var(--grid-line), inset calc(-0.06 * var(--sq1)) 0 0 var(--wall); }
+.cell.wall-b { box-shadow: 0 0 0 1px var(--grid-line), inset 0 calc(-0.06 * var(--sq1)) 0 var(--wall); }
 .cell.wall-r.wall-b {
-  box-shadow: inset calc(-0.06 * 100cqw / var(--w)) 0 0 var(--grid-line), inset 0 calc(-0.06 * 100cqw / var(--w)) 0 var(--grid-line);
+  box-shadow: 0 0 0 1px var(--grid-line), inset calc(-0.06 * var(--sq1)) 0 0 var(--wall), inset 0 calc(-0.06 * var(--sq1)) 0 var(--wall);
 }
-.cell.wrong .v { color: var(--wrong); }
-.cell.wrong::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--wrong) calc(50% - 1px), var(--wrong) calc(50% + 1px), transparent calc(50% + 1px));
-  opacity: 0.8;
+/* A wrong letter is struck through, short of the clue number. It's drawn
+   behind the letter, not in ::before, so a circled square keeps its circle. */
+.cell.wrong .v {
+  --slash: calc(var(--sq1) * 0.055);
+  color: var(--wrong);
+  background-image: linear-gradient(to top right,
+    transparent calc(50% - var(--slash) / 2), var(--wrong) calc(50% - var(--slash) / 2),
+    var(--wrong) calc(50% + var(--slash) / 2), transparent calc(50% + var(--slash) / 2));
+  background-repeat: no-repeat;
+  background-size: calc(var(--sq1) * 0.56) calc(var(--sq1) * 0.56);
+  background-position: calc(50% + var(--sq1) * 0.06) calc(50% + var(--sq1) * 0.1);
 }
 .cell.right .v { color: var(--right); }
 /* Revealed letters read like checked ones; a small, faint corner tells them apart. */
@@ -611,13 +645,16 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 .cell .v[style] { font-weight: 600; }
 
+/* Paused: the grid frosted over, too blurred to read a letter. */
 .paused {
   position: absolute; inset: 8px; z-index: 2; /* above the players' badges */
-  display: grid; place-items: center; align-content: center; gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  display: grid; place-items: center; align-content: center; gap: 16px;
+  background: color-mix(in oklch, var(--surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
+  border-radius: 10px;
   text-align: center;
 }
+.paused strong { font-size: 1.35rem; font-weight: 650; letter-spacing: -0.01em; }
 
 /* Phases (body[data-phase]): nothing of the puzzle shows until the first
    snapshot says whether the room is still in its lobby, the lobby replaces
