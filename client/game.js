@@ -118,8 +118,9 @@ function index() {
 
 function buildBoard() {
   const board = $('board');
-  board.style.setProperty('--w', P.w);
-  board.style.setProperty('--h', P.h);
+  // The puzzle's shape, for the board and for the layout around it.
+  document.documentElement.style.setProperty('--w', P.w);
+  document.documentElement.style.setProperty('--h', P.h);
   cellEls = [];
   for (let y = 0; y < P.h; y++) {
     const row = [];
