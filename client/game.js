@@ -49,7 +49,6 @@ let saved = null;             // what was last written to this browser's list of
 let startedHere = false;      // this browser pressed Start, so it needn't be told who did
 
 const settings = {
-  colors: store.get('colors', false),
   kbd: store.get('kbd', null),          // null = automatic (touch screens)
   scope: store.get('scope', 'word'),     // what Check and Reveal act on
   theme: store.get('theme', 'system'),
@@ -292,7 +291,6 @@ function wireUi() {
       after?.();
     });
   };
-  opt('opt-colors', 'colors', render);
   opt('opt-kbd', 'kbd', updateKeyboardVisibility);
 
   // Check and Reveal share one Square / Word / Puzzle picker.
@@ -818,7 +816,12 @@ function render() {
     const isCur = x === cur.x && y === cur.y;
     if (v.textContent !== c.v) v.textContent = c.v;
     v.classList.toggle('rebus', c.v.length > 1);
-    v.style.color = settings.colors && c.by && c.o !== 'revealed' ? playerColor(c.by) : '';
+    // Who typed it, for the solved board's tint of each player's squares.
+    const own = c.by && c.o !== 'revealed' ? playerColor(c.by) : '';
+    if (el.dataset.own !== own) {
+      el.dataset.own = own;
+      if (own) el.style.setProperty('--own', own); else el.style.removeProperty('--own');
+    }
     el.classList.toggle('sel', isCur);
     el.classList.toggle('word', inWord.has(key) && !isCur);
     el.classList.toggle('linked', linked.has(key));
@@ -889,12 +892,14 @@ function renderClues(w) {
 }
 
 // Steps the clue bar's type down until the clue fits in its two lines; 3
-// scrolls what still doesn't. Rounding and glyphs poking out of the line
-// can overflow by a pixel or two, so only a hidden line counts.
+// scrolls what still doesn't. It measures the clue's layout height, which
+// its entrance animation doesn't change, and rounding can overflow by a
+// pixel or two, so only a hidden line counts.
 function fitClue() {
-  const el = $('cluebar');
+  const el = $('cluebar'), clue = el.firstElementChild;
   el.dataset.fit = 0;
-  for (let f = 1; f <= 3 && el.scrollHeight > el.clientHeight + 4; f++) el.dataset.fit = f;
+  if (!clue) return;
+  for (let f = 1; f <= 3 && clue.offsetHeight > el.clientHeight + 4; f++) el.dataset.fit = f;
 }
 
 function scrollList(li) {
