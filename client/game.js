@@ -143,6 +143,7 @@ function buildBoard() {
       el.append(n, v);
       el.dataset.x = x;
       el.dataset.y = y;
+      el.style.setProperty('--d', x + y);
       board.append(el);
       row.push({ el, n, v });
     }
@@ -651,6 +652,9 @@ function onMessage(msg) {
       voice.setAvailable(msg.voice === true);
       break;
     case 'state': {
+      const prevCells = snap?.started && !snap.solved ? cells : null;
+      const wasSolved = !snap || !!snap.solved;
+      notePlayers(snap, msg);
       snap = msg;
       pending = pending.filter((op) => op.seq > msg.ack);
       cells = msg.cells.map((row) => row.map((c) => (c ? { ...c } : null)));
@@ -659,7 +663,11 @@ function onMessage(msg) {
       if (msg.paused || msg.solved) rebus = null;
       render();
       voice.update(msg); // redraws the voice parts
-      if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
+      if (!msg.solved) inkArrivals(prevCells);
+      if (msg.solved && doneShownFor !== msg.solved.at) {
+        if (wasSolved || calm.matches) showDone(msg.solved);
+        else solveWave(msg.solved);
+      }
       remember(msg);
       break;
     }
@@ -705,6 +713,84 @@ function scopeName({ scope, x, y, dir }) {
   if (scope === 'puzzle') return 'the puzzle';
   const w = scope === 'word' && wordOf(x, y, dir);
   return w ? `${w.num}${dir === 'down' ? 'D' : 'A'}` : 'a square';
+}
+
+// ---------- motion ----------
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const arrivedAt = new Map();   // player -> when this browser first saw them, for their entrance
+
+// Restarts a one-shot animation class on an element, and takes it off after.
+function flash(el, cls, ms) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  clearTimeout(el[`_${cls}`]);
+  el[`_${cls}`] = setTimeout(() => el.classList.remove(cls), ms);
+}
+
+// Another player's letters land in their color, and a word they finish
+// washes with it. This browser's own typing stays still.
+function inkArrivals(prev) {
+  if (!prev || calm.matches) return;
+  const done = new Map();
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const a = prev[y][x], b = cells[y][x];
+    if (!b?.v || a?.v === b.v || !b.by || b.by === myColor || b.o === 'revealed') continue;
+    const el = cellEls[y][x].el;
+    paint(el, b.by);
+    flash(el, 'inked', 800);
+    for (const dir of ['across', 'down']) {
+      const i = wordAt[dir][y][x];
+      const w = i >= 0 ? P.words[i] : null;
+      if (w && w.cells.every(([u, v]) => cells[v][u]?.v) && !w.cells.every(([u, v]) => prev[v][u]?.v)) done.set(w, b.by);
+    }
+  }
+  for (const [w, color] of done) w.cells.forEach(([x, y], i) => {
+    const el = cellEls[y][x].el;
+    paint(el, color);
+    el.style.setProperty('--i', i);
+    flash(el, 'swept', 900 + i * 45);
+  });
+}
+
+// The last letter in: a wave crosses the grid from the top left, and the
+// results land as it reaches the far corner.
+function solveWave(s) {
+  doneShownFor = s.at;
+  const board = $('board');
+  board.classList.add('wave');
+  const ms = Math.min((P.w + P.h) * 28 + 520, 1400);
+  setTimeout(() => { board.classList.remove('wave'); showDone(s); }, ms);
+}
+
+// Players who weren't in the last snapshot get an entrance.
+function notePlayers(prev, next) {
+  if (!prev) return;
+  const had = new Set((prev.players ?? []).map((p) => p.peer));
+  for (const p of next.players ?? []) if (!had.has(p.peer)) arrivedAt.set(p.peer, performance.now());
+}
+// Marks a badge of a player who has just come in. The lists are redrawn on
+// every update, so a redrawn badge picks its entrance up where it was rather
+// than starting it again.
+function arrival(el, p) {
+  const t = performance.now() - (arrivedAt.get(p.peer) ?? -1e9);
+  if (t >= 900) return;
+  el.classList.add('arrive');
+  el.style.setProperty('--since', `${-Math.round(t)}ms`);
+}
+
+// The time counts up to the solve's.
+function countUp(el, seconds) {
+  if (calm.matches) return;
+  const t0 = performance.now(), dur = 900;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - (1 - k) ** 3;
+    el.textContent = fmtTime(Math.round(seconds * e));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ---------- rendering ----------
@@ -871,6 +957,7 @@ function renderPlayers() {
   for (const p of people) {
     const d = badge('span', p);
     d.className = 'dot';
+    arrival(d, p);
     d.dataset.peer = p.peer;
     paint(d, p.color);
     d.textContent = initials(p.name);
@@ -939,6 +1026,7 @@ function renderSeats() {
     const name = document.createElement('span');
     name.className = 'name';
     if (p) {
+      arrival(li, p);
       d.dataset.peer = p.peer;
       paint(d, p.color);
       d.textContent = initials(p.name);
@@ -958,7 +1046,7 @@ function renderSeats() {
       you.textContent = 'You';
       const b = badge('span', p);
       b.append(d, name, you);
-      li.className = 'me';
+      li.classList.add('me');
       li.append(b);
     } else {
       if (p) li.title = p.name + voiceLabel(p);
@@ -1315,7 +1403,7 @@ function showDone(s, { again = false } = {}) {
   $('done-modal').hidden = false;
   $('scrim').hidden = false;
   $('done-close').focus({ preventScroll: true });
-  if (!again) burst(scores.map((p) => p.color).filter(Boolean));
+  if (!again) { burst(scores.map((p) => p.color).filter(Boolean)); countUp($('done-time'), s.seconds); }
 }
 
 function scoreRow(name, color, n, total, you) {
@@ -1366,19 +1454,24 @@ function closeDone() {
 function burst(colors) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!colors.length) colors = ['var(--accent)'];
-  const pieces = Array.from({ length: 36 }, (_, i) => {
+  // Each piece is thrown up and out, then falls: x eases out, y rises to a
+  // peak and drops under gravity.
+  const pieces = Array.from({ length: 40 }, (_, i) => {
     const piece = document.createElement('i');
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 80 + Math.random() * 140;
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
+    const v = 80 + Math.random() * 110;
     paint(piece, colors[i % colors.length]);
-    piece.style.setProperty('--x', `${Math.cos(angle) * dist}px`);
-    piece.style.setProperty('--y', `${Math.sin(angle) * dist * 0.7 + 60}px`);
-    piece.style.setProperty('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
-    piece.style.setProperty('--d', `${Math.round(Math.random() * 120)}ms`);
+    piece.style.setProperty('--x', `${Math.cos(angle) * v * 1.3}px`);
+    piece.style.setProperty('--peak', `${Math.sin(angle) * v}px`);
+    piece.style.setProperty('--fall', `${200 + Math.random() * 180}px`);
+    piece.style.setProperty('--r', `${Math.round(Math.random() * 900 - 450)}deg`);
+    piece.style.setProperty('--d', `${Math.round(Math.random() * 90)}ms`);
+    piece.style.setProperty('--w', `${5 + Math.round(Math.random() * 5)}px`);
+    piece.style.setProperty('--h', `${8 + Math.round(Math.random() * 7)}px`);
     return piece;
   });
   $('confetti').replaceChildren(...pieces);
-  setTimeout(() => $('confetti').replaceChildren(), 1600);
+  setTimeout(() => $('confetti').replaceChildren(), 2000);
 }
 
 function plural(n, word) {

@@ -1,6 +1,10 @@
 /* Layout: one-screen app. Phones stack board / clue bar / keyboard; wide
    screens put the board beside two scrolling clue columns. */
+@property --cx { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --cy { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --wash { syntax: "<color>"; inherits: false; initial-value: transparent; }
 :root {
+  --spring: linear(0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1);
   /* Palette from dfrancour.dev: cool neutrals, purple accent. */
   --bg: oklch(98% 0.005 220);
   --surface: #ffffff;
@@ -1003,7 +1007,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .confetti { position: absolute; left: 44px; top: 44px; width: 0; height: 0; pointer-events: none; }
 .confetti i {
   position: absolute; width: 8px; height: 12px; border-radius: 2px; background: var(--pc);
-  opacity: 0; transform: translate(-50%, -50%);
+  opacity: 0; translate: -50% -50%;
 }
 
 .toast {
@@ -1084,12 +1088,55 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   @keyframes arrive { from { transform: translate(-50%, -46%); opacity: 0; } }
   .scores .bar i { animation: grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 70ms + 120ms); }
   @keyframes grow { from { width: 0; } }
-  .confetti i { animation: burst 1100ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards; animation-delay: var(--d); }
-  @keyframes burst {
-    0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
-    80% { opacity: 1; }
-    100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); }
+  /* Confetti is thrown: across at a slowing pace, up to a peak, then down
+     under gravity, tumbling as it goes. */
+  .confetti i {
+    width: var(--w, 8px); height: var(--h, 12px);
+    translate: calc(-50% + var(--cx)) calc(-50% + var(--cy));
+    animation:
+      cx 1500ms cubic-bezier(0.1, 0.6, 0.3, 1) var(--d) both,
+      cy 1500ms var(--d) both,
+      tumble 1500ms linear var(--d) both,
+      fade 1500ms var(--d) both;
   }
+  @keyframes cx { from { --cx: 0px; } to { --cx: var(--x); } }
+  @keyframes cy {
+    0% { --cy: 0px; animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1); }
+    32% { --cy: var(--peak); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5); }
+    100% { --cy: var(--fall); }
+  }
+  @keyframes tumble { from { transform: rotate(0) rotateX(0); } to { transform: rotate(var(--r)) rotateX(720deg); } }
+  @keyframes fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* Another player's letter lands in their color, then settles to ink. */
+  .cell.inked .v { animation: ink 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes ink {
+    0% { color: var(--pc); scale: 0.6; opacity: 0; }
+    30% { color: var(--pc); scale: 1.05; opacity: 1; }
+    60% { color: var(--pc); scale: 1; }
+  }
+  /* A word they finish washes with their color, square by square. The wash
+     is a layer over the square's own background, under its letter, so the
+     square's marks (circle, revealed corner) stay put. */
+  .cell.swept, .board.wave .cell:not(.block) { background-image: linear-gradient(var(--wash), var(--wash)); }
+  .cell.swept { animation: sweep 640ms ease-out both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes sweep { 25% { --wash: color-mix(in oklch, var(--pc) 22%, transparent); } }
+
+  /* Solved: a wave crosses the grid from the top left. */
+  .board.wave .cell:not(.block) { animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 28ms); }
+  .board.wave .cell:not(.block) .v { animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 28ms); }
+  @keyframes glow { 30% { --wash: color-mix(in oklch, var(--accent) 18%, transparent); } }
+  @keyframes hop { 30% { translate: 0 -10%; scale: 1.08; } }
+
+  /* Someone new: their badge springs in, with a ring in their color. */
+  .dot.arrive, .seats li.arrive .dot { animation: pop-in 700ms var(--spring) var(--since, 0ms) both; }
+  @keyframes pop-in { from { scale: 0; } }
+  .dot.arrive::after, .seats li.arrive .dot::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    box-shadow: 0 0 0 2px var(--pc); animation: ping 900ms calc(120ms + var(--since, 0ms)) ease-out both;
+  }
+  @keyframes ping { from { opacity: 1; } to { scale: 1.9; opacity: 0; } }
+  .seats li.arrive .name { animation: card-in 360ms calc(120ms + var(--since, 0ms)) cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .flag { transition: left 140ms ease-out, top 140ms ease-out; animation: pop 180ms ease-out; }
   .pword { transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out; }
   .rebus-box::after { animation: blink 1s steps(1) infinite; }
