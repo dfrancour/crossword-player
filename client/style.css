@@ -33,8 +33,10 @@
   --p0: oklch(52% 0.17 255); --p1: oklch(60% 0.18 50); --p2: oklch(48% 0.12 155); --p3: oklch(52% 0.19 0);
   --p4: oklch(54% 0.1 205); --p5: oklch(42% 0.09 58); --p6: oklch(62% 0.17 122); --p7: oklch(36% 0.12 265);
   --player-ink: #ffffff; --p6-ink: oklch(22% 0.05 122);
-  --key: oklch(93% 0.01 220);
-  --key-ink: oklch(18% 0.008 220);
+  /* The on-screen keyboard: keys raised off a tray, like a phone's. */
+  --kbd-tray: oklch(94.5% 0.008 220);
+  --key: #ffffff; --key-fn: oklch(87% 0.012 220); --key-press: oklch(85% 0.012 220);
+  --key-ink: oklch(18% 0.008 220); --key-base: oklch(18% 0.008 220 / 0.2);
   --shadow: 0 1px 2px oklch(18% 0.008 220 / 0.06), 0 8px 28px oklch(18% 0.008 220 / 0.12);
   --radius: 8px;
   --w: 15; --h: 15; /* the puzzle's shape, set by client/game.js */
@@ -57,7 +59,9 @@
     --num: oklch(78% 0.012 220); --peer-line: 72%;
     --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
     --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
-    --overlay: oklch(5% 0 0 / 0.6); --key: oklch(30% 0.012 220); --key-ink: oklch(95% 0.008 220);
+    --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
+    --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
+    --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
     --p0: oklch(74% 0.13 255); --p1: oklch(82% 0.12 50); --p2: oklch(74% 0.15 155); --p3: oklch(72% 0.15 0);
     --p4: oklch(86% 0.1 205); --p5: oklch(66% 0.08 58); --p6: oklch(90% 0.17 122); --p7: oklch(62% 0.12 265);
     --player-ink: oklch(18% 0.008 220);
@@ -70,11 +74,13 @@
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
   --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
   --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310);
-    --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
-    --num: oklch(78% 0.012 220); --peer-line: 72%;
+  --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
+  --num: oklch(78% 0.012 220); --peer-line: 72%;
   --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
   --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
-  --overlay: oklch(5% 0 0 / 0.6); --key: oklch(30% 0.012 220); --key-ink: oklch(95% 0.008 220);
+  --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
+  --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
+  --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
   --p0: oklch(74% 0.13 255); --p1: oklch(82% 0.12 50); --p2: oklch(74% 0.15 155); --p3: oklch(72% 0.15 0);
   --p4: oklch(86% 0.1 205); --p5: oklch(66% 0.08 58); --p6: oklch(90% 0.17 122); --p7: oklch(62% 0.12 265);
   --player-ink: oklch(18% 0.008 220);
@@ -677,42 +683,46 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 .lobby {
   grid-column: 1 / -1;
-  display: grid; grid-template-columns: minmax(0, 1fr); place-items: start center;
-  padding: clamp(16px, 8vh, 72px) 16px 32px;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center;
+  padding: 24px 16px 40px;
   overflow-y: auto;
 }
 .lobby-card {
-  width: min(460px, 100%);
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px;
-  padding: 32px 28px 28px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-  box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.04), 0 12px 32px -12px oklch(18% 0.008 220 / 0.12);
+  width: min(440px, 100%);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px;
+  padding: 36px 32px 32px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.05), 0 1px 2px oklch(18% 0.008 220 / 0.05), 0 24px 48px -24px oklch(18% 0.008 220 / 0.28);
 }
-.lobby h2 { margin: 0 0 8px; font-size: 1.4rem; letter-spacing: -0.01em; text-wrap: balance; }
+.lobby h2 { margin: 0 0 10px; font-size: 1.55rem; letter-spacing: -0.02em; text-wrap: balance; }
 .lobby h3 {
   margin: 0 0 8px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
 }
 .lobby p { margin: 0; color: var(--muted); text-wrap: pretty; }
 .lobby-head { text-align: center; }
-.lobby-head p { max-width: 34ch; margin-inline: auto; }
+.lobby-head p { max-width: 34ch; margin-inline: auto; font-size: 0.95rem; line-height: 1.5; }
 
 /* Copy and, where the browser can, share the invite side by side. */
 .invite-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.invite-actions .btn { padding: 11px 14px; border-radius: 10px; font-weight: 600; color: var(--accent); }
+.invite-actions .btn {
+  padding: 11px 14px; border-color: transparent; border-radius: 10px;
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface)); font-weight: 600; color: var(--accent);
+}
+.invite-actions .btn:hover { background: color-mix(in oklab, var(--accent) 18%, var(--surface)); }
 
 /* Everyone in the room as a row of badges, then an open seat. */
 .room { display: grid; gap: 14px; }
 .room h3 { margin: 0; text-align: center; }
-.room h3 span { margin-left: 4px; letter-spacing: normal; text-transform: none; font-weight: 500; }
+.room h3 span { margin-left: 4px; letter-spacing: normal; text-transform: none; font-weight: 500; opacity: 0.8; }
 .seats {
   list-style: none; margin: 0; padding: 0;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 4px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 6px;
 }
 .seats li, .seats li.me button {
   display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0;
 }
-.seats li { width: 72px; }
+.seats li { width: 64px; }
 .seats li.me button {
   width: 100%; padding: 0; border: 0; background: none;
   font: inherit; color: inherit; cursor: pointer;
@@ -738,7 +748,25 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .seats li.open .name { color: var(--muted); font-weight: 400; }
 .lobby .note { padding: 14px 16px 16px; background: var(--bg); border-radius: 10px; }
 .lobby .note p { color: var(--ink); }
-.lobby .start { padding: 13px 20px; font-size: 1.05rem; border-radius: 10px; }
+.lobby .start {
+  padding: 14px 20px; font-size: 1.05rem; border-radius: 12px;
+  box-shadow: 0 6px 18px -8px color-mix(in oklch, var(--accent) 70%, transparent);
+}
+/* Phones: no card, the seats in one row, and Start at the bottom, by the thumb. */
+@media (max-width: 559px) {
+  .lobby { place-items: stretch; padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .lobby-card {
+    width: 100%; display: flex; flex-direction: column; gap: 28px; padding: 16px 0 0;
+    background: none; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .lobby-head, .room h3 { text-align: left; }
+  .lobby-head p { margin-inline: 0; }
+  .lobby h2 { font-size: 1.75rem; line-height: 1.15; }
+  .seats { justify-content: flex-start; gap: 16px 4px; margin-inline: -6px; }
+  .seats li { width: 62px; }
+  .lobby .note { background: var(--surface); }
+  .lobby .start { margin-top: auto; }
+}
 
 /* clue lists */
 .clues {
@@ -784,21 +812,22 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* on-screen keyboard */
 .kbd {
   display: grid;
-  gap: 6px;
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg);
-  border-top: 1px solid var(--border);
+  gap: 8px;
+  padding: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--kbd-tray);
 }
-.kbd-row { display: flex; gap: 5px; justify-content: center; }
+.kbd-row { display: flex; gap: 6px; justify-content: center; }
 .kbd button {
   flex: 1 1 0; max-width: 46px; min-width: 0;
-  height: 46px; border: 0; border-radius: 6px;
-  background: var(--key); color: var(--key-ink);
-  font-size: 1.15rem; font-weight: 500; cursor: pointer;
+  height: 46px; border: 0; border-radius: 7px;
+  background: var(--key); color: var(--key-ink); box-shadow: 0 1px 0 var(--key-base);
+  font-size: 1.3rem; font-weight: 400; line-height: 1; cursor: pointer;
   -webkit-user-select: none; user-select: none;
 }
-.kbd button.wide { max-width: 68px; flex-grow: 1.5; font-size: 0.85rem; }
-.kbd button:active { background: var(--border); }
+.kbd button.wide { max-width: 66px; flex-grow: 1.45; background: var(--key-fn); font-size: 0.8rem; font-weight: 500; }
+.kbd button[data-key="back"] { font-size: 1.1rem; }
+/* A pressed key sinks. */
+.kbd button:active { background: var(--key-press); box-shadow: none; transform: translateY(1px); }
 
 /* menus, sheets, modals, toasts */
 .menu-wrap { position: relative; }
@@ -1014,7 +1043,6 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .board-col { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "banner" "board" "clue"; }
   .board-wrap { place-items: end center; }
   .cluebar { margin: 0 8px 8px; }
-  .kbd { border-top: 0; }
 }
 
 /* Wide screens: the board's column is exactly the board, as large as the
