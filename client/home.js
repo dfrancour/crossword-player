@@ -59,6 +59,56 @@ function isIpuz(file, bytes) {
 }
 
 $('open').addEventListener('click', () => $('file').click());
+
+// ---------- the wordmark ----------
+
+// The wordmark plays like a word on the board: click a square to move the
+// tile there, type over the letters, Backspace and the arrows as on the
+// board. It borrows the keys only while it has focus, keeps nothing, and
+// spelled out again it plays the solve's wave.
+{
+  const mark = document.querySelector('.wordmark');
+  const squares = [...mark.children];
+  const letters = squares.map((s) => s.querySelector('b'));
+  const word = letters.map((b) => b.textContent).join('');
+  let at = 0, waveTimer = null;
+  squares.forEach((s, i) => s.style.setProperty('--d', i));
+  mark.tabIndex = -1;
+  const select = (i) => {
+    at = Math.max(0, Math.min(squares.length - 1, i));
+    squares.forEach((s, j) => s.classList.toggle('sel', j === at));
+  };
+  const put = (ch) => {
+    if (letters[at].textContent === ch) return;
+    letters[at].textContent = ch;
+    if (letters.map((b) => b.textContent).join('') !== word) return;
+    clearTimeout(waveTimer);
+    mark.classList.remove('wave');
+    void mark.offsetWidth;
+    mark.classList.add('wave');
+    waveTimer = setTimeout(() => mark.classList.remove('wave'), squares.length * 45 + 600);
+  };
+  mark.addEventListener('pointerdown', (e) => {
+    const s = e.target.closest('span');
+    if (!s) return;
+    e.preventDefault(); // no text selection; focus by hand
+    select(squares.indexOf(s));
+    mark.focus({ preventScroll: true });
+  });
+  mark.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (/^[a-z0-9]$/i.test(k)) { put(k.toUpperCase()); select(at + 1); }
+    else if (k === 'Backspace') {
+      if (!letters[at].textContent) select(at - 1);
+      put('');
+    } else if (k === 'Delete') put('');
+    else if (k === 'ArrowLeft') select(at - 1);
+    else if (k === 'ArrowRight') select(at + 1);
+    else return;
+    e.preventDefault();
+  });
+}
 $('file').addEventListener('change', () => open($('file').files[0]));
 
 // The whole page takes a dropped file, and only a file: dragging a room's row

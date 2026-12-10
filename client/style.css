@@ -177,8 +177,10 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   padding-top: calc(var(--size) * 0.12);
   background: var(--word);
 }
-.wordmark span:first-child { color: var(--sel-ink); }
-.wordmark span:first-child::before {
+.wordmark:focus { outline: none; }
+.wordmark b { font-weight: inherit; }
+.wordmark span.sel { color: var(--sel-ink); }
+.wordmark span.sel::before {
   content: ""; position: absolute; z-index: -1;
   inset: calc(var(--size) * 0.07);
   background: var(--sel);
@@ -191,7 +193,9 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   font: normal 500 calc(var(--size) * 0.24) / 1 var(--font-grid);
 }
 /* As on the board's selected square, the number sits in on the tile. */
-.wordmark span:first-child i { top: calc(var(--size) * 0.1); left: calc(var(--size) * 0.14); color: var(--sel-ink); }
+.wordmark span.sel i { top: calc(var(--size) * 0.1); left: calc(var(--size) * 0.14); color: var(--sel-ink); }
+/* It plays like the board, for anyone who tries: a pointer over a square. */
+@media (hover: hover) { .wordmark span { cursor: pointer; } }
 .tagline { margin: 0; color: var(--muted); text-align: center; text-wrap: balance; }
 .btn.open { padding: 12px 28px; font-size: 1.05rem; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.12); }
 .home .status { min-height: 1.4em; margin: -8px 0 -24px; color: var(--wrong); text-align: center; max-width: 36ch; }
@@ -1186,6 +1190,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .board.wave .cell:not(.block) .v { animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 28ms); }
   @keyframes glow { 30% { --wash: color-mix(in oklch, var(--accent) 18%, transparent); } }
   @keyframes hop { 30% { translate: 0 -10%; scale: 1.08; } }
+  /* The wordmark spelled out again: the same wave, across its word. */
+  .wordmark.wave span { background-image: linear-gradient(var(--wash), var(--wash)); animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
+  .wordmark.wave b { display: inline-block; animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 45ms); }
 
   /* Someone new: their badge springs in, with a ring in their color. */
   .dot.arrive, .seats li.arrive .dot { animation: pop-in 700ms var(--spring) var(--since, 0ms) both; }
