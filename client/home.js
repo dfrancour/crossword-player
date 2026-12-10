@@ -61,14 +61,19 @@ function isIpuz(file, bytes) {
 $('open').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => open($('file').files[0]));
 
-// The whole page takes a dropped file.
+// The whole page takes a dropped file, and only a file: dragging a room's row
+// (a link) or some text shows nothing and drops nowhere.
 let depth = 0;
 const show = (on) => { $('dropzone').hidden = !on; };
-addEventListener('dragenter', (e) => { e.preventDefault(); depth++; show(true); });
-addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; show(false); } });
-addEventListener('dragover', (e) => e.preventDefault());
+const files = (e) => e.dataTransfer?.types.includes('Files');
+addEventListener('dragenter', (e) => { if (!files(e)) return; e.preventDefault(); depth++; show(true); });
+addEventListener('dragleave', (e) => { if (!files(e)) return; if (--depth <= 0) { depth = 0; show(false); } });
+// Cancelled either way, so the browser never handles a drop itself (Firefox
+// would follow a dropped link); 'none' refuses what isn't a file.
+addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = files(e) ? 'copy' : 'none'; });
 addEventListener('drop', (e) => {
   e.preventDefault();
+  if (!files(e)) return;
   depth = 0;
   show(false);
   open(e.dataTransfer.files[0]);
