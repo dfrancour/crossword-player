@@ -150,6 +150,9 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .foot a:hover { color: var(--ink); }
 .foot img { border-radius: 3px; }
 .hero { display: grid; justify-items: center; gap: 24px; }
+/* The wordmark is the board's cursor: one across word in the word color,
+   hairlines between its squares and the board's frame around them, and the
+   selected square's yellow tile set into its first square. */
 .wordmark {
   --size: clamp(30px, 9.5vw, 64px);
   display: grid;
@@ -158,24 +161,37 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   gap: 1px;
   margin: 0 0 8px;
   padding: 0;
-  background: var(--frame);
+  background: var(--grid-line);
   border: 2px solid var(--frame);
+  border-radius: clamp(4px, calc(var(--size) * 0.14), 7px);
+  overflow: hidden;
   font: 500 calc(var(--size) * 0.56) / 1 var(--font-grid);
   -webkit-user-select: none; user-select: none;
 }
 .has-rooms:not(.has-daily) .wordmark { --size: clamp(28px, 8.5vw, 52px); }
 .wordmark span {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   padding-top: calc(var(--size) * 0.12);
   background: var(--word);
 }
-.wordmark span:first-child { background: var(--sel); }
+.wordmark span:first-child { color: var(--sel-ink); }
+.wordmark span:first-child::before {
+  content: ""; position: absolute; z-index: -1;
+  inset: calc(var(--size) * 0.07);
+  background: var(--sel);
+  border-radius: calc(var(--size) * 0.16);
+  box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
+}
 .wordmark i {
-  position: absolute; top: 2px; left: 3px;
+  position: absolute; top: calc(var(--size) * 0.08); left: calc(var(--size) * 0.12);
+  color: var(--num);
   font: normal 500 calc(var(--size) * 0.24) / 1 var(--font-grid);
 }
+/* As on the board's selected square, the number sits in on the tile. */
+.wordmark span:first-child i { top: calc(var(--size) * 0.1); left: calc(var(--size) * 0.14); color: var(--sel-ink); }
 .tagline { margin: 0; color: var(--muted); text-align: center; text-wrap: balance; }
 .btn.open { padding: 12px 28px; font-size: 1.05rem; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.12); }
 .home .status { min-height: 1.4em; margin: -8px 0 -24px; color: var(--wrong); text-align: center; max-width: 36ch; }
