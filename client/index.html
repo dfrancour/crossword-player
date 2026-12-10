@@ -23,15 +23,17 @@
   <header class="hero">
     <h1 class="wordmark" aria-label="Crossword"><span class="sel"><i>1</i><b>C</b></span><span><b>R</b></span><span><b>O</b></span><span><b>S</b></span><span><b>S</b></span><span><b>W</b></span><span><b>O</b></span><span><b>R</b></span><span><b>D</b></span></h1>
     <p class="tagline" id="tagline">Open a .puz or .ipuz file, share the link, solve it together.</p>
-    <button class="btn primary open" type="button" id="open" title="A .puz or .ipuz file">Open a puzzle</button>
+    <button class="btn primary open" type="button" id="open" title="A .puz or .ipuz file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><span id="open-label">Open a puzzle</span></button>
     <input type="file" id="file" accept=".puz,.ipuz" hidden>
     <p class="status" id="status" role="alert"></p>
   </header>
   <section class="lead" id="lead" hidden></section>
   <section class="shelf" id="recent-shelf" hidden>
-    <h2>Recent puzzles</h2>
+    <div class="shelf-head">
+      <h2>Recent puzzles</h2>
+      <a class="shelf-more" id="all-puzzles" href="/puzzles" hidden><span>All puzzles</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    </div>
     <ul class="rows" id="recent"></ul>
-    <a class="shelf-more" id="all-puzzles" href="/puzzles" hidden>All puzzles</a>
   </section>
   <section class="shelf" id="games-shelf" hidden>
     <h2>Your puzzles</h2>

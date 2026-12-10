@@ -87,7 +87,7 @@ async function scrambled({ letters, calm }) {
   }
   // Text on its own in its element only, and put back only if nothing else
   // has changed it meanwhile (a button that says Opening…, a row redrawn).
-  const texts = visible('.tagline, .btn.open, .lead-day, .lead .row-title, .shelf h2, .row-title, .shelf-more')
+  const texts = visible('.tagline, #open-label, .lead-day, .lead .row-title, .shelf h2, .row-title, .shelf-more span')
     .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE)
     .map((el) => ({ node: el.firstChild, text: el.firstChild.data, shown: el.firstChild.data }));
   const start = performance.now();
@@ -307,7 +307,7 @@ async function clockwise({ mark, letters, calm }) {
 // AVALANCHE: the page comes loose. Everything on screen slides to the
 // bottom in a heap, sits there a moment, and climbs back.
 async function avalanche({ calm }) {
-  const blocks = visible('.hero > *, .lead, .shelf > h2, .rows > li, .shelf-more, .foot')
+  const blocks = visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .foot')
     .filter((el) => !el.hidden && el.offsetHeight)
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .sort((a, b) => b.r.bottom - a.r.bottom); // the lowest lands first, at the bottom of the heap

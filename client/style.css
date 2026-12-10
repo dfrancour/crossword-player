@@ -45,8 +45,15 @@
   --kbd-tray: oklch(94.5% 0.008 220);
   --key: #ffffff; --key-fn: oklch(87% 0.012 220); --key-press: oklch(85% 0.012 220);
   --key-ink: oklch(18% 0.008 220); --key-base: oklch(18% 0.008 220 / 0.2);
+  /* Elevation: resting cards (the clue panel, lists), raised ones (the
+     lobby, today's puzzle), and --shadow for what floats over the page
+     (menus, sheets, dialogs). The main button glows in the accent. */
+  --elev-1: 0 1px 2px oklch(18% 0.008 220 / 0.04), 0 10px 30px -14px oklch(18% 0.008 220 / 0.18);
+  --elev-2: inset 0 1px 0 oklch(100% 0 0 / 0.05), 0 1px 2px oklch(18% 0.008 220 / 0.05), 0 24px 48px -24px oklch(18% 0.008 220 / 0.28);
+  --glow: 0 6px 18px -8px color-mix(in oklch, var(--accent) 70%, transparent);
   --shadow: 0 1px 2px oklch(18% 0.008 220 / 0.06), 0 8px 28px oklch(18% 0.008 220 / 0.12);
-  --radius: 8px;
+  /* Corners: controls, then cards and big buttons, panels, the lobby card; and pills. */
+  --radius: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 20px; --pill: 999px;
   --w: 15; --h: 15; /* the puzzle's shape, set by client/game.js */
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-grid: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -210,7 +217,9 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 /* A full word that isn't one. */
 .wordmark.miss b { color: var(--wrong); }
 .tagline { margin: 0; color: var(--muted); text-align: center; text-wrap: balance; }
-.btn.open { padding: 12px 28px; font-size: 1.05rem; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.12); }
+.btn.open { display: inline-flex; align-items: center; gap: 8px; padding: 12px 26px 12px 22px; font-size: 1.05rem; border-radius: var(--radius-md); }
+.btn.open.primary { box-shadow: var(--glow); }
+.btn.open .icon { stroke-width: 2.25; }
 .home .status { min-height: 1.4em; margin: -8px 0 -24px; color: var(--wrong); text-align: center; max-width: 36ch; }
 .dropzone {
   position: fixed; inset: 12px; z-index: 10;
@@ -227,6 +236,8 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   margin: 0; padding: 0 4px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
 }
+/* A shelf's heading, and on its right where to see more. */
+.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; }
 /* A room's progress and clock, then who's there: in rows and under today's puzzle. */
@@ -235,7 +246,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .room-meta span:last-child { color: var(--muted); font-weight: 500; }
-.bar { flex: 1; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.bar { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in oklch, var(--border) 65%, transparent); overflow: hidden; }
 .bar span { display: block; height: 100%; width: calc(var(--p) * 100%); border-radius: inherit; background: var(--accent); }
 .room-status { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-status.live { color: var(--ink); }
@@ -245,11 +256,18 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 }
 .room-status i:last-of-type { margin-right: 7px; }
 
-.rows { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.row + .row { border-top: 1px solid var(--border); }
+/* A card of rows, like the clue panel: each row lights up as a rounded
+   tile set in from the card's edge, and the rules between rows step aside
+   for it. */
+.rows { padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--elev-1); }
+.row + .row::before {
+  content: ""; position: absolute; top: 0; left: 8px; right: 8px; height: 1px;
+  background: var(--border); transition: opacity 150ms;
+}
+.row:hover::before, .row:hover + .row::before { opacity: 0; }
 .row-link {
   display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center;
-  padding: 10px 48px 10px 12px; color: inherit; text-decoration: none;
+  padding: 8px 44px 8px 8px; border-radius: var(--radius-md); color: inherit; text-decoration: none;
   transition: background-color 150ms;
 }
 a.row-link:hover { background: var(--hover); }
@@ -259,20 +277,27 @@ a.row-link:hover { background: var(--hover); }
 .row-detail { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .thumb-box { width: 48px; height: 48px; }
 
-.thumb-box { width: 88px; height: 88px; display: grid; place-items: center; }
-.thumb { width: 100%; height: 100%; display: block; }
-.thumb .bg { fill: var(--block); }
+/* A grid's picture drawn as the board is: hairlines between the squares,
+   black squares as solid shapes, and the frame around them, rounded off.
+   client/rows.mjs sizes it to the grid's shape. */
+.thumb-box { --frame-w: 1px; width: 88px; height: 88px; display: grid; place-items: center; }
+.thumb { display: block; border-radius: 3px; box-shadow: 0 0 0 var(--frame-w) var(--frame); }
+.thumb.wide { width: calc(100% - 2 * var(--frame-w)); }
+.thumb.tall { height: calc(100% - 2 * var(--frame-w)); }
+.thumb .bg { fill: var(--grid-line); }
 .thumb rect { fill: var(--thumb-cell, var(--cell)); }
+.thumb rect.b { fill: var(--block); }
 .thumb rect.f { fill: color-mix(in srgb, var(--accent) 45%, var(--thumb-cell, var(--cell))); }
 
 .forget {
   position: absolute; top: 8px; right: 8px;
   width: 28px; height: 28px; border: 0; border-radius: 50%;
   display: grid; place-items: center;
-  background: transparent; color: var(--muted); font-size: 1.15rem; line-height: 1;
+  padding: 0; background: transparent; color: var(--muted);
   cursor: pointer; opacity: 0; transition: opacity 150ms, background-color 150ms;
 }
-.row .forget { top: 50%; right: 10px; transform: translateY(-50%); }
+.row .forget { top: 50%; right: 6px; transform: translateY(-50%); }
+.forget .icon { width: 16px; height: 16px; }
 .forget:hover { background: var(--hover); color: var(--ink); }
 .row:hover .forget, .forget:focus-visible { opacity: 1; }
 @media (hover: none) { .forget { opacity: 1; } }
@@ -287,8 +312,16 @@ a.row-link:hover { background: var(--hover); }
 .has-daily .home { gap: 32px; padding-top: calc(clamp(20px, 5vw, 72px) + env(safe-area-inset-top, 0px)); }
 .has-daily .hero, .has-daily .lead, .has-daily .shelf { width: min(640px, 100%); }
 .has-daily .hero { grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: 12px 16px; }
-.has-daily .wordmark { --size: clamp(18px, 5vw, 38px); margin: 0; }
-.has-daily .btn.open#open { padding: 8px 14px; font-size: 0.9rem; box-shadow: none; }
+.has-daily .hero { --mark: clamp(18px, 5vw, 38px); }
+.has-daily .wordmark { --size: var(--mark); margin: 0; }
+/* Uploading is a pill beside the wordmark, as the timer is in the
+   player's bar, and as tall as the wordmark where that's a fair target. */
+.has-daily .btn.open#open {
+  height: max(36px, calc(var(--mark) + 4px)); padding: 0 16px 0 13px; gap: 7px;
+  border: 0; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 0.92rem; font-weight: 500;
+}
+.has-daily .btn.open#open .icon { width: 16px; height: 16px; color: var(--muted); stroke-width: 2.25; }
 .has-daily .home .status { grid-column: 1 / -1; margin: 0; text-align: left; max-width: none; }
 .has-daily .home .status:empty { display: none; }
 .daily-pending .home > * { visibility: hidden; transition: none; }
@@ -296,17 +329,20 @@ a.row-link:hover { background: var(--hover); }
 
 /* Today's puzzle: its row (client/rows.mjs), larger, and the whole card
    presses. Play is a button's shape, not a button. */
-.lead { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.lead { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--elev-2); overflow: hidden; }
 .lead[hidden] { display: none; }
-.lead .row-link { display: flex; align-items: center; gap: 18px; padding: 18px 18px 18px 20px; }
+.lead .row-link { display: flex; align-items: center; gap: 18px; padding: 18px 18px 18px 20px; border-radius: 0; }
+.lead .thumb-box { --frame-w: 1.5px; }
+.lead .thumb { border-radius: 5px; }
 .lead .row-body { flex: 1; display: grid; gap: 2px; }
 .lead-day { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .lead .row-title { font-size: 1.3rem; line-height: 1.25; white-space: normal; text-wrap: pretty; }
 .lead .row-detail, .lead .room-status { font-size: 0.88rem; white-space: normal; text-wrap: pretty; }
 .lead .room-meta { margin-top: 10px; }
 .lead .row-state {
-  flex: none; padding: 10px 22px; border: 1px solid var(--accent); border-radius: var(--radius);
+  flex: none; padding: 11px 24px; border: 1px solid var(--accent); border-radius: var(--radius-md);
   background: var(--accent); color: var(--accent-ink); font-size: 1rem; text-align: center;
+  box-shadow: var(--glow);
   transition: background-color 150ms, border-color 150ms;
 }
 .lead .row-link:hover .row-state { background: var(--accent-hover); border-color: var(--accent-hover); }
@@ -315,29 +351,38 @@ a.row-link:hover { background: var(--hover); }
   .lead .row-link { flex-wrap: wrap; padding: 16px; gap: 14px; }
   .lead .thumb-box { width: 64px; height: 64px; }
   .lead .row-state { flex-basis: 100%; }
-  .has-daily .btn.open#open { padding: 7px 12px; font-size: 0.85rem; }
+  .has-daily .btn.open#open { padding: 0 13px 0 11px; gap: 6px; font-size: 0.86rem; }
+}
+/* Too narrow for its name beside the wordmark: the icon alone, as in the player's bar. */
+@media (max-width: 359px) {
+  .has-daily .btn.open#open { position: relative; width: 36px; padding: 0; justify-content: center; }
+  .has-daily #open-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* A day's puzzle not played yet: the whole row is the button. Opening…
    stands where a room row's × would. */
-button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 16px; }
+button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 12px; }
 button.row-link:hover { background: var(--hover); }
 /* Under today's puzzle, end each Opening… where the text of the lead's Play
-   ends (the lead's 18px padding, then 1px border and 22px padding), not at
-   the edge. Narrower, the lead's Play is its full width. */
-@media (min-width: 480px) { .has-daily .row button.row-link { padding-right: 41px; } }
+   ends (the lead's 18px padding, then Play's 1px border and 24px padding),
+   less the list's 4px padding: not at the edge. Narrower, the lead's Play is
+   its full width. */
+@media (min-width: 480px) { .has-daily .row button.row-link { padding-right: 39px; } }
 .row-state { font-size: 0.85rem; font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
-.shelf-more { justify-self: start; padding: 4px; color: var(--accent); font-weight: 600; font-size: 0.9rem; text-decoration: none; }
-.shelf-more:hover { text-decoration: underline; }
-.shelf-more::after { content: " →"; }
+.shelf-more {
+  display: inline-flex; align-items: center; gap: 2px;
+  margin: -8px -6px -8px 0; padding: 6px 6px 6px 10px; border-radius: var(--pill);
+  color: var(--muted); font-size: 0.88rem; font-weight: 500; text-decoration: none; white-space: nowrap;
+  transition: background-color 150ms, color 150ms;
+}
+.shelf-more:hover { background: var(--hover); color: var(--ink); }
+.shelf-more .icon { width: 16px; height: 16px; stroke-width: 2.25; }
 
-/* The archive: every puzzle, by month. */
+/* The archive: every puzzle, by month, under the player's bar. */
+.topbar.archive-bar { position: sticky; top: 0; z-index: 5; padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.archive-bar h1 { margin: 0; }
 .archive { width: min(672px, 100%); margin-inline: auto; display: grid; gap: 28px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
-.archive-head { display: flex; align-items: center; gap: 8px; }
-.archive-head a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; padding: 4px; }
-.archive-head a:hover { color: var(--ink); }
-.archive-head h1 { margin: 0; font-size: 1.5rem; }
 .archive .status { margin: 0; color: var(--muted); }
 .months { display: grid; gap: 28px; }
 .months .shelf { width: 100%; }
@@ -481,7 +526,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   align-items: center;
   height: var(--clue-h);
   margin: 0 8px; padding: 0 2px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--word) 60%, var(--surface));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 22%, transparent), 0 6px 18px -10px oklch(18% 0.008 220 / 0.3);
 }
@@ -773,8 +818,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   width: min(440px, 100%);
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px;
   padding: 36px 32px 32px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.05), 0 1px 2px oklch(18% 0.008 220 / 0.05), 0 24px 48px -24px oklch(18% 0.008 220 / 0.28);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
+  box-shadow: var(--elev-2);
 }
 .lobby h2 { margin: 0 0 10px; font-size: 1.55rem; letter-spacing: -0.02em; text-wrap: balance; }
 .lobby h3 {
@@ -788,7 +833,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* Copy and, where the browser can, share the invite side by side. */
 .invite-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .invite-actions .btn {
-  padding: 11px 14px; border-color: transparent; border-radius: 10px;
+  padding: 11px 14px; border-color: transparent; border-radius: var(--radius-md);
   background: color-mix(in oklab, var(--accent) 12%, var(--surface)); font-weight: 600; color: var(--accent);
 }
 .invite-actions .btn:hover { background: color-mix(in oklab, var(--accent) 18%, var(--surface)); }
@@ -831,8 +876,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .lobby .note { padding: 14px 16px 16px; background: var(--bg); border-radius: 10px; }
 .lobby .note p { color: var(--ink); }
 .lobby .start {
-  padding: 14px 20px; font-size: 1.05rem; border-radius: 12px;
-  box-shadow: 0 6px 18px -8px color-mix(in oklch, var(--accent) 70%, transparent);
+  padding: 14px 20px; font-size: 1.05rem; border-radius: var(--radius-md);
+  box-shadow: var(--glow);
 }
 /* Phones: no card, the seats in one row, and Start at the bottom, by the thumb. */
 @media (max-width: 559px) {
@@ -964,7 +1009,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .sheet {
   position: fixed; z-index: 40; top: 8px; right: 8px; bottom: 8px;
   width: min(380px, calc(100% - 16px));
-  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
   overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -1025,7 +1070,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .modal {
   position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(420px, calc(100% - 32px));
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
   padding: 24px;
   display: grid; gap: 14px;
 }
@@ -1156,8 +1201,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .paused { inset: var(--clue-gap) 0 0; }
   .main > .clues {
     display: grid; padding: 0; gap: 0;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-    box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.04), 0 10px 30px -14px oklch(18% 0.008 220 / 0.18);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    box-shadow: var(--elev-1);
     overflow: hidden;
   }
   .main > .clues > section:not(.note) + section { border-left: 1px solid var(--border); }
@@ -1251,6 +1296,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   [data-phase="playing"] .board { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }
   .lobby-card { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Home: today's puzzle and the shelves settle in, once the page shows. */
+  body:not(.daily-pending) .home > :is(.lead, .shelf) { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  body:not(.daily-pending) .home > .shelf { animation-delay: 60ms; }
+  body:not(.daily-pending) .home > .shelf + .shelf { animation-delay: 120ms; }
   @keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
   .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   .seats li.open .dot { animation: breathe 2.4s ease-in-out infinite; }

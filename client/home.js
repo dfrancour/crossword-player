@@ -14,15 +14,16 @@ applyTheme();
 
 // ---------- opening a puzzle ----------
 
-// While a puzzle is opening, every way to open one waits.
+// While a puzzle is opening, every way to open one waits; label, the
+// upload button's or a row's, says so.
 let opening = false;
-function busy(on, btn = $('open')) {
+function busy(on, label = $('open-label')) {
   opening = on;
   $('open').disabled = on;
   for (const b of document.querySelectorAll('button.row-link')) b.toggleAttribute('aria-disabled', on);
   if (on) {
-    btn.dataset.label = btn.textContent;
-    btn.textContent = 'Opening…';
+    label.dataset.label = label.textContent;
+    label.textContent = 'Opening…';
   } else {
     for (const b of document.querySelectorAll('[data-label]')) { b.textContent = b.dataset.label; delete b.dataset.label; }
   }
@@ -232,7 +233,7 @@ function renderDaily() {
   $('lead').hidden = !lead;
   $('recent-shelf').hidden = !recent.length;
   $('open').classList.toggle('primary', !lead);
-  if (!opening) $('open').textContent = lead ? 'Upload a puzzle' : 'Open a puzzle';
+  if (!opening) $('open-label').textContent = lead ? 'Upload a puzzle' : 'Open a puzzle';
   $('tagline').hidden = !!lead;
   if (!lead) return;
 

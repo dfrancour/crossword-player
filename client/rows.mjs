@@ -125,7 +125,7 @@ export function roomRow(r, today, forgot) {
     picture: thumb(r),
     href: r.gone ? null : `/r/${r.id}`,
   })]);
-  const b = el('button', 'forget', '×');
+  const b = el('button', 'forget', icon('M18 6 6 18M6 6l12 12'));
   b.type = 'button';
   b.title = 'Remove from this list';
   b.setAttribute('aria-label', `Remove ${r.title} from this list`);
@@ -156,10 +156,12 @@ function link({ title, line, room, picture, href, open, say }) {
 }
 
 // A small picture of a grid ({ w, h, grid } as a room's summary gives it):
-// blocks, empty squares and filled squares.
+// blocks, empty squares and filled squares. Drawn as the board is: the
+// hairlines show between squares, and blocks cover them, so runs of blocks
+// are solid shapes. Sized by its longer side to the box it's in.
 export function thumb(r) {
   const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'thumb');
+  svg.setAttribute('class', `thumb ${r.w >= r.h ? 'wide' : 'tall'}`);
   svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
   svg.setAttribute('aria-hidden', 'true');
   const rect = (x, y, w, h, cls) => {
@@ -171,9 +173,23 @@ export function thumb(r) {
   rect(0, 0, r.w, r.h, 'bg');
   const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
   for (let i = 0; i < grid.length; i++) {
-    if (grid[i] !== BLOCK) rect((i % r.w) + 0.05, Math.floor(i / r.w) + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
+    const x = i % r.w, y = Math.floor(i / r.w);
+    if (grid[i] === BLOCK) rect(x, y, 1, 1, 'b');
+    else rect(x + 0.05, y + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
   }
   return el('div', 'thumb-box', [svg]);
+}
+
+// A line icon, as the player's are.
+function icon(d) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
 }
 
 // ---------- formatting ----------

@@ -15,7 +15,8 @@
   --sel-ink: oklch(19% 0.01 70); --num: oklch(19% 0.01 70);
   --accent: oklch(19% 0.01 70); --accent-hover: oklch(32% 0.01 70); --accent-ink: oklch(95.5% 0.018 88);
   --wrong: oklch(45% 0.15 28);
-  --shadow: none; --radius: 0;
+  --shadow: none; --elev-1: none; --elev-2: none; --glow: none;
+  --radius: 0; --radius-md: 0; --radius-lg: 0; --radius-xl: 0; --pill: 0;
   --font-ui: Georgia, "Times New Roman", Times, serif;
   --font-grid: Georgia, "Times New Roman", Times, serif;
   color-scheme: light;
@@ -28,11 +29,15 @@
 [data-egg="newspaper"] .wordmark { border-radius: 0; font-weight: 700; }
 [data-egg="newspaper"] .wordmark span.sel::before { inset: 0; border-radius: 0; box-shadow: none; }
 [data-egg="newspaper"] :is(.lead, .rows, .btn, .lead .row-state) { border-radius: 0; box-shadow: none; }
+[data-egg="newspaper"] .thumb { border-radius: 0; }
 [data-egg="newspaper"] .lead { border: 1px solid var(--ink); }
 [data-egg="newspaper"] .shelf h2 {
   padding-top: 6px; border-top: 1px solid var(--ink);
   font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.12em; color: var(--ink);
 }
+/* Over a heading with a link beside it, the rule runs across both. */
+[data-egg="newspaper"] .shelf-head { padding-top: 6px; border-top: 1px solid var(--ink); }
+[data-egg="newspaper"] .shelf-head h2 { padding-top: 0; border-top: 0; }
 [data-egg="newspaper"] .lead-day { font-style: italic; letter-spacing: 0.04em; text-transform: none; font-variant: small-caps; }
 [data-egg="newspaper"] :is(.row-title, .lead .row-title) { font-weight: 700; }
 /* Halftone: the puzzles printed through a screen of dots. */
