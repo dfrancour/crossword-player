@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, paint, playerColor, saveRoom, store } from './common.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import * as nav from './nav.mjs';
@@ -26,6 +26,7 @@ let numAt = null;             // numAt[y][x] -> clue number or ''
 let cellEls = [];             // cellEls[y][x] -> { el, n, v }
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
 let flagEls = new Map();      // player -> badge riding on their cursor
+let wordEls = new Map();      // player -> outline around the word they're in
 
 let snap = null;              // last server snapshot
 let cells = null;             // snapshot + pending local edits
@@ -708,11 +709,8 @@ function render() {
   for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(`${x},${y}`);
 
   const peerCell = new Map();
-  const peerWord = new Map();
   for (const p of snap?.players ?? []) {
     if (p.you || !p.cursor) continue;
-    const pw = wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
-    for (const [x, y] of pw?.cells ?? []) peerWord.set(`${x},${y}`, p.color);
     peerCell.set(`${p.cursor.x},${p.cursor.y}`, p.color);
   }
 
@@ -724,17 +722,16 @@ function render() {
     const isCur = x === cur.x && y === cur.y;
     if (v.textContent !== c.v) v.textContent = c.v;
     v.classList.toggle('rebus', c.v.length > 1);
-    v.style.color = settings.colors && c.by && c.o !== 'revealed' ? c.by : '';
+    v.style.color = settings.colors && c.by && c.o !== 'revealed' ? playerColor(c.by) : '';
     el.classList.toggle('sel', isCur);
     el.classList.toggle('word', inWord.has(key) && !isCur);
     el.classList.toggle('linked', linked.has(key));
     el.classList.toggle('wrong', c.chk === 'wrong');
     el.classList.toggle('right', c.chk === 'right');
     el.classList.toggle('revealed', c.o === 'revealed');
-    const pw = peerWord.get(key), pc = peerCell.get(key);
-    el.classList.toggle('peer-word', !!pw);
+    const pc = peerCell.get(key);
     el.classList.toggle('peer-cell', !!pc);
-    if (pw || pc) el.style.setProperty('--pc', pc || pw);
+    if (pc) paint(el, pc);
   }
 
   renderFlags();
@@ -854,7 +851,7 @@ function renderPlayers() {
     const d = badge('span', p);
     d.className = 'dot';
     d.dataset.peer = p.peer;
-    d.style.setProperty('--pc', p.color);
+    paint(d, p.color);
     d.textContent = initials(p.name);
     if (p.voice) { d.append(voiceMark(p)); d.title += voiceLabel(p); }
     if (p.you) d.setAttribute('aria-label', d.title);
@@ -873,7 +870,7 @@ function renderPlayers() {
     }
     const i = document.createElement('i');
     i.dataset.peer = p.peer;
-    i.style.setProperty('--pc', p.color);
+    paint(i, p.color);
     s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
     if (p.voice) {
       const m = voiceMark(p);
@@ -890,7 +887,7 @@ function renderPlayers() {
   for (const p of away) {
     const d = document.createElement('span');
     d.className = 'dot away';
-    d.style.setProperty('--pc', p.color);
+    paint(d, p.color);
     d.textContent = initials(p.name);
     d.title = `${p.name} (not here)`;
     dots.append(d);
@@ -898,7 +895,7 @@ function renderPlayers() {
     s.className = 'away';
     s.title = d.title;
     const i = document.createElement('i');
-    i.style.setProperty('--pc', p.color);
+    paint(i, p.color);
     s.append(i, document.createTextNode(p.name));
     who.append(s);
   }
@@ -922,7 +919,7 @@ function renderSeats() {
     name.className = 'name';
     if (p) {
       d.dataset.peer = p.peer;
-      d.style.setProperty('--pc', p.color);
+      paint(d, p.color);
       d.textContent = initials(p.name);
       if (p.voice) d.append(voiceMark(p));
       name.textContent = p.name;
@@ -1060,38 +1057,63 @@ function renderSpeaking() {
   $('voice-btn').classList.toggle('live', voice.on && voice.speaking());
 }
 
-// Each other player's initials ride along with their cursor. Kept per player,
-// so a badge glides from square to square instead of being redrawn. Colors
-// alone aren't unique: a returning player keeps theirs even if it's been
-// handed out since.
+// Each other player's initials ride along with their cursor, and an outline
+// in their color goes around their word: fill is kept for the player's own
+// word, so another's never reads as theirs, and shows on top of it. Both are
+// kept per player, so they glide instead of being redrawn. Colors alone
+// aren't unique: a returning player keeps theirs even if it's been handed
+// out since.
 function renderFlags() {
   const live = new Set();
-  const stacked = new Map();    // square -> badges already on it
+  const onSquare = new Map();   // square -> badges already on it
+  const onWord = new Map();     // word -> outlines already around it
   for (const p of snap?.players ?? []) {
     if (p.you || !p.cursor) continue;
     const id = `${p.color} ${p.name}`;
+    live.add(id);
     const key = `${p.cursor.x},${p.cursor.y}`;
-    const k = stacked.get(key) ?? 0;
-    stacked.set(key, k + 1);
-    let el = flagEls.get(id);
-    if (!el) {
-      el = document.createElement('span');
-      el.className = 'flag';
-      el.setAttribute('aria-hidden', 'true');
-      $('board').append(el);
-      flagEls.set(id, el);
-    }
+    const k = onSquare.get(key) ?? 0;
+    onSquare.set(key, k + 1);
+    const el = riding(flagEls, id, 'flag');
     const text = initials(p.name);
     if (el.textContent !== text) el.textContent = text;
-    el.style.setProperty('--pc', p.color);
+    paint(el, p.color);
     el.style.setProperty('--x', p.cursor.x);
     el.style.setProperty('--y', p.cursor.y);
     el.style.setProperty('--k', k);
-    live.add(id);
+
+    const w = wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
+    const box = riding(wordEls, id, 'pword');
+    box.hidden = !w;
+    if (!w) continue;
+    const [x0, y0] = w.cells[0];
+    const [x1, y1] = w.cells[w.cells.length - 1];
+    const j = onWord.get(w) ?? 0;
+    onWord.set(w, j + 1);
+    paint(box, p.color);
+    box.style.setProperty('--x', x0);
+    box.style.setProperty('--y', y0);
+    box.style.setProperty('--cols', x1 - x0 + 1);
+    box.style.setProperty('--rows', y1 - y0 + 1);
+    box.style.setProperty('--k', j);
   }
-  for (const [id, el] of flagEls) {
-    if (!live.has(id)) { el.remove(); flagEls.delete(id); }
+  for (const els of [flagEls, wordEls]) {
+    for (const [id, el] of els) {
+      if (!live.has(id)) { el.remove(); els.delete(id); }
+    }
   }
+}
+
+function riding(els, id, className) {
+  let el = els.get(id);
+  if (!el) {
+    el = document.createElement('span');
+    el.className = className;
+    el.setAttribute('aria-hidden', 'true');
+    $('board').append(el);
+    els.set(id, el);
+  }
+  return el;
 }
 
 // The box grows away from the nearer edge of the grid, and its hint goes
@@ -1147,7 +1169,7 @@ function addChat(m, live) {
   const div = document.createElement('div');
   div.className = 'm';
   const b = document.createElement('b');
-  b.style.setProperty('--pc', m.color || 'inherit');
+  paint(b, m.color || 'inherit');
   b.textContent = m.name;
   const t = document.createElement('time');
   t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1280,7 +1302,7 @@ function scoreRow(name, color, n, total, you) {
   const d = document.createElement('span');
   d.className = 'dot';
   if (color) {
-    li.style.setProperty('--pc', color);
+    paint(li, color);
     d.textContent = initials(name);
   } else {
     li.className = 'revealed';
@@ -1327,7 +1349,7 @@ function burst(colors) {
     const piece = document.createElement('i');
     const angle = Math.random() * Math.PI * 2;
     const dist = 80 + Math.random() * 140;
-    piece.style.setProperty('--pc', colors[i % colors.length]);
+    paint(piece, colors[i % colors.length]);
     piece.style.setProperty('--x', `${Math.cos(angle) * dist}px`);
     piece.style.setProperty('--y', `${Math.sin(angle) * dist * 0.7 + 60}px`);
     piece.style.setProperty('--r', `${Math.round(Math.random() * 720 - 360)}deg`);

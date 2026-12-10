@@ -4,7 +4,7 @@
 // there while it's unfinished, the time once it's solved. A daily puzzle
 // without a room is a button to open one; on the lead it says Play.
 
-import { fmtTime, forgetRoom, progress, rooms, saveRoom } from './common.mjs';
+import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
 import { dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
@@ -48,7 +48,7 @@ export function roomStatus(r) {
     status.classList.add('live');
     for (const p of players) {
       const dot = el('i');
-      dot.style.setProperty('--pc', p.color);
+      paint(dot, p.color);
       status.append(dot);
     }
     status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`);

@@ -20,6 +20,11 @@
   --wrong: oklch(55% 0.19 25);
   --right: oklch(45% 0.18 310);
   --overlay: oklch(18% 0.008 220 / 0.45);
+  /* Players, in core/room.mjs's order. Away from the purple and yellow of
+     the player's own word and square; lightness tells the near hues apart. */
+  --p0: oklch(52% 0.17 255); --p1: oklch(60% 0.18 50); --p2: oklch(48% 0.12 155); --p3: oklch(52% 0.19 0);
+  --p4: oklch(54% 0.1 205); --p5: oklch(42% 0.09 58); --p6: oklch(62% 0.17 122); --p7: oklch(36% 0.12 265);
+  --player-ink: #ffffff; --p6-ink: oklch(22% 0.05 122);
   --key: oklch(93% 0.01 220);
   --key-ink: oklch(18% 0.008 220);
   --shadow: 0 1px 2px oklch(18% 0.008 220 / 0.06), 0 8px 28px oklch(18% 0.008 220 / 0.12);
@@ -40,6 +45,9 @@
     --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
     --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
     --overlay: oklch(5% 0 0 / 0.6); --key: oklch(30% 0.012 220); --key-ink: oklch(95% 0.008 220);
+    --p0: oklch(74% 0.13 255); --p1: oklch(82% 0.12 50); --p2: oklch(74% 0.15 155); --p3: oklch(72% 0.15 0);
+    --p4: oklch(86% 0.1 205); --p5: oklch(66% 0.08 58); --p6: oklch(90% 0.17 122); --p7: oklch(62% 0.12 265);
+    --player-ink: oklch(18% 0.008 220);
     --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
     color-scheme: dark;
   }
@@ -52,6 +60,9 @@
   --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
   --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310);
   --overlay: oklch(5% 0 0 / 0.6); --key: oklch(30% 0.012 220); --key-ink: oklch(95% 0.008 220);
+  --p0: oklch(74% 0.13 255); --p1: oklch(82% 0.12 50); --p2: oklch(74% 0.15 155); --p3: oklch(72% 0.15 0);
+  --p4: oklch(86% 0.1 205); --p5: oklch(66% 0.08 58); --p6: oklch(90% 0.17 122); --p7: oklch(62% 0.12 265);
+  --player-ink: oklch(18% 0.008 220);
   --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
   color-scheme: dark;
 }
@@ -336,7 +347,7 @@ button.row-link:hover { background: var(--hover); }
 .players .dot { box-shadow: 0 0 0 2px var(--surface); }
 .players .dot + .dot { margin-left: -5px; }
 /* Someone who has been here and isn't now. */
-.dot.away { background: color-mix(in oklch, var(--pc, var(--muted)) 35%, var(--surface)); }
+.dot.away { background: color-mix(in oklch, var(--pc, var(--muted)) 35%, var(--surface)); color: var(--muted); }
 .invite {
   display: grid; place-items: center;
   width: 24px; height: 24px; margin-left: 3px; padding: 0;
@@ -349,7 +360,7 @@ button.row-link:hover { background: var(--hover); }
 .dot {
   width: 24px; height: 24px; border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 0.7rem; font-weight: 700; color: #fff;
+  font-size: 0.7rem; font-weight: 700; color: var(--pc-ink, #fff);
   background: var(--pc, var(--muted));
 }
 /* The player's own badge changes their name. */
@@ -449,12 +460,26 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* Puzzle colors are chosen for white squares; soften them in dark mode. */
 .cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
 .cell.linked { background: var(--linked); }
-.cell.peer-word { background: color-mix(in srgb, var(--pc) 16%, var(--cell)); }
 .cell.word { background: var(--word); }
 .cell.sel { background: var(--sel); }
 .cell.peer-cell::after {
   content: ""; position: absolute; inset: 0;
   box-shadow: inset 0 0 0 calc(100cqw / var(--w) * 0.08) var(--pc);
+  pointer-events: none;
+}
+/* Another player's word: an outline over the squares and the lines around
+   them, so it shows on top of the player's own filled word. A second player
+   in the same word draws inside the first. */
+.pword {
+  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --t: clamp(2px, var(--sq) * 0.07, 3px);
+  --in: calc(var(--k) * (var(--t) + 1px) - 1px);
+  position: absolute;
+  left: calc(var(--x) * (var(--sq) + 1px) + var(--in));
+  top: calc(var(--y) * (var(--sq) + 1px) + var(--in));
+  width: calc(var(--cols) * (var(--sq) + 1px) - 1px - 2 * var(--in));
+  height: calc(var(--rows) * (var(--sq) + 1px) - 1px - 2 * var(--in));
+  border: var(--t) solid var(--pc); border-radius: 3px;
   pointer-events: none;
 }
 /* Another player's initials, pinned to the bottom-right corner of the square
@@ -468,7 +493,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   top: min(calc((var(--y) + 1) * (var(--sq) + 1px) - var(--size) * 0.55), calc(var(--h) * (var(--sq) + 1px) - var(--size) + 3px));
   width: var(--size); height: var(--size); border-radius: 50%;
   display: grid; place-items: center;
-  background: var(--pc); color: #fff;
+  background: var(--pc); color: var(--pc-ink);
   font: 700 calc(var(--size) * 0.44) / 1 var(--font-ui);
   letter-spacing: -0.02em;
   box-shadow: 0 0 0 1.5px var(--cell), 0 1px 4px oklch(18% 0.008 220 / 0.35);
@@ -909,6 +934,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
     100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); }
   }
   .flag { transition: left 140ms ease-out, top 140ms ease-out; animation: pop 180ms ease-out; }
+  .pword { transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out; }
   .rebus-box::after { animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }

@@ -12,7 +12,10 @@ import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
 
 export const MAX_PLAYERS = 8;
-const COLORS = ['#2f6fdb', '#d9480f', '#2b8a3e', '#ae3ec9', '#c2255c', '#0c8599', '#8a5a00', '#495057'];
+// Blue, orange, green, rose, teal, brown, lime, navy. No purple or yellow:
+// those mark a player's own word and square. A color is the player's id on
+// the wire; client/style.css draws it (--p0…--p7), lighter in dark mode.
+export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh

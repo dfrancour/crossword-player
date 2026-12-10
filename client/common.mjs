@@ -1,7 +1,8 @@
 // Shared by the home page and the player: what this browser remembers, the
-// theme, and time formatting.
+// theme, time formatting and players' colors.
 
 import { BLOCK, FILLED } from '../core/grid.mjs';
+import { COLORS } from '../core/room.mjs';
 
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -55,4 +56,19 @@ export function saveRoom(id, fields) {
 
 export function forgetRoom(id) {
   store.set('rooms', rooms().filter((r) => r.id !== id));
+}
+
+// A player's color as CSS: its theme's version from style.css. Anything not
+// in the palette (an older room's chat) is drawn as given.
+export function playerColor(color) {
+  const i = COLORS.indexOf(color);
+  return i < 0 ? color : `var(--p${i})`;
+}
+
+// Colors an element and what's inside it for a player: --pc, and --pc-ink
+// for initials on it.
+export function paint(el, color) {
+  const i = COLORS.indexOf(color);
+  el.style.setProperty('--pc', playerColor(color));
+  el.style.setProperty('--pc-ink', i < 0 ? 'var(--player-ink)' : `var(--p${i}-ink, var(--player-ink))`);
 }
