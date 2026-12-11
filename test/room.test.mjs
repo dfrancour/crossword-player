@@ -253,7 +253,7 @@ test('whoever fixes a full but wrong grid finds it, after a reload too', () => {
   type(room, a, ALL.slice(0, 4), 1);
   now += 4000;
   type(room, b, ALL.slice(4).map(([x, y, v]) => [x, y, x === 2 && y === 2 ? 'Z' : v]), 1);
-  assert.equal(room.tally.stuckAt, 4);
+  assert.deepEqual(room.tally.stuck, [[2, 2]]);
   const again = new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())), now: () => now });
   const a2 = conn('a');
   again.join(a2);
@@ -261,6 +261,52 @@ test('whoever fixes a full but wrong grid finds it, after a reload too', () => {
   const [pa, pb] = again.solved.players;
   assert.deepEqual(pa.badge, { kind: 'found', key: [[2, 2]], on: [] });
   assert.equal(pb.badge, undefined);
+});
+
+test('a fix that wasn\'t one of the wrong squares finds nothing', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, a, ALL.slice(0, 4), 1);
+  type(room, b, ALL.slice(4).map(([x, y, v]) => [x, y, x === 2 && y === 2 ? 'Z' : v]), 1);
+  // Cleared and retyped elsewhere, the wrong square fixed on the way.
+  type(room, b, [[0, 2, ''], [2, 2, 'D']], 2);
+  type(room, a, [[0, 2, 'B']], 2);
+  assert.ok(room.solved);
+  assert.ok(room.solved.players.every((p) => !p.badge));
+});
+
+test('a room saved mid-solve before squares were credited keeps its typists\' squares', () => {
+  const saved = {
+    started: true, elapsedMs: 42_000, ids: [], tally: { wrong: 0, checks: 0 },
+    cells: puzzle().solution.map((row, y) => row.map((v, x) => (v === null ? null
+      : x === 2 && y === 2 ? { v: '', o: 'typed', by: null, chk: null }
+        : { v: x === 1 && y === 0 ? 'Q' : v, o: 'typed', by: y === 0 ? 'b' : 'a', chk: null }))),
+  };
+  let now = 1e6;
+  const room = new Room(puzzle(), { saved, now: () => now });
+  const a = conn('a');
+  room.join(a);
+  type(room, a, [[1, 0, 'A'], [2, 2, 'D']], 1);
+  // b, who never came back, is a name the room never saw.
+  assert.deepEqual(room.solved.players.map((p) => [p.name, p.squares]), [['a', 6], ['Someone', 2]], 'nothing counted as revealed');
+  assert.equal(room.solved.revealedSquares, 0);
+  assert.equal(room.cells[0][0].t, 42);
+  assert.equal(typeof room.cells[0][0].by, 'number');
+});
+
+test('once solved, each square names its solver by place in players', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, b, [[0, 0, 'C']], 1);
+  type(room, a, ALL.slice(1), 1);
+  const s = room.snapshotFor(a);
+  assert.deepEqual(s.solved.players.map((p) => p.name), ['a', 'b']);
+  assert.equal(s.cells[0][0].p, 1);
+  assert.equal(s.cells[2][2].p, 0);
 });
 
 test('room holds at most MAX_PLAYERS people, each in their own color', () => {

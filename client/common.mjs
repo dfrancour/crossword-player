@@ -36,6 +36,7 @@ export function progress(grid) {
 //   with,        names of the other people seen in the room
 //   openedAt, seenAt,                      ms; seenAt is the last time this browser was in the room
 //   doneShown,   solved.at of the solve whose summary was shown
+//   played,      this browser's player solved squares in it
 //   gone }       the room has expired; kept only for solved puzzles
 
 const MAX_ROOMS = 30;
@@ -54,34 +55,42 @@ export function saveRoom(id, fields) {
   return room;
 }
 
-// The records this browser has seen: the highest score, and the fastest
-// solve without reveals of each kind of puzzle (its difficulty and size).
-// Each remembers the room that set it and what it beat, so that solve can
-// show it again; a first solve sets a record without beating one.
+// The records of this browser's player, from the solves they played in:
+// the highest score on a full-size grid, and the fastest solve without
+// reveals of each kind of puzzle (its difficulty and size). Each remembers
+// the room that set it and what it beat, so that solve can show it again; a
+// first solve sets a record without beating one.
 //   { score: { n, id, beat }, fastest: { [kind]: { s, id, beat } } }
 // They outlast the rooms list, which keeps only the latest rooms.
 export function puzzleKind(difficulty, w, h) {
   return `${difficulty ?? ''}:${w}x${h}`;
 }
 
-export function noteRecords(id, solved, kind) {
+// A grid big enough for the high score: a mini's is too easy to run up.
+export const fullSize = (w, h) => w >= 15 && h >= 15;
+
+// played: whether this browser's player was in the solve. If not, the
+// records are only read.
+export function noteRecords(id, solved, { w, h, played }) {
+  const kind = puzzleKind(solved.difficulty, w, h);
   let rec = store.get('records', null);
   if (!rec || typeof rec !== 'object') {
     // The first time: from the solves this browser still remembers.
     rec = { fastest: {} };
     for (const r of rooms()) {
-      if (r.id !== id && r.solved) setRecords(rec, r.id, r.solved, puzzleKind(r.solved.difficulty, r.w, r.h), false);
+      if (r.id !== id && r.solved && r.played) setRecords(rec, r.id, r.solved, r, false);
     }
   }
   rec.fastest ??= {};
-  setRecords(rec, id, solved, kind, true);
+  if (played) setRecords(rec, id, solved, { w, h }, true);
   store.set('records', rec);
   return { score: rec.score ?? null, fastest: rec.fastest[kind] ?? null };
 }
 
-function setRecords(rec, id, s, kind, beats) {
+function setRecords(rec, id, s, { w, h }, beats) {
+  const kind = puzzleKind(s.difficulty, w, h);
   const score = rec.score;
-  if (Number.isFinite(s.score) && score?.id !== id && !(score?.n >= s.score)) {
+  if (fullSize(w, h) && Number.isFinite(s.score) && score?.id !== id && !(score?.n >= s.score)) {
     rec.score = { n: s.score, id, beat: beats ? score?.n ?? null : null };
   }
   const fast = rec.fastest[kind];
@@ -90,10 +99,11 @@ function setRecords(rec, id, s, kind, beats) {
   }
 }
 
-// Scores of this browser's recent solves, oldest first, but for the room given.
+// Scores of the recent full-size solves this browser's player was in,
+// oldest first, but for the room given.
 export function recentScores(id, n) {
   return rooms()
-    .filter((r) => r.id !== id && Number.isFinite(r.solved?.score))
+    .filter((r) => r.id !== id && r.played && fullSize(r.w, r.h) && Number.isFinite(r.solved?.score))
     .sort((a, b) => a.solved.at - b.solved.at)
     .slice(-n)
     .map((r) => r.solved.score);

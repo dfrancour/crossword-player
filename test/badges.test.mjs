@@ -21,7 +21,7 @@ function solve(w, h, blocks = []) {
   };
   for (let y = 0; y < h; y++) run('across', (k) => [k, y], w);
   for (let x = 0; x < w; x++) run('down', (k) => [x, k], h);
-  const g = { w, h, words, cells, seconds: 600, last: [w - 1, h - 1], stuckAt: null };
+  const g = { w, h, words, cells, seconds: 600, last: [w - 1, h - 1], stuck: [] };
   // Give squares to a player, at a second.
   g.give = (squares, s, t = 0) => {
     for (const [x, y] of squares) Object.assign(cells[y][x], { s, by: s, t });
@@ -34,21 +34,23 @@ const row = (y, x0, x1) => Array.from({ length: x1 - x0 + 1 }, (_, k) => [x0 + k
 
 test('no badges in a solo game', () => {
   const g = solve(15, 15);
-  g.stuckAt = 100;
+  g.stuck = [g.last];
   assert.deepEqual(g.badges(), {});
 });
 
-test('found it: the grid was full but wrong, and they typed the square that finished it', () => {
+test('found it: the grid was full but wrong, and they typed the fix that finished it', () => {
   const g = solve(5, 3).give([[4, 2]], 1, 500).give([[0, 0]], 1, 20);
   g.last = [4, 2];
-  g.stuckAt = 300;
+  g.stuck = [[1, 1], [4, 2]];
   assert.deepEqual(g.badges()[1], { kind: 'found', key: [[4, 2]], on: [] });
   // Their letter in a square someone else had right first: still theirs.
   g.cells[2][4].s = 0;
   assert.equal(g.badges()[1]?.kind, 'found');
-  g.stuckAt = null;
+  g.stuck = [];
   assert.equal(g.badges()[1], undefined, 'never full and wrong');
-  g.stuckAt = 300;
+  g.stuck = [[1, 1]];
+  assert.equal(g.badges()[1], undefined, 'the last square was not one of the wrong ones');
+  g.stuck = [[4, 2]];
   g.cells[2][4].o = REVEALED;
   assert.equal(g.badges()[1], undefined, 'a reveal finished it');
 });
@@ -69,16 +71,18 @@ test('unstuck: the first square after the longest quiet, if it was long', () => 
   assert.equal(g.badges()[1], undefined, 'a reveal broke the quiet');
 });
 
-test('assist: the last square of a word a partner nearly had, a minute or more on', () => {
-  // Three rows: the columns are too short to count.
-  const g = solve(5, 3).give(row(1, 0, 3), 1, 100).give([[4, 1]], 2, 160);
-  assert.deepEqual(g.badges()[2], { kind: 'assist', key: [[4, 1]], on: row(1, 0, 3) });
-  g.give([[4, 1]], 2, 159);
-  assert.equal(g.badges()[2], undefined, 'too soon: they were filling it together');
-  g.give([[4, 1]], 2, 400).give([[0, 1]], 0, 100);
-  assert.notEqual(g.badges()[2]?.kind, 'assist', 'three solvers in the word');
-  const short = solve(3, 3).give(row(0, 0, 1), 1, 10).give([[2, 0]], 2, 400);
-  assert.notEqual(short.badges()[2]?.kind, 'assist', 'too short a word');
+test('assist: the last square of a word a partner nearly had, after it sat a good while', () => {
+  // Three rows, so the columns are too short to count. The bottom row goes
+  // in every 30 seconds meanwhile, so nobody breaks a long quiet.
+  const busy = (g) => row(2, 0, g.w - 1).reduce((g, xy, i) => g.give([xy], 0, 110 + i * 30), g);
+  const g = busy(solve(6, 3).give(row(1, 0, 4), 1, 100)).give([[5, 1]], 2, 280);
+  assert.deepEqual(g.badges()[2], { kind: 'assist', key: [[5, 1]], on: row(1, 0, 4) });
+  g.give([[5, 1]], 2, 279);
+  assert.equal(g.badges()[2], undefined, 'not three minutes on');
+  g.give([[5, 1]], 2, 280).give([[0, 1]], 0, 100);
+  assert.equal(g.badges()[2], undefined, 'three solvers in the word');
+  const short = busy(solve(4, 3).give(row(1, 0, 2), 1, 100)).give([[3, 1]], 2, 280);
+  assert.equal(short.badges()[2], undefined, 'the partner had only three squares');
 });
 
 test('marquee: every square of the longest answer, if it is long', () => {
@@ -113,8 +117,22 @@ test('corner: nearly all of a quarter of the grid, the middle row and column in 
 test('one badge a player, the first they earned; others can still earn that one', () => {
   const blocks = [1, 3, 5, 7].map((y) => [4, y]);
   const g = solve(9, 9, blocks).give(row(0, 0, 8), 1).give(row(2, 0, 8), 2).give([[8, 8]], 1, 500);
-  g.stuckAt = 300;
+  g.stuck = [[8, 8]];
   const b = g.badges();
   assert.equal(b[1].kind, 'found');
   assert.equal(b[2].kind, 'marquee');
+});
+
+test('the marquee comes before an assist', () => {
+  // 11 wide, a block in the middle of every other row: the open rows are the
+  // longest answers, the others two words of five.
+  const blocks = [1, 3, 5, 7, 9].map((y) => [5, y]);
+  // Player 1 has all of the top row, and the last square of a word in the
+  // row below long after player 2 had the rest of it. The bottom row goes in
+  // meanwhile, so there's no long quiet.
+  const g = solve(11, 11, blocks).give(row(0, 0, 10), 1, 0).give(row(1, 6, 9), 2, 10).give([[10, 1]], 1, 400);
+  row(10, 0, 10).forEach((xy, i) => g.give([xy], 0, 20 + i * 35));
+  assert.equal(g.badges()[1].kind, 'marquee');
+  g.give([[3, 0]], 0);
+  assert.equal(g.badges()[1].kind, 'assist', 'without the marquee, the assist');
 });

@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, noteRecords, paint, playerColor, puzzleKind, recentScores, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, fullSize, noteRecords, paint, playerColor, recentScores, saveRoom, store } from './common.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
@@ -816,19 +816,6 @@ function arrival(el, p) {
   el.style.setProperty('--since', `${-Math.round(t)}ms`);
 }
 
-// The time counts up to the solve's.
-function countUp(el, seconds) {
-  if (calm.matches) return;
-  const t0 = performance.now(), dur = 900;
-  const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur);
-    const e = 1 - (1 - k) ** 3;
-    el.textContent = fmtTime(Math.round(seconds * e));
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
 // ---------- rendering ----------
 
 function render() {
@@ -1315,6 +1302,7 @@ function remember(s, now = false) {
   if (!now && !news && !due) return;
   saved = saveRoom(roomId, {
     grid, elapsedMs: s.clock.elapsedMs, solved: s.solved, with: company, seenAt: Date.now(),
+    ...(s.solved?.players?.some((p) => p.you) && { played: true }),
   });
 }
 document.addEventListener('visibilitychange', () => {
@@ -1452,6 +1440,7 @@ function showDone(s, { again = false } = {}) {
   $('done-modal').hidden = false;
   $('scrim').hidden = false;
   $('done-close').focus({ preventScroll: true });
+  $('done-replay').disabled = calm.matches;
   if (again || calm.matches) result.finish();
   else result.play();
 }
@@ -1465,6 +1454,9 @@ function buildResult(s) {
   grid.classList.toggle('tall', P.h > P.w);
   const squares = [];
   const minis = [];
+  // Squares say who solved them by their place in players; a room's older
+  // snapshots, by color.
+  let byPlace = false;
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
     const el = document.createElement('i');
@@ -1474,7 +1466,8 @@ function buildResult(s) {
       if (c.by) paint(el, c.by);
       else el.className = 'r';
       if (s.last?.[0] === x && s.last?.[1] === y) el.classList.add('last');
-      squares.push({ el, t: c.t ?? s.seconds, by: c.by ?? null });
+      squares.push({ el, t: c.t ?? s.seconds, who: c.p ?? c.by ?? null });
+      if (c.p != null) byPlace = true;
     }
     minis.push(el);
   }
@@ -1484,11 +1477,12 @@ function buildResult(s) {
 
   // A row for each player's squares, then any a reveal filled. They add up
   // to every square there was to solve.
+  // A solve from before squares were credited has no players: no rows.
   const total = s.squares ?? squares.length;
   const players = s.players ?? [];
   const nobody = Math.max(0, total - players.reduce((n, p) => n + p.squares, 0));
   const rows = players.map((p) => playerRow(p, total));
-  if (nobody) rows.push(playerRow({ squares: nobody }, total));
+  if (nobody && s.players) rows.push(playerRow({ squares: nobody }, total));
   $('done-players').replaceChildren(...rows.map((r) => r.el));
 
   // Badges, in the order they're given out. Lighting one dims the grid but
@@ -1501,7 +1495,10 @@ function buildResult(s) {
     zone?.remove();
     zone = null;
     grid.classList.toggle('spot', !!r);
-    for (const a of awards) a.stamp.classList.toggle('lit', a === r);
+    for (const a of awards) {
+      a.stamp.classList.toggle('lit', a === r);
+      a.stamp.setAttribute('aria-pressed', String(a === r));
+    }
     if (!r) return;
     const at = ([x, y]) => minis[y * P.w + x];
     for (const xy of r.badge.on) at(xy)?.classList.add('on');
@@ -1517,8 +1514,8 @@ function buildResult(s) {
   let timers = [];
   const later = (ms, f) => timers.push(setTimeout(f, ms));
   const award = () => {
-    awards.forEach((r, i) => later(350 + i * 1500, () => { r.show(true); spot(r); }));
-    if (awards.length) later(350 + awards.length * 1500, () => spot(null));
+    awards.forEach((r, i) => later(350 + i * 1100, () => { r.show(true); spot(r); }));
+    if (awards.length) later(350 + awards.length * 1100 + 400, () => spot(null));
   };
   for (const r of awards) {
     r.stamp.addEventListener('click', () => {
@@ -1529,10 +1526,10 @@ function buildResult(s) {
     });
   }
 
-  // What else happened: wrong letters typed, and checks. Drawn as the grid
-  // draws them; the words are for screen readers and on hover.
+  // The checks asked for, which cost the score time. Drawn as the grid draws
+  // a checked letter; the words are for screen readers and on hover. Wrong
+  // letters cost the group nothing, so they go uncounted here.
   const tally = [];
-  if (s.wrong) tally.push(mark('wrong', s.wrong, plural(s.wrong, 'wrong letter')));
   if (s.checks) tally.push(mark('checked', s.checks, plural(s.checks, 'check')));
   $('done-tally').replaceChildren(...tally);
   $('done-tally').hidden = !tally.length;
@@ -1554,10 +1551,17 @@ function buildResult(s) {
     for (const q of squares) {
       const on = q.t <= now && k > 0;
       q.el.classList.toggle('lit', on);
-      if (on) counts.set(q.by, (counts.get(q.by) ?? 0) + 1);
+      if (on) counts.set(q.who, (counts.get(q.who) ?? 0) + 1);
     }
-    for (const r of rows) r.grow(k >= 1 ? r.n : counts.get(r.color) ?? 0);
+    rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color && byPlace ? i : r.color) ?? 0));
     time.textContent = fmtTime(Math.floor(now));
+  };
+  // The last square pops as the score starts counting: the solve lands.
+  const lastSquare = s.last && minis[s.last[1] * P.w + s.last[0]];
+  const land = () => {
+    lastSquare?.classList.remove('landed');
+    void lastSquare?.offsetWidth;
+    lastSquare?.classList.add('landed');
   };
   const finish = () => {
     stop();
@@ -1583,7 +1587,7 @@ function buildResult(s) {
       if (e < replayMs) {
         showAt(Math.max(0, e / replayMs));
       } else {
-        if (!filled) { filled = true; showAt(1); }
+        if (!filled) { filled = true; showAt(1); land(); }
         const k = Math.min(1, (e - replayMs) / scoreMs);
         score.set(1 - (1 - k) ** 3);
         if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-scorebox')); award(); return; }
@@ -1674,17 +1678,18 @@ function mark(kind, n, words) {
   return li;
 }
 
-// The score, and the records it sets: this browser's highest score, and its
-// fastest solve without reveals of this kind of puzzle. Beside the score, the
-// run of recent scores with the best before this one as a line across.
+// The score, and the records it sets for the players in it: the highest
+// score on a full-size grid, and the fastest solve without reveals of this
+// kind of puzzle. Beside a full-size grid's score, the run of recent scores
+// with the best before this one as a line across.
 const RUN = 11;
 function scoreBox(s) {
   const n = s.score ?? 0;
-  const kind = puzzleKind(s.difficulty, P.w, P.h);
-  const rec = noteRecords(roomId, s, kind);
-  const high = rec.score?.id === roomId && rec.score.beat != null;
+  const big = fullSize(P.w, P.h);
+  const rec = noteRecords(roomId, s, { w: P.w, h: P.h, played: !!s.players?.some((p) => p.you) });
+  const high = big && rec.score?.id === roomId && rec.score.beat != null;
   const fastest = rec.fastest?.id === roomId && rec.fastest.beat != null;
-  const best = rec.score && (rec.score.id === roomId ? rec.score.beat : rec.score.n);
+  const best = big && rec.score ? (rec.score.id === roomId ? rec.score.beat : rec.score.n) : null;
 
   $('done-num').classList.toggle('high', high);
   $('done-num').classList.toggle('fastest', fastest);
@@ -1693,7 +1698,7 @@ function scoreBox(s) {
   $('done-best').textContent = high ? 'New high score' : best != null ? `Best ${best}` : '';
   $('done-best').classList.toggle('new', high);
 
-  const run = recentScores(roomId, RUN);
+  const run = big ? recentScores(roomId, RUN) : [];
   const hist = $('done-hist');
   hist.hidden = !run.length;
   const top = Math.max(n, best ?? 0, ...run) * 1.08 || 1;
@@ -1709,7 +1714,8 @@ function scoreBox(s) {
   hist.replaceChildren(...bars, ...(best != null ? [line] : []));
 
   const box = $('done-scorebox');
-  box.setAttribute('aria-label', [`Score ${n}`, high && 'new high score', fastest && $('done-fastest').textContent].filter(Boolean).join(', '));
+  // A solve from before scores were kept: just its time.
+  box.classList.toggle('bare', !Number.isFinite(s.score));
   const out = $('done-score');
   return {
     // k: 0 to 1 of the way to the score.

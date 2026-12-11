@@ -88,18 +88,29 @@ export class Room {
     this.chat = [];
     this.wasFullAndWrong = false;
     // How the solve went, beyond the squares: wrong letters typed, checks
-    // asked for, and the second the grid last went full but wrong.
-    this.tally = { wrong: 0, checks: 0, stuckAt: null };
+    // asked for, and the squares that were wrong when the grid last went
+    // full but wrong.
+    this.tally = { wrong: 0, checks: 0, stuck: [] };
     if (saved) this.restore(saved);
   }
 
   // ---------- persistence ----------
 
   restore(s) {
+    if (Array.isArray(s.ids)) this.ids = s.ids.filter((id) => typeof id === 'string');
+    const upTo = Math.floor((Number(s.elapsedMs) || 0) / 1000);
     if (s.cells?.length === this.puzzle.h) {
       for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
         const src = s.cells[y]?.[x];
-        if (src && this.cells[y][x]) Object.assign(this.cells[y][x], pick(src, ['v', 'o', 'by', 'chk', 's', 't', 'h']));
+        const c = this.cells[y][x];
+        if (!src || !c) continue;
+        Object.assign(c, pick(src, ['v', 'o', 'by', 'chk', 's', 't', 'h']));
+        // Saved before squares were credited, when by was an identity: the
+        // right letters are their typists', solved by the time of the save.
+        if (typeof c.by === 'string') {
+          c.by = this.placeOf(c.by);
+          if (c.o === TYPED && c.v === this.puzzle.solution[y][x] && c.s == null) Object.assign(c, { s: c.by, t: upTo });
+        }
       }
     }
     this.elapsedMs = Number(s.elapsedMs) || 0;
@@ -114,9 +125,8 @@ export class Room {
     for (const [identity, name] of Object.entries(s.names ?? {})) {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
-    if (Array.isArray(s.ids)) this.ids = s.ids.filter((id) => typeof id === 'string');
-    const stuckAt = s.tally?.stuckAt;
-    this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuckAt: Number.isInteger(stuckAt) ? stuckAt : null };
+    const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
+    this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -478,7 +488,7 @@ export class Room {
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
-      this.tally.stuckAt = this.secondsIn();
+      this.tally.stuck = this.allCells().filter(([x, y]) => this.cells[y][x].v !== this.puzzle.solution[y][x]);
       this.broadcast({ t: 'event', kind: 'notQuite' });
     }
     this.wasFullAndWrong = full && !correct;
@@ -516,7 +526,7 @@ export class Room {
 
   badges(seconds, last) {
     const { w, h, words } = this.puzzle;
-    return badges({ w, h, words, cells: this.cells, seconds, last, stuckAt: this.tally.stuckAt });
+    return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck });
   }
 
   // Squares each player solved, most first: each square is theirs who first
@@ -558,17 +568,21 @@ export class Room {
   }
 
   snapshotFor(conn) {
+    // Once solved, each square's solver as a place in solved.players: two
+    // players can share a color, one having left before the other came.
+    const rank = new Map((this.solved?.players ?? []).map((p, i) => [p.id, i]));
     const cells = this.cells.map((row) => row.map((c) => {
       if (!c) return null;
       const out = { v: c.v };
       if (c.o !== TYPED) out.o = c.o;
       if (c.chk) out.chk = c.chk;
       // While solving, who typed the letter, so it lands in their color. Once
-      // solved, who solved the square and when, for the solved board and the
-      // replay.
+      // solved, who solved the square (p) and when, for the solved board and
+      // the replay.
       const by = this.solved ? c.s : c.by;
       if (by != null) out.by = this.colorFor(this.ids[by]);
       if (this.solved && c.t != null) out.t = c.t;
+      if (this.solved && c.s != null && rank.has(this.ids[c.s])) out.p = rank.get(this.ids[c.s]);
       return out;
     }));
     const players = [];
