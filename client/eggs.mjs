@@ -137,8 +137,7 @@ async function backwards({ calm }) {
   }
 }
 
-// NEWSPAPER: the page as a Sunday paper, printed over the screen; a few
-// seconds later the page as it was is printed back over it.
+// NEWSPAPER: the page as a Sunday paper (eggs.css).
 let sheet = null;
 function stylesheet() {
   sheet ??= new Promise((resolve, reject) => {
@@ -149,12 +148,14 @@ function stylesheet() {
   });
   return sheet;
 }
-async function newspaper({ calm }) {
+// The page in another style (eggs.css, by name), printed over the screen,
+// and a few seconds later the page as it was printed back over it.
+async function restyled(name, calm) {
   await stylesheet();
   const html = document.documentElement;
   const print = async (on) => {
     const change = () => {
-      if (on) html.dataset.egg = 'newspaper';
+      if (on) html.dataset.egg = name;
       else delete html.dataset.egg;
     };
     if (calm || !document.startViewTransition) return change();
@@ -172,6 +173,11 @@ async function newspaper({ calm }) {
     await print(false);
   }
 }
+const newspaper = ({ calm }) => restyled('newspaper', calm);
+
+// BLUEPRINT: the page drawn up as a blueprint, white lines on blue grid
+// paper.
+const blueprint = ({ calm }) => restyled('blueprint', calm);
 
 // THEMELESS: a puzzle without a theme, and a page without one: every
 // stylesheet off for a moment, the bare page underneath. An unsized svg
@@ -316,23 +322,33 @@ async function clockwise({ mark, letters, calm }) {
   }
 }
 
+// The puzzle rows among these, out of their lists, each a card of its own;
+// the empty lists stay behind. Returns what puts them back.
+function loosen(els) {
+  const lists = [...document.querySelectorAll('.rows')];
+  const rows = els.filter((el) => el.matches('.rows > li'));
+  lists.forEach((l) => { l.style.overflow = 'visible'; });
+  rows.forEach((li) => Object.assign(li.style, { background: 'var(--surface)', borderRadius: '10px', boxShadow: 'var(--shadow)' }));
+  return () => {
+    lists.forEach((l) => { l.style.overflow = ''; });
+    rows.forEach((li) => Object.assign(li.style, { background: '', borderRadius: '', boxShadow: '' }));
+  };
+}
+
+// The page's pieces on screen, for moving one by one.
+const pieces = () => visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .foot').filter((el) => !el.hidden && el.offsetHeight);
+
 // AVALANCHE: the page comes loose. Everything on screen slides to the
 // bottom in a heap, sits there a moment, and climbs back.
 async function avalanche({ calm }) {
-  const blocks = visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .foot')
-    .filter((el) => !el.hidden && el.offsetHeight)
+  const blocks = pieces()
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .sort((a, b) => b.r.bottom - a.r.bottom); // the lowest lands first, at the bottom of the heap
   if (calm) {
     await done(blocks.map(({ el }) => el.animate([{ opacity: 1 }, { opacity: 0.1, offset: 0.3 }, { opacity: 0.1, offset: 0.7 }, { opacity: 1 }], { duration: 1800 })));
     return;
   }
-  // The puzzle rows fall out of their list, each a card of its own; the
-  // empty list stays behind.
-  const lists = [...document.querySelectorAll('.rows')];
-  const rows = blocks.map((b) => b.el).filter((el) => el.matches('.rows > li'));
-  lists.forEach((l) => { l.style.overflow = 'visible'; });
-  rows.forEach((li) => Object.assign(li.style, { background: 'var(--surface)', borderRadius: '10px', boxShadow: 'var(--shadow)' }));
+  const putBack = loosen(blocks.map((b) => b.el));
   const back = spring();
   let heap = 0;
   const anims = blocks.map(({ el, r }, i) => {
@@ -352,8 +368,7 @@ async function avalanche({ calm }) {
   try {
     await clipped(done(anims), 'overflow');
   } finally {
-    lists.forEach((l) => { l.style.overflow = ''; });
-    rows.forEach((li) => Object.assign(li.style, { background: '', borderRadius: '', boxShadow: '' }));
+    putBack();
   }
 }
 
@@ -639,10 +654,240 @@ async function tictactoe({ mark, letters, calm }) {
   }
 }
 
+// WHIRLPOOL: the page goes down the drain. Its pieces swirl into the
+// middle of the screen, faster as they near it, and swirl back out.
+async function whirlpool({ calm }) {
+  const els = pieces();
+  if (calm) {
+    await done(els.map((el) => el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 2200 })));
+    return;
+  }
+  const cx = innerWidth / 2, cy = innerHeight / 2;
+  const turns = 1.5, steps = 28; // round once and a half going down, and again coming up
+  const at = (x0, y0, d, a0, p, wind) => {
+    const rad = d * (1 - p) ** 1.3, ang = a0 + wind * 2 * Math.PI;
+    return {
+      transform: `translate(${rad * Math.cos(ang) - x0}px, ${rad * Math.sin(ang) - y0}px) rotate(${wind * 360}deg) scale(${1 - 0.95 * p})`,
+      opacity: p > 0.85 ? (1 - p) / 0.15 : 1,
+    };
+  };
+  const anims = els.map((el) => {
+    const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width / 2 - cx, y0 = r.top + r.height / 2 - cy;
+    const d = Math.hypot(x0, y0), a0 = Math.atan2(y0, x0);
+    const frames = [];
+    for (let k = 0; k <= steps; k++) { // down, gathering speed
+      const u = k / steps, p = u * u;
+      frames.push({ ...at(x0, y0, d, a0, p, turns * p ** 1.5), offset: 0.45 * u });
+    }
+    for (let k = 0; k <= steps; k++) { // up, the same way round, slowing
+      const u = k / steps, p = (1 - u) ** 2;
+      frames.push({ ...at(x0, y0, d, a0, p, turns * (2 - p ** 1.5)), offset: 0.55 + 0.45 * u });
+    }
+    return el.animate(frames, { duration: 3400, delay: Math.min(400, d * 0.5) });
+  });
+  // The lists the rows leave fade out too, and back.
+  for (const list of document.querySelectorAll('.rows')) {
+    const look = getComputedStyle(list);
+    const shown = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor, boxShadow: look.boxShadow };
+    const gone = { backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: 'none' };
+    anims.push(list.animate([{ ...shown }, { ...gone, offset: 0.2 }, { ...gone, offset: 0.8 }, { ...shown }], { duration: 3400 }));
+  }
+  const putBack = loosen(els);
+  try {
+    await clipped(done(anims), 'overflow');
+  } finally {
+    putBack();
+  }
+}
+
+// SHATTERED: the page cracks like glass from the wordmark, falls out in
+// shards, and flies back together. Each shard is a copy of the page cut to
+// its shape; the page itself hides behind them until they're back.
+async function shattered({ mark, calm }) {
+  await stylesheet();
+  const W = innerWidth, H = innerHeight;
+  const hit = mark.getBoundingClientRect();
+  const P = { x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 };
+  const reach = Math.hypot(W, H) * 1.5;
+  const rays = 7, start = rand(0, 2 * Math.PI);
+  const angles = Array.from({ length: rays }, (_, i) => start + ((i + rand(-0.3, 0.3)) * 2 * Math.PI) / rays);
+  const rings = [0, rand(70, 110), Math.hypot(W, H) * rand(0.25, 0.35), reach];
+  const pts = angles.map((a) => rings.map((r, k) => {
+    const len = k === 0 || k === rings.length - 1 ? r : r * rand(0.8, 1.2);
+    return { x: P.x + len * Math.cos(a), y: P.y + len * Math.sin(a) };
+  }));
+  const ink = getComputedStyle(document.body).color;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const cracks = document.createElementNS(svgNS, 'svg');
+  cracks.setAttribute('width', W);
+  cracks.setAttribute('height', H);
+  Object.assign(cracks.style, { position: 'fixed', left: '0', top: '0', zIndex: '71', pointerEvents: 'none', overflow: 'visible' });
+  const lines = [];
+  const crack = (points) => {
+    const l = document.createElementNS(svgNS, 'polyline');
+    l.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '));
+    l.setAttribute('pathLength', '1');
+    Object.assign(l.style, { fill: 'none', stroke: `color-mix(in srgb, ${ink} 55%, transparent)`, strokeWidth: '1.25', strokeDasharray: '1', strokeDashoffset: calm ? '0' : '1' });
+    cracks.append(l);
+    lines.push(l);
+  };
+  pts.forEach((ray) => crack(ray));
+  for (let k = 1; k < rings.length - 1; k++) crack([...pts.map((ray) => ray[k]), pts[0][k]]);
+  document.body.append(cracks);
+  const draw = () => done(lines.map((l, i) => l.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: i < rays ? 260 : 200, delay: i < rays ? 0 : 160, easing: 'ease-out', fill: 'forwards' })));
+  if (calm) {
+    try {
+      await cracks.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 }).finished;
+      await wait(1400);
+      await cracks.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).finished;
+    } finally {
+      cracks.remove();
+    }
+    return;
+  }
+  const page = document.querySelector('.home');
+  const r = page.getBoundingClientRect();
+  const stage = document.createElement('div');
+  stage.inert = true;
+  stage.setAttribute('aria-hidden', 'true');
+  Object.assign(stage.style, { position: 'fixed', inset: '0', zIndex: '70', pointerEvents: 'none' });
+  // Where the shards were: the dark behind the glass.
+  const hole = document.createElement('div');
+  Object.assign(hole.style, { position: 'absolute', inset: '0', background: 'oklch(10% 0.01 250 / 0.3)', opacity: '0' });
+  stage.append(hole);
+  const bg = getComputedStyle(document.body).backgroundColor;
+  const shards = [];
+  for (let i = 0; i < rays; i++) {
+    const a = pts[i], b = pts[(i + 1) % rays];
+    for (let k = 0; k < rings.length - 1; k++) {
+      const poly = [a[k], a[k + 1], b[k + 1], b[k]];
+      const c = { x: poly.reduce((s, p) => s + p.x, 0) / 4, y: poly.reduce((s, p) => s + p.y, 0) / 4 };
+      const el = page.cloneNode(true);
+      el.classList.add('shard');
+      Object.assign(el.style, {
+        position: 'absolute', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
+        margin: '0', background: bg, minHeight: '0',
+        clipPath: `polygon(${poly.map((p) => `${p.x - r.left}px ${p.y - r.top}px`).join(', ')})`,
+        transformOrigin: `${c.x - r.left}px ${c.y - r.top}px`,
+      });
+      stage.append(el);
+      // Only what shows on screen falls; the rest of the page waits hidden.
+      shards.push({ el, c: { x: Math.max(0, Math.min(W, c.x)), y: Math.max(0, Math.min(H, c.y)) } });
+    }
+  }
+  document.body.append(stage);
+  page.style.visibility = 'hidden';
+  try {
+    await draw();
+    await wait(350);
+    hole.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 3000 });
+    cracks.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    await done(shards.map(({ el, c }) => {
+      const out = Math.atan2(c.y - P.y, c.x - P.x);
+      const fallen = `translate(${Math.cos(out) * rand(20, 80)}px, ${H - c.y + rand(120, 300)}px) rotate(${rand(-50, 50)}deg)`;
+      return el.animate([
+        { transform: 'none', easing: 'cubic-bezier(0.55, 0, 1, 0.45)' },
+        { transform: fallen, offset: 0.4 },
+        { transform: fallen, offset: 0.58, easing: 'cubic-bezier(0.15, 0.85, 0.3, 1)' },
+        { transform: 'none' },
+      ], { duration: 2600, delay: Math.hypot(c.x - P.x, c.y - P.y) * 0.25 + rand(0, 120) });
+    }));
+  } finally {
+    page.style.visibility = '';
+    stage.remove();
+    cracks.remove();
+  }
+}
+
+// HEARTBEAT: the page beats, lub-dub, a few times, and the wordmark
+// flushes with each beat.
+async function heartbeat({ mark, letters, calm }) {
+  const page = document.querySelector('.home');
+  const squares = letters.map((b) => b.parentElement);
+  const word = getComputedStyle(squares[0]).backgroundColor;
+  const probe = document.createElement('i');
+  probe.style.color = 'color-mix(in oklch, var(--wrong) 45%, var(--word))';
+  mark.append(probe);
+  const flush = getComputedStyle(probe).color;
+  probe.remove();
+  const beat = [[0, 0], [0.08, 1], [0.2, 0.15], [0.3, 0.7], [0.45, 0], [1, 0]]; // offset, strength
+  const timing = { duration: 860, iterations: 4 };
+  const anims = squares.map((sq) => sq.animate(beat.map(([offset, v]) => ({ offset, backgroundColor: `color-mix(in oklch, ${flush} ${v * 100}%, ${word})` })), timing));
+  if (!calm) {
+    page.style.transformOrigin = `50% ${innerHeight / 2 - page.getBoundingClientRect().top}px`; // the screen's middle
+    anims.push(page.animate(beat.map(([offset, v]) => ({ offset, scale: 1 + v * 0.035 })), timing));
+  }
+  try {
+    await clipped(done(anims), 'overflow');
+  } finally {
+    page.style.transformOrigin = '';
+  }
+}
+
+// FIREFLIES: dusk. The lights go down and fireflies drift about the page,
+// each lighting what's around it when it glows.
+async function fireflies({ calm }) {
+  const W = innerWidth, H = innerHeight;
+  const dark = document.createElement('div');
+  Object.assign(dark.style, { position: 'fixed', inset: '0', zIndex: '60', pointerEvents: 'none', background: 'oklch(10% 0.02 250 / 0.88)' });
+  dark.style.maskComposite = 'intersect';
+  dark.style.webkitMaskComposite = 'source-in';
+  const swarm = document.createElement('div');
+  Object.assign(swarm.style, { position: 'fixed', inset: '0', zIndex: '61', pointerEvents: 'none' });
+  const n = Math.round(Math.max(8, Math.min(16, (W * H) / 60000)));
+  const flies = Array.from({ length: n }, () => {
+    const el = document.createElement('div');
+    Object.assign(el.style, {
+      position: 'absolute', left: '0', top: '0', width: '6px', height: '6px', margin: '-3px', borderRadius: '50%', opacity: '0',
+      background: 'oklch(95% 0.17 112)',
+      boxShadow: '0 0 6px 2px oklch(90% 0.2 115 / 0.9), 0 0 20px 7px oklch(86% 0.2 118 / 0.4)',
+    });
+    return { el, x: rand(0.08, 0.92) * W, y: rand(0.15, 0.95) * H, a: rand(0, 2 * Math.PI), speed: calm ? 0 : rand(14, 34), period: rand(1.8, 3.4), phase: rand(0, 2 * Math.PI) };
+  });
+  swarm.append(...flies.map((f) => f.el));
+  document.body.append(dark, swarm);
+  const show = (on, ms) => done([dark, swarm].map((el) => el.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: ms, fill: 'forwards' })));
+  let running = true;
+  try {
+    const start = performance.now();
+    let last = start;
+    const frame = (now) => {
+      if (!running) return;
+      const dt = Math.min(0.05, (now - last) / 1000), t = (now - start) / 1000;
+      last = now;
+      const holes = flies.map((f) => {
+        f.a += rand(-1, 1) * dt * 3;
+        f.x += Math.cos(f.a) * f.speed * dt;
+        f.y += Math.sin(f.a) * f.speed * dt - (f.speed ? 5 * dt : 0); // drifting up, a little
+        if (f.x < 16 || f.x > W - 16) f.a = Math.PI - f.a;
+        if (f.y < 16 || f.y > H - 16) f.a = -f.a;
+        f.x = Math.max(16, Math.min(W - 16, f.x));
+        f.y = Math.max(16, Math.min(H - 16, f.y));
+        const glow = Math.max(0, Math.sin((t * 2 * Math.PI) / f.period + f.phase)) ** 2;
+        f.el.style.transform = `translate(${f.x}px, ${f.y}px) scale(${0.6 + 0.5 * glow})`;
+        f.el.style.opacity = String(0.08 + 0.92 * glow);
+        return `radial-gradient(circle ${70 + 50 * glow}px at ${f.x}px ${f.y}px, rgb(0 0 0 / ${1 - 0.8 * glow}), #000)`;
+      });
+      dark.style.maskImage = dark.style.webkitMaskImage = holes.join(', ');
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    await show(true, 900);
+    await wait(5200);
+    await show(false, 1000);
+  } finally {
+    running = false;
+    dark.remove();
+    swarm.remove();
+  }
+}
+
 const EGGS = {
   CROSSWIND: crosswind, SCRAMBLED: scrambled, BACKWARDS: backwards, NEWSPAPER: newspaper,
   THEMELESS: themeless, TEAMMATES: teammates, SPOTLIGHT: spotlight, CLOCKWISE: clockwise, AVALANCHE: avalanche,
-  COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe,
+  COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe, WHIRLPOOL: whirlpool,
+  SHATTERED: shattered, BLUEPRINT: blueprint, HEARTBEAT: heartbeat, FIREFLIES: fireflies,
 };
 
 export async function play(word, ctx) {

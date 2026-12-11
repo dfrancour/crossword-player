@@ -53,3 +53,44 @@
   .printing::view-transition-new(root) { animation: print 750ms cubic-bezier(0.3, 0.7, 0.2, 1); }
   @keyframes print { from { clip-path: inset(0 100% 0 0); } }
 }
+
+/* BLUEPRINT: the page drawn up as a blueprint. White lines on blue grid
+   paper whatever the theme, drafting type, nothing filled in but the
+   black squares, nothing raised. */
+:root[data-egg="blueprint"] {
+  --bg: oklch(40% 0.13 256);
+  --surface: transparent;
+  --ink: oklch(97% 0.015 240);
+  --muted: oklch(85% 0.05 240);
+  --border: oklch(97% 0.015 240 / 0.6);
+  --hover: oklch(97% 0.015 240 / 0.08);
+  --grid-line: oklch(97% 0.015 240 / 0.75); --frame: oklch(97% 0.015 240);
+  --cell: oklch(40% 0.13 256); --thumb-cell: oklch(40% 0.13 256); --block: oklch(97% 0.015 240 / 0.8);
+  --word: oklch(46% 0.13 256); --sel: oklch(97% 0.015 240);
+  --sel-ink: oklch(40% 0.13 256); --num: oklch(97% 0.015 240);
+  --accent: oklch(97% 0.015 240); --accent-hover: oklch(90% 0.03 240); --accent-ink: oklch(40% 0.13 256);
+  --wrong: oklch(85% 0.12 60);
+  --shadow: none; --elev-1: none; --elev-2: none; --glow: none;
+  --radius: 2px; --radius-md: 2px; --radius-lg: 2px; --radius-xl: 2px; --pill: 2px;
+  --font-ui: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-grid: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+/* Graph paper: a fine grid, and a heavier one every fifth line. */
+[data-egg="blueprint"] body {
+  background-image:
+    linear-gradient(oklch(97% 0.015 240 / 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(97% 0.015 240 / 0.16) 1px, transparent 1px),
+    linear-gradient(oklch(97% 0.015 240 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(97% 0.015 240 / 0.07) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+  background-position: -1px -1px;
+}
+[data-egg="blueprint"] :is(.lead, .rows) { border: 1px dashed var(--border); }
+[data-egg="blueprint"] .btn.primary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
+[data-egg="blueprint"] .has-daily .btn.open#open { box-shadow: inset 0 0 0 1px var(--ink); }
+[data-egg="blueprint"] :is(.lead-day, .shelf h2) { color: var(--ink); letter-spacing: 0.14em; }
+[data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
+
+/* SHATTERED's shards: copies of the page, held still as it was. */
+.shard, .shard * { animation: none !important; transition: none !important; }
