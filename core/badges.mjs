@@ -1,0 +1,137 @@
+// Badges: what a player did for the solve that the counts don't show, worked
+// out once it's solved. Each player gets at most one, the first of these they
+// earned, and most games give none or a couple. None in a solo game.
+//
+//   found    the grid was full but wrong, and they typed the square that
+//            finished it
+//   unstuck  they solved the first square after the solve's longest quiet,
+//            if it was a long one
+//   assist   a partner had all of a word but one square, and a minute or
+//            more later they filled it in
+//   marquee  they solved every square of the puzzle's longest answer, if
+//            it's a long one
+//   corner   they solved nearly all of a corner of the grid
+//
+// Each badge says which squares it was for, for the results to light: key,
+// the square it turned on, and on, the squares around it. A corner badge
+// names its corner (where) and its bounds (zone, [x, y, w, h]). Squares are
+// [x, y]. Revealed squares count for nobody.
+
+import { PRE_REVEALED, TYPED } from './grid.mjs';
+
+export const KINDS = ['found', 'unstuck', 'assist', 'marquee', 'corner'];
+export const QUIET_MIN = 90; // seconds, and at least
+export const QUIET_SHARE = 0.08; // of the solve
+export const RUN_AFTER = 20; // seconds of solving after the quiet, to light
+export const ASSIST_WAIT = 60; // seconds
+export const MARQUEE_MIN = 8; // letters
+export const CORNER_MIN = 25; // squares
+export const CORNER_SHARE = 0.85;
+
+// cells: the room's squares, each with who solved it (s, a place in ids),
+// when (t), who typed the letter standing (by) and where that came from (o).
+// stuckAt: the second the grid last went full but wrong, or null.
+// Returns a Map of place in ids -> badge.
+export function badges({ w, h, words, cells, seconds, last, stuckAt }) {
+  const squares = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = cells[y][x];
+    if (c && c.o !== PRE_REVEALED) squares.push({ x, y, s: c.s ?? null, t: c.t ?? null });
+  }
+  const out = new Map();
+  if (new Set(squares.map((q) => q.s).filter((s) => s != null)).size < 2) return out;
+  const found = [
+    foundIt(cells, last, stuckAt),
+    unstuck(squares, seconds),
+    assists(words, cells),
+    marquees(words, cells),
+    corners(w, h, squares),
+  ];
+  for (const list of found) {
+    for (const { p, ...badge } of list) if (!out.has(p)) out.set(p, badge);
+  }
+  return out;
+}
+
+const at = (q) => [q.x, q.y];
+
+function groupBy(list, key) {
+  const out = new Map();
+  for (const v of list) {
+    const k = key(v);
+    if (!out.has(k)) out.set(k, []);
+    out.get(k).push(v);
+  }
+  return out;
+}
+
+function foundIt(cells, last, stuckAt) {
+  if (stuckAt == null || !last) return [];
+  const c = cells[last[1]]?.[last[0]];
+  // Whoever typed the letter that finished it, though the square may be
+  // someone else's: they had it right, then it was changed.
+  if (c?.o !== TYPED || c.by == null) return [];
+  return [{ p: c.by, kind: 'found', key: [last], on: [] }];
+}
+
+function unstuck(squares, seconds) {
+  const times = squares.filter((q) => q.t != null).sort((a, b) => a.t - b.t);
+  let gap = 0, after = -1;
+  for (let i = 1; i < times.length; i++) {
+    if (times[i].t - times[i - 1].t > gap) { gap = times[i].t - times[i - 1].t; after = i; }
+  }
+  if (after < 0 || gap < Math.max(QUIET_MIN, QUIET_SHARE * seconds)) return [];
+  const first = times[after];
+  if (first.s == null) return []; // a reveal broke it
+  const run = times.filter((q) => q !== first && q.t <= first.t + RUN_AFTER && q.t >= first.t);
+  return [{ p: first.s, kind: 'unstuck', key: [at(first)], on: run.map(at) }];
+}
+
+function assists(words, cells) {
+  const best = new Map();
+  for (const word of words) {
+    const qs = word.cells.map(([x, y]) => ({ x, y, ...cells[y][x] })).filter((q) => q.o !== PRE_REVEALED);
+    if (qs.length < 4 || qs.some((q) => q.s == null)) continue;
+    const by = groupBy(qs, (q) => q.s);
+    if (by.size !== 2) continue;
+    const [[, theirs], [p, mine]] = [...by].sort((a, b) => b[1].length - a[1].length);
+    if (mine.length !== 1) continue;
+    if (mine[0].t < Math.max(...theirs.map((q) => q.t)) + ASSIST_WAIT) continue;
+    if ((best.get(p)?.n ?? 0) >= qs.length) continue;
+    best.set(p, { n: qs.length, badge: { p, kind: 'assist', key: [at(mine[0])], on: theirs.map(at) } });
+  }
+  return [...best.values()].sort((a, b) => b.n - a.n).map((b) => b.badge);
+}
+
+function marquees(words, cells) {
+  const longest = Math.max(...words.map((word) => word.cells.length));
+  if (longest < MARQUEE_MIN) return [];
+  const out = [];
+  for (const word of words) {
+    if (word.cells.length !== longest) continue;
+    const solvers = new Set(word.cells.map(([x, y]) => (cells[y][x].o === PRE_REVEALED ? null : cells[y][x].s)));
+    const [p] = solvers;
+    if (solvers.size === 1 && p != null) out.push({ p, kind: 'marquee', key: [], on: word.cells });
+  }
+  return out;
+}
+
+// The grid in quarters. With an odd width or height, the middle column or
+// row is in both halves.
+const CORNERS = [['Northwest', 0, 0], ['Northeast', 1, 0], ['Southwest', 0, 1], ['Southeast', 1, 1]];
+function corners(w, h, squares) {
+  const out = [];
+  for (const [where, east, south] of CORNERS) {
+    const x0 = east ? Math.floor(w / 2) : 0, x1 = east ? w : Math.ceil(w / 2);
+    const y0 = south ? Math.floor(h / 2) : 0, y1 = south ? h : Math.ceil(h / 2);
+    const qs = squares.filter((q) => q.x >= x0 && q.x < x1 && q.y >= y0 && q.y < y1);
+    if (qs.length < CORNER_MIN) continue;
+    for (const [p, mine] of groupBy(qs.filter((q) => q.s != null), (q) => q.s)) {
+      const share = mine.length / qs.length;
+      if (share >= CORNER_SHARE) {
+        out.push({ share, badge: { p, kind: 'corner', where, zone: [x0, y0, x1 - x0, y1 - y0], key: [], on: mine.map(at) } });
+      }
+    }
+  }
+  return out.sort((a, b) => b.share - a.share).map((c) => c.badge);
+}

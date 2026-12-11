@@ -10,6 +10,7 @@
 
 import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
+import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
 export const MAX_PLAYERS = 8;
@@ -86,8 +87,9 @@ export class Room {
     this.solved = null;
     this.chat = [];
     this.wasFullAndWrong = false;
-    // How the solve went, beyond the squares: wrong letters typed, and checks asked for.
-    this.tally = { wrong: 0, checks: 0 };
+    // How the solve went, beyond the squares: wrong letters typed, checks
+    // asked for, and the second the grid last went full but wrong.
+    this.tally = { wrong: 0, checks: 0, stuckAt: null };
     if (saved) this.restore(saved);
   }
 
@@ -113,7 +115,8 @@ export class Room {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
     if (Array.isArray(s.ids)) this.ids = s.ids.filter((id) => typeof id === 'string');
-    this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0 };
+    const stuckAt = s.tally?.stuckAt;
+    this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuckAt: Number.isInteger(stuckAt) ? stuckAt : null };
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -471,10 +474,11 @@ export class Room {
     if (full && correct) {
       this.updateClock();
       const seconds = Math.floor(this.elapsed() / 1000);
-      this.solved = { at: this.now(), seconds, last, ...this.result(seconds) };
+      this.solved = { at: this.now(), seconds, last, ...this.result(seconds, last) };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
+      this.tally.stuckAt = this.secondsIn();
       this.broadcast({ t: 'event', kind: 'notQuite' });
     }
     this.wasFullAndWrong = full && !correct;
@@ -485,12 +489,13 @@ export class Room {
   //   revealedSquares, revealed: the squares showing a revealed letter
   //   squares:  the squares players had to fill (given ones belong to nobody)
   //   players:  each player who solved squares, and how many, most first;
-  //             with the squares a reveal filled, they add up to squares
+  //             with the squares a reveal filled, they add up to squares.
+  //             And any badge they earned (core/badges.mjs)
   //   score:    the group's score (core/score.mjs)
   //   wrong:    wrong letters typed
   //   checks:   checks that looked at a letter
   // The identities in players stay in the room: see solvedFor.
-  result(seconds) {
+  result(seconds, last) {
     const revealed = [];
     let squares = 0, unsolved = 0, checked = 0;
     for (const [x, y] of this.allCells()) {
@@ -504,14 +509,19 @@ export class Room {
     const difficulty = difficultyOf(this.puzzle);
     const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty });
     return {
-      revealedSquares: revealed.length, revealed, squares, players: this.shares(), score, difficulty,
+      revealedSquares: revealed.length, revealed, squares, players: this.shares(this.badges(seconds, last)), score, difficulty,
       wrong: this.tally.wrong, checks: this.tally.checks,
     };
   }
 
+  badges(seconds, last) {
+    const { w, h, words } = this.puzzle;
+    return badges({ w, h, words, cells: this.cells, seconds, last, stuckAt: this.tally.stuckAt });
+  }
+
   // Squares each player solved, most first: each square is theirs who first
-  // typed it right.
-  shares() {
+  // typed it right. With the badge each earned, from badges.
+  shares(badges = new Map()) {
     const count = new Map();
     for (const [x, y] of this.allCells()) {
       const c = this.cells[y][x];
@@ -520,7 +530,8 @@ export class Room {
     return [...count]
       .map(([n, squares]) => {
         const id = this.ids[n];
-        return { id, name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), squares };
+        const badge = badges.get(n);
+        return { id, name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), squares, ...(badge && { badge }) };
       })
       .sort((a, b) => b.squares - a.squares || a.name.localeCompare(b.name));
   }

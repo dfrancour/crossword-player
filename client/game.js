@@ -2,6 +2,7 @@
 // state, applies the player's own typing optimistically, and sends intents.
 
 import { applyTheme, fmtTime, noteRecords, paint, playerColor, puzzleKind, recentScores, saveRoom, store } from './common.mjs';
+import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import * as nav from './nav.mjs';
@@ -1433,10 +1434,10 @@ function confirmBox(text) {
 
 // The results of a solve: the grid fills in again square by square, as it
 // was solved and in its solver's color, while the clock runs up to the time
-// and the share of each player grows along the bar. Then the score sweeps
-// round its ring: one lap is par, and each lap past it is par beaten again.
-// Played once by itself; the clock opens the results again, finished, and
-// pressing the little grid plays them again.
+// and each player's bar grows. Then the score counts up, and any badges are
+// stamped onto their players' rows one by one, each lighting its squares on
+// the grid. Played once by itself; the clock opens the results again,
+// finished, and pressing the little grid plays them again.
 let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
@@ -1490,6 +1491,44 @@ function buildResult(s) {
   if (nobody) rows.push(playerRow({ squares: nobody }, total));
   $('done-players').replaceChildren(...rows.map((r) => r.el));
 
+  // Badges, in the order they're given out. Lighting one dims the grid but
+  // for its squares.
+  const awards = rows.filter((r) => r.badge).sort((a, b) => KINDS.indexOf(a.badge.kind) - KINDS.indexOf(b.badge.kind));
+  let zone = null, spotted = null;
+  const spot = (r) => {
+    spotted = r;
+    for (const el of minis) el.classList.remove('on', 'key');
+    zone?.remove();
+    zone = null;
+    grid.classList.toggle('spot', !!r);
+    for (const a of awards) a.stamp.classList.toggle('lit', a === r);
+    if (!r) return;
+    const at = ([x, y]) => minis[y * P.w + x];
+    for (const xy of r.badge.on) at(xy)?.classList.add('on');
+    for (const xy of r.badge.key) at(xy)?.classList.add('key');
+    if (r.badge.zone) {
+      const [x, y, w, h] = r.badge.zone;
+      zone = Object.assign(document.createElement('span'), { className: 'zone' });
+      paint(zone, r.color);
+      Object.assign(zone.style, { left: `${(100 * x) / P.w}%`, top: `${(100 * y) / P.h}%`, width: `${(100 * w) / P.w}%`, height: `${(100 * h) / P.h}%` });
+      grid.append(zone);
+    }
+  };
+  let timers = [];
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const award = () => {
+    awards.forEach((r, i) => later(350 + i * 1500, () => { r.show(true); spot(r); }));
+    if (awards.length) later(350 + awards.length * 1500, () => spot(null));
+  };
+  for (const r of awards) {
+    r.stamp.addEventListener('click', () => {
+      stop();
+      for (const a of awards) a.show(false);
+      spot(spotted === r ? null : r);
+      if (spotted) later(2500, () => spot(null));
+    });
+  }
+
   // What else happened: wrong letters typed, and checks. Drawn as the grid
   // draws them; the words are for screen readers and on hover.
   const tally = [];
@@ -1501,7 +1540,12 @@ function buildResult(s) {
   const score = scoreBox(s);
   const time = $('done-time');
   let raf = 0;
-  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+  };
 
   // k: how far along the solve, 0 to 1.
   const showAt = (k) => {
@@ -1519,9 +1563,13 @@ function buildResult(s) {
     stop();
     showAt(1);
     score.set(1);
+    for (const r of awards) r.show(false);
+    spot(null);
   };
   const play = () => {
     stop();
+    spot(null);
+    for (const r of awards) r.hide();
     score.set(0);
     showAt(0);
     // The solve in about two and a half seconds, longer for a bigger grid;
@@ -1538,7 +1586,7 @@ function buildResult(s) {
         if (!filled) { filled = true; showAt(1); }
         const k = Math.min(1, (e - replayMs) / scoreMs);
         score.set(1 - (1 - k) ** 3);
-        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-scorebox')); return; }
+        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-scorebox')); award(); return; }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -1548,7 +1596,8 @@ function buildResult(s) {
 }
 
 // A player's row, or, without a color, the row of squares a reveal filled:
-// a dot, a name, the squares, and a bar for their share of all of them.
+// a dot, a name, any badge, the squares, and a bar for their share of all of
+// them.
 function playerRow(p, total) {
   const li = document.createElement('li');
   const dot = document.createElement('span');
@@ -1564,7 +1613,7 @@ function playerRow(p, total) {
   if (p.color) {
     paint(li, p.color);
     dot.textContent = initials(p.name);
-    name.textContent = p.name;
+    name.append(Object.assign(document.createElement('span'), { className: 'pname', textContent: p.name }));
     if (p.you) name.append(Object.assign(document.createElement('span'), { className: 'you', textContent: 'You' }));
     li.setAttribute('aria-label', `${p.name}${p.you ? ' (you)' : ''}: ${plural(p.squares, 'square')}`);
   } else {
@@ -1574,13 +1623,43 @@ function playerRow(p, total) {
     li.setAttribute('aria-label', `Revealed: ${plural(p.squares, 'square')}`);
   }
   li.append(dot, name, n, bar);
+  const stamp = p.color && p.badge ? badgeStamp(p.badge) : null;
+  if (stamp) name.append(stamp);
   return {
-    el: li, n: p.squares, color: p.color ?? null,
+    el: li, n: p.squares, color: p.color ?? null, badge: stamp && p.badge, stamp,
+    hide: () => stamp?.classList.add('wait'),
+    // Stamped on: with a thump, or, still, as if it always was.
+    show: (thump) => {
+      stamp.classList.remove('wait', 'in');
+      li.classList.remove('thump');
+      if (!thump) return;
+      void stamp.offsetWidth;
+      stamp.classList.add('in');
+      li.classList.add('thump');
+    },
     grow: (k) => {
       n.textContent = k;
       bar.style.setProperty('--share', `${total ? (100 * k) / total : 0}%`);
     },
   };
+}
+
+// A badge: its mark and its name, stamped on a little crooked.
+const BADGE = {
+  found: ['Found it', -2.4], unstuck: ['Unstuck', 1.8], assist: ['Assist', -1.2], marquee: ['Marquee', 1.5], corner: [null, -2.1],
+};
+function badgeStamp(b) {
+  const [label, tilt] = BADGE[b.kind] ?? [];
+  const name = b.where ?? label;
+  if (!name) return null;
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'stamp';
+  if (b.where) el.dataset.where = b.where;
+  el.style.setProperty('--tilt', `${tilt}deg`);
+  el.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${b.kind}"/></svg>`;
+  el.append(name);
+  return el;
 }
 
 function mark(kind, n, words) {

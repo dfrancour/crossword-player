@@ -244,6 +244,25 @@ test('full but wrong grid sends one notQuite event', () => {
   assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
 });
 
+test('whoever fixes a full but wrong grid finds it, after a reload too', () => {
+  let now = 1e6;
+  const room = new Room(puzzle(), { now: () => now });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, a, ALL.slice(0, 4), 1);
+  now += 4000;
+  type(room, b, ALL.slice(4).map(([x, y, v]) => [x, y, x === 2 && y === 2 ? 'Z' : v]), 1);
+  assert.equal(room.tally.stuckAt, 4);
+  const again = new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())), now: () => now });
+  const a2 = conn('a');
+  again.join(a2);
+  type(again, a2, [[2, 2, 'D']], 2);
+  const [pa, pb] = again.solved.players;
+  assert.deepEqual(pa.badge, { kind: 'found', key: [[2, 2]], on: [] });
+  assert.equal(pb.badge, undefined);
+});
+
 test('room holds at most MAX_PLAYERS people, each in their own color', () => {
   const room = new Room(puzzle());
   const colors = new Set();
