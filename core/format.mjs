@@ -6,6 +6,8 @@
 //   notes,                          optional; the constructor's note to solvers, plain text
 //   explanation,                    optional; the constructor's note for after the solve
 //                                   (it may give the theme away), plain text
+//   difficulty,                     optional; a weekday, 'Monday' to 'Sunday', as daily
+//                                   puzzles are graded. Sets the solve's par (core/score.mjs)
 //   w, h,
 //   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
 //                                   (more than one = rebus square)
@@ -17,6 +19,8 @@
 //
 // A room for a daily puzzle also has daily: its date (YYYY-MM-DD). The Worker
 // sets it; it isn't part of what a client may send.
+import { WEEKDAYS } from './score.mjs';
+
 const FORMAT = 1;
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
@@ -41,6 +45,7 @@ export function validatePuzzle(p) {
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
   if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
   if (p.explanation !== undefined) text(p.explanation, NOTES_TEXT, 'explanation');
+  if (p.difficulty !== undefined && !WEEKDAYS.includes(p.difficulty)) fail('difficulty must be a weekday');
 
   const { w, h } = p;
   if (!isInt(w, 1, MAX_SIZE) || !isInt(h, 1, MAX_SIZE)) fail(`w and h must be integers from 1 to ${MAX_SIZE}`);
@@ -90,6 +95,7 @@ export function cleanPuzzle(p) {
   return {
     format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     explanation: p.explanation ?? '',
+    ...(p.difficulty ? { difficulty: p.difficulty } : {}),
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
     words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };

@@ -10,6 +10,7 @@
 
 import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
+import { difficultyOf, groupScore } from './score.mjs';
 
 export const MAX_PLAYERS = 8;
 // Blue, orange, green, rose, teal, brown, lime, navy. No purple or yellow:
@@ -54,10 +55,20 @@ export class Room {
     // identity -> last name seen, so a solve can credit players who have left
     // and the board can show who has been here.
     this.nameOf = new Map();
+    // Everyone who has been in, in the order they came. Squares name players
+    // by their place here: a number is shorter to store than an identity.
+    this.ids = [];
     const { w, h } = puzzle;
 
     this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
 
+    // A square: its letter (v), where the letter came from (o), who typed it
+    // (by), what a check said of it (chk), and, once someone types it right,
+    // who that was (s) and when, in seconds into the solve (t). That first
+    // right letter is the square's credit for good: clearing it and typing it
+    // again doesn't move it. A reveal of a square nobody had typed right
+    // stamps only t. h marks one a check showed wrong before anyone typed it
+    // right. by and s are places in ids.
     this.cells = grid(w, h, null);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (puzzle.solution[y][x] !== null) this.cells[y][x] = { v: '', o: TYPED, by: null, chk: null };
@@ -75,6 +86,8 @@ export class Room {
     this.solved = null;
     this.chat = [];
     this.wasFullAndWrong = false;
+    // How the solve went, beyond the squares: wrong letters typed, and checks asked for.
+    this.tally = { wrong: 0, checks: 0 };
     if (saved) this.restore(saved);
   }
 
@@ -84,7 +97,7 @@ export class Room {
     if (s.cells?.length === this.puzzle.h) {
       for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
         const src = s.cells[y]?.[x];
-        if (src && this.cells[y][x]) Object.assign(this.cells[y][x], pick(src, ['v', 'o', 'by', 'chk']));
+        if (src && this.cells[y][x]) Object.assign(this.cells[y][x], pick(src, ['v', 'o', 'by', 'chk', 's', 't', 'h']));
       }
     }
     this.elapsedMs = Number(s.elapsedMs) || 0;
@@ -99,6 +112,8 @@ export class Room {
     for (const [identity, name] of Object.entries(s.names ?? {})) {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
+    if (Array.isArray(s.ids)) this.ids = s.ids.filter((id) => typeof id === 'string');
+    this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0 };
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -121,6 +136,8 @@ export class Room {
       chat: this.chat,
       colors: Object.fromEntries(this.colorOf),
       names: Object.fromEntries(this.nameOf),
+      ids: this.ids,
+      tally: this.tally,
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
     };
   }
@@ -169,6 +186,7 @@ export class Room {
     }
     conn.color = COLORS[this.colorOf.get(conn.identity)];
     this.nameOf.set(conn.identity, conn.name);
+    this.placeOf(conn.identity);
     if (!this.peerOf.has(conn.identity)) this.peerOf.set(conn.identity, randomId());
     conn.peer = this.peerOf.get(conn.identity);
     conn.voice = null; // a new connection isn't in voice until it asks
@@ -185,6 +203,7 @@ export class Room {
     const idx = COLORS.indexOf(conn.color);
     if (idx >= 0) this.colorOf.set(conn.identity, idx);
     this.nameOf.set(conn.identity, conn.name);
+    this.placeOf(conn.identity);
     if (conn.peer) this.peerOf.set(conn.identity, conn.peer);
     this.conns.add(conn);
   }
@@ -237,7 +256,8 @@ export class Room {
 
   setEntries(conn, entries) {
     if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
-    let any = false;
+    let last = null;
+    const who = this.placeOf(conn.identity);
     for (const e of entries) {
       if (!Array.isArray(e)) continue;
       const [x, y, raw] = e;
@@ -246,10 +266,12 @@ export class Room {
       if (v !== '' && !ANSWER_RE.test(v)) continue;
       const c = this.cells[y][x];
       if (isLocked(c) || c.v === v) continue;
-      Object.assign(c, { v, o: TYPED, by: v ? conn.identity : null, chk: null });
-      any = true;
+      Object.assign(c, { v, o: TYPED, by: v ? who : null, chk: null });
+      if (v && v !== this.puzzle.solution[y][x]) this.tally.wrong++;
+      else if (v && c.s == null) Object.assign(c, { s: who, t: this.secondsIn() });
+      last = [x, y];
     }
-    if (any) this.afterGridChange();
+    if (last) this.afterGridChange(last);
     else conn.send(this.snapshotFor(conn)); // still ack the seq
   }
 
@@ -260,24 +282,29 @@ export class Room {
       const c = this.cells[y][x];
       if (!c.v || c.o !== TYPED) continue;
       c.chk = c.v === this.puzzle.solution[y][x] ? 'right' : 'wrong';
+      if (c.chk === 'wrong' && c.s == null) c.h = true;
       any = true;
     }
-    if (any) this.announce(conn, { kind: 'check', ...scopeOf(msg) });
+    if (any) {
+      this.tally.checks++;
+      this.announce(conn, { kind: 'check', ...scopeOf(msg) });
+    }
     this.changed(true);
   }
 
   reveal(conn, msg) {
     if (!this.playing()) return;
-    let any = false;
+    let last = null;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
       const answer = this.puzzle.solution[y][x];
-      if (c.v === answer) continue; // already right: keeps its typed credit
-      Object.assign(c, { v: answer, o: REVEALED, by: conn.identity, chk: null });
-      any = true;
+      if (c.v === answer) continue; // already right: stays typed
+      Object.assign(c, { v: answer, o: REVEALED, by: this.placeOf(conn.identity), chk: null });
+      if (c.s == null) c.t = this.secondsIn();
+      last = [x, y];
     }
-    if (any) this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
-    this.afterGridChange();
+    if (last) this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
+    this.afterGridChange(last);
   }
 
   start(conn) {
@@ -433,7 +460,8 @@ export class Room {
     return [];
   }
 
-  afterGridChange() {
+  // last: the square changed last, where the solve ends if this ends it.
+  afterGridChange(last = null) {
     let full = true, correct = true;
     for (const [x, y] of this.allCells()) {
       const v = this.cells[y][x].v;
@@ -443,8 +471,7 @@ export class Room {
     if (full && correct) {
       this.updateClock();
       const seconds = Math.floor(this.elapsed() / 1000);
-      const revealed = this.allCells().filter(([x, y]) => this.cells[y][x].o === REVEALED);
-      this.solved = { at: this.now(), seconds, revealedSquares: revealed.length, revealed, scores: this.scores() };
+      this.solved = { at: this.now(), seconds, last, ...this.result(seconds) };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
@@ -454,18 +481,58 @@ export class Room {
     this.changed(true);
   }
 
-  // Squares each player typed into the finished grid, most first. A square
-  // counts for whoever typed the letter that stands; revealed ones count for
-  // nobody. The identities stay in the room: see solvedFor.
-  scores() {
+  // What a finished solve records:
+  //   revealedSquares, revealed: the squares showing a revealed letter
+  //   squares:  the squares players had to fill (given ones belong to nobody)
+  //   players:  each player who solved squares, and how many, most first;
+  //             with the squares a reveal filled, they add up to squares
+  //   score:    the group's score (core/score.mjs)
+  //   wrong:    wrong letters typed
+  //   checks:   checks that looked at a letter
+  // The identities in players stay in the room: see solvedFor.
+  result(seconds) {
+    const revealed = [];
+    let squares = 0, unsolved = 0, checked = 0;
+    for (const [x, y] of this.allCells()) {
+      const c = this.cells[y][x];
+      if (c.o === REVEALED) revealed.push([x, y]);
+      if (c.o === PRE_REVEALED) continue;
+      squares++;
+      if (c.s == null) unsolved++;
+      else if (c.h) checked++;
+    }
+    const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty: difficultyOf(this.puzzle) });
+    return {
+      revealedSquares: revealed.length, revealed, squares, players: this.shares(), score,
+      wrong: this.tally.wrong, checks: this.tally.checks,
+    };
+  }
+
+  // Squares each player solved, most first: each square is theirs who first
+  // typed it right.
+  shares() {
     const count = new Map();
     for (const [x, y] of this.allCells()) {
       const c = this.cells[y][x];
-      if (c.o === TYPED && c.by) count.set(c.by, (count.get(c.by) ?? 0) + 1);
+      if (c.s != null && c.o !== PRE_REVEALED) count.set(c.s, (count.get(c.s) ?? 0) + 1);
     }
     return [...count]
-      .map(([id, letters]) => ({ id, name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), letters }))
-      .sort((a, b) => b.letters - a.letters || a.name.localeCompare(b.name));
+      .map(([n, squares]) => {
+        const id = this.ids[n];
+        return { id, name: this.nameOf.get(id) ?? 'Someone', color: this.colorFor(id), squares };
+      })
+      .sort((a, b) => b.squares - a.squares || a.name.localeCompare(b.name));
+  }
+
+  // A player's place in ids, which squares name them by.
+  placeOf(identity) {
+    let n = this.ids.indexOf(identity);
+    if (n < 0) n = this.ids.push(identity) - 1;
+    return n;
+  }
+
+  secondsIn() {
+    return Math.floor(this.elapsed() / 1000);
   }
 
   // ---------- output ----------
@@ -473,9 +540,9 @@ export class Room {
   // The solve as a player sees it: the scores without identities, and which
   // one is theirs (none, for conn null).
   solvedFor(conn) {
-    if (!this.solved?.scores) return this.solved;
-    const scores = this.solved.scores.map(({ id, ...s }) => (conn && id === conn.identity ? { ...s, you: true } : s));
-    return { ...this.solved, scores };
+    if (!this.solved?.players) return this.solved;
+    const players = this.solved.players.map(({ id, ...s }) => (conn && id === conn.identity ? { ...s, you: true } : s));
+    return { ...this.solved, players };
   }
 
   snapshotFor(conn) {
@@ -484,7 +551,12 @@ export class Room {
       const out = { v: c.v };
       if (c.o !== TYPED) out.o = c.o;
       if (c.chk) out.chk = c.chk;
-      if (c.by) out.by = this.colorFor(c.by);
+      // While solving, who typed the letter, so it lands in their color. Once
+      // solved, who solved the square and when, for the solved board and the
+      // replay.
+      const by = this.solved ? c.s : c.by;
+      if (by != null) out.by = this.colorFor(this.ids[by]);
+      if (this.solved && c.t != null) out.t = c.t;
       return out;
     }));
     const players = [];
@@ -521,12 +593,12 @@ export class Room {
   }
 
   // Everyone who has been in the room, in the order they first came: the name
-  // last seen, their color, whether they're here now, and how many of the
-  // letters standing are theirs. No identities. For crossword-player-admin's
-  // rooms explorer.
+  // last seen, their color, whether they're here now, and how many squares
+  // they've solved (letters, as the explorer calls it). No identities. For
+  // crossword-player-admin's rooms explorer.
   people() {
     const here = this.identities();
-    const letters = new Map(this.scores().map((s) => [s.id, s.letters]));
+    const letters = new Map(this.shares().map((s) => [s.id, s.squares]));
     return [...this.nameOf].map(([id, name]) => ({ name, color: this.colorFor(id), here: here.has(id), letters: letters.get(id) ?? 0 }));
   }
 

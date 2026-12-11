@@ -184,3 +184,11 @@ test('names the file after the title', () => {
   assert.equal(ipuzFilename('Café'), 'Café.ipuz');
   assert.equal(ipuzFilename(' / '), 'puzzle.ipuz');
 });
+
+test('difficulty: the puzzle\'s own when it names a weekday, else its date\'s weekday', () => {
+  assert.equal(parse(ipuz({ difficulty: 'Thursday', date: '12/05/2026' })).difficulty, 'Thursday');
+  assert.equal(parse(ipuz({ difficulty: 'sat' })).difficulty, 'Saturday');
+  assert.equal(parse(ipuz({ difficulty: 'Hard', date: '12/05/2026' })).difficulty, 'Saturday');
+  assert.equal(parse(ipuz({ date: '2/31/2026' })).difficulty, undefined, 'not a real day');
+  assert.equal(parse(ipuz()).difficulty, undefined);
+});

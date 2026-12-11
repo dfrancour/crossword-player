@@ -82,7 +82,7 @@ test('solving stops the clock and records the time and reveals', async () => {
   assert.equal(room.cells[0][0].v, 'C', 'solved grid is frozen');
 });
 
-test('a solve credits each player with the squares they typed', () => {
+test('a solve credits each square to whoever first typed it right', () => {
   const room = new Room(puzzle());
   const a = conn('a'), b = conn('b'), c = conn('c');
   room.join(a); room.join(b); room.join(c);
@@ -94,27 +94,143 @@ test('a solve credits each player with the squares they typed', () => {
   room.leave(b);
   type(room, a, [[2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']], 2);
   assert.ok(room.solved);
-  assert.deepEqual(room.solvedFor(a).scores, [
-    { name: 'a', color: a.color, letters: 6, you: true },
-    { name: 'Bea', color: b.color, letters: 1 },
+  assert.deepEqual(room.solvedFor(a).players, [
+    { name: 'a', color: a.color, squares: 6, you: true },
+    { name: 'Bea', color: b.color, squares: 1 },
   ]);
-  assert.deepEqual(room.solvedFor(c).scores.map((p) => p.you), [undefined, undefined]);
+  assert.equal(room.solved.squares, 8, 'the players and the revealed square add up');
+  assert.deepEqual(room.solvedFor(c).players.map((p) => p.you), [undefined, undefined]);
   const leaks = JSON.stringify([room.snapshotFor(c), room.summary()]);
   assert.ok(!/"id"/.test(leaks), 'identities stay in the room');
 });
 
-test('player names survive a reload for crediting a solve', () => {
+test('clearing and retyping someone else\'s answers takes none of their credit', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), troll = conn('troll');
+  room.join(a); room.join(troll);
+  start(room, a);
+  type(room, a, [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T']], 1);
+  type(room, troll, [[0, 0, ''], [1, 0, 'Q'], [2, 0, '']], 1);
+  type(room, troll, [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T']], 2);
+  // A square a reveal fills after someone had solved it is still theirs.
+  type(room, troll, [[0, 1, 'A']], 3);
+  type(room, a, [[0, 1, 'Z']], 2);
+  room.handle(a, { t: 'reveal', scope: 'square', x: 0, y: 1 });
+  type(room, troll, [[2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']], 4);
+  assert.ok(room.solved);
+  assert.deepEqual(room.solved.players.map((p) => [p.name, p.squares]), [['troll', 5], ['a', 3]]);
+  assert.equal(room.solved.revealedSquares, 1);
+  assert.equal(room.solved.wrong, 2, 'the Q and the Z');
+});
+
+test('given squares belong to nobody, and shares add up to the rest', () => {
+  const p = puzzle();
+  p.preRevealed = [[1, 0], [1, 2]];
+  const room = new Room(p);
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  type(room, a, [[0, 0, 'C'], [2, 0, 'T'], [0, 1, 'A']], 1);
+  room.handle(b, { t: 'reveal', scope: 'square', x: 2, y: 1 });
+  type(room, b, [[0, 2, 'B'], [2, 2, 'D']], 1);
+  assert.ok(room.solved);
+  assert.equal(room.solved.squares, 6);
+  const solvedBy = room.solved.players.reduce((n, pl) => n + pl.squares, 0);
+  assert.equal(solvedBy, 5);
+  assert.equal(room.solved.squares - solvedBy, 1, 'the one revealed');
+});
+
+test('the solved board shows who solved each square and when', async () => {
+  let now = 1e6; // a clock at 0 would read as stopped
+  const room = new Room(puzzle(), { now: () => now });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  now += 4000;
+  type(room, b, [[0, 0, 'C']], 1);
+  now += 5000;
+  type(room, a, [[0, 0, '']], 1);
+  type(room, a, ALL, 2);
+  const s = room.snapshotFor(a);
+  assert.equal(s.cells[0][0].by, b.color, 'b solved it, though a typed the letter standing');
+  assert.equal(s.cells[0][0].t, 4);
+  assert.equal(s.cells[2][2].by, a.color);
+  assert.equal(s.cells[2][2].t, 9);
+  assert.deepEqual(room.solved.last, [2, 2]);
+});
+
+test('while solving, a square shows who typed its letter, and no solve times', () => {
   const room = new Room(puzzle());
   const a = conn('a'), b = conn('b');
   room.join(a); room.join(b);
   start(room, a);
-  type(room, b, [[0, 0, 'C']], 1);
+  type(room, a, [[0, 0, 'C']], 1);
+  type(room, b, [[0, 0, ''], [0, 0, 'C']], 1);
+  const s = room.snapshotFor(a);
+  assert.equal(s.cells[0][0].by, b.color);
+  assert.equal(s.cells[0][0].t, undefined);
+});
+
+test('the group score: par pace for the puzzle\'s difficulty, with help costing time', () => {
+  const solve = (p, play, seconds = 16) => {
+    let now = 1e6;
+    const room = new Room(p, { now: () => now });
+    const a = conn('a');
+    room.join(a);
+    start(room, a);
+    play(room, a);
+    now += seconds * 1000;
+    type(room, a, ALL, 9);
+    return room.solved;
+  };
+  const monday = { ...puzzle(), daily: '2026-11-30' };
+  // 8 squares at Monday's 2.2 s: par is 17.6 s.
+  assert.equal(solve(monday, () => {}).score, 110);
+  assert.equal(solve(monday, () => {}, 8).score, 220, 'twice as fast, twice the score');
+  assert.equal(solve({ ...puzzle(), difficulty: 'Saturday' }, () => {}).score, 275);
+  assert.equal(solve(puzzle(), () => {}).score, 150, 'no difficulty: 3 s a square');
+  // Wrong letters cost nothing; a check that finds one costs 2 squares' par,
+  // a revealed square 8.
+  const wrong = solve(monday, (room, a) => type(room, a, [[0, 0, 'X'], [1, 0, 'Y']], 1));
+  assert.equal(wrong.score, 110);
+  assert.equal(wrong.wrong, 2);
+  const checked = solve(monday, (room, a) => {
+    type(room, a, [[0, 0, 'X'], [1, 0, 'Y']], 1);
+    room.handle(a, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
+  });
+  assert.equal(checked.score, Math.round((100 * 17.6) / (16 + 4 * 2.2)));
+  assert.equal(checked.checks, 1);
+  const revealed = solve(monday, (room, a) => room.handle(a, { t: 'reveal', scope: 'square', x: 0, y: 0 }));
+  assert.equal(revealed.score, Math.round((100 * 17.6) / (16 + 8 * 2.2)));
+  // Checking letters that are right is free.
+  const fine = solve(monday, (room, a) => {
+    type(room, a, [[0, 0, 'C']], 1);
+    room.handle(a, { t: 'check', scope: 'puzzle' });
+  });
+  assert.equal(fine.score, 110);
+});
+
+test('credit, solve times and the tally survive a reload', () => {
+  let now = 1e6;
+  const room = new Room(puzzle(), { now: () => now });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  now += 3000;
+  type(room, b, [[0, 0, 'C'], [1, 0, 'Q']], 1);
+  room.handle(a, { t: 'check', scope: 'square', x: 1, y: 0 });
   room.leave(b);
-  const again = new Room(puzzle(), { saved: room.serialize() });
+  room.leave(a);
+  const again = new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())), now: () => now });
   const a2 = conn('a');
   again.join(a2);
+  now += 7000;
   type(again, a2, ALL.slice(1), 1);
-  assert.deepEqual(again.solved.scores.map((p) => [p.name, p.letters]), [['a', 7], ['b', 1]]);
+  assert.deepEqual(again.solved.players.map((p) => [p.name, p.squares]), [['a', 7], ['b', 1]]);
+  assert.equal(again.snapshotFor(a2).cells[0][0].t, 3);
+  assert.equal(again.solved.wrong, 1);
+  assert.equal(again.solved.checks, 1);
+  assert.equal(again.cells[0][1].h, true, 'the check found it wrong before anyone typed it right');
 });
 
 test('full but wrong grid sends one notQuite event', () => {
@@ -618,14 +734,14 @@ test('players who have left are listed as away, by name and color', () => {
   assert.deepEqual(reloaded.snapshotFor(a2).away.map((p) => p.name), ['b', 'c'], 'and after a reload');
 });
 
-test('people lists everyone who has been in, with their letters, and no identities', () => {
+test('people lists everyone who has been in, with the squares they solved, and no identities', () => {
   const room = new Room(puzzle());
   const a = conn('p:alice'), b = conn('p:bob');
   a.name = 'Alice'; b.name = 'Bob';
   room.join(a); room.join(b);
   start(room, a);
   type(room, a, [[0, 0, 'C'], [1, 0, 'A']], 1);
-  type(room, b, [[2, 0, 'X']], 1);
+  type(room, b, [[2, 0, 'T'], [0, 1, 'X']], 1);
   room.leave(b);
   const people = room.people();
   assert.deepEqual(people.map(({ name, here, letters }) => ({ name, here, letters })), [

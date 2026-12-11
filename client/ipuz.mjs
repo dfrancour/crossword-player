@@ -10,6 +10,7 @@
 // aren't supported.
 
 import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from '../core/format.mjs';
+import { WEEKDAYS, weekdayOf } from '../core/score.mjs';
 
 const DIRS = ['across', 'down'];
 
@@ -91,12 +92,25 @@ export function parseIpuz(text) {
     copyright: plain(data.copyright).slice(0, SHORT_TEXT),
     notes: [data.intro, data.notes].map(paragraphs).filter(Boolean).join('\n\n').slice(0, NOTES_TEXT),
     explanation: paragraphs(data.explanation).slice(0, NOTES_TEXT),
+    ...difficulty(data),
     w, h,
     solution,
     styles,
     preRevealed,
     words,
   };
+}
+
+// How hard the puzzle is, as a weekday: its own difficulty when that names
+// one ("Thursday", "thu"), else the weekday of its date (mm/dd/yyyy), since
+// daily puzzles are graded by the day they run.
+function difficulty(data) {
+  const named = String(data.difficulty ?? '').trim().toLowerCase();
+  const day = named.length >= 3 && WEEKDAYS.find((d) => d.toLowerCase().startsWith(named));
+  if (day) return { difficulty: day };
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(data.date ?? '').trim());
+  const fromDate = m && weekdayOf(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`);
+  return fromDate ? { difficulty: fromDate } : {};
 }
 
 // "é" -> "E", "ab" -> "AB". Throws for anything the player can't take.
