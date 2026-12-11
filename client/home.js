@@ -81,7 +81,7 @@ $('open').addEventListener('click', () => $('file').click());
     'CROSSWIND', 'SCRAMBLED', 'BACKWARDS', 'NEWSPAPER',
     'THEMELESS', 'TEAMMATES', 'SPOTLIGHT', 'CLOCKWISE', 'AVALANCHE',
     'COUNTDOWN', 'CONGALINE', 'TICTACTOE', 'WHIRLPOOL', 'SHATTERED',
-    'BLUEPRINT', 'HEARTBEAT', 'FIREFLIES',
+    'BLUEPRINT', 'HEARTBEAT', 'FIREFLIES', 'WINGDINGS',
   ];
   let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
   const loadEggs = () => (eggs ??= import('./eggs.mjs'));

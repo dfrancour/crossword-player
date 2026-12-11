@@ -883,11 +883,78 @@ async function fireflies({ calm }) {
   }
 }
 
+// WINGDINGS: the page's text turns, left to right, into the symbols the
+// Wingdings font draws for its letters, holds, and turns back. Drawn with
+// the symbols Unicode has for them, since the font itself isn't on every
+// device; the few that fonts rarely have stand in for something close.
+const T = '︎'; // as a symbol, not an emoji, where the device can
+const DINGS = Object.fromEntries([
+  ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((ch, i) => [ch, [
+    '✌', '👌', '👍', '👎', '☜', '☞', '☝', '☟', '✋', '☺', '😐', '☹', '💣',
+    '☠', '⚐', '⚑', '✈', '☼', '💧', '❄', '✝', '✞', '✟', '✠', '✡', '☪',
+  ][i]]),
+  ...[...'abcdefghijklmnopqrstuvwxyz'].map((ch, i) => [ch, [
+    '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓', '☙', '❧', '●', '❍',
+    '■', '□', '◻', '❑', '❒', '⬧', '⧫', '◆', '❖', '⬥', '⌧', '⍓', '⌘',
+  ][i]]),
+  ...[...'0123456789'].map((ch, i) => [ch, ['📁', '📂', '📄', '📃', '📑', '🗄', '⌛', '⌨', '🖱', '🖲'][i]]),
+].map(([ch, ding]) => [ch, ding.length === 1 ? ding + T : ding]));
+// The text with its characters from..to (by count) as symbols.
+const ding = (text, from = 0, to = Infinity) => [...text].map((ch, i) => (i >= from && i < to ? DINGS[ch] ?? ch : ch)).join('');
+
+async function wingdings({ letters, calm }) {
+  // Every bit of text on screen but the wordmark's.
+  const page = document.querySelector('.home');
+  const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.data.trim() && !n.parentElement.closest('.wordmark, script, style') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+  });
+  const texts = [];
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const r = n.parentElement.getBoundingClientRect();
+    if (r.width && r.bottom > 0 && r.top < innerHeight) texts.push({ node: n, text: n.data, shown: n.data });
+  }
+  const WORD = letters.map((b) => b.textContent);
+  // Put down what's shown, unless someone else has changed it meanwhile.
+  const show = (of) => {
+    for (const x of texts) {
+      if (x.node.data !== x.shown) continue;
+      x.shown = x.node.data = of(x.text);
+    }
+  };
+  // Left to right, into symbols or back out of them.
+  const sweep = async (into) => {
+    const span = 700, start = performance.now();
+    for (let t = 0; t <= span; t = performance.now() - start) {
+      const at = (n) => Math.floor((t / span) * n);
+      const k = at(letters.length);
+      letters.forEach((b, i) => { b.textContent = (into ? i < k : i >= k) ? ding(WORD[i]) : WORD[i]; });
+      show((text) => { const k = at([...text].length); return into ? ding(text, 0, k) : ding(text, k); });
+      await wait(40);
+    }
+  };
+  try {
+    if (calm) {
+      letters.forEach((b, i) => { b.textContent = ding(WORD[i]); });
+      show((text) => ding(text));
+      await wait(2600);
+    } else {
+      await sweep(true);
+      letters.forEach((b, i) => { b.textContent = ding(WORD[i]); });
+      show((text) => ding(text));
+      await wait(1800);
+      await sweep(false);
+    }
+  } finally {
+    show((text) => text);
+  }
+}
+
 const EGGS = {
   CROSSWIND: crosswind, SCRAMBLED: scrambled, BACKWARDS: backwards, NEWSPAPER: newspaper,
   THEMELESS: themeless, TEAMMATES: teammates, SPOTLIGHT: spotlight, CLOCKWISE: clockwise, AVALANCHE: avalanche,
   COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe, WHIRLPOOL: whirlpool,
   SHATTERED: shattered, BLUEPRINT: blueprint, HEARTBEAT: heartbeat, FIREFLIES: fireflies,
+  WINGDINGS: wingdings,
 };
 
 export async function play(word, ctx) {
