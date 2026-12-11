@@ -276,6 +276,15 @@ a.row-link:hover { background: var(--hover); }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-detail { color: var(--muted); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .thumb-box { width: 48px; height: 48px; }
+/* A solve's score, ahead of its time: the results' ring, small. */
+.score-mark { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; vertical-align: -2px; }
+.score-mark svg { width: 15px; height: 15px; rotate: -90deg; overflow: visible; }
+.score-mark circle { fill: none; stroke-width: 2.6; }
+.score-mark .track { stroke: color-mix(in oklch, var(--ink) 12%, transparent); }
+.score-mark .lap { stroke-linecap: round; }
+.score-mark .lap-0 { stroke: color-mix(in oklch, var(--accent) 55%, var(--surface)); }
+.score-mark .lap-1 { stroke: var(--accent); }
+.score-mark .lap-2 { stroke: color-mix(in oklch, var(--accent) 65%, var(--ink)); }
 
 /* A grid's picture drawn as the board is: hairlines between the squares,
    black squares as solid shapes, and the frame around them, rounded off.
@@ -1086,8 +1095,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .big-time { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .done-detail { color: var(--muted); margin: -6px 0 0; }
 
-/* The solved screen: what was solved, how fast, the constructor's note, and who typed what. */
-.done-modal { gap: 20px; }
+/* The solved screen: what was solved; the grid as it was solved beside the
+   score in its ring, with the time; everyone's share of the squares in one
+   bar, and what else happened; then the constructor's note. */
+.done-modal { gap: 20px; width: min(440px, calc(100% - 32px)); }
 .done-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .done-badge {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
@@ -1097,36 +1108,106 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .done-heading { min-width: 0; }
 .modal .done-puzzle { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .done-hero {
-  display: grid; justify-items: center; gap: 8px; padding: 18px 12px;
-  border-radius: 10px; background: var(--hover);
+  --side: min(156px, calc((100cqw - 20px) / 2));
+  container-type: inline-size;
+  display: flex; justify-content: center; align-items: center; gap: clamp(16px, 7cqw, 36px);
+  padding: 18px 12px; border-radius: var(--radius-md); background: var(--hover);
 }
-.done-hero .done-detail { margin: 0; font-size: 0.9rem; text-align: center; }
+/* The little grid: blocks in ink, each square a card that fills in its
+   solver's color, a revealed one with the grid's corner mark. */
+.replay {
+  flex: none; display: grid; place-items: center; width: var(--side); height: var(--side);
+  padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px;
+}
+.mini {
+  --gap: 1px;
+  display: grid; grid-template-columns: repeat(var(--w), 1fr); gap: var(--gap);
+  width: 100%; aspect-ratio: var(--w) / var(--h);
+  padding: 1.5px; border-radius: 5px; background: var(--grid-line);
+  box-shadow: 0 0 0 1px var(--frame);
+}
+.mini.tall { width: auto; height: 100%; }
+.mini i { display: block; aspect-ratio: 1; border-radius: 1px; background: var(--cell); position: relative; }
+.mini i.b { background: var(--block); }
+.mini i.void { background: var(--hover); }
+.mini i.g { background: color-mix(in oklch, var(--muted) 30%, var(--cell)); }
+.mini i.lit { background: var(--pc); }
+.mini i.r.lit {
+  background: color-mix(in oklch, var(--right) 22%, var(--cell));
+}
+.mini i.r.lit::after {
+  content: ""; position: absolute; top: 0; right: 0; border-style: solid;
+  border-width: 0 45% 45% 0; border-color: transparent var(--right) transparent transparent;
+}
+/* The ring: a track, and a lap for each par, each a deeper shade drawn over
+   the last with a shadow where it starts again. */
+.ring { position: relative; flex: none; width: var(--side); height: var(--side); }
+.ring svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; overflow: visible; }
+.ring circle { fill: none; stroke-width: 9; }
+.ring .track { stroke: color-mix(in oklch, var(--ink) 9%, transparent); }
+.ring .lap { stroke-linecap: round; visibility: hidden; }
+.ring .lap-0 { stroke: color-mix(in oklch, var(--accent) 55%, var(--hover)); }
+.ring .lap-1 { stroke: var(--accent); filter: drop-shadow(0 0 1.5px oklch(18% 0.008 220 / 0.45)); }
+.ring .lap-2 { stroke: color-mix(in oklch, var(--accent) 65%, var(--ink)); filter: drop-shadow(0 0 1.5px oklch(18% 0.008 220 / 0.5)); }
+.ring-text {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ring .score { font-size: calc(var(--side) * 0.27); font-weight: 750; line-height: 1; letter-spacing: -0.03em; }
+.ring .time { font-size: calc(var(--side) * 0.11); font-weight: 600; color: var(--muted); line-height: 1; }
+/* While the solve replays: the clock alone, large, in the middle. */
+.ring.replaying .score { opacity: 0; }
+.ring.replaying .time { color: var(--ink); scale: 2.3; translate: 0 calc(var(--side) * -0.15); }
+
+.done-foot { display: grid; gap: 10px; }
+/* Every square there was to solve, as one bar: a stretch per player, in
+   their color, and the squares a reveal filled, hatched. The stretches
+   grow as the replay fills the grid, so the bar fills with it. */
+.shares {
+  display: flex; gap: 2px; height: 30px; padding: 0; margin: 0;
+  border-radius: var(--radius); background: color-mix(in oklch, var(--ink) 7%, transparent); overflow: hidden;
+}
+.shares .seg {
+  flex: 0 0 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: var(--pc); color: var(--pc-ink);
+  font-size: 0.82rem; white-space: nowrap;
+}
+.shares .seg:first-child { border-top-left-radius: inherit; border-bottom-left-radius: inherit; }
+.shares .seg:last-child { border-top-right-radius: inherit; border-bottom-right-radius: inherit; }
+.shares .seg.you { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--pc-ink) 70%, transparent); }
+.shares .seg.revealed {
+  color: var(--muted);
+  background: repeating-linear-gradient(135deg, color-mix(in oklch, var(--muted) 30%, transparent) 0 3px, transparent 3px 7px);
+}
+.shares .label { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; opacity: 0; }
+.shares.done .label { opacity: 1; }
+.shares .label b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.shares .label span { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.shares .label .icon { width: 14px; height: 14px; }
+/* Wrong letters and checks, each beside the mark the grid gives it. */
+.tally {
+  list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; gap: 18px;
+  color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums;
+}
+.tally li { display: inline-flex; align-items: center; gap: 6px; }
+.tally i {
+  --s: 16px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s);
+  border-radius: 3px; background: var(--cell); box-shadow: 0 0 0 1px var(--grid-line);
+}
+.tally .wrong i::after {
+  content: ""; position: absolute; inset: 3px;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--wrong) calc(50% - 1px), var(--wrong) calc(50% + 1px), transparent calc(50% + 1px));
+}
+.tally .checked i { color: var(--right); }
+.tally .checked .icon { width: 12px; height: 12px; stroke-width: 3; }
+
 .done-note p { color: var(--ink); white-space: pre-line; line-height: 1.5; max-height: 30vh; overflow-y: auto; }
-.done-scores h3, .done-note h3 {
+.done-note h3 {
   margin: 0 0 10px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
 }
-.scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 40vh; overflow-y: auto; }
-.scores li {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 5px; align-items: center;
-}
-.scores .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.scores .you {
-  margin-left: 6px; padding: 1px 6px; border-radius: 999px; vertical-align: 1px;
-  font-size: 0.7rem; font-weight: 600; color: var(--muted); border: 1px solid var(--border);
-}
-.scores .count { font-variant-numeric: tabular-nums; font-weight: 700; }
-.scores .count small { margin-left: 6px; font-weight: 400; color: var(--muted); }
-.scores .bar { grid-column: 2 / -1; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.scores .bar i {
-  display: block; height: 100%; width: var(--share); border-radius: inherit; background: var(--pc, var(--muted));
-}
-.scores .revealed .dot { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
-.scores .revealed .dot .icon { width: 13px; height: 13px; }
-.scores .revealed .name { font-weight: 400; color: var(--muted); }
-.scores .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 6px); opacity: 0.6; }
 
-/* A burst from the badge, the first time a solve is shown. */
-.confetti { position: absolute; left: 44px; top: 44px; width: 0; height: 0; pointer-events: none; }
+/* A burst from the ring, once the score is in. */
+.confetti { position: absolute; left: 50%; top: 40%; width: 0; height: 0; pointer-events: none; }
 .confetti i {
   position: absolute; width: 8px; height: 12px; border-radius: 2px; background: var(--pc);
   opacity: 0; translate: -50% -50%;
@@ -1222,8 +1303,16 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .toast { animation: rise 160ms ease-out; }
   .done-modal:not([hidden]) { animation: arrive 220ms ease-out; }
   @keyframes arrive { from { transform: translate(-50%, -46%); opacity: 0; } }
-  .scores .bar i { animation: grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 70ms + 120ms); }
-  @keyframes grow { from { width: 0; } }
+  /* The replay: each square pops in as it's solved, and the labels come
+     in once the bar is full. The score lands with a bounce. */
+  .mini i.lit { animation: pip 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes pip { from { scale: 0.2; } }
+  .shares .label { transition: opacity 260ms ease-out; }
+  .ring.scored .score { animation: land 520ms var(--spring); }
+  .ring .score { transition: opacity 240ms ease-out; }
+  .ring .time { transition: scale 420ms cubic-bezier(0.2, 0.8, 0.2, 1), translate 420ms cubic-bezier(0.2, 0.8, 0.2, 1), color 420ms; }
+  @keyframes land { from { scale: 0.86; } }
+  .replay:hover .mini { box-shadow: 0 0 0 1px var(--frame), 0 0 0 4px color-mix(in oklch, var(--accent) 22%, transparent); }
   /* Confetti is thrown: across at a slowing pace, up to a peak, then down
      under gravity, tumbling as it goes. */
   .confetti i {
@@ -1258,9 +1347,11 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .cell.swept { animation: sweep 640ms ease-out both; animation-delay: calc(var(--i) * 45ms); }
   @keyframes sweep { 25% { --wash: color-mix(in oklch, var(--pc) 22%, transparent); } }
 
-  /* Solved: a wave crosses the grid from the top left. */
-  .board.wave .cell:not(.block) { animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 28ms); }
-  .board.wave .cell:not(.block) .v { animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 28ms); }
+  /* Solved: a wave spreads from the last square, each square flaring in its
+     solver's color. */
+  .board.wave .cell:not(.block) { animation: flare 620ms ease-out both; animation-delay: calc(var(--d) * var(--step, 28ms)); }
+  .board.wave .cell:not(.block) .v { animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * var(--step, 28ms)); }
+  @keyframes flare { 30% { --wash: color-mix(in oklch, var(--own, var(--accent)) 55%, transparent); } }
   @keyframes glow { 30% { --wash: color-mix(in oklch, var(--accent) 18%, transparent); } }
   @keyframes hop { 30% { translate: 0 -10%; scale: 1.08; } }
   /* The wordmark spelled out again: the same wave, across its word. */

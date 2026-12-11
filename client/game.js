@@ -341,6 +341,7 @@ function wireUi() {
   });
 
   $('done-close').addEventListener('click', closeDone);
+  $('done-replay').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
 
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
@@ -778,14 +779,24 @@ function inkArrivals(prev) {
   });
 }
 
-// The last letter in: a wave crosses the grid from the top left, and the
-// results land as it reaches the far corner.
+// The last letter in: a wave spreads from it across the grid, each square
+// flaring in the color of whoever solved it, and the results land as it
+// reaches the far corner.
 function solveWave(s) {
   doneShownFor = s.at;
   const board = $('board');
+  const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
+  let far = 0;
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const d = Math.hypot(x - lx, y - ly);
+    far = Math.max(far, d);
+    cellEls[y][x].el.style.setProperty('--d', d.toFixed(2));
+  }
+  // The wave takes the same time on any grid: farther squares, closer together.
+  const step = Math.min(45, 700 / Math.max(1, far));
+  board.style.setProperty('--step', `${step.toFixed(1)}ms`);
   board.classList.add('wave');
-  const ms = Math.min((P.w + P.h) * 28 + 520, 1400);
-  setTimeout(() => { board.classList.remove('wave'); showDone(s); }, ms);
+  setTimeout(() => { board.classList.remove('wave'); showDone(s); }, far * step + 620);
 }
 
 // Players who weren't in the last snapshot get an entrance.
@@ -845,8 +856,9 @@ function render() {
     const isCur = x === cur.x && y === cur.y;
     if (v.textContent !== c.v) v.textContent = c.v;
     v.classList.toggle('rebus', c.v.length > 1);
-    // Who typed it, for the solved board's tint of each player's squares.
-    const own = c.by && c.o !== 'revealed' ? playerColor(c.by) : '';
+    // Once solved, who solved the square, for the board's tint of each
+    // player's squares.
+    const own = c.by ? playerColor(c.by) : '';
     if (el.dataset.own !== own) {
       el.dataset.own = own;
       if (own) el.style.setProperty('--own', own); else el.style.removeProperty('--own');
@@ -1419,87 +1431,234 @@ function confirmBox(text) {
   });
 }
 
-// The results of a solve. Shown once by itself, with a burst; the clock
-// opens it again.
+// The results of a solve: the grid fills in again square by square, as it
+// was solved and in its solver's color, while the clock runs up to the time
+// and the share of each player grows along the bar. Then the score sweeps
+// round its ring: one lap is par, and each lap past it is par beaten again.
+// Played once by itself; the clock opens the results again, finished, and
+// pressing the little grid plays them again.
+let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
   saved = saveRoom(roomId, { doneShown: s.at });
-  const revealed = s.revealedSquares ?? 0;
-  const scores = s.scores ?? [];
-  const total = cells.flat().filter(Boolean).length;
-  $('done-title').textContent = revealed ? 'Finished' : 'Solved';
+  $('done-title').textContent = s.revealedSquares ? 'Finished' : 'Solved';
   $('done-puzzle').textContent = [P.title, P.author].filter(Boolean).join(' · ');
-  $('done-time').textContent = fmtTime(s.seconds);
-  $('done-detail').textContent = [
-    plural(total, 'square'),
-    scores.length > 1 && `${scores.length} solvers`,
-    revealed ? `${revealed} revealed` : 'no reveals',
-  ].filter(Boolean).join(' · ');
-
-  // Every square, by who typed it, then what was revealed.
-  const rows = scores.map((p) => scoreRow(p.name, p.color, p.letters, total, p.you));
-  if (revealed) rows.push(scoreRow('Revealed', null, revealed, total, false));
-  rows.forEach((li, i) => li.style.setProperty('--i', i));
-  $('done-scores').replaceChildren(...rows);
-  $('done-scores-wrap').hidden = rows.length < 2;
   // The constructor's note: the room sends it only once the puzzle is solved.
   $('done-note').hidden = !snap?.explanation;
   $('done-note-text').textContent = snap?.explanation ?? '';
-
+  result?.stop();
+  result = buildResult(s);
   $('done-modal').hidden = false;
   $('scrim').hidden = false;
   $('done-close').focus({ preventScroll: true });
-  if (!again) { burst(scores.map((p) => p.color).filter(Boolean)); countUp($('done-time'), s.seconds); }
+  if (again || calm.matches) result.finish();
+  else result.play();
 }
 
-function scoreRow(name, color, n, total, you) {
-  const li = document.createElement('li');
-  const d = document.createElement('span');
-  d.className = 'dot';
-  if (color) {
-    paint(li, color);
-    d.textContent = initials(name);
-  } else {
-    li.className = 'revealed';
-    d.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>';
+function buildResult(s) {
+  // The little grid. Squares come from the snapshot: once solved, each says
+  // who solved it (by) and when (t).
+  const grid = $('done-grid');
+  grid.style.setProperty('--w', P.w);
+  grid.style.setProperty('--h', P.h);
+  grid.classList.toggle('tall', P.h > P.w);
+  const squares = [];
+  const minis = [];
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const c = cells[y][x];
+    const el = document.createElement('i');
+    if (!c) el.className = P.styles[`${x},${y}`]?.void ? 'void' : 'b';
+    else if (c.o === 'pre') el.className = 'g';
+    else {
+      if (c.by) paint(el, c.by);
+      else el.className = 'r';
+      squares.push({ el, t: c.t ?? s.seconds, by: c.by ?? null });
+    }
+    minis.push(el);
   }
+  grid.replaceChildren(...minis);
+  squares.sort((a, b) => a.t - b.t);
+  grid.parentElement.setAttribute('aria-label', 'Replay the solve');
+
+  // One bar of every square there was to solve, in shares: each player's,
+  // then any a reveal filled. They add up to the whole bar.
+  const total = s.squares ?? squares.length;
+  const players = s.players ?? [];
+  const nobody = Math.max(0, total - players.reduce((n, p) => n + p.squares, 0));
+  const segs = players.map((p) => share(p, total));
+  if (nobody) segs.push(share({ squares: nobody }, total));
+  $('done-shares').replaceChildren(...segs.map((g) => g.el));
+  $('done-shares').setAttribute('role', 'list');
+
+  // What else happened: wrong letters typed, and checks. Drawn as the grid
+  // draws them; the words are for screen readers and on hover.
+  const tally = [];
+  if (s.wrong) tally.push(mark('wrong', s.wrong, plural(s.wrong, 'wrong letter')));
+  if (s.checks) tally.push(mark('checked', s.checks, plural(s.checks, 'check')));
+  $('done-tally').replaceChildren(...tally);
+  $('done-tally').hidden = !tally.length;
+
+  const ring = scoreRing(s.score ?? 0);
+  const time = $('done-time');
+  let raf = 0;
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+
+  // k: how far along the solve, 0 to 1.
+  const showAt = (k) => {
+    const now = k * s.seconds;
+    const counts = new Map();
+    let lit = 0;
+    for (const q of squares) {
+      const on = q.t <= now && k > 0;
+      q.el.classList.toggle('lit', on);
+      if (on) { lit++; counts.set(q.by, (counts.get(q.by) ?? 0) + 1); }
+    }
+    for (const g of segs) g.grow(k >= 1 ? g.n : counts.get(g.color) ?? 0);
+    time.textContent = fmtTime(Math.floor(now));
+    return lit;
+  };
+  const finish = () => {
+    stop();
+    showAt(1);
+    $('done-shares').classList.add('done');
+    for (const g of segs) g.fit();
+    $('done-ring').classList.remove('replaying');
+    ring.set(1);
+  };
+  const play = () => {
+    stop();
+    $('done-shares').classList.remove('done');
+    // While the solve replays, the clock has the ring to itself.
+    $('done-ring').classList.add('replaying');
+    ring.set(0);
+    showAt(0);
+    // The solve in about two and a half seconds, longer for a bigger grid.
+    const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
+    const ringMs = 500 + 420 * Math.min(3, Math.max(1, (s.score ?? 0) / 100));
+    const t0 = performance.now() + 250;
+    let filled = false;
+    const frame = (t) => {
+      const e = t - t0;
+      if (e < replayMs) {
+        showAt(Math.max(0, e / replayMs));
+      } else {
+        if (!filled) {
+          filled = true;
+          showAt(1);
+          $('done-shares').classList.add('done');
+          for (const g of segs) g.fit();
+          $('done-ring').classList.remove('replaying');
+        }
+        const k = Math.min(1, (e - replayMs) / ringMs);
+        ring.set(1 - (1 - k) ** 3);
+        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-ring')); return; }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  return { play, finish, stop };
+}
+
+// A player's part of the bar, or, without a color, the squares a reveal
+// filled. Its label is their name and squares, down to their initials, or
+// nothing, as the width allows: the width says the share before the count does.
+function share(p, total) {
+  const el = document.createElement('span');
+  el.className = 'seg';
+  el.setAttribute('role', 'listitem');
   const label = document.createElement('span');
-  label.className = 'name';
-  label.textContent = name;
-  if (you) {
-    const tag = document.createElement('span');
-    tag.className = 'you';
-    tag.textContent = 'You';
-    label.append(tag);
+  label.className = 'label';
+  el.append(label);
+  if (p.color) {
+    paint(el, p.color);
+    if (p.you) el.classList.add('you');
+    el.setAttribute('aria-label', `${p.name}${p.you ? ' (you)' : ''}: ${plural(p.squares, 'square')}`);
+  } else {
+    el.classList.add('revealed');
+    el.setAttribute('aria-label', `Revealed: ${plural(p.squares, 'square')}`);
   }
-  const pct = total ? Math.round((100 * n) / total) : 0;
-  const count = document.createElement('span');
-  count.className = 'count';
-  count.textContent = n;
-  const small = document.createElement('small');
-  small.textContent = `${pct}%`;
-  count.append(small);
-  const bar = document.createElement('span');
-  bar.className = 'bar';
-  bar.innerHTML = '<i></i>';
-  bar.firstChild.style.setProperty('--share', `${total ? (100 * n) / total : 0}%`);
-  li.title = `${name}: ${plural(n, color ? 'letter' : 'square')}, ${pct}%`;
-  li.setAttribute('aria-label', `${li.title}${you ? ' (you)' : ''}`);
-  li.append(d, label, count, bar);
+  el.title = el.getAttribute('aria-label');
+  const n = p.squares;
+  const tries = p.color
+    ? [[p.name, n], [p.name], [initials(p.name), n], [initials(p.name)], []]
+    : [['', n, true], ['', null, true], []];
+  return {
+    el, n, color: p.color ?? null,
+    grow: (k) => { el.style.flexGrow = total ? k / total : 0; },
+    fit: () => {
+      for (const [name, count, eye] of tries) {
+        label.replaceChildren();
+        if (eye) label.insertAdjacentHTML('beforeend', '<svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>');
+        if (name) label.append(Object.assign(document.createElement('b'), { textContent: name }));
+        if (count != null) label.append(Object.assign(document.createElement('span'), { textContent: count }));
+        if (label.scrollWidth <= el.clientWidth) return;
+      }
+    },
+  };
+}
+
+function mark(kind, n, words) {
+  const li = document.createElement('li');
+  li.className = kind;
+  li.title = words;
+  li.setAttribute('aria-label', words);
+  const glyph = document.createElement('i');
+  glyph.setAttribute('aria-hidden', 'true');
+  if (kind === 'checked') glyph.innerHTML = '<svg class="icon"><use href="#i-check"/></svg>';
+  li.append(glyph, String(n));
   return li;
 }
 
+// The score inside its ring. A full lap is par; up to three laps are drawn,
+// each a deeper shade over the one before.
+const RING_LAPS = 3;
+function scoreRing(score) {
+  const laps = score / 100;
+  const C = 2 * Math.PI * 44;
+  const arcs = Array.from({ length: Math.min(RING_LAPS, Math.ceil(laps) || 1) }, (_, i) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('class', `lap lap-${i}`);
+    c.setAttribute('cx', 50); c.setAttribute('cy', 50); c.setAttribute('r', 44);
+    c.setAttribute('pathLength', C.toFixed(2));
+    c.style.strokeDasharray = `${C} ${C}`;
+    return c;
+  });
+  $('done-laps').replaceChildren(...arcs);
+  $('done-ring').setAttribute('role', 'img');
+  $('done-ring').setAttribute('aria-label', `Score ${score}`);
+  const out = $('done-score');
+  return {
+    // k: 0 to 1 of the way to the score.
+    set(k) {
+      const at = Math.min(RING_LAPS, laps) * k;
+      arcs.forEach((c, i) => {
+        const part = Math.max(0, Math.min(1, at - i));
+        c.style.strokeDashoffset = (C * (1 - part)).toFixed(2);
+        c.style.visibility = part > 0 ? 'visible' : 'hidden';
+      });
+      out.textContent = Math.round(score * k);
+      $('done-ring').classList.toggle('scored', k >= 1);
+    },
+  };
+}
+
 function closeDone() {
+  result?.finish();
   $('done-modal').hidden = true;
   $('confetti').replaceChildren();
   if (!modalOpen()) $('scrim').hidden = true;
   focusEntry();
 }
 
-// Confetti in the solvers' colors, from the badge.
-function burst(colors) {
+// Confetti in the solvers' colors, from the middle of an element in the
+// results.
+function burst(colors, from) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!colors.length) colors = ['var(--accent)'];
+  const box = $('done-modal').getBoundingClientRect(), at = from.getBoundingClientRect();
+  $('confetti').style.left = `${at.left + at.width / 2 - box.left - $('done-modal').clientLeft}px`;
+  $('confetti').style.top = `${at.top + at.height / 2 - box.top - $('done-modal').clientTop}px`;
   // Each piece is thrown up and out, then falls: x eases out, y rises to a
   // peak and drops under gravity.
   const pieces = Array.from({ length: 40 }, (_, i) => {

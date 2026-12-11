@@ -15,6 +15,7 @@
 <link rel="modulepreload" href="/core/grid.mjs">
 <link rel="modulepreload" href="/core/room.mjs">
 <link rel="modulepreload" href="/core/format.mjs">
+<link rel="modulepreload" href="/core/score.mjs">
 </head>
 <body data-phase="connecting">
 <svg hidden>
@@ -193,16 +194,22 @@
     </div>
   </div>
   <div class="done-hero">
-    <div class="big-time" id="done-time"></div>
-    <p class="done-detail" id="done-detail"></p>
+    <button class="replay" type="button" id="done-replay" aria-label="Replay the solve"><span class="mini" id="done-grid"></span></button>
+    <div class="ring" id="done-ring">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><g id="done-laps"></g></svg>
+      <div class="ring-text">
+        <strong class="score" id="done-score"></strong>
+        <span class="time" id="done-time"></span>
+      </div>
+    </div>
+  </div>
+  <div class="done-foot">
+    <div class="shares" id="done-shares"></div>
+    <ul class="tally" id="done-tally"></ul>
   </div>
   <section class="done-note" id="done-note" hidden aria-labelledby="done-note-title">
     <h3 id="done-note-title">About this puzzle</h3>
     <p id="done-note-text"></p>
-  </section>
-  <section class="done-scores" id="done-scores-wrap" hidden aria-labelledby="done-scores-title">
-    <h3 id="done-scores-title">Who typed what</h3>
-    <ol class="scores" id="done-scores"></ol>
   </section>
   <div class="actions">
     <button class="btn primary" type="button" id="done-close">Close</button>

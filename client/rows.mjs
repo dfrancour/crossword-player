@@ -61,15 +61,38 @@ export function roomStatus(r) {
   ];
 }
 
-// A solved room: how long it took, what was revealed, with whom, and when.
+// A solved room: its score, how long it took, what was revealed, with
+// whom, and when.
 function solvedLine(r) {
   const s = r.solved;
-  return [
+  const text = [
     `${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`,
     s.revealedSquares ? `${s.revealedSquares} revealed` : '',
     r.with?.length ? `with ${names(r.with)}` : '',
     day(s.at),
   ].filter(Boolean).join(' · ');
+  return Number.isFinite(s.score) ? [scoreMark(s.score), text] : text;
+}
+
+// The score as the results show it, small: the number in its ring, a lap
+// for each par.
+function scoreMark(score) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const laps = Math.min(3, score / 100);
+  const C = 2 * Math.PI * 6;
+  const circle = (cls, part) => {
+    const c = document.createElementNS(SVG, 'circle');
+    for (const [k, v] of Object.entries({ cx: 8, cy: 8, r: 6, class: cls })) c.setAttribute(k, v);
+    if (part !== undefined) c.setAttribute('stroke-dasharray', `${(C * part).toFixed(2)} ${C.toFixed(2)}`);
+    svg.append(c);
+  };
+  circle('track');
+  for (let i = 0; i < Math.ceil(laps); i++) circle(`lap lap-${Math.min(i, 2)}`, Math.min(1, laps - i));
+  const mark = el('span', 'score-mark', [svg, String(score)]);
+  mark.title = `Score ${score}`;
+  return mark;
 }
 
 // ---------- rows ----------

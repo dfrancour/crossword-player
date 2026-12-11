@@ -54,7 +54,9 @@ The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzle
 - `POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute and `ROOMS_PER_ADDRESS_PER_DAY` (30) a day, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
 - Players are a random id kept in their browser plus a name they type. They can change the name at any time from their own badge: their seat in the lobby, their initials in the top bar, or their name in the chat. Chat already sent keeps the old name.
 - A new room opens in a lobby: players see the invite link and who has joined, but not the grid, the clues or a running clock, until one of them presses Start. Pausing hides the grid and the clues again.
-- When the puzzle is solved, the room counts each player's letters: the squares where the letter that stands is one they typed. Revealed squares count for nobody. Players who have left still count, under the last name the room saw. The solved screen shows each player's share, and marks the viewer's own; once solved, the clock opens it again.
+- Each square is credited to whoever first typed its answer, and stays theirs: clearing it and typing it again moves nothing. Given squares belong to nobody; squares a reveal filled before anyone typed them right count as revealed. Players who have left still count, under the last name the room saw. The room also counts wrong letters typed and checks, and stamps each square with the second of the solve it was solved in.
+- A solve gets one score, for the group: par over the time, so 100 is par and 200 twice as fast. Par is the squares to fill times a pace for the puzzle's difficulty, a weekday (the puzzle's own `difficulty`, else the weekday of its date): from 2.2 seconds a square on a Monday to 5.5 on a Saturday, 3 when the puzzle has no difficulty. Wrong letters cost nothing; a revealed square adds 8 squares' worth of par time, and a square a check showed wrong 2. See `core/score.mjs`.
+- When the last square goes in, a wave spreads from it across the grid in the solvers' colors. The solved screen then replays the solve on a small grid, each square filling in its solver's color at its moment while the clock runs up to the time and the bar of everyone's shares fills with it; then the score sweeps round its ring, a lap for each par. Once solved, the clock opens the results again, and pressing the small grid replays it. The home page shows each solved room's score in a small ring.
 - Anyone in a room can download its puzzle from the More menu (`GET /api/room/<id>/ipuz`): an `.ipuz` file built from what the room stored, answers included, whether the room was opened from a `.puz` or an `.ipuz`. The original upload isn't kept.
 - Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history.
 - Changes are saved at most every 2 seconds, and right away when the last player leaves. After `ROOM_IDLE_SECONDS` (3 days) with nobody connected, a room deletes everything it stored, or after `SOLVED_ROOM_SECONDS` (1 day) once its puzzle is solved; a room nobody ever joined goes `UNJOINED_ROOM_SECONDS` (1 hour) after it was made. The count of new rooms per address is deleted at the end of each UTC day.
@@ -72,6 +74,7 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 { format: 1, title, author, copyright, w, h,
   notes,                                   # optional; shown to solvers as plain text
   explanation,                             # optional; shown once the puzzle is solved
+  difficulty,                              # optional; 'Monday' to 'Sunday': sets the solve's par
   solution: [[answer or null]],            # row-major; null = block; A-Z/0-9, 1-8 chars
   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
   preRevealed: [[x, y]],
@@ -80,7 +83,7 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 
 The `.puz` reader handles the notepad, rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
 
-The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, the intro and notes (joined into one note), and the explanation. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, the intro and notes (joined into one note), and the explanation, and the difficulty: the file's own when it names a weekday, else the weekday of its date. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
 
 Neither reader supports diagramless puzzles.
 
