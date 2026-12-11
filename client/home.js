@@ -65,10 +65,11 @@ $('open').addEventListener('click', () => $('file').click());
 
 // The wordmark plays like a word on the board: tap a square to move the tile
 // there, type over the letters, Backspace and the arrows as on the board.
-// Spelled out again it plays the solve's wave; a full word that isn't one
-// shakes, as a wrong answer would; a few words do more (eggs.mjs, loaded
-// only once someone taps here). It keeps nothing: leave it, or let a word
-// play out, and it's CROSSWORD again.
+// Spelled out again it plays the solve's wave; any other nine-letter word
+// (words.txt) washes with a player's color, as a word another player finishes
+// does; a full word that isn't one shakes, as a wrong answer would; a few
+// words do more (eggs.mjs). Both load only once someone taps here. It keeps
+// nothing: leave it, or let a word play out, and it's CROSSWORD again.
 {
   const mark = document.querySelector('.wordmark');
   const squares = [...mark.querySelectorAll('span')];
@@ -81,8 +82,13 @@ $('open').addEventListener('click', () => $('file').click());
     'THEMELESS', 'TEAMMATES', 'SPOTLIGHT', 'CLOCKWISE', 'AVALANCHE',
     'COUNTDOWN', 'CONGALINE', 'TICTACTOE',
   ];
-  let at = 0, playing = false, waveTimer = null, eggs = null;
+  let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
   const loadEggs = () => (eggs ??= import('./eggs.mjs'));
+  const loadWords = () => (words ??= fetch('/static/words.txt')
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText))))
+    .then((text) => {
+      dictionary = new Set(text.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.toUpperCase()));
+    }));
   squares.forEach((s, i) => s.style.setProperty('--d', i));
 
   // The keys come through a field laid over the squares, so a tap on a phone
@@ -104,7 +110,7 @@ $('open').addEventListener('click', () => $('file').click());
   };
   const restore = () => { letters.forEach((b, i) => { b.textContent = WORD[i]; }); select(0); };
   const replay = (name, ms) => {
-    mark.classList.remove(name);
+    mark.classList.remove('wave', 'miss', 'taken');
     void mark.offsetWidth;
     mark.classList.add(name);
     clearTimeout(waveTimer);
@@ -138,6 +144,12 @@ $('open').addEventListener('click', () => $('file').click());
     if (!ch || w.length < squares.length) return;
     if (w === WORD) { if (changed) wave(); return; }
     if (EGGS.includes(w)) { if (changed) play(w); return; }
+    if (dictionary?.has(w)) {
+      if (!changed) return;
+      mark.style.setProperty('--pc', `var(--p${Math.floor(Math.random() * 8)})`);
+      replay('taken', squares.length * 45 + 700);
+      return;
+    }
     if (last) replay('miss', 500);
   }
   function type(ch) { put(ch.toUpperCase()); if (!playing) select(at + 1); }
@@ -147,7 +159,10 @@ $('open').addEventListener('click', () => $('file').click());
     const i = squares.findIndex((s) => e.clientX < s.getBoundingClientRect().right);
     select(i < 0 ? squares.length - 1 : i);
   });
-  keys.addEventListener('focus', () => loadEggs().catch(() => { eggs = null; }));
+  keys.addEventListener('focus', () => {
+    loadEggs().catch(() => { eggs = null; });
+    loadWords().catch(() => { words = null; });
+  });
   keys.addEventListener('blur', () => { if (!playing) restore(); });
   keys.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

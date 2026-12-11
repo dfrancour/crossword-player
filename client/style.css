@@ -1397,6 +1397,11 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .wordmark.wave span { background-image: linear-gradient(var(--wash), var(--wash)); animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.wave b { display: inline-block; animation: hop 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.miss { animation: shake 420ms ease-out; }
+  /* Any other word: a wash in a player's color, as a word they finish on
+     the board, and its letters hop in that color. */
+  .wordmark.taken span { background-image: linear-gradient(var(--wash), var(--wash)); animation: sweep 640ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
+  .wordmark.taken b { animation: taken 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d) * 45ms); }
+  @keyframes taken { 30% { color: var(--pc); translate: 0 -10%; scale: 1.08; } 65% { color: var(--pc); translate: 0 0; scale: 1; } }
   @keyframes shake { 15% { translate: -6px 0; } 35% { translate: 5px 0; } 55% { translate: -3px 0; } 75% { translate: 2px 0; } }
 
   /* Someone new: their badge springs in, with a ring in their color. */
