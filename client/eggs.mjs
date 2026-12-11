@@ -357,9 +357,292 @@ async function avalanche({ calm }) {
   }
 }
 
+// The tile moved to square i, as home.js would.
+const selector = (letters) => (i) => letters.forEach((b, j) => b.parentElement.classList.toggle('sel', j === i));
+
+// COUNTDOWN: the squares count down from 9, one a beat, as if typed; at 1
+// the wordmark rumbles and lifts off the top of the screen in a cloud of
+// smoke, and drops back in, empty, for CROSSWORD to be typed into.
+async function countdown({ mark, letters, calm }) {
+  const select = selector(letters);
+  for (let i = 0; i < letters.length; i++) {
+    select(i);
+    letters[i].textContent = String(letters.length - i);
+    if (!calm) letters[i].animate([{ scale: 1.6, opacity: 0.3 }, { scale: 1, opacity: 1 }], { duration: 300, easing: spring() });
+    await wait(i === letters.length - 1 ? 500 : 300);
+  }
+  const blank = () => { letters.forEach((b) => { b.textContent = ''; }); select(0); };
+  if (calm) {
+    await mark.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }).finished;
+    blank();
+    await wait(400);
+    await mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }).finished;
+    return;
+  }
+  const r = mark.getBoundingClientRect();
+  const s = letters[0].parentElement.offsetWidth;
+  const up = `0 ${-(r.bottom + s)}px`;
+  const ink = getComputedStyle(document.body).color;
+  const smoke = [];
+  const puff = (spread) => {
+    const d = s * rand(0.7, 1.3);
+    const p = document.createElement('div');
+    Object.assign(p.style, {
+      position: 'fixed', left: `${rand(r.left + s, r.right - s) - d / 2}px`, top: `${r.bottom - d * 0.6}px`,
+      width: `${d}px`, height: `${d}px`, borderRadius: '50%', pointerEvents: 'none', zIndex: '19',
+      background: `color-mix(in srgb, ${ink} 16%, transparent)`,
+    });
+    document.body.append(p);
+    const a = p.animate([
+      { transform: 'scale(0.3)', opacity: 0.9 },
+      { transform: `translate(${rand(-1, 1) * spread * s}px, ${rand(0.2, 0.9) * s}px) scale(${rand(1.4, 2.2)})`, opacity: 0 },
+    ], { duration: rand(900, 1400), easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+    a.finished.finally(() => p.remove()).catch(() => {});
+    smoke.push(a);
+  };
+  const billow = async (n, every, spread) => { for (let k = 0; k < n; k++) { puff(spread); await wait(every); } };
+  mark.style.zIndex = '20';
+  let flight;
+  try {
+    // Ignition.
+    const rumble = [];
+    for (let k = 0; k < 12; k++) rumble.push({ translate: `${rand(-1.5, 1.5)}px ${rand(-1, 1)}px` });
+    rumble.push({ translate: '0 0' });
+    billow(8, 70, 0.8);
+    await mark.animate(rumble, { duration: 600 }).finished;
+    // Liftoff, leaving the smoke behind.
+    billow(14, 45, 2.2);
+    flight = mark.animate([{ translate: '0 0' }, { translate: up }], { duration: 1000, easing: 'cubic-bezier(0.6, 0, 0.9, 0.4)', fill: 'forwards' });
+    await flight.finished;
+    blank();
+    await wait(600);
+    // Back down, with a bump on landing.
+    const land = mark.animate([
+      { translate: up, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' },
+      { translate: '0 0', scale: '1 1', offset: 0.62, easing: 'ease-out' },
+      { translate: `0 ${-s * 0.3}px`, scale: '1 1', offset: 0.78, easing: 'ease-in' },
+      { translate: '0 0', scale: '1.02 0.96', offset: 0.9 },
+      { translate: '0 0', scale: '1 1' },
+    ], { duration: 1000 });
+    flight.cancel();
+    await land.finished;
+    await done(smoke);
+  } finally {
+    flight?.cancel();
+    mark.style.zIndex = '';
+  }
+}
+
+// CONGALINE: the letters step out of their squares as tiles and dance off
+// in a line after the pointer (or a finger), each in the steps of the one
+// ahead; left alone, the leader takes them round the screen in a figure
+// eight. Then they file back into their squares.
+async function congaline({ mark, letters, calm }) {
+  if (calm) {
+    await done(letters.map((b, i) => b.animate([{ opacity: 1 }, { opacity: 0.15 }, { opacity: 1 }], { duration: 700, delay: i * 110, easing: 'ease-in-out' })));
+    return;
+  }
+  const squares = letters.map((b) => b.parentElement);
+  const s = squares[0].offsetWidth;
+  const gap = squares[1].offsetLeft - squares[0].offsetLeft; // in a line, as in the squares
+  const font = getComputedStyle(mark);
+  const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const tiles = letters.map((b, i) => {
+    const el = document.createElement('div');
+    el.textContent = b.textContent;
+    Object.assign(el.style, {
+      position: 'fixed', left: '0', top: '0', width: `${s}px`, height: `${s}px`, boxSizing: 'border-box',
+      display: 'grid', placeItems: 'center', paddingTop: `${s * 0.12}px`,
+      font: `${font.fontWeight} ${font.fontSize} / 1 ${font.fontFamily}`, color: 'var(--ink)',
+      background: 'var(--word)', borderRadius: `${s * 0.16}px`, boxShadow: 'var(--shadow)',
+      pointerEvents: 'none', zIndex: String(60 - i), willChange: 'transform',
+    });
+    return { el, ...centre(squares[i]) };
+  });
+  // The leader's footsteps, newest first, starting with the squares themselves.
+  const path = tiles.map(({ x, y }) => ({ x, y }));
+  const along = (d) => {
+    for (let k = 1; k < path.length; k++) {
+      const a = path[k - 1], b = path[k], len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d <= len) return { x: a.x + ((b.x - a.x) * d) / (len || 1), y: a.y + ((b.y - a.y) * d) / (len || 1) };
+      d -= len;
+    }
+    return path[path.length - 1];
+  };
+  let px = 0, py = 0, moved = -Infinity;
+  const follow = (e) => {
+    const p = e.touches?.[0] ?? e;
+    px = p.clientX; py = p.clientY; moved = performance.now();
+  };
+  const place = ({ el, x, y }, i, t) => {
+    const beat = t * 2.2 * 2 * Math.PI - i * 0.7; // the line sways in time, back to front
+    const shrink = 1 - 0.16 * Math.min(1, t / 0.3);
+    el.style.transform = `translate(${x - s / 2}px, ${y - s / 2}px) rotate(${Math.sin(beat) * 9}deg) translateY(${-Math.abs(Math.sin(beat)) * s * 0.1}px) scale(${shrink})`;
+  };
+  addEventListener('pointermove', follow, { passive: true });
+  addEventListener('pointerdown', follow, { passive: true });
+  addEventListener('touchmove', follow, { passive: true });
+  tiles.forEach((tile, i) => { place(tile, i, 0); document.body.append(tile.el); });
+  letters.forEach((b) => { b.style.visibility = 'hidden'; });
+  try {
+    const start = performance.now();
+    let last = start;
+    await new Promise((resolve) => {
+      const frame = (now) => {
+        const dt = Math.min(0.05, (now - last) / 1000), t = (now - start) / 1000;
+        last = now;
+        const v = visualViewport ?? { width: innerWidth, height: innerHeight, offsetLeft: 0, offsetTop: 0 };
+        let tx = px, ty = py;
+        if (now - moved > 1500) {
+          tx = v.offsetLeft + v.width / 2 + Math.min(v.width * 0.36, 320) * Math.sin(t * 1.1);
+          ty = v.offsetTop + v.height * 0.45 + Math.min(v.height * 0.22, 150) * Math.sin(t * 2.2);
+        }
+        tx = Math.max(v.offsetLeft + s, Math.min(v.offsetLeft + v.width - s, tx));
+        ty = Math.max(v.offsetTop + s, Math.min(v.offsetTop + v.height - s, ty));
+        const lead = path[0], k = 1 - Math.exp(-dt * 6);
+        const next = { x: lead.x + (tx - lead.x) * k, y: lead.y + (ty - lead.y) * k };
+        if (Math.hypot(next.x - lead.x, next.y - lead.y) > 0.5) path.unshift(next);
+        let run = 0; // forget footsteps no one will tread
+        for (let j = 1; j < path.length; j++) {
+          run += Math.hypot(path[j].x - path[j - 1].x, path[j].y - path[j - 1].y);
+          if (run > gap * tiles.length) { path.length = j + 1; break; }
+        }
+        tiles.forEach((tile, i) => { Object.assign(tile, along(i * gap)); place(tile, i, t); });
+        if (t < 5.5) requestAnimationFrame(frame);
+        else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+    // Back to their squares, leader first.
+    await done(tiles.map(({ el }, i) => {
+      const { x, y } = centre(squares[i]);
+      return el.animate([
+        { transform: el.style.transform, boxShadow: getComputedStyle(el).boxShadow },
+        { transform: `translate(${x - s / 2}px, ${y - s / 2}px)`, boxShadow: 'none' },
+      ], { duration: 800, delay: i * 70, easing: spring(), fill: 'forwards' });
+    }));
+  } finally {
+    removeEventListener('pointermove', follow);
+    removeEventListener('pointerdown', follow);
+    removeEventListener('touchmove', follow);
+    tiles.forEach(({ el }) => el.remove());
+    letters.forEach((b) => { b.style.visibility = ''; });
+  }
+}
+
+// TICTACTOE: the wordmark folds into three by three, TIC over TAC over TOE,
+// and two players in their colors play a quick game on it, the tile
+// following each move; three in a row light up in the winner's color.
+// Then it clears and unfolds.
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+const line = (board) => LINES.find((l) => board[l[0]] && l.every((k) => board[k] === board[l[0]]));
+// A fair player, not a perfect one: always takes a win, usually blocks one.
+function turn(board, me, them) {
+  const free = board.flatMap((v, k) => (v ? [] : [k]));
+  const finishing = (who) => free.find((k) => {
+    board[k] = who;
+    const won = line(board);
+    board[k] = '';
+    return won;
+  });
+  const win = finishing(me);
+  if (win !== undefined) return win;
+  const block = finishing(them);
+  if (block !== undefined && Math.random() < 0.7) return block;
+  if (!board[4] && Math.random() < 0.5) return 4;
+  return pick(free);
+}
+async function tictactoe({ mark, letters, calm }) {
+  const select = selector(letters);
+  const squares = letters.map((b) => b.parentElement);
+  const s = squares[0].offsetWidth, pitch = squares[1].offsetLeft - squares[0].offsetLeft;
+  const look = getComputedStyle(mark);
+  const edge = parseFloat(look.borderTopWidth), round = parseFloat(look.borderTopLeftRadius);
+  // Square k to row k / 3, column k % 3, the middle three columns, the
+  // wordmark's own row at the top.
+  const folded = (k) => `translate(${(3 + (k % 3) - k) * pitch}px, ${Math.floor(k / 3) * pitch}px)`;
+  const corners = { 0: 'borderTopLeftRadius', 2: 'borderTopRightRadius', 6: 'borderBottomLeftRadius', 8: 'borderBottomRightRadius' };
+  const frame = document.createElement('div');
+  Object.assign(frame.style, {
+    position: 'absolute', zIndex: '0', pointerEvents: 'none', boxSizing: 'border-box', opacity: '0',
+    left: `${squares[3].offsetLeft - edge}px`, top: `${-edge}px`,
+    width: `${3 * s + 2 * (pitch - s) + 2 * edge}px`, height: `${3 * s + 2 * (pitch - s) + 2 * edge}px`,
+    background: look.backgroundColor, border: `${edge}px solid ${look.borderTopColor}`, borderRadius: `${round}px`,
+  });
+  const bare = { backgroundColor: 'transparent', borderColor: 'transparent' };
+  const dressed = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor };
+  const ease = { duration: calm ? 0 : 700, easing: spring(), fill: 'forwards' };
+  const anims = [];
+  const run = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
+
+  async function fold(on) {
+    const fade = calm ? run(mark, [{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished : null;
+    await fade;
+    const moves = squares.map((sq, k) => {
+      const row = Math.floor(k / 3), order = on ? [1, 0, 2][row] : [1, 2, 0][row];
+      const [from, to] = on ? ['none', folded(k)] : [folded(k), 'none'];
+      return run(sq, [{ transform: from }, { transform: to }], { ...ease, delay: calm ? 0 : order * 110 });
+    });
+    for (const [k, prop] of Object.entries(corners)) squares[k].style[prop] = on ? `${Math.max(0, round - edge)}px` : '';
+    run(mark, [on ? dressed : bare, on ? bare : dressed], { duration: calm ? 0 : 250, fill: 'forwards' });
+    run(frame, [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: calm ? 0 : 300, delay: on && !calm ? 350 : 0, fill: 'forwards' });
+    await done(moves);
+    if (calm) await run(mark, [{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'forwards' }).finished;
+  }
+
+  const players = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5).slice(0, 2).map((p) => `var(--p${p})`);
+  mark.style.zIndex = '20';
+  mark.style.overflow = 'visible';
+  mark.append(frame);
+  try {
+    await fold(true);
+    await wait(1100);
+    if (!calm) await done(letters.map((b) => b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
+    letters.forEach((b) => { b.textContent = ''; });
+    select(4);
+    await wait(300);
+    const board = Array(9).fill('');
+    let won;
+    for (let m = 0; !won && board.includes(''); m++) {
+      const [me, them] = m % 2 ? ['O', 'X'] : ['X', 'O'];
+      const k = turn(board, me, them);
+      board[k] = me;
+      select(k);
+      letters[k].textContent = me;
+      letters[k].style.color = players[m % 2];
+      if (!calm) letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
+      won = line(board);
+      await wait(won ? 350 : 480);
+    }
+    select(-1);
+    if (won) {
+      const color = letters[won[0]].style.color;
+      won.forEach((k, j) => {
+        squares[k].style.transition = 'background-color 250ms';
+        squares[k].style.backgroundColor = `color-mix(in oklch, ${color} 30%, var(--word))`;
+        if (!calm) letters[k].animate([{ translate: '0 0' }, { translate: '0 -14%', scale: 1.12, offset: 0.3 }, { translate: '0 0' }], { duration: 560, delay: j * 70, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+      });
+    } else {
+      letters.forEach((b) => { b.style.transition = 'opacity 300ms'; b.style.opacity = '0.35'; });
+    }
+    await wait(1300);
+    letters.forEach((b) => { b.textContent = ''; b.style.color = b.style.opacity = b.style.transition = ''; });
+    squares.forEach((sq) => { sq.style.backgroundColor = ''; });
+    await wait(250);
+    await fold(false);
+  } finally {
+    anims.forEach((a) => a.cancel());
+    frame.remove();
+    letters.forEach((b) => { b.style.color = b.style.opacity = b.style.transition = ''; });
+    squares.forEach((sq) => { sq.style.backgroundColor = sq.style.transition = ''; for (const prop of Object.values(corners)) sq.style[prop] = ''; });
+    mark.style.zIndex = mark.style.overflow = '';
+  }
+}
+
 const EGGS = {
   CROSSWIND: crosswind, SCRAMBLED: scrambled, BACKWARDS: backwards, NEWSPAPER: newspaper,
   THEMELESS: themeless, TEAMMATES: teammates, SPOTLIGHT: spotlight, CLOCKWISE: clockwise, AVALANCHE: avalanche,
+  COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe,
 };
 
 export async function play(word, ctx) {

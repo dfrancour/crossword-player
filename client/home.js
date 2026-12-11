@@ -79,6 +79,7 @@ $('open').addEventListener('click', () => $('file').click());
   const EGGS = [
     'CROSSWIND', 'SCRAMBLED', 'BACKWARDS', 'NEWSPAPER',
     'THEMELESS', 'TEAMMATES', 'SPOTLIGHT', 'CLOCKWISE', 'AVALANCHE',
+    'COUNTDOWN', 'CONGALINE', 'TICTACTOE',
   ];
   let at = 0, playing = false, waveTimer = null, eggs = null;
   const loadEggs = () => (eggs ??= import('./eggs.mjs'));
