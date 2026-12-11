@@ -195,16 +195,18 @@
   </div>
   <div class="done-hero">
     <button class="replay" type="button" id="done-replay" aria-label="Replay the solve"><span class="mini" id="done-grid"></span></button>
-    <div class="ring" id="done-ring">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><g id="done-laps"></g></svg>
-      <div class="ring-text">
+    <div class="score-box" id="done-scorebox">
+      <div class="done-num" id="done-num">
         <strong class="score" id="done-score"></strong>
         <span class="time" id="done-time"></span>
       </div>
+      <span class="record" id="done-fastest"></span>
+      <div class="hist" id="done-hist" aria-hidden="true"></div>
+      <span class="record" id="done-best"></span>
     </div>
   </div>
   <div class="done-foot">
-    <div class="shares" id="done-shares"></div>
+    <ul class="players-done" id="done-players"></ul>
     <ul class="tally" id="done-tally"></ul>
   </div>
   <section class="done-note" id="done-note" hidden aria-labelledby="done-note-title">

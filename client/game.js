@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, paint, playerColor, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, noteRecords, paint, playerColor, puzzleKind, recentScores, saveRoom, store } from './common.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import * as nav from './nav.mjs';
@@ -1472,6 +1472,7 @@ function buildResult(s) {
     else {
       if (c.by) paint(el, c.by);
       else el.className = 'r';
+      if (s.last?.[0] === x && s.last?.[1] === y) el.classList.add('last');
       squares.push({ el, t: c.t ?? s.seconds, by: c.by ?? null });
     }
     minis.push(el);
@@ -1480,15 +1481,14 @@ function buildResult(s) {
   squares.sort((a, b) => a.t - b.t);
   grid.parentElement.setAttribute('aria-label', 'Replay the solve');
 
-  // One bar of every square there was to solve, in shares: each player's,
-  // then any a reveal filled. They add up to the whole bar.
+  // A row for each player's squares, then any a reveal filled. They add up
+  // to every square there was to solve.
   const total = s.squares ?? squares.length;
   const players = s.players ?? [];
   const nobody = Math.max(0, total - players.reduce((n, p) => n + p.squares, 0));
-  const segs = players.map((p) => share(p, total));
-  if (nobody) segs.push(share({ squares: nobody }, total));
-  $('done-shares').replaceChildren(...segs.map((g) => g.el));
-  $('done-shares').setAttribute('role', 'list');
+  const rows = players.map((p) => playerRow(p, total));
+  if (nobody) rows.push(playerRow({ squares: nobody }, total));
+  $('done-players').replaceChildren(...rows.map((r) => r.el));
 
   // What else happened: wrong letters typed, and checks. Drawn as the grid
   // draws them; the words are for screen readers and on hover.
@@ -1498,7 +1498,7 @@ function buildResult(s) {
   $('done-tally').replaceChildren(...tally);
   $('done-tally').hidden = !tally.length;
 
-  const ring = scoreRing(s.score ?? 0);
+  const score = scoreBox(s);
   const time = $('done-time');
   let raf = 0;
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
@@ -1507,34 +1507,27 @@ function buildResult(s) {
   const showAt = (k) => {
     const now = k * s.seconds;
     const counts = new Map();
-    let lit = 0;
     for (const q of squares) {
       const on = q.t <= now && k > 0;
       q.el.classList.toggle('lit', on);
-      if (on) { lit++; counts.set(q.by, (counts.get(q.by) ?? 0) + 1); }
+      if (on) counts.set(q.by, (counts.get(q.by) ?? 0) + 1);
     }
-    for (const g of segs) g.grow(k >= 1 ? g.n : counts.get(g.color) ?? 0);
+    for (const r of rows) r.grow(k >= 1 ? r.n : counts.get(r.color) ?? 0);
     time.textContent = fmtTime(Math.floor(now));
-    return lit;
   };
   const finish = () => {
     stop();
     showAt(1);
-    $('done-shares').classList.add('done');
-    for (const g of segs) g.fit();
-    $('done-ring').classList.remove('replaying');
-    ring.set(1);
+    score.set(1);
   };
   const play = () => {
     stop();
-    $('done-shares').classList.remove('done');
-    // While the solve replays, the clock has the ring to itself.
-    $('done-ring').classList.add('replaying');
-    ring.set(0);
+    score.set(0);
     showAt(0);
-    // The solve in about two and a half seconds, longer for a bigger grid.
+    // The solve in about two and a half seconds, longer for a bigger grid;
+    // then the score counts up.
     const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
-    const ringMs = 500 + 420 * Math.min(3, Math.max(1, (s.score ?? 0) / 100));
+    const scoreMs = 700;
     const t0 = performance.now() + 250;
     let filled = false;
     const frame = (t) => {
@@ -1542,16 +1535,10 @@ function buildResult(s) {
       if (e < replayMs) {
         showAt(Math.max(0, e / replayMs));
       } else {
-        if (!filled) {
-          filled = true;
-          showAt(1);
-          $('done-shares').classList.add('done');
-          for (const g of segs) g.fit();
-          $('done-ring').classList.remove('replaying');
-        }
-        const k = Math.min(1, (e - replayMs) / ringMs);
-        ring.set(1 - (1 - k) ** 3);
-        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-ring')); return; }
+        if (!filled) { filled = true; showAt(1); }
+        const k = Math.min(1, (e - replayMs) / scoreMs);
+        score.set(1 - (1 - k) ** 3);
+        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-scorebox')); return; }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -1560,40 +1547,38 @@ function buildResult(s) {
   return { play, finish, stop };
 }
 
-// A player's part of the bar, or, without a color, the squares a reveal
-// filled. Its label is their name and squares, down to their initials, or
-// nothing, as the width allows: the width says the share before the count does.
-function share(p, total) {
-  const el = document.createElement('span');
-  el.className = 'seg';
-  el.setAttribute('role', 'listitem');
-  const label = document.createElement('span');
-  label.className = 'label';
-  el.append(label);
+// A player's row, or, without a color, the row of squares a reveal filled:
+// a dot, a name, the squares, and a bar for their share of all of them.
+function playerRow(p, total) {
+  const li = document.createElement('li');
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  dot.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'name';
+  const n = document.createElement('span');
+  n.className = 'n';
+  const bar = document.createElement('span');
+  bar.className = 'bar';
+  bar.innerHTML = '<i></i>';
   if (p.color) {
-    paint(el, p.color);
-    if (p.you) el.classList.add('you');
-    el.setAttribute('aria-label', `${p.name}${p.you ? ' (you)' : ''}: ${plural(p.squares, 'square')}`);
+    paint(li, p.color);
+    dot.textContent = initials(p.name);
+    name.textContent = p.name;
+    if (p.you) name.append(Object.assign(document.createElement('span'), { className: 'you', textContent: 'You' }));
+    li.setAttribute('aria-label', `${p.name}${p.you ? ' (you)' : ''}: ${plural(p.squares, 'square')}`);
   } else {
-    el.classList.add('revealed');
-    el.setAttribute('aria-label', `Revealed: ${plural(p.squares, 'square')}`);
+    li.className = 'revealed';
+    dot.innerHTML = '<svg class="icon"><use href="#i-eye"/></svg>';
+    name.textContent = 'Revealed';
+    li.setAttribute('aria-label', `Revealed: ${plural(p.squares, 'square')}`);
   }
-  el.title = el.getAttribute('aria-label');
-  const n = p.squares;
-  const tries = p.color
-    ? [[p.name, n], [p.name], [initials(p.name), n], [initials(p.name)], []]
-    : [['', n, true], ['', null, true], []];
+  li.append(dot, name, n, bar);
   return {
-    el, n, color: p.color ?? null,
-    grow: (k) => { el.style.flexGrow = total ? k / total : 0; },
-    fit: () => {
-      for (const [name, count, eye] of tries) {
-        label.replaceChildren();
-        if (eye) label.insertAdjacentHTML('beforeend', '<svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>');
-        if (name) label.append(Object.assign(document.createElement('b'), { textContent: name }));
-        if (count != null) label.append(Object.assign(document.createElement('span'), { textContent: count }));
-        if (label.scrollWidth <= el.clientWidth) return;
-      }
+    el: li, n: p.squares, color: p.color ?? null,
+    grow: (k) => {
+      n.textContent = k;
+      bar.style.setProperty('--share', `${total ? (100 * k) / total : 0}%`);
     },
   };
 }
@@ -1610,35 +1595,49 @@ function mark(kind, n, words) {
   return li;
 }
 
-// The score inside its ring. A full lap is par; up to three laps are drawn,
-// each a deeper shade over the one before.
-const RING_LAPS = 3;
-function scoreRing(score) {
-  const laps = score / 100;
-  const C = 2 * Math.PI * 44;
-  const arcs = Array.from({ length: Math.min(RING_LAPS, Math.ceil(laps) || 1) }, (_, i) => {
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('class', `lap lap-${i}`);
-    c.setAttribute('cx', 50); c.setAttribute('cy', 50); c.setAttribute('r', 44);
-    c.setAttribute('pathLength', C.toFixed(2));
-    c.style.strokeDasharray = `${C} ${C}`;
-    return c;
+// The score, and the records it sets: this browser's highest score, and its
+// fastest solve without reveals of this kind of puzzle. Beside the score, the
+// run of recent scores with the best before this one as a line across.
+const RUN = 11;
+function scoreBox(s) {
+  const n = s.score ?? 0;
+  const kind = puzzleKind(s.difficulty, P.w, P.h);
+  const rec = noteRecords(roomId, s, kind);
+  const high = rec.score?.id === roomId && rec.score.beat != null;
+  const fastest = rec.fastest?.id === roomId && rec.fastest.beat != null;
+  const best = rec.score && (rec.score.id === roomId ? rec.score.beat : rec.score.n);
+
+  $('done-num').classList.toggle('high', high);
+  $('done-num').classList.toggle('fastest', fastest);
+  $('done-fastest').textContent = fastest ? `Fastest ${s.difficulty ?? `${P.w}×${P.h}`}` : '';
+  $('done-fastest').classList.toggle('new', fastest);
+  $('done-best').textContent = high ? 'New high score' : best != null ? `Best ${best}` : '';
+  $('done-best').classList.toggle('new', high);
+
+  const run = recentScores(roomId, RUN);
+  const hist = $('done-hist');
+  hist.hidden = !run.length;
+  const top = Math.max(n, best ?? 0, ...run) * 1.08 || 1;
+  const bars = [...run, n].map((v, i, all) => {
+    const b = document.createElement('i');
+    if (i === all.length - 1) b.className = 'today';
+    b.style.setProperty('--h', `${(100 * v) / top}%`);
+    return b;
   });
-  $('done-laps').replaceChildren(...arcs);
-  $('done-ring').setAttribute('role', 'img');
-  $('done-ring').setAttribute('aria-label', `Score ${score}`);
+  const line = document.createElement('span');
+  line.className = 'line';
+  line.style.bottom = `${(100 * (best ?? 0)) / top}%`;
+  hist.replaceChildren(...bars, ...(best != null ? [line] : []));
+
+  const box = $('done-scorebox');
+  box.setAttribute('aria-label', [`Score ${n}`, high && 'new high score', fastest && $('done-fastest').textContent].filter(Boolean).join(', '));
   const out = $('done-score');
   return {
     // k: 0 to 1 of the way to the score.
     set(k) {
-      const at = Math.min(RING_LAPS, laps) * k;
-      arcs.forEach((c, i) => {
-        const part = Math.max(0, Math.min(1, at - i));
-        c.style.strokeDashoffset = (C * (1 - part)).toFixed(2);
-        c.style.visibility = part > 0 ? 'visible' : 'hidden';
-      });
-      out.textContent = Math.round(score * k);
-      $('done-ring').classList.toggle('scored', k >= 1);
+      out.textContent = Math.round(n * k);
+      box.classList.toggle('replaying', k <= 0);
+      box.classList.toggle('scored', k >= 1);
     },
   };
 }

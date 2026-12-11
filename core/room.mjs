@@ -501,9 +501,10 @@ export class Room {
       if (c.s == null) unsolved++;
       else if (c.h) checked++;
     }
-    const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty: difficultyOf(this.puzzle) });
+    const difficulty = difficultyOf(this.puzzle);
+    const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty });
     return {
-      revealedSquares: revealed.length, revealed, squares, players: this.shares(), score,
+      revealedSquares: revealed.length, revealed, squares, players: this.shares(), score, difficulty,
       wrong: this.tally.wrong, checks: this.tally.checks,
     };
   }

@@ -54,6 +54,51 @@ export function saveRoom(id, fields) {
   return room;
 }
 
+// The records this browser has seen: the highest score, and the fastest
+// solve without reveals of each kind of puzzle (its difficulty and size).
+// Each remembers the room that set it and what it beat, so that solve can
+// show it again; a first solve sets a record without beating one.
+//   { score: { n, id, beat }, fastest: { [kind]: { s, id, beat } } }
+// They outlast the rooms list, which keeps only the latest rooms.
+export function puzzleKind(difficulty, w, h) {
+  return `${difficulty ?? ''}:${w}x${h}`;
+}
+
+export function noteRecords(id, solved, kind) {
+  let rec = store.get('records', null);
+  if (!rec || typeof rec !== 'object') {
+    // The first time: from the solves this browser still remembers.
+    rec = { fastest: {} };
+    for (const r of rooms()) {
+      if (r.id !== id && r.solved) setRecords(rec, r.id, r.solved, puzzleKind(r.solved.difficulty, r.w, r.h), false);
+    }
+  }
+  rec.fastest ??= {};
+  setRecords(rec, id, solved, kind, true);
+  store.set('records', rec);
+  return { score: rec.score ?? null, fastest: rec.fastest[kind] ?? null };
+}
+
+function setRecords(rec, id, s, kind, beats) {
+  const score = rec.score;
+  if (Number.isFinite(s.score) && score?.id !== id && !(score?.n >= s.score)) {
+    rec.score = { n: s.score, id, beat: beats ? score?.n ?? null : null };
+  }
+  const fast = rec.fastest[kind];
+  if (!s.revealedSquares && Number.isFinite(s.seconds) && fast?.id !== id && !(fast?.s <= s.seconds)) {
+    rec.fastest[kind] = { s: s.seconds, id, beat: beats ? fast?.s ?? null : null };
+  }
+}
+
+// Scores of this browser's recent solves, oldest first, but for the room given.
+export function recentScores(id, n) {
+  return rooms()
+    .filter((r) => r.id !== id && Number.isFinite(r.solved?.score))
+    .sort((a, b) => a.solved.at - b.solved.at)
+    .slice(-n)
+    .map((r) => r.solved.score);
+}
+
 export function forgetRoom(id) {
   store.set('rooms', rooms().filter((r) => r.id !== id));
 }
