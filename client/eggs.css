@@ -88,7 +88,7 @@
 }
 [data-egg="blueprint"] :is(.lead, .rows) { border: 1px dashed var(--border); }
 [data-egg="blueprint"] .btn.primary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
-[data-egg="blueprint"] .has-daily .btn.open#open { box-shadow: inset 0 0 0 1px var(--ink); }
+[data-egg="blueprint"] .btn.open#open { box-shadow: inset 0 0 0 1px var(--ink); }
 [data-egg="blueprint"] :is(.lead-day, .shelf h2) { color: var(--ink); letter-spacing: 0.14em; }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
 

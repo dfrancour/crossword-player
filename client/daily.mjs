@@ -3,7 +3,7 @@
 // opening one. The Worker reads the puzzles and opens the rooms
 // (docs/daily-puzzles.md); the answers never come here.
 
-import { fmtTime, progress, rooms, store } from './common.mjs';
+import { fmtTime, progress, rooms } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
 // { today, puzzles: [{ date, title, author, width, height, blocks }], more }, newest
@@ -11,15 +11,7 @@ import { dayBefore } from '../core/daily.mjs';
 export async function fetchDaily(all = false) {
   const res = await fetch(all ? '/api/daily/all' : '/api/daily');
   if (!res.ok) throw new Error('Couldn’t load the puzzles.');
-  const body = await res.json();
-  if (!all) store.set('daily', body);
-  return body;
-}
-
-// The newest few as last fetched, so the home page can draw them at once.
-export function savedDaily() {
-  const d = store.get('daily', null);
-  return d && Array.isArray(d.puzzles) && typeof d.today === 'string' ? d : null;
+  return res.json();
 }
 
 // What this browser has done with a day's puzzle, from its rooms (rooms

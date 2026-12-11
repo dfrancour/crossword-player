@@ -4,12 +4,15 @@
 // while GitHub is down or refusing, and checks each file at most once every
 // DAILY_FRESH_SECONDS (5 minutes), however many visitors there are.
 //
-// A copy older than that is checked before it's used, and the caller waits up
-// to WAIT_MS for it: on a quiet site, serving the old copy while checking
-// would show the morning's first visitor yesterday's puzzle.
+// Puzzles come out once a day, so an index that already lists today's is
+// served at once, and checked after the request when it's due: the home page
+// is drawn with it and shouldn't wait on GitHub. One that doesn't, and any
+// puzzle file, is checked before it's used, the caller waiting up to WAIT_MS
+// for it: on a quiet site, serving the old copy while checking would show
+// the morning's first visitor yesterday's puzzle.
 
 import { DurableObject } from 'cloudflare:workers';
-import { isDate, puzzlePath, readIndex } from '../core/daily.mjs';
+import { isDate, puzzlePath, readIndex, today } from '../core/daily.mjs';
 
 const INDEX = 'index.json';
 const DEFAULT_FRESH_SECONDS = 300;
@@ -28,11 +31,12 @@ export class Daily extends DurableObject {
 
   // Every puzzle the index lists, newest first (core/daily.mjs readIndex).
   async list() {
-    const f = await this.file(INDEX, 'index');
-    if (!f) return [];
-    if (this.parsedIndex?.body !== f.body) {
-      this.parsedIndex = { body: f.body, entries: readIndex(JSON.parse(f.body)) ?? [] };
-    }
+    const f = await this.file(INDEX, 'index', (body) => this.entries(body)[0]?.date >= today());
+    return f ? this.entries(f.body) : [];
+  }
+
+  entries(body) {
+    if (this.parsedIndex?.body !== body) this.parsedIndex = { body, entries: readIndex(JSON.parse(body)) ?? [] };
     return this.parsedIndex.entries;
   }
 
@@ -55,7 +59,8 @@ export class Daily extends DurableObject {
   }
 
   // The file's last good copy, checked first if it's due; null if there's none.
-  async file(path, kind) {
+  // A copy that current(body) says is up to date is checked after instead.
+  async file(path, kind, current = () => false) {
     if (!this.source()) return null;
     let f = this.files.get(path);
     if (!f) {
@@ -66,7 +71,7 @@ export class Daily extends DurableObject {
     const now = Date.now();
     if (now - f.checkedAt < this.freshMs() || now - f.failedAt < Math.min(RETRY_MS, this.freshMs())) return f.body === null ? null : f;
     f.pending ??= this.check(path, kind, f).finally(() => { f.pending = null; });
-    await f.pending;
+    if (f.body === null || !current(f.body)) await f.pending;
     return f.body === null ? null : f;
   }
 

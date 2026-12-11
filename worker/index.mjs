@@ -72,7 +72,7 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
-  if (p === '/') return asset(request, env, '/client/index.html');
+  if (p === '/') return home(request, env);
   if (p === '/puzzles') return asset(request, env, '/client/puzzles.html');
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, '/client/game.html');
   if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, `/client/${p.slice('/static/'.length)}`);
@@ -139,7 +139,7 @@ async function createDailyRoom(env, request, date) {
 
 // The newest puzzles for the home page, or all of them for the archive. No
 // puzzles, or none to be had, is an empty list: the site works without them.
-async function listDaily(env, all) {
+async function dailyList(env, all) {
   let puzzles = [];
   try {
     puzzles = await daily(env).list();
@@ -148,7 +148,28 @@ async function listDaily(env, all) {
   }
   const body = { today: today(), puzzles: all ? puzzles : puzzles.slice(0, RECENT) };
   if (!all) body.more = puzzles.length > RECENT;
-  return json(200, body);
+  return body;
+}
+
+const listDaily = async (env, all) => json(200, await dailyList(env, all));
+
+// The home page comes with the newest puzzles in it, so client/home.js can
+// draw them as soon as it runs rather than fetch them first. It changes with
+// the list, so it's sent whole each time rather than as a 304.
+async function home(request, env) {
+  const [res, list] = await Promise.all([
+    env.ASSETS.fetch(new Request(new URL('/client/index.html', request.url))),
+    dailyList(env, false),
+  ]);
+  const data = JSON.stringify(list).replace(/</g, '\\u003c');
+  const done = new HTMLRewriter().on('body', {
+    element(e) { e.append(`<script type="application/json" id="daily-list">${data}</script>`, { html: true }); },
+  }).transform(res);
+  const out = new Response(done.body, done);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  out.headers.set('Cache-Control', 'no-cache');
+  out.headers.delete('ETag');
+  return out;
 }
 
 // Counts the room against the day's limits, then makes it.

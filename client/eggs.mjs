@@ -49,7 +49,7 @@ async function crosswind({ mark, letters, calm }) {
       { transform: 'none' },
     ], { duration: 1500, delay: front(b) }));
   }
-  for (const el of visible('.tagline, .btn.open, .lead, .shelf h2, .rows .row, .shelf-more, .foot a')) {
+  for (const el of visible('.btn.open, .lead, .shelf h2, .rows .row, .shelf-more, .foot a')) {
     anims.push(el.animate([
       { transform: 'none', easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' },
       { transform: `translateX(${rand(6, 14)}px) skewX(-3deg)`, offset: 0.25, easing: back },
@@ -87,7 +87,7 @@ async function scrambled({ letters, calm }) {
   }
   // Text on its own in its element only, and put back only if nothing else
   // has changed it meanwhile (a button that says Opening…, a row redrawn).
-  const texts = visible('.tagline, #open-label, .lead-day, .lead .row-title, .shelf h2, .row-title, .shelf-more span')
+  const texts = visible('#open-label, .lead-day, .lead .row-title, .shelf h2, .row-title, .shelf-more span')
     .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE)
     .map((el) => ({ node: el.firstChild, text: el.firstChild.data, shown: el.firstChild.data }));
   const start = performance.now();

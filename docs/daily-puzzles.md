@@ -51,7 +51,7 @@ One column, every section on the same edges, and each puzzle on the page once.
 
 ```
                                         ┌────────────── Daily (one Durable Object) ─────────────┐
-browser ── GET /api/daily ───► Worker ──► list()         saved index,   ──(if over 5 min old)──► GitHub
+browser ── GET /, /api/daily ► Worker ──► list()         saved index,   ──(if over 5 min old)──► GitHub
                                         │ puzzle(date)   saved .ipuz                             raw files
 browser ── POST /api/daily/<date> ─────► Worker          └───────────────────────────────────────┘
                                           puzzle(date) → parseIpuz → validatePuzzle
@@ -76,7 +76,7 @@ Its README is the reference. The player relies on:
 `worker/daily.mjs`, one instance for the whole site, like `Quota`. It's the only thing that talks to GitHub.
 
 - **`list()`** returns every entry; the Worker cuts it to the newest 7 for the home page. **`puzzle(date)`** returns that day's `.ipuz` text, or null if the saved index doesn't list the date, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
-- **Freshness.** A copy checked in the last 5 minutes is served as is. An older one is checked first, with `If-None-Match` and a 3-second limit, and the request waits: on a quiet site, serving the old copy while refreshing would show the morning's first visitor yesterday's puzzle.
+- **Freshness.** A copy checked in the last 5 minutes is served as is. An older one is checked first, with `If-None-Match` and a 3-second limit, and the request waits: on a quiet site, serving the old copy while refreshing would show the morning's first visitor yesterday's puzzle. Puzzles come out once a day, though, so an index that already lists today's is served at once and checked after the request. The Worker draws the home page with the list in it, and this keeps that page from waiting on GitHub.
 - **Failure.** Timeout, error status, not JSON, unknown `schema_version`: keep and serve the saved copy, log it, and don't try again for a minute (or `DAILY_FRESH_SECONDS`, if that's shorter, as in the tests). With no saved copy, the list is empty and a puzzle is "unavailable right now, try again in a minute".
 - **Storage.** The index and each puzzle that has been opened, with their ETags, written only when they change. A puzzle the index stops listing is deleted. When each was last checked stays in memory; losing it costs one 304.
 - **One request at a time** per file, shared by everyone waiting.

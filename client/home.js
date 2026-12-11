@@ -5,7 +5,7 @@ import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
-import { fetchDaily, openDaily, savedDaily, stateFor } from './daily.mjs';
+import { fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -208,25 +208,18 @@ addEventListener('drop', (e) => {
 
 // ---------- the daily puzzle ----------
 
-let daily = savedDaily(); // { today, puzzles, more }, or null until it comes
-// A first visit has nothing saved to draw: hold the page back until the list
-// comes (or doesn't), rather than draw it without puzzles and then rearrange it.
-// ...but not for long: uploading shouldn't wait on a slow list.
-if (!daily) {
-  document.body.classList.add('daily-pending');
-  setTimeout(() => document.body.classList.remove('daily-pending'), 1500);
-}
+// The Worker puts the list in the page (worker/index.mjs), so it's drawn
+// without a fetch: { today, puzzles, more }.
+let daily = null;
+try { daily = JSON.parse($('daily-list').textContent); } catch { /* fetched below */ }
 
 async function loadDaily() {
   try {
     daily = await fetchDaily();
   } catch {
     // Keep what was shown; files still open.
-  } finally {
-    render();
-    // A frame later, so the upload button doesn't fade from its old look.
-    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('daily-pending')));
   }
+  render();
 }
 
 // label is the element that will say Opening….
@@ -242,16 +235,11 @@ async function play(date, label) {
   }
 }
 
-// The newest puzzle leads the page, and uploading one becomes a header button.
-// With no puzzles, the page is just the uploader.
+// The newest puzzle leads the page.
 function renderDaily() {
   const [lead, ...recent] = daily?.puzzles ?? [];
-  document.body.classList.toggle('has-daily', !!lead);
   $('lead').hidden = !lead;
   $('recent-shelf').hidden = !recent.length;
-  $('open').classList.toggle('primary', !lead);
-  if (!opening) $('open-label').textContent = lead ? 'Upload a puzzle' : 'Open a puzzle';
-  $('tagline').hidden = !!lead;
   if (!lead) return;
 
   // While one is opening, leave them be: it says so.
@@ -266,7 +254,7 @@ function renderDaily() {
 // ---------- your rooms ----------
 
 refresh();
-loadDaily();
+if (!daily) loadDaily();
 // Coming back with the Back button can restore this page without rerunning it.
 addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
@@ -295,5 +283,4 @@ function render() {
   $('mine').replaceChildren(...[...active, ...done].map((r) => roomRow(r, day, render)));
   $('games-shelf').hidden = !active.length && !done.length;
   renderDaily();
-  document.body.classList.toggle('has-rooms', active.length + done.length > 0 || !!daily?.puzzles?.length);
 }

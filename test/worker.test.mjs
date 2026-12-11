@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 import { parseIpuz } from '../client/ipuz.mjs';
+import { dayBefore, today } from '../core/daily.mjs';
 
 let players = 0;
 function connect(base, room, name, player = `player${++players}xyz`) {
@@ -425,6 +426,51 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   repo.files.set('index.json', JSON.stringify({ schema_version: 2, puzzles: [] }));
   await settle();
   assert.equal((await list()).puzzles[0].date, '2026-01-10');
+});
+
+test('the home page comes with the newest puzzles, and doesn’t wait on the repository once it has today’s', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const repo = await fakeRepo();
+  t.after(() => repo.close());
+  const w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
+  t.after(() => w.stop());
+  const page = async () => {
+    const res = await fetch(`${w.base}/`);
+    const html = await res.text();
+    const data = JSON.parse(html.match(/<script type="application\/json" id="daily-list">(.*?)<\/script>/s)[1]);
+    return { res, html, data };
+  };
+
+  let { res, html, data } = await page();
+  assert.deepEqual(data.puzzles, []);
+  assert.equal(res.headers.get('etag'), null, 'changes with the list, so never a 304');
+  assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
+
+  // Today's and yesterday's, one with a title that tries to end the script.
+  const day = today();
+  const index = (title) => JSON.stringify({ schema_version: 1, puzzles: [
+    { date: day, title, author: 'Crossbot', width: 3, height: 1, blocks: '...' },
+    { date: dayBefore(day), title: 'Yesterday', author: 'Crossbot', width: 3, height: 1, blocks: '...' },
+  ] });
+  repo.files.set('index.json', index('Ends </script><b>here'));
+  await settle();
+  ({ html, data } = await page());
+  assert.deepEqual(data.puzzles.map((p) => [p.date, p.title]), [[day, 'Ends </script><b>here'], [dayBefore(day), 'Yesterday']]);
+  assert.equal(data.today, day);
+  assert.ok(!html.includes('</script><b>'));
+
+  // It has today's, so a change is served from the next request on, not the
+  // one that finds it due.
+  repo.files.set('index.json', index('Corrected'));
+  await settle();
+  assert.equal((await page()).data.puzzles[0].title, 'Ends </script><b>here', 'the saved copy, at once');
+  let title;
+  for (let i = 0; i < 100 && title !== 'Corrected'; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    title = (await (await fetch(`${w.base}/api/daily`)).json()).puzzles[0].title;
+  }
+  assert.equal(title, 'Corrected', 'checked after');
 });
 
 test('no daily source: no puzzles, and uploads work as before', { timeout: 60_000 }, async (t) => {
