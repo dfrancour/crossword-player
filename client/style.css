@@ -282,9 +282,9 @@ a.row-link:hover { background: var(--hover); }
 .score-mark circle { fill: none; stroke-width: 2.6; }
 .score-mark .track { stroke: color-mix(in oklch, var(--ink) 12%, transparent); }
 .score-mark .lap { stroke-linecap: round; }
-.score-mark .lap-0 { stroke: color-mix(in oklch, var(--accent) 55%, var(--surface)); }
+.score-mark .lap-0 { stroke: color-mix(in oklch, var(--accent) 45%, var(--surface)); }
 .score-mark .lap-1 { stroke: var(--accent); }
-.score-mark .lap-2 { stroke: color-mix(in oklch, var(--accent) 65%, var(--ink)); }
+.score-mark .lap-2 { stroke: color-mix(in oklch, var(--accent) 72%, var(--ink)); }
 
 /* A grid's picture drawn as the board is: hairlines between the squares,
    black squares as solid shapes, and the frame around them, rounded off.
@@ -769,10 +769,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
    drawn as it is. The player's word gives up its fill for an outline in
    their color, as everyone else's is drawn, and the selected square is a
    ring in it inside the square. */
-[data-solved] .cell:is(.word, .sel, .linked) { background: var(--cell); }
-[data-solved] .cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
+[data-solved] .cell:is(.word, .sel, .linked) { background-color: var(--cell); }
+[data-solved] .cell.shaded { background-color: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
 [data-solved] .cell[data-own]:not([data-own=""]):not(.shaded) {
-  background: color-mix(in oklab, var(--own) var(--own-mix), var(--cell));
+  background-color: color-mix(in oklab, var(--own) var(--own-mix), var(--cell));
 }
 [data-solved] .cell.sel { color: inherit; --num: inherit; --wrong: inherit; --right: inherit; }
 [data-solved] .cell.sel .v {
@@ -1136,8 +1136,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: color-mix(in oklch, var(--right) 22%, var(--cell));
 }
 .mini i.r.lit::after {
-  content: ""; position: absolute; top: 0; right: 0; border-style: solid;
-  border-width: 0 45% 45% 0; border-color: transparent var(--right) transparent transparent;
+  content: ""; position: absolute; top: 0; right: 0; width: 55%; height: 55%;
+  background: var(--right); clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 /* The ring: a track, and a lap for each par, each a deeper shade drawn over
    the last with a shadow where it starts again. */
@@ -1146,9 +1146,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .ring circle { fill: none; stroke-width: 9; }
 .ring .track { stroke: color-mix(in oklch, var(--ink) 9%, transparent); }
 .ring .lap { stroke-linecap: round; visibility: hidden; }
-.ring .lap-0 { stroke: color-mix(in oklch, var(--accent) 55%, var(--hover)); }
+.ring .lap-0 { stroke: color-mix(in oklch, var(--accent) 45%, var(--hover)); }
 .ring .lap-1 { stroke: var(--accent); filter: drop-shadow(0 0 1.5px oklch(18% 0.008 220 / 0.45)); }
-.ring .lap-2 { stroke: color-mix(in oklch, var(--accent) 65%, var(--ink)); filter: drop-shadow(0 0 1.5px oklch(18% 0.008 220 / 0.5)); }
+.ring .lap-2 { stroke: color-mix(in oklch, var(--accent) 72%, var(--ink)); filter: drop-shadow(0 0 1.5px oklch(18% 0.008 220 / 0.5)); }
 .ring-text {
   position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px;
   font-variant-numeric: tabular-nums;
