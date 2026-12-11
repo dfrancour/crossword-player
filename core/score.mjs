@@ -19,9 +19,9 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 
 // Seconds a square at par, by difficulty: American dailies get harder from
 // Monday to Saturday, and Sunday's is a large midweek one. A regular solver's
-// pace on a 15×15 daily: about 8 minutes on a Monday, 11 on a Wednesday, 20 on
+// pace on a 15×15 daily: about 8 minutes on a Monday, 11 on a Wednesday, 25 on
 // a Saturday, and 30 for a 21×21 Sunday.
-export const PACE = { Monday: 2.6, Tuesday: 3, Wednesday: 3.5, Thursday: 4.2, Friday: 5.1, Saturday: 6.4, Sunday: 4.9 };
+export const PACE = { Monday: 2.6, Tuesday: 3, Wednesday: 3.5, Thursday: 4.2, Friday: 5.1, Saturday: 8, Sunday: 4.9 };
 export const PACE_UNKNOWN = PACE.Wednesday;
 export const REVEAL_COST = 8;
 export const CHECK_COST = 2;

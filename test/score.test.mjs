@@ -19,7 +19,7 @@ test('the score is pace against par, on a log scale, with help adding time', () 
   assert.equal(groupScore({ seconds: 243, squares: 187, difficulty: 'Monday' }), 140, 'twice as fast');
   assert.equal(groupScore({ seconds: 972, squares: 187, difficulty: 'Monday' }), 60, 'twice as slow');
   assert.equal(groupScore({ seconds: 150, squares: 187, difficulty: 'Monday' }), 168, 'a 2:30 Monday');
-  assert.equal(groupScore({ seconds: 874, squares: 191, difficulty: 'Saturday' }), 119, 'a 14:34 Saturday');
+  assert.equal(groupScore({ seconds: 874, squares: 191, difficulty: 'Saturday' }), 132, 'a 14:34 Saturday');
   assert.equal(groupScore({ seconds: 10 * 3600, squares: 187, difficulty: 'Monday' }), 1, 'never below 1');
   const clean = groupScore({ seconds: 600, squares: 187, difficulty: 'Friday' });
   assert.ok(groupScore({ seconds: 600, squares: 187, checked: 3, difficulty: 'Friday' }) < clean);

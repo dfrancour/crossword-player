@@ -188,7 +188,7 @@ test('the group score: par pace for the puzzle\'s difficulty, with help costing 
   // 8 squares at Monday's 2.6 s: par is 20.8 s.
   assert.equal(solve(monday, () => {}).score, score(20.8, 16));
   assert.equal(solve(monday, () => {}, 8).score, score(20.8, 16) + 40, 'twice as fast, 40 more');
-  assert.equal(solve({ ...puzzle(), difficulty: 'Saturday' }, () => {}).score, score(8 * 6.4, 16));
+  assert.equal(solve({ ...puzzle(), difficulty: 'Saturday' }, () => {}).score, score(8 * 8, 16));
   assert.equal(solve(puzzle(), () => {}).score, score(8 * 3.5, 16), 'no difficulty: a Wednesday');
   // Wrong letters cost nothing; a check that finds one costs 2 squares' par,
   // a revealed square 8.
