@@ -12,12 +12,15 @@ test('a puzzle\'s difficulty: its own, else its daily date\'s weekday', () => {
   assert.equal(difficultyOf({}), null);
 });
 
-test('the score is par over the time, with help adding time', () => {
-  // A Monday 15×15 of 187 squares: par is 411 s, about 6:51.
-  assert.equal(Math.round(par(187, 'Monday')), 411);
-  assert.equal(groupScore({ seconds: 411, squares: 187, difficulty: 'Monday' }), 100);
-  assert.equal(groupScore({ seconds: 150, squares: 187, difficulty: 'Monday' }), 274, 'a 2:30 Monday');
-  assert.equal(groupScore({ seconds: 874, squares: 191, difficulty: 'Saturday' }), 120, 'a 14:34 Saturday');
+test('the score is pace against par, on a log scale, with help adding time', () => {
+  // A Monday 15×15 of 187 squares: par is 486 s, about 8:06.
+  assert.equal(Math.round(par(187, 'Monday')), 486);
+  assert.equal(groupScore({ seconds: 486, squares: 187, difficulty: 'Monday' }), 100);
+  assert.equal(groupScore({ seconds: 243, squares: 187, difficulty: 'Monday' }), 140, 'twice as fast');
+  assert.equal(groupScore({ seconds: 972, squares: 187, difficulty: 'Monday' }), 60, 'twice as slow');
+  assert.equal(groupScore({ seconds: 150, squares: 187, difficulty: 'Monday' }), 168, 'a 2:30 Monday');
+  assert.equal(groupScore({ seconds: 874, squares: 191, difficulty: 'Saturday' }), 119, 'a 14:34 Saturday');
+  assert.equal(groupScore({ seconds: 10 * 3600, squares: 187, difficulty: 'Monday' }), 1, 'never below 1');
   const clean = groupScore({ seconds: 600, squares: 187, difficulty: 'Friday' });
   assert.ok(groupScore({ seconds: 600, squares: 187, checked: 3, difficulty: 'Friday' }) < clean);
   assert.ok(groupScore({ seconds: 600, squares: 187, revealed: 3, difficulty: 'Friday' })

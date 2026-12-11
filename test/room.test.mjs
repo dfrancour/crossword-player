@@ -184,30 +184,31 @@ test('the group score: par pace for the puzzle\'s difficulty, with help costing 
     return room.solved;
   };
   const monday = { ...puzzle(), daily: '2026-11-30' };
-  // 8 squares at Monday's 2.2 s: par is 17.6 s.
-  assert.equal(solve(monday, () => {}).score, 110);
-  assert.equal(solve(monday, () => {}, 8).score, 220, 'twice as fast, twice the score');
-  assert.equal(solve({ ...puzzle(), difficulty: 'Saturday' }, () => {}).score, 275);
-  assert.equal(solve(puzzle(), () => {}).score, 150, 'no difficulty: 3 s a square');
+  const score = (par, time) => Math.round(100 + 40 * Math.log2(par / time));
+  // 8 squares at Monday's 2.6 s: par is 20.8 s.
+  assert.equal(solve(monday, () => {}).score, score(20.8, 16));
+  assert.equal(solve(monday, () => {}, 8).score, score(20.8, 16) + 40, 'twice as fast, 40 more');
+  assert.equal(solve({ ...puzzle(), difficulty: 'Saturday' }, () => {}).score, score(8 * 6.4, 16));
+  assert.equal(solve(puzzle(), () => {}).score, score(8 * 3.5, 16), 'no difficulty: a Wednesday');
   // Wrong letters cost nothing; a check that finds one costs 2 squares' par,
   // a revealed square 8.
   const wrong = solve(monday, (room, a) => type(room, a, [[0, 0, 'X'], [1, 0, 'Y']], 1));
-  assert.equal(wrong.score, 110);
+  assert.equal(wrong.score, score(20.8, 16));
   assert.equal(wrong.wrong, 2);
   const checked = solve(monday, (room, a) => {
     type(room, a, [[0, 0, 'X'], [1, 0, 'Y']], 1);
     room.handle(a, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
   });
-  assert.equal(checked.score, Math.round((100 * 17.6) / (16 + 4 * 2.2)));
+  assert.equal(checked.score, score(20.8, 16 + 4 * 2.6));
   assert.equal(checked.checks, 1);
   const revealed = solve(monday, (room, a) => room.handle(a, { t: 'reveal', scope: 'square', x: 0, y: 0 }));
-  assert.equal(revealed.score, Math.round((100 * 17.6) / (16 + 8 * 2.2)));
+  assert.equal(revealed.score, score(20.8, 16 + 8 * 2.6));
   // Checking letters that are right is free.
   const fine = solve(monday, (room, a) => {
     type(room, a, [[0, 0, 'C']], 1);
     room.handle(a, { t: 'check', scope: 'puzzle' });
   });
-  assert.equal(fine.score, 110);
+  assert.equal(fine.score, score(20.8, 16));
 });
 
 test('credit, solve times and the tally survive a reload', () => {

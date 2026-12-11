@@ -1,10 +1,12 @@
 // The group's score for a finished solve. One number for everyone: the
 // puzzle is solved together, so it's scored together.
 //
-// It's the solve's pace against par, the time a good group takes on the
-// puzzle: 100 is par, 200 twice as fast. Par is the squares to fill times a
-// pace for the puzzle's difficulty, so a fast Saturday scores like a fast
-// Monday and one day's score can stand beside the next.
+// It's the solve's pace against par, a regular solver's time on the puzzle:
+// 100 is par, and each halving of the time adds 40 (twice as fast is 140,
+// four times 180), so a quick solve stands out without running away. Par is
+// the squares to fill times a pace for the puzzle's difficulty, so a fast
+// Saturday scores like a fast Monday and one day's score can stand beside the
+// next.
 //
 // Wrong letters cost nothing but the time they took. Help costs time: a
 // square revealed before anyone typed it right adds REVEAL_COST squares at
@@ -16,10 +18,11 @@
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Seconds a square at par, by difficulty: American dailies get harder from
-// Monday to Saturday, and Sunday's is a large midweek one. Set from the
-// solves of the group this was made for, a little ahead of their usual pace.
-export const PACE = { Monday: 2.2, Tuesday: 2.4, Wednesday: 2.6, Thursday: 2.8, Friday: 3.4, Saturday: 5.5, Sunday: 4.5 };
-export const PACE_UNKNOWN = 3;
+// Monday to Saturday, and Sunday's is a large midweek one. A regular solver's
+// pace on a 15×15 daily: about 8 minutes on a Monday, 11 on a Wednesday, 20 on
+// a Saturday, and 30 for a 21×21 Sunday.
+export const PACE = { Monday: 2.6, Tuesday: 3, Wednesday: 3.5, Thursday: 4.2, Friday: 5.1, Saturday: 6.4, Sunday: 4.9 };
+export const PACE_UNKNOWN = PACE.Wednesday;
 export const REVEAL_COST = 8;
 export const CHECK_COST = 2;
 
@@ -51,5 +54,6 @@ export function groupScore({ seconds, squares, revealed = 0, checked = 0, diffic
   if (!squares) return 0;
   const pace = PACE[difficulty] ?? PACE_UNKNOWN;
   const cost = (revealed * REVEAL_COST + checked * CHECK_COST) * pace;
-  return Math.max(1, Math.round((100 * squares * pace) / (Math.max(1, seconds) + cost)));
+  const time = Math.max(1, seconds) + cost;
+  return Math.max(1, Math.round(100 + 40 * Math.log2((squares * pace) / time)));
 }
