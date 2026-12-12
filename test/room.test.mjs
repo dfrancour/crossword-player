@@ -656,14 +656,12 @@ test('a new room waits in the lobby until a player starts it', () => {
   assert.equal(room.summary().started, true);
 });
 
-test('the lobby survives a reload, and rooms saved before it existed count as started', () => {
+test('the lobby survives a reload', () => {
   const p = puzzle();
   const room = new Room(p);
   room.join(conn('a'));
   const saved = JSON.parse(JSON.stringify(room.serialize()));
   assert.equal(new Room(p, { saved }).started, false);
-  delete saved.started;
-  assert.equal(new Room(p, { saved }).started, true);
 });
 
 test('players can change their name, in the lobby or mid-solve', async () => {

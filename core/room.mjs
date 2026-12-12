@@ -121,7 +121,7 @@ export class Room {
       }
     }
     this.elapsedMs = Number(s.elapsedMs) || 0;
-    this.started = s.started ?? true; // rooms saved before the lobby existed were already being solved
+    this.started = !!s.started;
     this.paused = !!s.paused;
     this.pausedBy = (this.paused && s.pausedBy) || null;
     this.solved = s.solved ?? null;
