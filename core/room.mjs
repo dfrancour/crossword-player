@@ -98,6 +98,9 @@ export class Room {
     // asked for, and the squares that were wrong when the grid last went
     // full but wrong.
     this.tally = { wrong: 0, checks: 0, stuck: [] };
+    // identity -> [session, seq] of the last edit taken from that player's
+    // page: one entry each, for the page they last typed from (see resent).
+    this.lastEdit = new Map();
     if (saved) this.restore(saved);
   }
 
@@ -132,6 +135,9 @@ export class Room {
     for (const [identity, name] of Object.entries(s.names ?? {})) {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
+    for (const [identity, e] of Object.entries(s.lastEdit ?? {})) {
+      if (Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1])) this.lastEdit.set(identity, e);
+    }
     const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
   }
@@ -158,6 +164,7 @@ export class Room {
       names: Object.fromEntries(this.nameOf),
       ids: this.ids,
       tally: this.tally,
+      lastEdit: Object.fromEntries(this.lastEdit),
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
     };
   }
@@ -252,6 +259,7 @@ export class Room {
       case 'set':
         // An edit carries the cursor where typing moved it: one message a keystroke.
         if (msg.cursor && typeof msg.cursor === 'object') this.setCursor(conn, msg.cursor);
+        if (this.resent(conn, msg.seq)) return;
         return this.setEntries(conn, msg.cells);
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
@@ -266,6 +274,24 @@ export class Room {
       case 'delete': return this.remove(conn);
       default:
     }
+  }
+
+  // Whether an edit is one the room already took, sent again: a page sends
+  // every edit it hasn't seen acknowledged again when its socket comes back,
+  // and an ack can be lost with the socket. Applied twice, it could put back
+  // a letter a partner has typed over since, and count a wrong one again.
+  // seq starts from 1 at each page load, so it's compared only within the
+  // page's session (conn.session, from the socket's address). A page from
+  // before sessions has none, and its edits all go in, as they always did.
+  // Saved with the grid, so the record outlasts the room being evicted
+  // between a drop and the reconnect.
+  resent(conn, seq) {
+    if (!conn.session || !Number.isInteger(seq)) return false;
+    const last = this.lastEdit.get(conn.identity);
+    if (last?.[0] === conn.session && seq <= last[1]) return true;
+    this.lastEdit.set(conn.identity, [conn.session, seq]);
+    this.onChange();
+    return false;
   }
 
   // Any player may delete the room, for everyone. Each hears who did it, then

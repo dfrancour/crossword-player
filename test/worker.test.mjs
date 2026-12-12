@@ -11,8 +11,8 @@ import { parseIpuz } from '../client/ipuz.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
 
 let players = 0;
-function connect(base, room, name, player = `player${++players}xyz`) {
-  const qs = new URLSearchParams({ room, player, name });
+function connect(base, room, name, player = `player${++players}xyz`, session = null) {
+  const qs = new URLSearchParams({ room, player, name, ...(session && { session }) });
   const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?${qs}`, {
     headers: { Origin: base },
   });
@@ -75,7 +75,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
 
   // Pages, assets and headers.
-  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
+  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
@@ -138,6 +138,26 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   await a.until((m) => m === 'pong');
   a.ws.close(); b.ws.close();
   await Promise.all([a.closed, b.closed]);
+
+  // A page sends its unacknowledged edits again when its socket comes back.
+  // One the room already took isn't applied again over a partner's letter.
+  const { roomId: other } = await (await createRoom(w.base, puzzle)).json();
+  const d = connect(w.base, other, 'Di', 'playerdi1', 'session1');
+  const e = connect(w.base, other, 'Ed');
+  await Promise.all([d.opened, e.opened]);
+  d.send({ t: 'start' });
+  d.send({ t: 'set', seq: 1, cells: [[1, 0, 'X']] });
+  await d.until((m) => m.t === 'state' && m.ack === 1);
+  d.ws.close();
+  await d.closed;
+  e.send({ t: 'set', seq: 1, cells: [[1, 0, 'A']] });
+  await e.until((m) => m.t === 'state' && m.cells[0][1].v === 'A');
+  const back = connect(w.base, other, 'Di', 'playerdi1', 'session1');
+  await back.opened;
+  back.send({ t: 'set', seq: 1, cells: [[1, 0, 'X']] });
+  assert.equal((await back.until((m) => m.t === 'state' && m.ack === 1)).cells[0][1].v, 'A');
+  back.ws.close(); e.ws.close();
+  await Promise.all([back.closed, e.closed]);
 
   // A socket into a room that doesn't exist is closed with a reason, so the
   // player stops retrying.

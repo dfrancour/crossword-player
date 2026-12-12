@@ -17,7 +17,7 @@
 //   GET  /api/daily        { today, puzzles: the newest RECENT, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
-//   GET  /ws?room=&player=&name=   WebSocket into a room
+//   GET  /ws?room=&player=&name=&session=   WebSocket into a room
 
 import { parseIpuz } from '../client/ipuz.mjs';
 import { RECENT, today } from '../core/daily.mjs';
@@ -199,6 +199,11 @@ async function socket(request, env, url) {
   // Names can be any letters; header values can't, so encode.
   headers.set('X-Player', player);
   headers.set('X-Name', encodeURIComponent(name));
+  // The page load the socket is from, which tells an edit sent again after a
+  // reconnect from a new one (Room.resent). Pages from before it send none.
+  const session = url.searchParams.get('session') ?? '';
+  if (PLAYER_RE.test(session)) headers.set('X-Session', session);
+  else headers.delete('X-Session');
   return room(env, roomId).fetch(new Request(request, { headers }));
 }
 

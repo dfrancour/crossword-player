@@ -23,7 +23,7 @@ const DEFAULT_UNJOINED_SECONDS = 60 * 60;
 // After an alarm fails. Cloudflare retries a throwing alarm only six times,
 // after which nothing would ever delete the room, so it never throws.
 const ALARM_RETRY_MS = 10 * 60_000;
-const CONN_FIELDS = ['identity', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
+const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
 // Voice relay credentials last this long, and a room hands out the same ones
 // while more than half of that is left.
 const TURN_TTL_SECONDS = 4 * 60 * 60;
@@ -192,6 +192,7 @@ export class RoomObject extends DurableObject {
     this.ctx.acceptWebSocket(server);
     const conn = this.attach(server, {
       identity: `p:${request.headers.get('X-Player')}`,
+      session: request.headers.get('X-Session'), // null from a page loaded before sessions
       name: decodeURIComponent(request.headers.get('X-Name')),
       color: null, cursor: null, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
     });

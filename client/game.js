@@ -5,6 +5,7 @@ import { applyTheme, fmtTime, fullSize, noteRecords, paint, playerColor, recentS
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
+import { applyOp, createEdits } from './edits.mjs';
 import * as nav from './nav.mjs';
 import { createVoice } from './voice.mjs';
 
@@ -30,9 +31,8 @@ let flagEls = new Map();      // player -> badge riding on their cursor
 let wordEls = new Map();      // player -> outline around the word they're in
 
 let snap = null;              // last server snapshot
-let cells = null;             // snapshot + pending local edits
-let pending = [];             // [{ seq, cells: [[x, y, v]] }]
-let seq = 0;
+let cells = null;             // snapshot + this player's edits still waiting for their ack
+const edits = createEdits();  // those edits (edits.mjs)
 let unsent = [];              // edits made since the last flush()
 let cursorDue = false;        // the cursor moved since it was last sent
 let flushDue = false;
@@ -575,35 +575,26 @@ function commitRebus(move) {
 }
 
 function setEntries(list) {
-  const op = { seq: ++seq, cells: list };
-  pending.push(op);
-  applyOp(cells, op);
+  const op = edits.add(list);
+  applyOp(cells, op, myColor);
   unsent.push(op);
   queueFlush();
   render();
-}
-
-function applyOp(target, op) {
-  for (const [x, y, v] of op.cells) {
-    const c = target[y][x];
-    if (isLocked(c)) continue;
-    target[y][x] = { v, by: v ? myColor : undefined };
-  }
 }
 
 // ---------- networking ----------
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const qs = new URLSearchParams({ room: roomId, player: playerId, name: myName });
+  const qs = new URLSearchParams({ room: roomId, player: playerId, name: myName, session: edits.session });
   ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
   ws.onopen = () => {
     retryMs = 1000;
-    unsent = []; // all of pending is sent below
+    unsent = []; // every edit still waiting is sent below
     cursorDue = false;
     $('banner').hidden = true;
     send({ t: 'cursor', ...cur });
-    for (const op of pending) send({ t: 'set', seq: op.seq, cells: op.cells });
+    for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells });
     voice.reconnected();
   };
   ws.onmessage = (e) => {
@@ -661,7 +652,7 @@ function flush() {
 }
 
 // Returns whether the message went out. Edits don't need to know: they wait
-// in `pending` and are sent again on reconnect. Anything queued goes first,
+// in `edits` and are sent again on reconnect. Anything queued goes first,
 // so messages keep their order.
 function send(msg) {
   if (flushDue) flush();
@@ -689,9 +680,8 @@ function onMessage(msg) {
       const wasSolved = !snap || !!snap.solved;
       notePlayers(snap, msg);
       snap = msg;
-      pending = pending.filter((op) => op.seq > msg.ack);
-      cells = msg.cells.map((row) => row.map((c) => (c ? { ...c } : null)));
-      for (const op of pending) applyOp(cells, op);
+      edits.ack(msg.ack);
+      cells = edits.over(msg.cells, myColor);
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
       render();
