@@ -1461,9 +1461,8 @@ function buildResult(s) {
   grid.classList.toggle('tall', P.h > P.w);
   const squares = [];
   const minis = [];
-  // Squares say who solved them by their place in players; a room's older
-  // snapshots, by color.
-  let byPlace = false;
+  // Each square says who solved it by their place in players (p), as two
+  // players can share a color; a square nobody solved has none.
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
     const el = document.createElement('i');
@@ -1473,8 +1472,7 @@ function buildResult(s) {
       if (c.by) paint(el, c.by);
       else el.className = 'r';
       if (s.last?.[0] === x && s.last?.[1] === y) el.classList.add('last');
-      squares.push({ el, t: c.t ?? s.seconds, who: c.p ?? c.by ?? null });
-      if (c.p != null) byPlace = true;
+      squares.push({ el, t: c.t ?? s.seconds, who: c.p ?? null });
     }
     minis.push(el);
   }
@@ -1560,7 +1558,8 @@ function buildResult(s) {
       q.el.classList.toggle('lit', on);
       if (on) counts.set(q.who, (counts.get(q.who) ?? 0) + 1);
     }
-    rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color && byPlace ? i : r.color) ?? 0));
+    // A player's row counts their place; the row a reveal filled, the rest.
+    rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color ? i : null) ?? 0));
     time.textContent = fmtTime(Math.floor(now));
   };
   // The last square pops as the score starts counting: the solve lands.
