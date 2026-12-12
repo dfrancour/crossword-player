@@ -14,6 +14,8 @@ import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from
 import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
+// Who has played in a room, not who's in it now, so each keeps a color of
+// their own for as long as the room lives.
 export const MAX_PLAYERS = 8;
 // Blue, orange, green, rose, teal, brown, lime, navy. No purple or yellow:
 // those mark a player's own word and square. A color is the player's id on
@@ -55,7 +57,7 @@ export class Room {
     this.ackDue = new Set();
     this.cursorsDue = new Set();
     this.sendQueued = false;
-    this.colorOf = new Map(); // identity -> color index, stable while the room lives
+    this.colorOf = new Map(); // identity -> color index: the room's players, each their own
     // identity -> peer id, the address other browsers send voice setup to. Not
     // the player id, which opens a socket as that player and so stays private.
     this.peerOf = new Map();
@@ -201,14 +203,9 @@ export class Room {
       if (old.voice) this.voiceGoneAt.set(conn.identity, this.now());
       old.close();
     }
-    const ids = this.identities();
-    if (!ids.has(conn.identity) && ids.size >= MAX_PLAYERS) {
-      return `This puzzle already has ${MAX_PLAYERS} players.`;
-    }
     if (!this.colorOf.has(conn.identity)) {
-      const used = new Set([...ids].map((id) => this.colorOf.get(id)));
-      let idx = 0;
-      while (used.has(idx) && idx < COLORS.length - 1) idx++;
+      const idx = this.freeColor();
+      if (idx < 0) return `This puzzle already has ${MAX_PLAYERS} players.`;
       this.colorOf.set(conn.identity, idx);
     }
     conn.color = COLORS[this.colorOf.get(conn.identity)];
@@ -222,6 +219,33 @@ export class Room {
     conn.send({ t: 'chatHistory', messages: this.chat });
     this.changed(true); // the clock may have started
     return null;
+  }
+
+  // A color nobody in the room has had. Failing that, the color of someone
+  // who left without a mark on the room, who is forgotten to make the space:
+  // a second device, or a look in. -1 once everyone has played.
+  freeColor() {
+    const taken = new Set(this.colorOf.values());
+    const free = COLORS.findIndex((_, i) => !taken.has(i));
+    if (free >= 0) return free;
+    const here = this.identities();
+    for (const [id, idx] of this.colorOf) {
+      if (here.has(id) || this.leftAMark(id)) continue;
+      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.voiceGoneAt, this.lastEdit]) m.delete(id);
+      return idx;
+    }
+    return -1;
+  }
+
+  // Whether anything in the room is theirs: a letter or reveal on the board,
+  // a square they solved, chat (in their color, which is theirs alone), or
+  // the pause.
+  leftAMark(identity) {
+    const n = this.ids.indexOf(identity);
+    const color = this.colorFor(identity);
+    return this.pausedBy === identity
+      || this.chat.some((m) => m.color === color)
+      || (n >= 0 && this.allCells().some(([x, y]) => this.cells[y][x].by === n || this.cells[y][x].s === n));
   }
 
   // Re-adds a connection that stayed open while the host reloaded the room.
@@ -611,8 +635,7 @@ export class Room {
   }
 
   snapshotFor(conn) {
-    // Once solved, each square's solver as a place in solved.players: two
-    // players can share a color, one having left before the other came.
+    // Once solved, each square's solver as a place in solved.players.
     const rank = new Map((this.solved?.players ?? []).map((p, i) => [p.id, i]));
     const cells = this.cells.map((row) => row.map((c) => {
       if (!c) return null;
@@ -672,8 +695,7 @@ export class Room {
   }
 
   // Everyone who has been in the room and isn't now, in the order they first
-  // came. Name and color only: a returning player keeps a color that may have
-  // gone to someone else since.
+  // came. Name and color only.
   away() {
     const here = this.identities();
     const out = [];

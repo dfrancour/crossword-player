@@ -1461,8 +1461,8 @@ function buildResult(s) {
   grid.classList.toggle('tall', P.h > P.w);
   const squares = [];
   const minis = [];
-  // Each square says who solved it by their place in players (p), as two
-  // players can share a color; a square nobody solved has none.
+  // Each square says who solved it by their place in players (p); a square
+  // nobody solved has none.
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
     const el = document.createElement('i');

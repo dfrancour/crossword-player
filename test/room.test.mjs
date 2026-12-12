@@ -321,6 +321,55 @@ test('room holds at most MAX_PLAYERS people, each in their own color', () => {
   assert.match(room.join(conn('extra')), /already has/);
 });
 
+test('a player who comes back finds their color still theirs', () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b'), c = conn('c');
+  room.join(a); room.join(b);
+  room.leave(b);
+  room.join(c);
+  const b2 = conn('b');
+  room.join(b2);
+  assert.equal(b2.color, b.color);
+  assert.equal(new Set([a.color, b2.color, c.color]).size, 3);
+});
+
+test('players who left count toward the limit, once they have left a mark', () => {
+  const room = new Room(puzzle());
+  const conns = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) { conns.push(conn(`p${i}`)); room.join(conns[i]); }
+  start(room, conns[0]);
+  conns.forEach((c, i) => type(room, c, [ALL[i]], 1)); // a square each: the grid's eight
+  room.leave(conns[7]);
+  assert.match(room.join(conn('extra')), /already has/);
+});
+
+test('chat is a mark too', () => {
+  const room = new Room(puzzle());
+  const conns = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) { conns.push(conn(`p${i}`)); room.join(conns[i]); }
+  room.handle(conns[7], { t: 'chat', text: 'hi' });
+  room.leave(conns[7]);
+  assert.match(room.join(conn('extra')), /already has/);
+});
+
+test('someone who left no mark gives up their place when the room needs it', () => {
+  const room = new Room(puzzle());
+  const conns = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) { conns.push(conn(`p${i}`)); room.join(conns[i]); }
+  start(room, conns[0]);
+  type(room, conns[6], [[0, 0, 'C']], 1);
+  room.leave(conns[6]);
+  room.leave(conns[7]);
+  const extra = conn('extra');
+  assert.equal(room.join(extra), null);
+  assert.equal(extra.color, conns[7].color);
+  assert.deepEqual(room.snapshotFor(extra).away.map((p) => p.name), ['p6'], 'p7 is forgotten');
+  assert.match(room.join(conn('p7')), /already has/, 'and comes back as a newcomer');
+  const p6 = conn('p6');
+  assert.equal(room.join(p6), null);
+  assert.equal(p6.color, conns[6].color);
+});
+
 test('a player who opens the room in another tab moves there, even when the room is full', () => {
   const room = new Room(puzzle());
   const conns = [];
