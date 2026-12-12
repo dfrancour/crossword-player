@@ -86,7 +86,7 @@ export function validatePuzzle(p) {
   /** @type {(v: any, lo: number, hi: number) => boolean} */
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-  if (!p || typeof p !== 'object') fail('not an object');
+  if (!p || typeof p !== 'object' || Array.isArray(p)) fail('not an object');
   if (p.format !== FORMAT) fail(`format must be ${FORMAT}`);
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
   if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
@@ -138,15 +138,20 @@ export function validatePuzzle(p) {
 }
 
 // Only the fields a room needs, so nothing else from an upload is stored.
-// validatePuzzle checks them after.
+// validatePuzzle checks them after. Anything else, from not an object to
+// words that aren't a list, is passed along as it is for validatePuzzle to
+// name what's wrong.
 /** @param {any} p */
 export function cleanPuzzle(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return p;
   return {
     format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     explanation: p.explanation ?? '',
     ...(p.difficulty ? { difficulty: p.difficulty } : {}),
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
-    words: p.words.map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+    words: Array.isArray(p.words)
+      ? p.words.map((/** @type {any} */ w) => w && { i: w.i, dir: w.dir, num: w.num, clue: w.clue, cells: w.cells, linked: w.linked })
+      : p.words,
   };
 }
 

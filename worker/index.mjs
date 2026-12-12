@@ -141,7 +141,9 @@ async function createRoom(request, env) {
   try {
     puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
   } catch (/** @type {any} */ e) {
-    return json(400, { error: e instanceof SyntaxError ? 'Expected a puzzle.' : e.message });
+    // validatePuzzle's message says what's wrong with the puzzle; anything
+    // else, such as JSON that doesn't parse, isn't for the player to read.
+    return json(400, { error: e instanceof Error && e.message.startsWith('invalid puzzle: ') ? e.message : 'Expected a puzzle.' });
   }
   return openRoom(env, key, puzzle);
 }

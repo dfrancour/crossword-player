@@ -89,3 +89,21 @@ test('cleanPuzzle keeps only format fields', () => {
   assert.equal(c.words[0].extra, undefined);
   assert.doesNotThrow(() => validatePuzzle(c));
 });
+
+test('anything that isn’t a puzzle is refused by name, not by a TypeError', () => {
+  const noWords = puzzle();
+  delete noWords.words;
+  const cases = [
+    [{}, 'title must be a string of at most 300 characters'],
+    [[], 'not an object'],
+    [null, 'not an object'],
+    [42, 'not an object'],
+    ['x', 'not an object'],
+    [noWords, 'words must be a non-empty list'],
+    [{ ...puzzle(), words: 'x' }, 'words must be a non-empty list'],
+    [{ ...puzzle(), words: [null] }, 'word 0 must have i = 0'],
+  ];
+  for (const [p, why] of cases) {
+    assert.throws(() => validatePuzzle(cleanPuzzle(p)), { name: 'Error', message: `invalid puzzle: ${why}` }, JSON.stringify(p));
+  }
+});

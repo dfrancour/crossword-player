@@ -68,7 +68,18 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
 
   // Only valid puzzles make rooms.
   assert.equal((await createRoom(w.base, { ...puzzle, solution: [['<', 'A', 'T']] })).status, 400);
-  assert.equal((await createRoom(w.base, 'not json')).status, 400);
+  // A body that isn't a puzzle at all says so, not how the server tripped on
+  // it. From an address of their own, under its limit of rooms a minute.
+  const refused = async (body) => {
+    const r = await fetch(`${w.base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.0.0.1' }, body });
+    assert.equal(r.status, 400, body);
+    return (await r.json()).error;
+  };
+  assert.equal(await refused('not json'), 'Expected a puzzle.');
+  for (const body of ['{}', '[]', 'null', '42', '"x"']) {
+    assert.match(await refused(body), /^invalid puzzle: [a-z]/, body);
+  }
+  assert.equal(await refused(JSON.stringify({ ...puzzle, words: undefined })), 'invalid puzzle: words must be a non-empty list');
   const res = await createRoom(w.base, { ...puzzle, notes: 'Hello', extra: 'dropped', id: 'whatever' });
   assert.equal(res.status, 201);
   const { roomId } = await res.json();
