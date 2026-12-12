@@ -86,7 +86,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
 
   // Pages, assets and headers.
-  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/static/report.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
+  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/static/report.mjs', '/core/redact.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);

@@ -13,5 +13,5 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["client/common.mjs", "client/edits.mjs", "client/ipuz.mjs", "client/nav.mjs", "client/puz.mjs", "core/*.mjs"]
+  "include": ["client/common.mjs", "client/edits.mjs", "client/ipuz.mjs", "client/nav.mjs", "client/puz.mjs", "client/report.mjs", "core/*.mjs"]
 }

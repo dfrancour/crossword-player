@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, redact } from '../client/report.mjs';
+import { LIMITS, redact } from '../core/redact.mjs';
 
 const room = 'AbCdEfGhIjKlMnOpQrStUv';
 

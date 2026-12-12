@@ -26,7 +26,7 @@ import { RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { cleanName } from '../core/room.mjs';
-import { LIMITS, redact } from '../client/report.mjs';
+import { LIMITS, redact } from '../core/redact.mjs';
 import { limitKey } from './limit-key.mjs';
 
 /**
