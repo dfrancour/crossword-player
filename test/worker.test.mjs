@@ -444,6 +444,8 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.equal(pub.solution, undefined);
   assert.equal(pub.explanation, undefined);
   assert.equal((await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json()).daily, '2026-01-08');
+  // Its link unfurls with the day first, as the player's top bar has it.
+  assert.match(await (await fetch(`${w.base}/r/${roomId}`)).text(), /<meta property="og:description" content="Thu, Jan 8 · /);
   // It downloads with its date, in the file and its name.
   const file = await fetch(`${w.base}/api/room/${roomId}/ipuz`);
   assert.match(file.headers.get('content-disposition'), /filename="2026-01-08 Puzzle for 2026-01-08\.ipuz"/);
@@ -599,4 +601,72 @@ test('pages report errors to the log, without what leads to a room', { timeout: 
   for (let i = 0; i < 15; i++) codes.push((await report({ page: 'home', message: `again ${i}` })).status);
   assert.deepEqual(codes.slice(0, 14), Array(14).fill(204));
   assert.equal(codes.at(-1), 429);
+});
+
+test('a room’s link unfurls as its puzzle, and search engines get only the public pages', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const get = async (p) => {
+    const res = await fetch(`${w.base}${p}`);
+    return { res, body: await res.text() };
+  };
+  const meta = (html, attr) => html.match(new RegExp(`<meta ${attr} content="([^"]*)">`))?.[1];
+
+  // The puzzle's title, author and size, and nothing of who's there.
+  const { roomId } = await (await createRoom(w.base, { ...puzzle, title: 'Cats & "Dogs" <b>' })).json();
+  const ann = connect(w.base, roomId, 'Annabel');
+  await ann.until((m) => m.t === 'welcome');
+  let { res, body } = await get(`/r/${roomId}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+  assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal(res.headers.get('etag'), null);
+  assert.ok(body.includes('<title>Cats &amp; "Dogs" &lt;b&gt;</title>'));
+  assert.equal(meta(body, 'property="og:title"'), 'Cats & &quot;Dogs&quot; <b>');
+  assert.equal(meta(body, 'property="og:description"'), 'Me · 3×1');
+  assert.equal(meta(body, 'name="description"'), 'Me · 3×1');
+  assert.ok(!body.includes('Annabel'));
+  ann.ws.close();
+
+  // No room: the player, which says so, as a 404.
+  for (const id of ['A'.repeat(22), 'short']) {
+    ({ res, body } = await get(`/r/${id}`));
+    assert.equal(res.status, 404, id);
+    assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+    assert.ok(body.includes('id="error-modal"'));
+    assert.equal(meta(body, 'property="og:title"'), 'Crossword');
+  }
+
+  // A page for people at a path that isn't anything; JSON under /api/.
+  ({ res, body } = await get('/nope'));
+  assert.equal(res.status, 404);
+  assert.match(res.headers.get('content-type'), /^text\/html/);
+  assert.ok(body.includes('This page doesn’t exist.'));
+  ({ res, body } = await get('/api/nope'));
+  assert.equal(res.status, 404);
+  assert.deepEqual(JSON.parse(body), { error: 'Not found.' });
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+
+  // The home page and /puzzles are for search engines; the pages as files aren't.
+  for (const p of ['/', '/puzzles']) {
+    ({ res, body } = await get(p));
+    assert.equal(res.headers.get('x-robots-tag'), null, p);
+    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/og.png', p);
+  }
+  assert.equal((await get('/static/index.html')).res.headers.get('x-robots-tag'), 'noindex');
+  ({ body } = await get('/robots.txt'));
+  assert.match(body, /^Disallow: \/api\/$/m);
+  assert.ok(body.includes('Sitemap: https://crossword.dfrancour.dev/sitemap.xml'));
+  ({ res, body } = await get('/sitemap.xml'));
+  assert.match(res.headers.get('content-type'), /^application\/xml/);
+  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://crossword.dfrancour.dev/', 'https://crossword.dfrancour.dev/puzzles']);
+
+  // Icons where clients look for them, and the files the pages point to.
+  for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/og.png']) {
+    assert.equal((await get(p)).res.status, 200, p);
+  }
+  const manifest = JSON.parse((await get('/static/manifest.webmanifest')).body);
+  for (const icon of manifest.icons) assert.equal((await get(icon.src)).res.status, 200, icon.src);
 });

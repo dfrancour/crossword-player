@@ -7,7 +7,7 @@
 // Routes:
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
 //   GET  /puzzles          every daily puzzle
-//   GET  /r/<room>         the player
+//   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /static/<file>    client files (client/)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
@@ -20,6 +20,11 @@
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
+//   GET  /robots.txt, /sitemap.xml   for search engines: the home page and /puzzles
+//   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
+//
+// Search engines get the home page and /puzzles only: rooms, the API and
+// client/'s pages as files are noindex (a room's link is what lets you in).
 
 import { parseIpuz } from '../client/ipuz.mjs';
 import { RECENT, today } from '../core/daily.mjs';
@@ -55,6 +60,17 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
+};
+// Where the site is, for the links it gives search engines; client/'s pages
+// name it too.
+const SITE = 'https://crossword.dfrancour.dev';
+const NOINDEX = { 'X-Robots-Tag': 'noindex' };
+// Files asked for at the root by clients that don't read the page's links.
+/** @type {Record<string, string>} */
+const ROOT_FILES = {
+  '/favicon.ico': '/client/favicon.ico',
+  '/apple-touch-icon.png': '/client/apple-touch-icon.png',
+  '/apple-touch-icon-precomposed.png': '/client/apple-touch-icon.png',
 };
 
 const room = (/** @type {Env} */ env, /** @type {string} */ roomId) => env.ROOMS.get(env.ROOMS.idFromName(roomId));
@@ -93,8 +109,15 @@ async function route(request, env) {
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return home(request, env);
   if (p === '/puzzles') return asset(request, env, '/client/puzzles.html');
-  if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return asset(request, env, '/client/game.html');
-  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) return asset(request, env, `/client/${p.slice('/static/'.length)}`);
+  if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
+  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) {
+    const res = await asset(request, env, `/client/${p.slice('/static/'.length)}`);
+    if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
+    return res;
+  }
+  if (Object.hasOwn(ROOT_FILES, p)) return asset(request, env, ROOT_FILES[p]);
+  if (p === '/robots.txt') return robots();
+  if (p === '/sitemap.xml') return sitemap(env);
   if (/^\/core\/[A-Za-z0-9_-]+\.mjs$/.test(p)) return asset(request, env, p);
   if (p === '/healthz') return json(200, { ok: true });
   if (p === '/api/daily' || p === '/api/daily/all') return listDaily(env, p.endsWith('/all'));
@@ -110,7 +133,8 @@ async function route(request, env) {
 
   if (p === '/ws') return socket(request, env, url);
 
-  return json(404, { error: 'Not found.' });
+  if (p.startsWith('/api/')) return json(404, { error: 'Not found.' });
+  return notFound(request, env);
 }
 
 // The per-address key for room limits, or a 429 if this address is opening
@@ -195,26 +219,101 @@ async function dailyList(env, all) {
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
 // The home page comes with the newest puzzles in it, so client/home.js can
-// draw them as soon as it runs rather than fetch them first. It changes with
-// the list, so it's sent whole each time rather than as a 304.
+// draw them as soon as it runs rather than fetch them first.
 /**
  * @param {Request} request
  * @param {Env} env
  */
 async function home(request, env) {
-  const [res, list] = await Promise.all([
-    env.ASSETS.fetch(new Request(new URL('/client/index.html', request.url))),
-    dailyList(env, false),
-  ]);
+  const [file, list] = await Promise.all([pageFile(request, env, '/client/index.html'), dailyList(env, false)]);
   const data = JSON.stringify(list).replace(/</g, '\\u003c');
-  const done = new HTMLRewriter().on('body', {
+  return page(file, new HTMLRewriter().on('body', {
     element(e) { e.append(`<script type="application/json" id="daily-list">${data}</script>`, { html: true }); },
-  }).transform(res);
-  const out = new Response(done.body, done);
+  }));
+}
+
+// The player. A link to a room unfurls in a chat as the room's puzzle: its
+// title, then the date, author and size as the player's top bar has them.
+// Only those: who's in the room and how far they've got stay in the room.
+// A room that doesn't exist (or no longer does) gets the player all the same,
+// which says so, but as a 404.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} roomId
+ */
+async function roomPage(request, env, roomId) {
+  const [file, info] = await Promise.all([
+    pageFile(request, env, '/client/game.html'),
+    ROOM_RE.test(roomId) ? room(env, roomId).summary() : null,
+  ]);
+  const rewriter = new HTMLRewriter();
+  if (info) {
+    const title = info.title || 'Crossword';
+    const day = info.daily && new Date(`${info.daily}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const byline = [day, info.author, `${info.w}×${info.h}`].filter(Boolean).join(' · ');
+    rewriter
+      .on('title', { element(e) { e.setInnerContent(title); } })
+      .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+      .on('meta[name="description"], meta[property="og:description"]', { element(e) { e.setAttribute('content', byline); } });
+  }
+  const res = page(file, rewriter, info ? 200 : 404);
+  res.headers.set('X-Robots-Tag', 'noindex');
+  return res;
+}
+
+// What's at a path that isn't anything: a page with a way home, for people.
+// The API's paths get JSON instead.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
+const notFound = async (request, env) => page(await pageFile(request, env, '/client/404.html'), new HTMLRewriter(), 404);
+
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} path
+ */
+const pageFile = (request, env, path) => env.ASSETS.fetch(new Request(new URL(path, request.url)));
+
+// One of client/'s pages, changed on the way out. What it says can change
+// with more than the file, so it's sent whole each time rather than as a 304.
+/**
+ * @param {Response} file
+ * @param {HTMLRewriter} rewriter
+ */
+function page(file, rewriter, status = 200) {
+  const done = rewriter.transform(file);
+  const out = new Response(done.body, { status, headers: done.headers });
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   out.headers.set('Cache-Control', 'no-cache');
   out.headers.delete('ETag');
   return out;
+}
+
+// Search engines may read everything but the API, and find the pages worth
+// listing in the sitemap.
+function robots() {
+  return text(`User-agent: *\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`, 'text/plain');
+}
+
+// The home page and /puzzles, both changed last by the newest daily puzzle.
+/** @param {Env} env */
+async function sitemap(env) {
+  const newest = (await dailyList(env, false)).puzzles[0]?.date;
+  const entry = (/** @type {string} */ path) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/')}${entry('/puzzles')}</urlset>\n`, 'application/xml');
+}
+
+/**
+ * @param {string} body
+ * @param {string} type
+ */
+function text(body, type) {
+  return new Response(body, {
+    headers: { ...SECURITY_HEADERS, 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'public, max-age=3600' },
+  });
 }
 
 // Counts the room against the day's limits, then makes it.
@@ -346,6 +445,7 @@ function download(filename, body) {
   return new Response(JSON.stringify(body, null, 2), {
     headers: {
       ...SECURITY_HEADERS,
+      ...NOINDEX,
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeRfc5987(filename)}`,
     },
@@ -364,6 +464,6 @@ function encodeRfc5987(s) {
 function json(status, body) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...SECURITY_HEADERS, ...NOINDEX, 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
