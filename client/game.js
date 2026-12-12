@@ -164,8 +164,15 @@ function buildBoard() {
   board.append(box);
 }
 
+// Parsed once per clue: the entry's label asks for the current clue on every render.
+const clueTexts = new Map();
 function clueText(html) {
-  return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+  let text = clueTexts.get(html);
+  if (text === undefined) {
+    text = new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+    clueTexts.set(html, text);
+  }
+  return text;
 }
 
 function buildClues() {
@@ -695,6 +702,16 @@ function onMessage(msg) {
         else solveWave(msg.solved);
       }
       remember(msg);
+      break;
+    }
+    case 'cursor': {
+      // Only another player's cursor moved: it goes into the last snapshot,
+      // so the next render agrees, and only the flags are drawn again. A
+      // player this browser hasn't seen yet waits for the next snapshot.
+      const p = snap?.players?.find((q) => q.peer === msg.peer && !q.you);
+      if (!p || !P) break;
+      p.cursor = { x: msg.x, y: msg.y, dir: msg.dir };
+      renderFlags();
       break;
     }
     case 'rtc':

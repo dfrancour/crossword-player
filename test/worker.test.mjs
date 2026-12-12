@@ -243,7 +243,26 @@ test('a flooding connection is closed rather than silently losing edits', { time
   assert.equal(await a.closed, 4008);
 });
 
-test('opening a room in a second tab closes the first', { timeout: 60_000 }, async (t) => {
+test('a cursor move reaches the others as just the cursor', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const a = connect(w.base, roomId, 'Ann');
+  const b = connect(w.base, roomId, 'Bo');
+  const both = (c) => c.until((m) => m.t === 'state' && m.players.length === 2);
+  const [sa] = await Promise.all([both(a), both(b)]);
+  const peer = sa.players.find((p) => p.you).peer;
+  const seen = b.inbox.length;
+  a.send({ t: 'cursor', x: 2, y: 0, dir: 'down' });
+  assert.deepEqual(await b.until((m) => m.t === 'cursor'), { t: 'cursor', peer, x: 2, y: 0, dir: 'down' });
+  assert.ok(!b.inbox.slice(seen).some((m) => m.t === 'state'));
+  a.ws.close(); b.ws.close();
+  await Promise.all([a.closed, b.closed]);
+});
+
+test('opening a room in a second tab closes the first',{ timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const w = await start(dir);

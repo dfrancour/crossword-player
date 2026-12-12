@@ -424,6 +424,126 @@ test('an edit can carry the cursor', () => {
   assert.equal(room.cells[1][0].v, 'A');
 });
 
+// A started room whose sends wait for tick(), with everyone's inbox emptied.
+function ticking(names = ['a', 'b', 'c']) {
+  const queued = [];
+  const room = new Room(puzzle(), { defer: (fn) => queued.push(fn) });
+  const tick = () => { for (const fn of queued.splice(0)) fn(); };
+  const conns = names.map((n) => conn(n));
+  for (const c of conns) room.join(c);
+  start(room, conns[0]);
+  tick();
+  for (const c of conns) c.inbox.length = 0;
+  return { room, tick, conns };
+}
+const move = (room, c, x, y, dir = 'across') => room.handle(c, { t: 'cursor', x, y, dir });
+const kinds = (c) => c.inbox.map((m) => m.t);
+
+test('a cursor move tells the others where it went, and sends no snapshot', () => {
+  const { room, tick, conns: [a, b, c] } = ticking();
+  move(room, a, 2, 0, 'down');
+  tick();
+  assert.deepEqual(a.inbox, [], 'the mover hears nothing');
+  for (const other of [b, c]) assert.deepEqual(other.inbox, [{ t: 'cursor', peer: a.peer, x: 2, y: 0, dir: 'down' }]);
+});
+
+test('cursor moves in one tick send each mover once, where they ended up', () => {
+  const { room, tick, conns: [a, b, c] } = ticking();
+  move(room, a, 1, 0);
+  move(room, a, 2, 0);
+  move(room, b, 0, 2, 'down');
+  tick();
+  assert.deepEqual(a.inbox, [{ t: 'cursor', peer: b.peer, x: 0, y: 2, dir: 'down' }]);
+  assert.deepEqual(b.inbox, [{ t: 'cursor', peer: a.peer, x: 2, y: 0, dir: 'across' }]);
+  assert.equal(c.inbox.length, 2);
+});
+
+test('a cursor move in the same tick as something everyone sees goes out in the snapshots', () => {
+  const others = {
+    edit: (room, [, b]) => type(room, b, [[0, 0, 'C']], 1),
+    check: (room, [, b]) => room.handle(b, { t: 'check', scope: 'puzzle' }),
+    pause: (room, [, b]) => room.handle(b, { t: 'pause' }),
+    join: (room) => room.join(conn('d')),
+    leave: (room, [, , c]) => room.leave(c),
+    rename: (room, [, b]) => room.handle(b, { t: 'name', name: 'Bea' }),
+    voice: (room, [, b]) => voice(room, b, true),
+  };
+  for (const [what, act] of Object.entries(others)) {
+    const { room, tick, conns } = ticking();
+    const [a, b] = conns;
+    move(room, a, 2, 2);
+    act(room, conns);
+    tick();
+    for (const c of [a, b]) {
+      assert.ok(!kinds(c).includes('cursor'), `${what}: no cursor message`);
+      assert.ok(kinds(c).includes('state'), `${what}: a snapshot`);
+    }
+    assert.deepEqual(lastState(b).players.find((p) => p.peer === a.peer).cursor, { x: 2, y: 2, dir: 'across' }, what);
+  }
+});
+
+test('an edit the room ignores is still acknowledged, and its typist gets that snapshot instead of the cursors', () => {
+  const ignored = {
+    lobby: (room) => { room.started = false; },
+    paused: (room, b) => room.handle(b, { t: 'pause' }),
+    solved: (room, b) => type(room, b, ALL, 50),
+    unchanged: (room, b) => type(room, b, [[0, 0, 'C']], 50),
+  };
+  for (const [when, setUp] of Object.entries(ignored)) {
+    const { room, tick, conns: [a, b, c] } = ticking();
+    setUp(room, b);
+    tick();
+    for (const x of [a, b, c]) x.inbox.length = 0;
+    move(room, a, 2, 2);
+    room.handle(b, { t: 'set', seq: 51, cells: [[0, 0, 'C']], cursor: { x: 1, y: 2, dir: 'across' } });
+    tick();
+    assert.deepEqual(kinds(b), ['state'], `${when}: the typist gets one snapshot`);
+    assert.equal(b.inbox[0].ack, 51, when);
+    assert.deepEqual(b.inbox[0].players.find((p) => p.peer === a.peer).cursor, { x: 2, y: 2, dir: 'across' }, when);
+    assert.deepEqual(c.inbox, [
+      { t: 'cursor', peer: a.peer, x: 2, y: 2, dir: 'across' },
+      { t: 'cursor', peer: b.peer, x: 1, y: 2, dir: 'across' },
+    ], `${when}: the others hear only the cursors`);
+  }
+});
+
+test('an edit without a cursor, sent while paused, is acknowledged', () => {
+  const { room, tick, conns: [a] } = ticking(['a']);
+  room.handle(a, { t: 'pause' });
+  tick();
+  a.inbox.length = 0;
+  type(room, a, [[0, 0, 'C']], 7);
+  tick();
+  assert.equal(lastState(a).ack, 7);
+  assert.equal(room.cells[0][0].v, '');
+});
+
+test('a player who opens the room in another tab in the same tick as a cursor move gets only snapshots', () => {
+  const { room, tick, conns: [a, b] } = ticking(['a', 'b']);
+  move(room, a, 2, 2);
+  const a2 = conn('a');
+  room.join(a2);
+  tick();
+  assert.ok(a.closed);
+  assert.deepEqual(kinds(a), [], 'the replaced tab hears nothing more');
+  assert.ok(!kinds(b).includes('cursor'));
+  assert.equal(lastState(b).players.length, 2);
+});
+
+test('a reloaded room sends cursor moves under the same peer', () => {
+  const p = puzzle();
+  const room = new Room(p);
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  const queued = [];
+  const copy = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())), defer: (fn) => queued.push(fn) });
+  copy.reattach(a); copy.reattach(b);
+  b.inbox.length = 0;
+  move(copy, a, 1, 0);
+  for (const fn of queued.splice(0)) fn();
+  assert.deepEqual(b.inbox, [{ t: 'cursor', peer: a.peer, x: 1, y: 0, dir: 'across' }]);
+});
+
 test('rejects malformed entries', () => {
   const room = new Room(puzzle());
   const a = conn('a');

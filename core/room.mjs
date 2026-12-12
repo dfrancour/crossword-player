@@ -1,5 +1,6 @@
 // One shared solve of one puzzle. The server holds the solution; clients send
-// intents (type, check, reveal, ...) and receive full-state snapshots.
+// intents (type, check, reveal, ...) and receive full-state snapshots, or,
+// when only a player's cursor moved, just that cursor.
 //
 // A new room waits in a lobby while players gather; the clock starts and the
 // grid opens when one of them starts the solve.
@@ -47,7 +48,13 @@ export class Room {
     this.defer = defer;
     this.turn = turn;
     this.conns = new Set();
-    this.snapshotDue = false;
+    // What the next send carries (sendDue): a snapshot for everyone, a
+    // snapshot for each player with an edit to acknowledge, and the cursors
+    // that moved, for the rest.
+    this.fullDue = false;
+    this.ackDue = new Set();
+    this.cursorsDue = new Set();
+    this.sendQueued = false;
     this.colorOf = new Map(); // identity -> color index, stable while the room lives
     // identity -> peer id, the address other browsers send voice setup to. Not
     // the player id, which opens a socket as that player and so stays private.
@@ -231,7 +238,15 @@ export class Room {
 
   handle(conn, msg) {
     if (typeof msg?.t !== 'string') return;
-    if (Number.isInteger(msg.seq) && msg.seq > conn.lastSeq) conn.lastSeq = msg.seq;
+    // A raised seq is always acknowledged with a snapshot, even when the room
+    // ignores the edit (lobby, paused, solved, nothing changed): the client
+    // keeps an edit it hasn't seen acknowledged and draws it over every
+    // snapshot.
+    if (Number.isInteger(msg.seq) && msg.seq > conn.lastSeq) {
+      conn.lastSeq = msg.seq;
+      this.ackDue.add(conn);
+      this.queueSend();
+    }
     switch (msg.t) {
       case 'cursor': return this.setCursor(conn, msg);
       case 'set':
@@ -261,10 +276,13 @@ export class Room {
     return this.destroy();
   }
 
+  // Also in the lobby, while paused and once solved: flags show on the solved
+  // board too.
   setCursor(conn, { x, y, dir }) {
     if (!this.isCell(x, y) || (dir !== 'across' && dir !== 'down')) return;
     conn.cursor = { x, y, dir };
-    this.changed(false);
+    this.cursorsDue.add(conn);
+    this.queueSend();
   }
 
   setEntries(conn, entries) {
@@ -285,7 +303,6 @@ export class Room {
       last = [x, y];
     }
     if (last) this.afterGridChange(last);
-    else conn.send(this.snapshotFor(conn)); // still ack the seq
   }
 
   check(conn, msg) {
@@ -655,15 +672,46 @@ export class Room {
     for (const c of this.conns) c.send({ t: 'event', ...event, by: conn.name, you: c === conn });
   }
 
-  // Coalesce snapshots so a burst of keystrokes sends one update per tick.
+  // Something everyone's snapshot shows changed. Sends coalesce, so a burst
+  // of keystrokes sends one update per tick.
   changed(persist) {
     if (persist) this.onChange();
-    if (this.snapshotDue) return;
-    this.snapshotDue = true;
-    this.defer(() => {
-      this.snapshotDue = false;
+    this.fullDue = true;
+    this.queueSend();
+  }
+
+  queueSend() {
+    if (this.sendQueued) return;
+    this.sendQueued = true;
+    this.defer(() => this.sendDue());
+  }
+
+  // Everything one tick asked for, in one go, so a cursor never overtakes a
+  // snapshot: a snapshot is made when it's sent and carries every cursor as
+  // it is then. Without a snapshot for everyone, the players with an edit to
+  // acknowledge get one, and the rest hear only which cursors moved, each
+  // where it ended up.
+  sendDue() {
+    const { fullDue, ackDue, cursorsDue } = this;
+    this.sendQueued = false;
+    this.fullDue = false;
+    this.ackDue = new Set();
+    this.cursorsDue = new Set();
+    if (fullDue) {
       for (const c of this.conns) c.send(this.snapshotFor(c));
-    });
+      return;
+    }
+    const snapped = new Set();
+    for (const c of ackDue) {
+      if (!this.conns.has(c)) continue;
+      c.send(this.snapshotFor(c));
+      snapped.add(c);
+    }
+    for (const mover of cursorsDue) {
+      if (!this.conns.has(mover) || !mover.cursor) continue;
+      const msg = { t: 'cursor', peer: mover.peer, ...mover.cursor };
+      for (const c of this.conns) if (c !== mover && !snapped.has(c)) c.send(msg);
+    }
   }
 }
 
