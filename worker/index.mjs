@@ -18,12 +18,15 @@
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
+//   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
+//                          (client/report.mjs) -> 204, written to the Workers logs
 
 import { parseIpuz } from '../client/ipuz.mjs';
 import { RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { cleanName } from '../core/room.mjs';
+import { LIMITS, redact } from '../client/report.mjs';
 import { limitKey } from './limit-key.mjs';
 
 export { RoomObject } from './room-object.mjs';
@@ -33,6 +36,8 @@ export { Daily } from './daily.mjs';
 const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
+const MAX_REPORT = 4 * 1024;
+const PAGES = ['game', 'home', 'puzzles'];
 const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
@@ -68,6 +73,7 @@ async function route(request, env) {
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
   const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
   if (day && request.method === 'POST') return createDailyRoom(env, request, day[1]);
+  if (p === '/api/log' && request.method === 'POST') return clientError(request, env, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
   // /static/ is client/ and /core/ is core/, side by side as in the
@@ -204,6 +210,40 @@ async function socket(request, env, url) {
   if (PLAYER_RE.test(session)) headers.set('X-Session', session);
   else headers.delete('X-Session');
   return room(env, roomId).fetch(new Request(request, { headers }));
+}
+
+// An error a page didn't catch, from client/report.mjs, written to the
+// Workers logs. Anyone can send anything here, so it's checked and redacted
+// again, and the log says nothing of who sent it: not their address, and not
+// the request's URL.
+async function clientError(request, env, url) {
+  try {
+    if (originHost(request.headers.get('Origin')) !== url.host) return json(403, { error: 'Forbidden.' });
+    // JSON only: a page on another site can't send that without asking first.
+    const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json') return json(415, { error: 'Expected JSON.' });
+    const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
+    if (env.LOG_LIMIT && !(await env.LOG_LIMIT.limit({ key })).success) return json(429, { error: 'Too many reports.' });
+    if (Number(request.headers.get('Content-Length')) > MAX_REPORT) return json(413, { error: 'Too large.' });
+    const body = await request.text();
+    if (body.length > MAX_REPORT) return json(413, { error: 'Too large.' });
+    const r = JSON.parse(body);
+    const fields = ['message', 'stack', 'source'];
+    if (!PAGES.includes(r?.page) || fields.some((k) => r[k] != null && typeof r[k] !== 'string')) {
+      return json(400, { error: 'Expected an error report.' });
+    }
+    console.error('client error', {
+      page: r.page,
+      message: redact(r.message, LIMITS.message),
+      source: redact(r.source, LIMITS.source),
+      stack: redact(r.stack, LIMITS.stack),
+      ua: (request.headers.get('User-Agent') ?? '').slice(0, 200),
+    });
+    return new Response(null, { status: 204, headers: SECURITY_HEADERS });
+  } catch {
+    // A body that isn't JSON, or one that never arrived.
+    return json(400, { error: 'Expected an error report.' });
+  }
 }
 
 // The host an Origin header names, or null for none or one that isn't a URL

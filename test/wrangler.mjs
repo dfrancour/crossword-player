@@ -56,6 +56,8 @@ async function tryStart(persistDir, vars) {
   return {
     server: {
       base,
+      // What wrangler has printed so far, the Worker's console included.
+      log: () => log,
       async stop() {
         const exited = new Promise((r) => proc.once('exit', r));
         process.kill(-proc.pid, 'SIGTERM'); // wrangler and its workerd child

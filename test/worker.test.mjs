@@ -75,7 +75,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
 
   // Pages, assets and headers.
-  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
+  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/static/report.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
@@ -536,4 +536,56 @@ test('no daily source: no puzzles, and uploads work as before', { timeout: 60_00
   assert.deepEqual((await (await fetch(`${w.base}/api/daily`)).json()).puzzles, []);
   assert.equal((await fetch(`${w.base}/api/daily/2026-01-02`, { method: 'POST' })).status, 404);
   assert.equal((await createRoom(w.base, puzzle)).status, 201);
+});
+
+test('pages report errors to the log, without what leads to a room', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  // The local limiter counts in windows on the clock's minutes; see the room
+  // limit's test.
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 15_000) await new Promise((r) => setTimeout(r, left + 100));
+  const report = (body, headers = {}) => fetch(`${w.base}/api/log`, {
+    method: 'POST',
+    headers: { Origin: w.base, 'Content-Type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+  // The Worker redacts what it's sent, whether or not the page did.
+  const room = 'AbCdEfGhIjKlMnOpQrStUv';
+  const res = await report({
+    page: 'game',
+    message: `Failed at ${w.base}/r/${room}`,
+    stack: `draw@${w.base}/static/game.js:12:3\nconnect@${w.base}/ws?room=${room}&player=player1xyz&name=Zo%C3%AB:1:2`,
+    source: `${w.base}/static/game.js:12:3`,
+    extra: 'dropped',
+  }, { 'User-Agent': 'TestBrowser/1.0' });
+  assert.equal(res.status, 204);
+  let logged;
+  for (let i = 0; !(logged = w.log().match(/client error \{[^}]*\}/)) && i < 40; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(logged, 'the report is logged');
+  for (const kept of ['Failed at /r/_', 'draw@/static/game.js:12:3', 'connect@/ws:1:2', "source: '/static/game.js:12:3'", "ua: 'TestBrowser/1.0'"]) {
+    assert.ok(logged[0].includes(kept), kept);
+  }
+  for (const gone of [room, 'player1xyz', 'Zo', '127.0.0.1', 'dropped']) assert.ok(!logged[0].includes(gone), gone);
+
+  // Only JSON, from a page on this site.
+  assert.equal((await report({ page: 'game' }, { Origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await report({ page: 'game' }, { Origin: 'null' })).status, 403);
+  assert.equal((await report({ page: 'game' }, { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await report('page=game', { 'Content-Type': 'application/x-www-form-urlencoded' })).status, 415);
+  // A few KB of it, shaped like a report.
+  assert.equal((await report({ page: 'game', message: 'x'.repeat(5000) })).status, 413);
+  for (const bad of ['not json', 'null', { page: 'elsewhere' }, { page: 'home', message: { text: 'x' } }]) {
+    assert.equal((await report(bad)).status, 400, JSON.stringify(bad));
+  }
+
+  // 20 a minute from one address; everything above that got past the Origin
+  // and type checks counts.
+  const codes = [];
+  for (let i = 0; i < 15; i++) codes.push((await report({ page: 'home', message: `again ${i}` })).status);
+  assert.deepEqual(codes.slice(0, 14), Array(14).fill(204));
+  assert.equal(codes.at(-1), 429);
 });

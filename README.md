@@ -8,10 +8,10 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 
 | Path | What's there |
 |---|---|
-| `client/` | The home page, the archive of daily puzzles (`puzzles.html`) and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms; `daily.mjs` lists the daily puzzles and opens them. |
+| `client/` | The home page, the archive of daily puzzles (`puzzles.html`) and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms; `daily.mjs` lists the daily puzzles and opens them; `report.mjs` sends errors the page doesn't catch to the server. |
 | `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), the `.ipuz` writer for downloads (`ipuz.mjs`), and the daily puzzles' dates and index (`daily.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. `Daily` (`daily.mjs`) keeps a copy of the daily puzzles; `Quota` counts new rooms. |
-| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), the player's edits waiting for the room (`client/edits.mjs`, against the real room), an end-to-end test of the Worker under `wrangler dev`, and a browser test of voice chat (`voice.browser.mjs`). |
+| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), the player's edits waiting for the room (`client/edits.mjs`, against the real room), an end-to-end test of the Worker under `wrangler dev`, a browser test of voice chat (`voice.browser.mjs`), and the redaction of error reports (`client/report.mjs`). |
 
 Answers stay on the server while players solve. Players' browsers get the grid and clues without them, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for.
 
@@ -64,6 +64,7 @@ The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzle
 - Voice chat is opt-in per player and peer to peer: browsers in voice connect to each other through Cloudflare's TURN relay, so no player sees another's IP address, and the room only passes their connection setup along. See `docs/voice-chat.md`.
 - Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 - Anyone in a room can delete it for everyone, from the More menu, after a confirmation. Everyone in it is told who did, and the room deletes what it stored as expiring would. After that its link finds no such room, and the home page treats it as expired.
+- Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home or puzzles), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
 - The room object has two methods only crossword-player-admin's rooms explorer calls, through a Durable Object binding: `inspect()`, which reads who has been in the room and when it expires, and `destroy()`, which deletes it as a player can. The Worker never calls them, so nothing on the site reaches them.
 
 ## Puzzle format
