@@ -47,8 +47,8 @@ let unread = 0;
 let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
 let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
 let saved = null;             // what was last written to this browser's list of rooms
-let startedHere = false;
-let failed = false;           // an error dialog is up, with no room behind it      // this browser pressed Start, so it needn't be told who did
+let startedHere = false;      // this browser pressed Start, so it needn't be told who did
+let failed = false;           // an error dialog is up, with no room behind it
 
 const settings = {
   // What Check and Reveal act on. Not remembered: every page starts on Word,
