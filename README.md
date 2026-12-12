@@ -9,7 +9,7 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 | Path | What's there |
 |---|---|
 | `client/` | The home page, the archive of daily puzzles (`puzzles.html`) and the player. The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms; `daily.mjs` lists the daily puzzles and opens them; `report.mjs` sends errors the page doesn't catch to the server. |
-| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), the `.ipuz` writer for downloads (`ipuz.mjs`), and the daily puzzles' dates and index (`daily.mjs`). No dependencies. The browser loads these too, from `/core/`. |
+| `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), the `.ipuz` writer for downloads (`ipuz.mjs`), and the daily puzzles' dates and index (`daily.mjs`), and the messages a room's WebSocket carries, as types only (`protocol.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. `Daily` (`daily.mjs`) keeps a copy of the daily puzzles; `Quota` counts new rooms. |
 | `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), the player's edits waiting for the room (`client/edits.mjs`, against the real room), an end-to-end test of the Worker under `wrangler dev`, a browser test of voice chat (`voice.browser.mjs`), and the redaction of error reports (`client/report.mjs`). |
 
@@ -21,6 +21,7 @@ Answers stay on the server while players solve. Players' browsers get the grid a
 npm install
 npm run dev     # http://localhost:8787, with local Durable Objects
 npm test        # about 30 seconds
+npm run check   # types: the JSDoc in core/, worker/ and the player's small modules, with tsc
 npm run test:voice   # voice chat in three headless Chromiums; first: npx playwright-core install chromium
 ```
 

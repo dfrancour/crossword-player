@@ -13,8 +13,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export class Quota extends DurableObject {
   // Counts one more room for `key` (from limitKey) and returns 'ok', or
   // returns which limit is used up: 'site' or 'address'.
+  /**
+   * @param {string} key
+   * @param {{ perDay: number, perAddress: number }} limits
+   * @returns {Promise<'ok' | 'site' | 'address'>}
+   */
   async take(key, { perDay, perAddress }) {
     const day = new Date().toISOString().slice(0, 10);
+    /** @type {{ day: string, used: number, by?: Record<string, number> } | undefined} */
     const saved = await this.ctx.storage.get('today');
     const today = saved?.day === day ? { by: {}, ...saved } : { day, used: 0, by: {} };
     const mine = today.by[key] ?? 0;

@@ -9,6 +9,10 @@ import { applyOp, createEdits } from './edits.mjs';
 import * as nav from './nav.mjs';
 import { createVoice } from './voice.mjs';
 
+// What goes over the socket (core/protocol.mjs). This file isn't
+// type-checked yet, so the types are for reading.
+/** @import { ClientMessage, ServerMessage } from '../core/protocol.mjs' */
+
 const $ = (id) => document.getElementById(id);
 
 const roomId = location.pathname.split('/').pop();
@@ -654,6 +658,7 @@ function flush() {
 // Returns whether the message went out. Edits don't need to know: they wait
 // in `edits` and are sent again on reconnect. Anything queued goes first,
 // so messages keep their order.
+/** @param {ClientMessage} msg */
 function send(msg) {
   if (flushDue) flush();
   if (ws?.readyState !== WebSocket.OPEN) return false;
@@ -663,12 +668,14 @@ function send(msg) {
 
 // For things the player asked for: if it can't go out now, say so rather than
 // let it vanish.
+/** @param {ClientMessage} msg */
 function sendAction(msg) {
   if (send(msg)) return true;
   toast('Reconnecting… try that again in a moment.');
   return false;
 }
 
+/** @param {ServerMessage} msg */
 function onMessage(msg) {
   switch (msg.t) {
     case 'welcome':

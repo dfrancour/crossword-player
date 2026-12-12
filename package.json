@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
-    "check": "tsc -p tsconfig.client.json",
+    "check": "wrangler types >/dev/null && tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "test:voice": "node --test test/voice.browser.mjs"
   },
   "devDependencies": {

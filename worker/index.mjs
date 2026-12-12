@@ -29,6 +29,11 @@ import { cleanName } from '../core/room.mjs';
 import { LIMITS, redact } from '../client/report.mjs';
 import { limitKey } from './limit-key.mjs';
 
+/**
+ * @import { DailyEntry } from '../core/daily.mjs'
+ * @import { Puzzle } from '../core/format.mjs'
+ */
+
 export { RoomObject } from './room-object.mjs';
 export { Quota } from './quota.mjs';
 export { Daily } from './daily.mjs';
@@ -52,10 +57,14 @@ const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
 };
 
-const room = (env, roomId) => env.ROOMS.get(env.ROOMS.idFromName(roomId));
-const daily = (env) => env.DAILY.get(env.DAILY.idFromName('daily'));
+const room = (/** @type {Env} */ env, /** @type {string} */ roomId) => env.ROOMS.get(env.ROOMS.idFromName(roomId));
+const daily = (/** @type {Env} */ env) => env.DAILY.get(env.DAILY.idFromName('daily'));
 
 export default {
+  /**
+   * @param {Request} request
+   * @param {Env} env
+   */
   async fetch(request, env) {
     try {
       return await route(request, env);
@@ -66,6 +75,10 @@ export default {
   },
 };
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
 async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
@@ -89,7 +102,7 @@ async function route(request, env) {
   const m = p.match(/^\/api\/room\/([^/]+)(?:\/(summary|ipuz))?$/);
   if (m) {
     const stub = ROOM_RE.test(m[1]) ? room(env, m[1]) : null;
-    const what = { summary: 'summary', ipuz: 'puzzle' }[m[2]] ?? 'publicPuzzle';
+    const what = /** @type {'summary' | 'puzzle' | 'publicPuzzle'} */ ({ summary: 'summary', ipuz: 'puzzle' }[m[2]] ?? 'publicPuzzle');
     const body = stub && await stub[what]();
     if (!body) return json(404, { error: 'This room doesn’t exist or has expired.' });
     return m[2] === 'ipuz' ? download(ipuzFilename(body.title, body.daily), toIpuz(body)) : json(200, body);
@@ -102,6 +115,10 @@ async function route(request, env) {
 
 // The per-address key for room limits, or a 429 if this address is opening
 // rooms too fast.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
 async function rateLimit(request, env) {
   const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
   if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key })).success) {
@@ -110,6 +127,10 @@ async function rateLimit(request, env) {
   return { key };
 }
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
 async function createRoom(request, env) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
@@ -119,7 +140,7 @@ async function createRoom(request, env) {
   let puzzle;
   try {
     puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
-  } catch (e) {
+  } catch (/** @type {any} */ e) {
     return json(400, { error: e instanceof SyntaxError ? 'Expected a puzzle.' : e.message });
   }
   return openRoom(env, key, puzzle);
@@ -127,6 +148,11 @@ async function createRoom(request, env) {
 
 // A room for a daily puzzle. The Worker reads it, so the opener's browser
 // never gets the answers, and stamps the room with its date.
+/**
+ * @param {Env} env
+ * @param {Request} request
+ * @param {string} date
+ */
 async function createDailyRoom(env, request, date) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
@@ -136,7 +162,7 @@ async function createDailyRoom(env, request, date) {
   let puzzle;
   try {
     puzzle = validatePuzzle(cleanPuzzle(parseIpuz(got.text)));
-  } catch (e) {
+  } catch (/** @type {any} */ e) {
     console.error(`daily ${date}: ${e.message}`);
     return json(503, { error: 'That puzzle can’t be opened right now.' });
   }
@@ -145,23 +171,34 @@ async function createDailyRoom(env, request, date) {
 
 // The newest puzzles for the home page, or all of them for the archive. No
 // puzzles, or none to be had, is an empty list: the site works without them.
+/**
+ * @param {Env} env
+ * @param {boolean} all
+ */
 async function dailyList(env, all) {
+  /** @type {DailyEntry[]} */
   let puzzles = [];
   try {
     puzzles = await daily(env).list();
   } catch (e) {
     console.error('daily list:', e);
   }
+  /** @type {{ today: string, puzzles: DailyEntry[], more?: boolean }} */
   const body = { today: today(), puzzles: all ? puzzles : puzzles.slice(0, RECENT) };
   if (!all) body.more = puzzles.length > RECENT;
   return body;
 }
 
+/** @type {(env: Env, all: boolean) => Promise<Response>} */
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
 // The home page comes with the newest puzzles in it, so client/home.js can
 // draw them as soon as it runs rather than fetch them first. It changes with
 // the list, so it's sent whole each time rather than as a 304.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
 async function home(request, env) {
   const [res, list] = await Promise.all([
     env.ASSETS.fetch(new Request(new URL('/client/index.html', request.url))),
@@ -179,6 +216,11 @@ async function home(request, env) {
 }
 
 // Counts the room against the day's limits, then makes it.
+/**
+ * @param {Env} env
+ * @param {string} key
+ * @param {Puzzle} puzzle
+ */
 async function openRoom(env, key, puzzle) {
   const quota = await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(key, {
     perDay: Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY,
@@ -191,6 +233,11 @@ async function openRoom(env, key, puzzle) {
   return json(201, { roomId });
 }
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {URL} url
+ */
 async function socket(request, env, url) {
   if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
   // Block cross-site WebSocket hijacking: the page must come from this host.
@@ -216,6 +263,11 @@ async function socket(request, env, url) {
 // Workers logs. Anyone can send anything here, so it's checked and redacted
 // again, and the log says nothing of who sent it: not their address, and not
 // the request's URL.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {URL} url
+ */
 async function clientError(request, env, url) {
   try {
     if (originHost(request.headers.get('Origin')) !== url.host) return json(403, { error: 'Forbidden.' });
@@ -248,6 +300,7 @@ async function clientError(request, env, url) {
 
 // The host an Origin header names, or null for none or one that isn't a URL
 // (a sandboxed page sends "null").
+/** @param {string | null} origin */
 function originHost(origin) {
   try {
     return origin ? new URL(origin).host : null;
@@ -264,6 +317,11 @@ function randomId() {
 
 // Pages and client files may be kept by the browser, which checks with us
 // before each use (304 when unchanged), so a deploy shows up straight away.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} path
+ */
 async function asset(request, env, path) {
   const headers = new Headers();
   const tag = request.headers.get('If-None-Match');
@@ -277,6 +335,10 @@ async function asset(request, env, path) {
 
 // A JSON file the browser saves rather than shows. The name goes in both
 // forms: plain ASCII for old browsers, and UTF-8 for the rest.
+/**
+ * @param {string} filename
+ * @param {unknown} body
+ */
 function download(filename, body) {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
   return new Response(JSON.stringify(body, null, 2), {
@@ -288,10 +350,15 @@ function download(filename, body) {
   });
 }
 
+/** @param {string} s */
 function encodeRfc5987(s) {
   return encodeURIComponent(s).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
+/**
+ * @param {number} status
+ * @param {unknown} body
+ */
 function json(status, body) {
   return new Response(JSON.stringify(body), {
     status,

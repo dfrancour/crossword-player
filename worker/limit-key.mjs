@@ -1,5 +1,6 @@
 // What the per-address limit on new rooms counts by. An IPv6 user usually
 // holds a whole /64 and can pick any address in it, so count the /64.
+/** @param {string} ip */
 export function limitKey(ip) {
   if (!ip.includes(':') || ip.includes('.')) return ip;
   const [head, tail] = ip.toLowerCase().split('::');

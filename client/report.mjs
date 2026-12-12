@@ -1,3 +1,8 @@
+// @ts-nocheck: the Worker imports redact and LIMITS from here, so npm run
+// check reads this file against the Workers runtime's types, where the
+// browser half below can't pass. Moving those two to core/ would let this be
+// checked as the browser's.
+
 // Sends errors the page doesn't catch to the Worker (POST /api/log), which
 // writes them to the Workers logs, so a page that breaks in someone's browser
 // doesn't break unseen.

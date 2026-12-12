@@ -34,7 +34,11 @@ const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.1
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('');
 
 // send(msg) -> whether it went out; onChange() redraws; askListenOnly() -> Promise<bool>;
-// notice(text) shows a toast.
+// notice(text) shows a toast. The messages are in core/protocol.mjs.
+/**
+ * @import { ClientMessage, ServerMessage, Snapshot } from '../core/protocol.mjs'
+ * @param {{ send: (msg: ClientMessage) => boolean, onChange: () => void, askListenOnly: () => Promise<boolean>, notice: (text: string) => void }} host
+ */
 export function createVoice({ send, onChange, askListenOnly, notice }) {
   let available = false;          // the room says voice is set up (welcome)
   let on = false;                 // in voice, as this browser wants
@@ -280,6 +284,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
 
   // The room says how long the credentials last; the deadline goes on this
   // browser's clock, which may not agree with the server's.
+  /** @param {Extract<ServerMessage, { t: 'turn' }>} msg */
   function onTurn(msg) {
     const v = msg.error || !Array.isArray(msg.iceServers) ? null : {
       iceServers: msg.iceServers,
@@ -307,6 +312,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
 
   const canConnect = () => on && me && servers && (!servers.expiresAt || servers.expiresAt > Date.now());
 
+  /** @param {Snapshot} s */
   function update(s) {
     snap = s;
     if (!s) return;
@@ -465,6 +471,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     if (p.ice.length) scheduleFlush(p);
   }
 
+  /** @param {Extract<ServerMessage, { t: 'rtc' }>} msg */
   function onRtc(msg) {
     if (!on || typeof msg.from !== 'string' || typeof msg.cid !== 'string') return;
     let p = peers.get(msg.from);

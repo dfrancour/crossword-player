@@ -12,6 +12,17 @@ import { DurableObject } from 'cloudflare:workers';
 import { Room } from '../core/room.mjs';
 import { publicPuzzle } from '../core/format.mjs';
 
+/**
+ * @import { Puzzle } from '../core/format.mjs'
+ * @import { Conn, SavedRoom, TurnServers } from '../core/room.mjs'
+ * The voice secrets (README), which wrangler.jsonc doesn't list.
+ * @typedef {Env & { TURN_KEY_ID?: string, TURN_KEY_API_TOKEN?: string, VOICE_DEV_DIRECT?: string }} RoomEnv
+ * What the room stores under 'state'.
+ * @typedef {SavedRoom & { lastActive: number }} Stored
+ * A connection, with what the object keeps for itself.
+ * @typedef {Conn & { lastSeen: number, windowStart: number, count: number, flooded: boolean, gone: boolean }} HostConn
+ */
+
 const FLOOD_PER_SECOND = 60;
 const SILENT_CLOSE_MS = 60_000; // clients ping every 20s; drop dead phones after a minute
 const SWEEP_MS = 30_000;
@@ -23,6 +34,7 @@ const DEFAULT_UNJOINED_SECONDS = 60 * 60;
 // After an alarm fails. Cloudflare retries a throwing alarm only six times,
 // after which nothing would ever delete the room, so it never throws.
 const ALARM_RETRY_MS = 10 * 60_000;
+/** @type {(keyof HostConn)[]} */
 const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
 // Voice relay credentials last this long, and a room hands out the same ones
 // while more than half of that is left.
@@ -33,6 +45,10 @@ const TURN_RETRY_MS = 30_000; // after the API fails, voice stays unavailable th
 // Opens a socket and closes it at once with a reason. A plain HTTP error
 // reaches the browser's WebSocket only as a failed connection, which it would
 // keep retrying.
+/**
+ * @param {number} code
+ * @param {string} reason
+ */
 function refuse(code, reason) {
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
@@ -40,23 +56,38 @@ function refuse(code, reason) {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+/** @extends {DurableObject<RoomEnv>} */
 export class RoomObject extends DurableObject {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {RoomEnv} env
+   */
   constructor(ctx, env) {
     super(ctx, env);
+    /** @type {Room | null} */
     this.room = null;
+    /** @type {Map<WebSocket, HostConn>} */
     this.conns = new Map(); // WebSocket -> conn
+    /** @type {number | null} */
     this.saveTimer = null;
+    /** @type {TurnServers | null} */
     this.turnServers = null;  // { iceServers, expiresAt } shared by the room's players
+    /** @type {Promise<TurnServers | null> | null} */
     this.turnFetch = null;
     this.turnFailedAt = -Infinity;
     // Answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
+      /** @type {Puzzle | undefined} */
       const puzzle = await ctx.storage.get('puzzle');
       if (puzzle) this.start(puzzle, (await ctx.storage.get('state')) ?? null);
     });
   }
 
+  /**
+   * @param {Puzzle} puzzle
+   * @param {Stored | null} saved
+   */
   start(puzzle, saved) {
     this.room = new Room(puzzle, { saved, onChange: () => this.save(), turn: () => this.turn(), destroy: () => this.destroy() });
     const live = this.liveSockets();
@@ -87,11 +118,13 @@ export class RoomObject extends DurableObject {
 
   // How long the room is kept after its last player leaves, or after it was
   // made if nobody joined: less once there's little left to come back for.
+  /** @param {Stored | null | undefined} state */
   keepMs(state) {
+    /** @type {(name: 'UNJOINED_ROOM_SECONDS' | 'SOLVED_ROOM_SECONDS' | 'ROOM_IDLE_SECONDS', fallback: number) => number} */
     const seconds = (name, fallback) => (Number(this.env[name]) || fallback) * 1000;
     // Everyone who joins gets a color, so no colors means nobody ever joined.
     if (!Object.keys(state?.colors ?? {}).length) return seconds('UNJOINED_ROOM_SECONDS', DEFAULT_UNJOINED_SECONDS);
-    if (state.solved) return seconds('SOLVED_ROOM_SECONDS', DEFAULT_SOLVED_SECONDS);
+    if (state?.solved) return seconds('SOLVED_ROOM_SECONDS', DEFAULT_SOLVED_SECONDS);
     return seconds('ROOM_IDLE_SECONDS', DEFAULT_IDLE_SECONDS);
   }
 
@@ -104,6 +137,7 @@ export class RoomObject extends DurableObject {
   // Cloudflare TURN credentials for voice (docs/voice-chat.md). Without the
   // secrets voice is unavailable, except that VOICE_DEV_DIRECT=1 (local
   // development only) lets browsers connect without a relay.
+  /** @returns {Promise<TurnServers | null>} */
   async turn() {
     if (this.env.VOICE_DEV_DIRECT === '1') return { iceServers: [], expiresAt: null, policy: 'all' };
     if (!this.voiceConfigured()) return null;
@@ -111,7 +145,8 @@ export class RoomObject extends DurableObject {
     if (left > TURN_TTL_SECONDS * 1000 / 2) return this.turnServers;
     // The API is down or the key revoked: don't ask it again for every player.
     if (Date.now() - this.turnFailedAt < TURN_RETRY_MS) return null;
-    this.turnFetch ??= generateIceServers(this.env.TURN_KEY_ID, this.env.TURN_KEY_API_TOKEN)
+    // voiceConfigured() has checked that both secrets are there.
+    this.turnFetch ??= generateIceServers(/** @type {string} */ (this.env.TURN_KEY_ID), /** @type {string} */ (this.env.TURN_KEY_API_TOKEN))
       .then((servers) => { this.turnServers = servers; return servers; })
       .catch((e) => { console.error('TURN credentials:', e); this.turnFailedAt = Date.now(); return null; })
       .finally(() => { this.turnFetch = null; });
@@ -123,6 +158,7 @@ export class RoomObject extends DurableObject {
   // The Worker validated the puzzle and picked a fresh random id. The writes
   // go out together, with no await between them, so they land as one: a
   // stored room always has the alarm that will delete it.
+  /** @param {Puzzle} puzzle */
   async create(puzzle) {
     if (this.room) throw new Error('room already exists');
     this.start(puzzle, null);
@@ -157,6 +193,7 @@ export class RoomObject extends DurableObject {
   // anyone is connected).
   async inspect() {
     if (!this.room) return null;
+    /** @type {Stored | undefined} */
     const state = await this.ctx.storage.get('state');
     const lastActive = state?.lastActive ?? null;
     return {
@@ -185,6 +222,7 @@ export class RoomObject extends DurableObject {
   // ---------- WebSockets ----------
 
   // The Worker has already checked origin and identity; it passes them in headers.
+  /** @param {Request} request */
   async fetch(request) {
     if (!this.room) return refuse(4004, 'no such room');
     if (this.liveSockets().length >= MAX_SOCKETS) return new Response('room busy', { status: 429 });
@@ -193,7 +231,7 @@ export class RoomObject extends DurableObject {
     const conn = this.attach(server, {
       identity: `p:${request.headers.get('X-Player')}`,
       session: request.headers.get('X-Session'), // null from a page loaded before sessions
-      name: decodeURIComponent(request.headers.get('X-Name')),
+      name: decodeURIComponent(/** @type {string} */ (request.headers.get('X-Name'))),
       color: null, cursor: null, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
     });
     const err = this.room.join(conn);
@@ -209,6 +247,10 @@ export class RoomObject extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /**
+   * @param {WebSocket} ws
+   * @param {string | ArrayBuffer} data
+   */
   webSocketMessage(ws, data) {
     const conn = this.connFor(ws);
     if (!conn || !this.room || conn.flooded || conn.gone) return;
@@ -231,17 +273,20 @@ export class RoomObject extends DurableObject {
   }
 
   // Closes our end too, or the browser's socket waits in CLOSING.
+  /** @param {WebSocket} ws */
   webSocketClose(ws) {
     try { ws.close(1000); } catch { /* already closed */ }
     return this.closed(ws);
   }
 
+  /** @param {WebSocket} ws */
   webSocketError(ws) {
     return this.closed(ws);
   }
 
   // Once the last player has gone, the alarm works out when the room expires
   // straight away rather than at the next sweep.
+  /** @param {WebSocket} ws */
   async closed(ws) {
     this.disconnect(ws);
     // No room: it was deleted, and an alarm would store something again.
@@ -271,6 +316,7 @@ export class RoomObject extends DurableObject {
       }
     }
     if (this.liveSockets().length) return this.ctx.storage.setAlarm(now + SWEEP_MS);
+    /** @type {Stored | undefined} */
     const state = await this.ctx.storage.get('state');
     const expires = (state?.lastActive ?? 0) + this.keepMs(state);
     if (now < expires) return this.ctx.storage.setAlarm(expires);
@@ -290,7 +336,12 @@ export class RoomObject extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN && !this.conns.get(ws)?.gone);
   }
 
+  /**
+   * @param {WebSocket} ws
+   * @param {any} fields  CONN_FIELDS, new or from the socket's attachment
+   */
   attach(ws, fields) {
+    /** @type {HostConn} */
     const conn = {
       ...fields,
       windowStart: 0, count: 0, flooded: false, gone: false,
@@ -305,6 +356,7 @@ export class RoomObject extends DurableObject {
     return conn;
   }
 
+  /** @param {WebSocket} ws */
   connFor(ws) {
     if (this.conns.has(ws)) return this.conns.get(ws);
     const saved = ws.deserializeAttachment();
@@ -312,12 +364,18 @@ export class RoomObject extends DurableObject {
   }
 
   // Attachments survive hibernation; keep the player's state there.
+  /**
+   * @param {WebSocket} ws
+   * @param {HostConn} conn
+   */
   remember(ws, conn) {
+    /** @type {Record<string, unknown>} */
     const out = {};
     for (const k of CONN_FIELDS) out[k] = conn[k];
     ws.serializeAttachment(out);
   }
 
+  /** @param {WebSocket} ws */
   disconnect(ws) {
     const conn = this.connFor(ws);
     if (!conn || conn.gone) return;
@@ -328,6 +386,11 @@ export class RoomObject extends DurableObject {
 }
 
 // Only TURN URLs: relay-only connections don't use STUN, and browsers block port 53.
+/**
+ * @param {string} keyId
+ * @param {string} token
+ * @returns {Promise<TurnServers>}
+ */
 async function generateIceServers(keyId, token) {
   const expiresAt = Date.now() + TURN_TTL_SECONDS * 1000;
   const res = await fetch(`${TURN_API}/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
