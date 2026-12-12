@@ -193,22 +193,34 @@ export function enter(b, cells, cur, value, move = true) {
 }
 
 // Empties the cursor's square; if it's already empty (or locked), steps back
-// one square in the word and empties that one instead.
+// one square and empties that one instead: in the word, or from its first
+// square back to where typing jumped from into it (back), or else to the
+// end of the clue before it in the list.
 /**
  * @param {Board} b
  * @param {Cells} cells
  * @param {Cursor} cur
+ * @param {Cursor | null} [back]
  * @returns {Typed}
  */
-export function backspace(b, cells, cur) {
+export function backspace(b, cells, cur, back = null) {
   const c = cells[cur.y][cur.x];
   if (c.v && !isLocked(c)) return { edits: [[cur.x, cur.y, '']], cur: null };
   const word = wordOf(b, cur);
-  const i = word ? posIn(word, cur.x, cur.y) : -1;
-  if (!word || i <= 0) return { edits: [], cur: null };
-  const [x, y] = word.cells[i - 1];
-  const prev = cells[y][x];
-  return { edits: prev.v && !isLocked(prev) ? [[x, y, '']] : [], cur: place(b, x, y, cur.dir) };
+  if (!word) return { edits: [], cur: null };
+  const i = posIn(word, cur.x, cur.y);
+  /** @type {Cursor | null} */
+  let to = null;
+  if (i > 0) to = place(b, ...word.cells[i - 1], cur.dir);
+  else if (back) to = place(b, back.x, back.y, back.dir);
+  else {
+    const k = b.order.indexOf(word.i);
+    const prev = k > 0 ? b.words[b.order[k - 1]] : null;
+    if (prev) to = place(b, ...prev.cells[prev.cells.length - 1], prev.dir);
+  }
+  if (!to) return { edits: [], cur: null };
+  const sq = cells[to.y][to.x];
+  return { edits: sq.v && !isLocked(sq) ? [[to.x, to.y, '']] : [], cur: to };
 }
 
 // Delete: empties the cursor's square and stays.

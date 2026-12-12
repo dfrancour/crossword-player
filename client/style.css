@@ -382,9 +382,19 @@ button.row-link:hover { background: var(--hover); }
   --clue-size: 1.12rem;
   --clue-line: calc(var(--clue-size) * 1.3);
   --clue-h: calc(2 * var(--clue-line) + 20px);
+  /* A grid that shows whole with squares of --sq-fits or more does. One
+     that doesn't is drawn with squares of --sq-min instead, and scrolls:
+     below --sq-fits, scrolling is worth its cost, and a little larger than
+     that isn't. Larger on touch screens, where a finger picks the square.
+     Each width that decides works out --fit, the width showing the grid
+     whole, then takes the larger of it and --need: --board-min if squares
+     at --fit come out under --sq-fits, otherwise nothing. */
+  --sq-min: 20px;
+  --sq-fits: 16px;
+  --board-min: calc(var(--w) * var(--sq-min) + (var(--w) - 1) * 1px + 4px);
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto; /* topbar, notices, main, keyboard */
+  grid-template-rows: auto auto minmax(0, 1fr); /* topbar, notices, main */
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
 }
@@ -488,10 +498,12 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 .players .dot.speaking { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc); }
 button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outline-offset: 1px; }
 
+@media (pointer: coarse) { .app { --sq-min: 22px; --sq-fits: 17px; } }
+/* The board, with the keyboard under it on touch screens. */
 .main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
 }
 .board-col {
@@ -533,6 +545,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* The chevrons sit in from their buttons' middles, so the gap to the number
    chip is close to the gap from the chip to the clue. */
 #prev-clue .icon { translate: 4px 0; }
+/* Among the most pressed controls on a phone: their targets reach 44px wide. */
+.cluebar button { position: relative; z-index: 1; }
+.cluebar button::after { content: ""; position: absolute; inset: 0 -6px; }
 #next-clue .icon { translate: -4px 0; }
 @media (hover: hover) {
   .cluebar button:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); }
@@ -568,16 +583,27 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 
 .board-wrap {
-  container-type: size;
   position: relative;
   display: grid;
-  place-items: start center;
+  min-height: 0; min-width: 0;
+}
+/* The grid as large as fits, but never with squares under --sq-min: then
+   it scrolls, and follows the player's word (game.js, follow). Auto margins
+   center it while it fits and give way to scrolling when it doesn't. */
+.board-scroll {
+  container-type: size;
+  display: grid;
   padding: 8px;
-  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .board {
   container-type: inline-size;
-  width: min(100cqw, 100cqh * var(--w) / var(--h));
+  --fit: min(100cqw, 100cqh * var(--w) / var(--h));
+  --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+  width: max(var(--fit), var(--need));
+  margin: 0 auto auto;
   aspect-ratio: var(--w) / var(--h);
   display: grid;
   grid-template-columns: repeat(var(--w), minmax(0, 1fr));
@@ -653,7 +679,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
    neighbors' numbers. A second player on the same square stacks to its left. */
 .flag {
   --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
-  --size: clamp(16px, var(--sq) * 0.42, 24px);
+  --size: clamp(min(16px, var(--sq) * 0.7), var(--sq) * 0.42, 24px);
   position: absolute; z-index: 1;
   left: min(calc((var(--x) + 1) * (var(--sq) + 1px) - var(--size) * (0.55 + 0.7 * var(--k))), calc(100cqw - var(--size) + 4px));
   top: min(calc((var(--y) + 1) * (var(--sq) + 1px) - var(--size) * 0.55), calc(var(--h) * (var(--sq) + 1px) - var(--size) + 3px));
@@ -668,7 +694,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .cell .n {
   position: absolute; top: calc(var(--sq1) * 0.05); left: calc(var(--sq1) * 0.07);
   color: var(--num);
-  font-size: calc(var(--sq1) * 0.25); font-weight: 500;
+  font-size: max(calc(var(--sq1) * 0.25), min(7px, calc(var(--sq1) * 0.32))); font-weight: 500;
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   line-height: 1;
   pointer-events: none;
@@ -775,6 +801,37 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 [data-phase="paused"] .cluebar { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
 .paused strong { font-size: 1.35rem; font-weight: 650; letter-spacing: -0.01em; }
 
+/* While the grid scrolls, a partner out of view is a pin on the edge
+   nearest them, its point toward their square: not a circle, which would
+   read as a partner on a square at the edge. The player's own, once they've
+   looked away from it, is in the cursor's yellow. Pressing one shows the
+   square. */
+.offscreen { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.offscreen button {
+  position: absolute; left: var(--px); top: var(--py); translate: -50% -50%;
+  isolation: isolate;
+  width: 26px; height: 26px; padding: 0; border: 0; background: none;
+  display: grid; place-items: center;
+  color: var(--pc-ink);
+  font: 700 0.62rem / 1 var(--font-ui); letter-spacing: -0.02em;
+  pointer-events: auto; cursor: pointer;
+}
+.offscreen button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--pc); border-radius: 50% 50% 50% 0;
+  rotate: calc(var(--a) - 135deg);
+  box-shadow: 0 0 0 2px var(--bg), 0 2px 8px oklch(18% 0.008 220 / 0.35);
+}
+.offscreen button[data-me] { color: var(--sel-ink); }
+.offscreen button[data-me]::before { background: var(--sel); box-shadow: 0 0 0 2px var(--accent), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .offscreen:not(.moving) button { transition: left 120ms ease-out, top 120ms ease-out; }
+}
+:is([data-phase="paused"], [data-solved]) .offscreen { display: none; }
+/* Paused, the keys rest; solved, they go, and the grid has the room. */
+[data-phase="paused"] .kbd { opacity: 0.35; pointer-events: none; }
+[data-solved] .kbd { display: none; }
+
 /* Phases (body[data-phase]): nothing of the puzzle shows until the first
    snapshot says whether the room is still in its lobby, the lobby replaces
    the board and clues, and pausing hides the clues along with the grid. */
@@ -797,7 +854,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 [data-phase="error"] :is(.titles, .people, .tools, .main) { visibility: hidden; }
 
 .lobby {
-  grid-column: 1 / -1;
+  grid-column: 1 / -1; grid-row: 1 / -1;
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center;
   padding: 24px 16px 40px;
   overflow-y: auto;
@@ -1226,7 +1283,11 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: var(--ink); color: var(--bg);
   padding: 10px 16px; border-radius: 8px; box-shadow: var(--shadow);
   max-width: calc(100% - 32px); text-align: center;
-  pointer-events: none; /* it can sit over the on-screen keyboard: taps go through to the keys */
+  pointer-events: none;
+}
+/* With the on-screen keyboard at the bottom, notices come in at the top. */
+@media (pointer: coarse) {
+  .toast { bottom: auto; top: calc(64px + env(safe-area-inset-top, 0px)); }
 }
 .banner { background: var(--wrong); color: #fff; text-align: center; font-size: 0.85rem; padding: 4px 8px; }
 /* Back in a room this browser just left while in voice: one press rejoins. */
@@ -1260,7 +1321,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
    the board resting on it. */
 @media (max-width: 899px) {
   .board-col { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "banner" "board" "clue"; }
-  .board-wrap { place-items: end center; }
+  .board { margin: auto auto 0; }
   .cluebar { margin: 0 8px 8px; }
 }
 
@@ -1274,14 +1335,19 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .main {
     --clue-gap: 10px; --panel-min: 340px;
     container-type: size;
-    grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr);
-    justify-content: center; gap: 24px;
+    grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr) auto;
+    justify-content: center; gap: 0 24px;
     padding: 16px 20px 20px;
   }
+  /* As tall as the height allows, or, for a grid that scrolls, as wide as
+     squares of --sq-min need, but leaving the clues most of half the width. */
   .board-col {
-    width: min(calc((100cqh - var(--clue-h) - var(--clue-gap)) * var(--w) / var(--h)), calc(100cqw - 24px - var(--panel-min)));
+    --fit: min(calc((100cqh - var(--clue-h) - var(--clue-gap)) * var(--w) / var(--h)), calc(100cqw - 24px - var(--panel-min)));
+    --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+    grid-row: 1 / -1;
+    width: max(var(--fit), min(var(--need), calc(100cqw - 24px - max(var(--panel-min), 45cqw))));
   }
-  .board-wrap { padding: var(--clue-gap) 0 0; }
+  .board-scroll { padding: var(--clue-gap) 0 0; }
   .cluebar { margin: 0; }
   .paused { inset: var(--clue-gap) 0 0; }
   .main > .clues {
@@ -1293,6 +1359,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .main > .clues > section:not(.note) + section { border-left: 1px solid var(--border); }
   .main > .clues > .note { border-bottom: 1px solid var(--border); }
   .clues-btn { display: none; }
+  /* On a tablet the keyboard sits under the clues, so the board keeps the
+     height. */
+  .main > .kbd {
+    grid-column: 2; margin-top: 12px;
+    padding: 8px 6px; border-radius: var(--radius-lg);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
 }
 /* Between tablet and desktop widths, two clue columns would wrap most clues
    onto three lines: Across sits over Down in one column, each scrolling. */
@@ -1303,8 +1376,51 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .main > .clues > section:not(.note) + section { border-left: 0; border-top: 1px solid var(--border); }
 }
 
+/* Touch screens without much height: shorter keys. */
+@media (pointer: coarse) and (max-height: 720px) {
+  .kbd { gap: 7px; }
+  .kbd button { height: 42px; }
+}
+
+/* A phone on its side: the board down the left at full height, the clue
+   resting on the keyboard beside it. The top bar slims down to make room. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .topbar { padding-top: 4px; padding-bottom: 4px; }
+  .topbar .byline { display: none; }
+  .main {
+    container-type: size;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "board banner" "board ." "board clue" "board kbd";
+    justify-content: stretch; gap: 0; padding: 0;
+  }
+  .board-col { display: contents; }
+  .board-col > .board-wrap {
+    --fit: min(calc((100cqh - 16px) * var(--w) / var(--h)), calc(100cqw - 336px));
+    --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+    grid-area: board;
+    width: min(calc(max(var(--fit), var(--need)) + 16px), calc(100cqw - 320px));
+  }
+  .board-col > .banner { grid-area: banner; }
+  .board-col > .cluebar { grid-area: clue; margin: 0 8px 8px; }
+  .board-scroll { padding: 8px; }
+  .board { margin: auto; }
+  .paused { inset: 8px; }
+  .main > .kbd { grid-area: kbd; grid-column: auto; margin-top: 0; padding: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 0; box-shadow: none; }
+  .main > .clues { display: none; }
+  .clues-btn { display: flex; }
+  .kbd { gap: 6px; }
+  .kbd button { height: 36px; font-size: 1.15rem; }
+}
+/* The smallest phones on their side leave the keys little width. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .main > .kbd { padding-left: 2px; padding-right: 2px; }
+  .kbd-row { gap: 4px; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: rise 160ms ease-out; }
+  @media (pointer: coarse) { .toast { animation-name: drop; } }
   .done-modal:not([hidden]) { animation: arrive 220ms ease-out; }
   @keyframes arrive { from { transform: translate(-50%, -46%); opacity: 0; } }
   /* The replay: each square pops in as it's solved, and the labels come
@@ -1426,4 +1542,5 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .seats li.open .dot { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
   @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+  @keyframes drop { from { transform: translate(-50%, -8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 }

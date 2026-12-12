@@ -33,6 +33,7 @@ let cellEls = [];             // cellEls[y][x] -> { el, n, v }
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
 let flagEls = new Map();      // player -> badge riding on their cursor
 let wordEls = new Map();      // player -> outline around the word they're in
+let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
 let snap = null;              // last server snapshot
 let cells = null;             // snapshot + this player's edits still waiting for their ack
@@ -238,7 +239,47 @@ function wireUi() {
     focusEntry();
     const el = e.target.closest('.cell');
     if (!el || el.classList.contains('block')) return;
+    // The square is in view already, and the grid staying put means a
+    // second tap lands on the square the first did.
+    tapped = true;
     clickCell(Number(el.dataset.x), Number(el.dataset.y));
+    tapped = false;
+    // A square tapped at the edge of the view comes fully into it, once a
+    // second tap on it (to turn) can no longer come.
+    clearTimeout(tapTimer);
+    const was = cur;
+    tapTimer = setTimeout(() => { if (cur === was && !browsing) follow(true, true); }, 320);
+  });
+  const scroller = $('board-scroll'), layer = $('offscreen');
+  let edgeFrame = 0, held = false, still = 0;
+  // A scroll while a finger or the mouse is down is the player looking
+  // around. Touch events, since a pointer is cancelled once the page pans.
+  for (const t of ['pointerdown', 'touchstart']) scroller.addEventListener(t, () => { held = true; }, { passive: true });
+  for (const t of ['pointerup', 'touchend', 'touchcancel']) addEventListener(t, () => { held = false; }, { passive: true });
+  scroller.addEventListener('wheel', () => { browsing = true; }, { passive: true });
+  scroller.addEventListener('scroll', () => {
+    if (held) browsing = true;
+    // The badges keep up with a fling rather than easing after it.
+    layer.classList.add('moving');
+    clearTimeout(still);
+    still = setTimeout(() => layer.classList.remove('moving'), 150);
+    cancelAnimationFrame(edgeFrame);
+    edgeFrame = requestAnimationFrame(() => { renderOffscreen(); renderRebus(); });
+  }, { passive: true });
+  // A new size (a turned phone, a resized window, a banner) can leave the
+  // word out of view, but doesn't take the player from where they've looked.
+  new ResizeObserver(() => { if (!browsing) follow(false); renderOffscreen(); }).observe(scroller);
+  layer.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-me')) {
+      browsing = false;
+      follow(true);
+    } else {
+      browsing = true;
+      showSquare(Number(b.dataset.x), Number(b.dataset.y));
+    }
+    focusEntry();
   });
   for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) {
     $(id).addEventListener('click', (e) => {
@@ -251,7 +292,7 @@ function wireUi() {
   }
   $('cluebar').addEventListener('click', toggleDir);
   // A narrower bar wraps the clue onto more lines.
-  new ResizeObserver(fitClue).observe($('cluebar').parentElement);
+  new ResizeObserver(fitClue).observe($('cluebar'));
   // The arrows hand the keys back to the grid, so Space after one switches
   // direction rather than pressing it again.
   $('prev-clue').addEventListener('click', () => { nextWord(-1); focusEntry(); });
@@ -509,7 +550,9 @@ function moveTo(next) {
   if (!next) return;
   if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
   cur = next;
+  jumpedFrom = null;
   cursorDue = true;
+  if (!tapped) { followDue = true; browsing = false; }
   queueFlush();
   render();
 }
@@ -537,13 +580,19 @@ function apply({ edits, cur: next }) {
   moveTo(next);
 }
 
+// Where typing last jumped from into another word, until the cursor moves.
+let jumpedFrom = null;
+
 function typeLetter(ch) {
   if (!canEdit()) return;
   if (rebus !== null) {
     if (rebus.length < 8) rebus += ch;
     return render();
   }
-  apply(nav.enter(B, cells, cur, ch));
+  const was = cur, typed = nav.enter(B, cells, cur, ch);
+  apply(typed);
+  // Typing that went on to another word: backspace from its start comes back.
+  if (typed.cur && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
 }
 
 function backspace() {
@@ -552,7 +601,7 @@ function backspace() {
     rebus = rebus.slice(0, -1);
     return render();
   }
-  apply(nav.backspace(B, cells, cur));
+  apply(nav.backspace(B, cells, cur, jumpedFrom));
 }
 
 function clearCurrent() {
@@ -709,6 +758,7 @@ function onMessage(msg) {
       if (!p || !P) break;
       p.cursor = { x: msg.x, y: msg.y, dir: msg.dir };
       renderFlags();
+      renderOffscreen();
       break;
     }
     case 'rtc':
@@ -830,6 +880,130 @@ function arrival(el, p) {
   el.style.setProperty('--since', `${-Math.round(t)}ms`);
 }
 
+// ---------- the grid's view ----------
+
+// A grid too big to show whole with squares a finger can pick scrolls
+// (style.css, --sq-min). It follows the player: when they type or move by
+// key or clue, their word comes into view with a square around it, or, if
+// the word is too long for that, their square does. Taps on the grid and
+// partners' moves never move it, and nothing does while the player looks
+// around, until they type or move again.
+let followDue = true;
+let tapped = false;
+let browsing = false;
+let tapTimer = 0;         // the player has scrolled the grid themselves since they last moved
+
+function follow(smooth, squareOnly = false) {
+  followDue = false;
+  const sc = $('board-scroll');
+  if (!cells || !cellEls.length) return;
+  if (sc.scrollWidth <= sc.clientWidth && sc.scrollHeight <= sc.clientHeight) return;
+  const view = sc.getBoundingClientRect();
+  const box = (x, y) => {
+    const r = cellEls[y][x].el.getBoundingClientRect();
+    return { l: r.left - view.left + sc.scrollLeft, t: r.top - view.top + sc.scrollTop, r: r.right - view.left + sc.scrollLeft, b: r.bottom - view.top + sc.scrollTop };
+  };
+  const at = box(cur.x, cur.y);
+  const w = curWord();
+  const [first, last] = w && !squareOnly ? [box(...w.cells[0]), box(...w.cells[w.cells.length - 1])] : [at, at];
+  // A square tapped at the edge comes in just far enough to show it whole.
+  const pad = squareOnly ? 0 : at.r - at.l;
+  // The least scroll that shows lo..hi in a view of size, from pos. A word
+  // too long for the view turns a page when the square leaves it: the square
+  // goes to the far side, and as much of the word as fits comes in ahead of it.
+  const fit = (pos, size, lo, hi, curLo, curHi) => {
+    if (hi - lo + 2 * pad > size) {
+      if (curLo - pad >= pos && curHi + pad <= pos + size) return pos;
+      if (curHi + pad > pos + size) return Math.min(curLo - pad, hi + pad - size);
+      return Math.max(curHi + pad - size, lo - pad);
+    }
+    if (lo - pad < pos) return lo - pad;
+    if (hi + pad > pos + size) return hi + pad - size;
+    return pos;
+  };
+  const left = fit(sc.scrollLeft, sc.clientWidth, first.l, last.r, at.l, at.r);
+  const top = fit(sc.scrollTop, sc.clientHeight, first.t, last.b, at.t, at.b);
+  if (Math.abs(left - sc.scrollLeft) < 1 && Math.abs(top - sc.scrollTop) < 1) return;
+  sc.scrollTo({ left, top, behavior: smooth && !calm.matches ? 'smooth' : 'auto' });
+}
+
+// Scrolls a square to the middle of the view, for a partner's badge.
+function showSquare(x, y) {
+  const sc = $('board-scroll'), el = cellEls[y]?.[x]?.el;
+  if (!el) return;
+  const view = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
+  sc.scrollTo({
+    left: sc.scrollLeft + (r.left + r.right) / 2 - (view.left + view.right) / 2,
+    top: sc.scrollTop + (r.top + r.bottom) / 2 - (view.top + view.bottom) / 2,
+    behavior: calm.matches ? 'auto' : 'smooth',
+  });
+}
+
+// Partners whose square is out of view, and the player's own once they've
+// looked away from it: a pin on the edge of the view, where a line from its
+// middle to the square crosses it, pointing at the square. Pressing a
+// partner's shows them; pressing the player's own brings their word back.
+function renderOffscreen() {
+  const sc = $('board-scroll'), layer = $('offscreen');
+  const live = new Set();
+  const scrolls = sc.scrollWidth > sc.clientWidth + 1 || sc.scrollHeight > sc.clientHeight + 1;
+  if (scrolls && snap?.started && cellEls.length) {
+    const view = sc.getBoundingClientRect(), origin = layer.getBoundingClientRect();
+    const inset = 20;
+    const mx = (view.left + view.right) / 2, my = (view.top + view.bottom) / 2;
+    const hw = view.width / 2 - inset, hh = view.height / 2 - inset;
+    const placed = [];
+    const whom = (snap.players ?? []).filter((p) => !p.you && p.cursor)
+      .map((p) => ({ id: `${p.color} ${p.name}`, name: p.name, color: p.color, at: p.cursor, me: false }));
+    // Only once they've looked away: otherwise the view follows it.
+    if (canEdit() && browsing) whom.push({ id: 'me', name: myName, color: null, at: cur, me: true });
+    for (const p of whom) {
+      const c = p.at;
+      const el = cellEls[c.y]?.[c.x]?.el;
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const dx = (r.left + r.right) / 2 - mx, dy = (r.top + r.bottom) / 2 - my;
+      if (Math.abs(dx) <= view.width / 2 - r.width / 3 && Math.abs(dy) <= view.height / 2 - r.height / 3) continue;
+      const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6), 1);
+      live.add(p.id);
+      let b = offEls.get(p.id);
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button';
+        b.toggleAttribute('data-me', p.me);
+        // The player's own goes over partners'.
+        if (p.me) layer.append(b);
+        else layer.prepend(b);
+        offEls.set(p.id, b);
+      }
+      const text = initials(p.name);
+      if (b.textContent !== text) b.textContent = text;
+      b.title = p.me ? 'Back to your square' : `Show ${p.name}`;
+      b.setAttribute('aria-label', b.title);
+      b.dataset.x = c.x;
+      b.dataset.y = c.y;
+      if (p.color) paint(b, p.color);
+      b.style.setProperty('--a', `${Math.atan2(dy, dx)}rad`);
+      // Along the top or bottom edge, or down a side.
+      const across = Math.abs(dy) * hw >= Math.abs(dx) * hh;
+      placed.push({ b, across, edge: across ? Math.sign(dy) : Math.sign(dx), x: mx + dx * k - origin.left, y: my + dy * k - origin.top });
+    }
+    // Pins that would overlap on an edge stand side by side along it.
+    placed.sort((a, c) => (a.across ? a.x : a.y) - (c.across ? c.x : c.y));
+    for (const [i, m] of placed.entries()) {
+      const prev = placed.slice(0, i).findLast((q) => q.across === m.across && q.edge === m.edge);
+      if (!prev) continue;
+      const key = m.across ? 'x' : 'y';
+      m[key] = Math.max(m[key], prev[key] + 30);
+    }
+    for (const m of placed) {
+      m.b.style.setProperty('--px', `${m.x}px`);
+      m.b.style.setProperty('--py', `${m.y}px`);
+    }
+  }
+  for (const [id, b] of offEls) if (!live.has(id)) { b.remove(); offEls.delete(id); }
+}
+
 // ---------- rendering ----------
 
 function render() {
@@ -837,6 +1011,8 @@ function render() {
   // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
   const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
   document.body.dataset.phase = phase;
+  // The solve says it all: a notice still up goes.
+  if (snap?.solved && !document.body.hasAttribute('data-solved')) hideToast();
   document.body.toggleAttribute('data-solved', !!snap?.solved);
   // Once solved, the player's own word and clue take their color.
   if (snap?.solved && myColor) paint(document.body, myColor, 'me');
@@ -875,6 +1051,8 @@ function render() {
 
   renderFlags();
   renderRebus();
+  if (followDue) follow(true);
+  renderOffscreen();
   renderClues(w);
   renderPlayers();
   $('paused').hidden = !snap?.paused;
@@ -1277,8 +1455,8 @@ function riding(els, id, className) {
   return el;
 }
 
-// The box grows away from the nearer edge of the grid, and its hint goes
-// above it on the bottom row.
+// The box grows away from the nearer edge of the grid's view, and its hint
+// goes above it where there's no room below.
 function renderRebus() {
   const box = $('rebus-box');
   box.hidden = rebus === null;
@@ -1286,8 +1464,12 @@ function renderRebus() {
   box.firstChild.textContent = rebus;
   box.style.setProperty('--x', cur.x);
   box.style.setProperty('--y', cur.y);
-  box.classList.toggle('from-right', cur.x > (P.w - 1) / 2);
-  box.classList.toggle('hint-up', cur.y === P.h - 1);
+  const view = $('board-scroll').getBoundingClientRect();
+  const sq = cellEls[cur.y][cur.x].el.getBoundingClientRect();
+  box.classList.toggle('from-right', sq.left + sq.right > view.left + view.right);
+  box.classList.remove('hint-up');
+  const hint = box.querySelector('.hint')?.getBoundingClientRect();
+  box.classList.toggle('hint-up', cur.y === P.h - 1 || (!!hint && hint.bottom > view.bottom));
 }
 
 function initials(name) {

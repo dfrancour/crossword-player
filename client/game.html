@@ -108,7 +108,11 @@
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div class="board-wrap">
-        <div class="board" id="board" role="grid" aria-label="Crossword grid"></div>
+        <!-- Scrolls when the grid is too big to show whole at a size that can be tapped. -->
+        <div class="board-scroll" id="board-scroll">
+          <div class="board" id="board" role="grid" aria-label="Crossword grid"></div>
+        </div>
+        <div class="offscreen" id="offscreen"></div>
         <input class="entry" id="entry" aria-label="Answer" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next">
         <div class="paused" id="paused" hidden>
           <strong id="paused-title">Paused</strong>
@@ -139,9 +143,8 @@
         <button class="btn primary start" type="button" id="start">Start puzzle</button>
       </div>
     </section>
+    <div class="kbd" id="kbd" hidden></div>
   </main>
-
-  <div class="kbd" id="kbd" hidden></div>
 </div>
 
 <aside class="sheet clue-sheet" id="clue-sheet" hidden>
