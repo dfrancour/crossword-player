@@ -4,8 +4,19 @@
 import { BLOCK, FILLED } from '../core/grid.mjs';
 import { COLORS } from '../core/room.mjs';
 
+/** @import { Solved } from '../core/protocol.mjs' */
+
 export const store = {
+  /**
+   * @param {string} k
+   * @param {any} d
+   * @returns {any}
+   */
   get(k, d) { try { const v = localStorage.getItem(`xw.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  /**
+   * @param {string} k
+   * @param {unknown} v
+   */
   set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
 
@@ -14,6 +25,7 @@ export function applyTheme(theme = store.get('theme', 'system')) {
   else document.documentElement.dataset.theme = theme;
 }
 
+/** @param {number} s */
 export function fmtTime(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   const mm = h ? String(m).padStart(2, '0') : String(m);
@@ -21,6 +33,7 @@ export function fmtTime(s) {
 }
 
 // The share of a progress grid's open squares that are filled, 0 to 1.
+/** @param {unknown} grid */
 export function progress(grid) {
   if (typeof grid !== 'string') return 0;
   const open = [...grid].filter((ch) => ch !== BLOCK);
@@ -38,14 +51,37 @@ export function progress(grid) {
 //   doneShown,   solved.at of the solve whose summary was shown
 //   played,      this browser's player solved squares in it
 //   gone }       the room has expired; kept only for solved puzzles
+/**
+ * @typedef {object} RoomRecord
+ * @property {string} id
+ * @property {string} [title]
+ * @property {string} [author]
+ * @property {number} w
+ * @property {number} h
+ * @property {string | null} [daily]
+ * @property {string} [grid]
+ * @property {number} [elapsedMs]
+ * @property {any} [solved]  a Solved, as stored by whichever version of the page
+ * @property {string[]} [with]
+ * @property {number} openedAt
+ * @property {number} seenAt
+ * @property {number} [doneShown]
+ * @property {boolean} [played]
+ * @property {boolean} [gone]
+ */
 
 const MAX_ROOMS = 30;
 
+/** @returns {RoomRecord[]} */
 export function rooms() {
   const list = store.get('rooms', []);
   return Array.isArray(list) ? list.filter((r) => r && typeof r.id === 'string') : [];
 }
 
+/**
+ * @param {string} id
+ * @param {Partial<RoomRecord>} fields
+ */
 export function saveRoom(id, fields) {
   const list = rooms();
   const old = list.find((r) => r.id === id);
@@ -62,15 +98,25 @@ export function saveRoom(id, fields) {
 // first solve sets a record without beating one.
 //   { score: { n, id, beat }, fastest: { [kind]: { s, id, beat } } }
 // They outlast the rooms list, which keeps only the latest rooms.
+/**
+ * @param {string | null | undefined} difficulty
+ * @param {number} w
+ * @param {number} h
+ */
 export function puzzleKind(difficulty, w, h) {
   return `${difficulty ?? ''}:${w}x${h}`;
 }
 
 // A grid big enough for the high score: a mini's is too easy to run up.
-export const fullSize = (w, h) => w >= 15 && h >= 15;
+export const fullSize = (/** @type {number} */ w, /** @type {number} */ h) => w >= 15 && h >= 15;
 
 // played: whether this browser's player was in the solve. If not, the
 // records are only read.
+/**
+ * @param {string} id
+ * @param {Solved} solved
+ * @param {{ w: number, h: number, played: boolean }} room
+ */
 export function noteRecords(id, solved, { w, h, played }) {
   const kind = puzzleKind(solved.difficulty, w, h);
   let rec = store.get('records', null);
@@ -87,6 +133,13 @@ export function noteRecords(id, solved, { w, h, played }) {
   return { score: rec.score ?? null, fastest: rec.fastest[kind] ?? null };
 }
 
+/**
+ * @param {any} rec
+ * @param {string} id
+ * @param {any} s  a Solved, perhaps from storage
+ * @param {{ w: number, h: number }} size
+ * @param {boolean} beats
+ */
 function setRecords(rec, id, s, { w, h }, beats) {
   const kind = puzzleKind(s.difficulty, w, h);
   const score = rec.score;
@@ -101,6 +154,10 @@ function setRecords(rec, id, s, { w, h }, beats) {
 
 // Scores of the recent full-size solves this browser's player was in,
 // oldest first, but for the room given.
+/**
+ * @param {string} id
+ * @param {number} n
+ */
 export function recentScores(id, n) {
   return rooms()
     .filter((r) => r.id !== id && r.played && fullSize(r.w, r.h) && Number.isFinite(r.solved?.score))
@@ -109,12 +166,14 @@ export function recentScores(id, n) {
     .map((r) => r.solved.score);
 }
 
+/** @param {string} id */
 export function forgetRoom(id) {
   store.set('rooms', rooms().filter((r) => r.id !== id));
 }
 
 // A player's color as CSS: its theme's version from style.css. Anything not
 // in the palette (an older room's chat) is drawn as given.
+/** @param {string} color */
 export function playerColor(color) {
   const i = COLORS.indexOf(color);
   return i < 0 ? color : `var(--p${i})`;
@@ -122,6 +181,10 @@ export function playerColor(color) {
 
 // Colors an element and what's inside it for a player: --pc, and --pc-ink
 // for initials on it (or another name's pair, such as --me and --me-ink).
+/**
+ * @param {HTMLElement} el
+ * @param {string} color
+ */
 export function paint(el, color, name = 'pc') {
   const i = COLORS.indexOf(color);
   el.style.setProperty(`--${name}`, playerColor(color));

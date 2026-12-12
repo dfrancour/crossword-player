@@ -21,6 +21,45 @@
 // sets it; it isn't part of what a client may send.
 import { WEEKDAYS } from './score.mjs';
 
+/**
+ * The same, as types. A square is [x, y]; styles are keyed "x,y".
+ * @typedef {'across' | 'down'} Dir
+ * @typedef {[x: number, y: number]} Square
+ * @typedef {{ circle?: boolean, bg?: string, wallRight?: boolean, wallBottom?: boolean, void?: boolean }} Style
+ * @typedef {{ i: number, dir: Dir, num: string, clue: string, cells: Square[], linked: number[] }} Word
+ *
+ * A puzzle as a room stores it. Rooms made before notes and explanation
+ * existed have neither.
+ * @typedef {object} Puzzle
+ * @property {1} format
+ * @property {string} title
+ * @property {string} author
+ * @property {string} copyright
+ * @property {string} [notes]
+ * @property {string} [explanation]
+ * @property {string} [difficulty]
+ * @property {string} [daily]
+ * @property {number} w
+ * @property {number} h
+ * @property {(string | null)[][]} solution
+ * @property {Record<string, Style>} styles
+ * @property {Square[]} preRevealed
+ * @property {Word[]} words
+ *
+ * What players' browsers get (publicPuzzle).
+ * @typedef {object} PublicPuzzle
+ * @property {string} title
+ * @property {string} author
+ * @property {string} copyright
+ * @property {string} notes
+ * @property {string | null} daily
+ * @property {number} w
+ * @property {number} h
+ * @property {boolean[][]} blocks
+ * @property {Record<string, Style>} styles
+ * @property {Word[]} words
+ */
+
 const FORMAT = 1;
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
@@ -33,11 +72,18 @@ export const NUM_TEXT = 8;         // a clue's number or label
 export const NOTES_TEXT = 2000;
 
 // Throws an Error naming the first problem; returns the puzzle when it's valid.
+/**
+ * @param {any} p anything, from an upload
+ * @returns {Puzzle}
+ */
 export function validatePuzzle(p) {
+  /** @type {(msg: string) => never} */
   const fail = (msg) => { throw new Error(`invalid puzzle: ${msg}`); };
+  /** @type {(v: unknown, max: number, what: string) => void} */
   const text = (v, max, what) => {
     if (typeof v !== 'string' || v.length > max) fail(`${what} must be a string of at most ${max} characters`);
   };
+  /** @type {(v: any, lo: number, hi: number) => boolean} */
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
   if (!p || typeof p !== 'object') fail('not an object');
@@ -54,6 +100,7 @@ export function validatePuzzle(p) {
     if (!Array.isArray(row) || row.length !== w) fail('every solution row must have w squares');
     for (const v of row) if (v !== null && !(typeof v === 'string' && ANSWER_RE.test(v))) fail(`bad answer ${JSON.stringify(v)}`);
   }
+  /** @type {(c: any) => boolean} */
   const isSquare = (c) => Array.isArray(c) && c.length === 2 && isInt(c[0], 0, w - 1) && isInt(c[1], 0, h - 1)
     && p.solution[c[1]][c[0]] !== null;
 
@@ -74,7 +121,7 @@ export function validatePuzzle(p) {
   if (!Array.isArray(p.preRevealed) || !p.preRevealed.every(isSquare)) fail('preRevealed must list open squares');
 
   if (!Array.isArray(p.words) || !p.words.length) fail('words must be a non-empty list');
-  p.words.forEach((word, i) => {
+  p.words.forEach((/** @type {any} */ word, /** @type {number} */ i) => {
     if (!word || word.i !== i) fail(`word ${i} must have i = ${i}`);
     if (word.dir !== 'across' && word.dir !== 'down') fail(`word ${i} has bad dir`);
     text(word.num, NUM_TEXT, `word ${i} num`);
@@ -82,34 +129,40 @@ export function validatePuzzle(p) {
     if (!Array.isArray(word.cells) || !word.cells.length || !word.cells.every(isSquare)) fail(`word ${i} cells must be open squares`);
     const [dx, dy] = word.dir === 'across' ? [1, 0] : [0, 1];
     const [x0, y0] = word.cells[0];
-    word.cells.forEach(([x, y], k) => {
+    word.cells.forEach((/** @type {Square} */ [x, y], /** @type {number} */ k) => {
       if (x !== x0 + dx * k || y !== y0 + dy * k) fail(`word ${i} cells must run in a straight line`);
     });
-    if (!Array.isArray(word.linked) || !word.linked.every((j) => isInt(j, 0, p.words.length - 1))) fail(`word ${i} has bad linked`);
+    if (!Array.isArray(word.linked) || !word.linked.every((/** @type {any} */ j) => isInt(j, 0, p.words.length - 1))) fail(`word ${i} has bad linked`);
   });
   return p;
 }
 
 // Only the fields a room needs, so nothing else from an upload is stored.
+// validatePuzzle checks them after.
+/** @param {any} p */
 export function cleanPuzzle(p) {
   return {
     format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     explanation: p.explanation ?? '',
     ...(p.difficulty ? { difficulty: p.difficulty } : {}),
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
-    words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+    words: p.words.map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }
 
 // What players' browsers get: everything but the answers, and the
 // explanation, which the room sends once the puzzle is solved. Rooms made
 // before notes existed have none.
+/**
+ * @param {Puzzle} p
+ * @returns {PublicPuzzle}
+ */
 export function publicPuzzle(p) {
   return {
     title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '', daily: p.daily ?? null,
     w: p.w, h: p.h,
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,
-    words: p.words.map(({ i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+    words: p.words.map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }

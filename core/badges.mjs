@@ -19,6 +19,17 @@
 
 import { PRE_REVEALED, TYPED } from './grid.mjs';
 
+/**
+ * @import { Square, Word } from './format.mjs'
+ * @import { Cell } from './room.mjs'
+ * @typedef {'found' | 'unstuck' | 'marquee' | 'corner' | 'assist'} BadgeKind
+ * @typedef {{ kind: BadgeKind, key: Square[], on: Square[], where?: string, zone?: number[] }} Badge
+ * A badge with its player, p, a place in ids.
+ * @typedef {Badge & { p: number }} Earned
+ * A square that isn't given: who solved it (s) and when (t).
+ * @typedef {{ x: number, y: number, s: number | null, t: number | null }} Credit
+ */
+
 export const KINDS = ['found', 'unstuck', 'marquee', 'corner', 'assist'];
 export const QUIET_MIN = 90; // seconds, and at least
 export const QUIET_SHARE = 0.08; // of the solve
@@ -33,6 +44,10 @@ export const CORNER_SHARE = 0.85;
 // when (t), who typed the letter standing (by) and where that came from (o).
 // stuck: the squares that were wrong when the grid last went full but wrong.
 // Returns a Map of place in ids -> badge.
+/**
+ * @param {{ w: number, h: number, words: Word[], cells: Cell[][], seconds: number, last: Square | null, stuck?: Square[] }} solve
+ * @returns {Map<number, Badge>}
+ */
 export function badges({ w, h, words, cells, seconds, last, stuck = [] }) {
   const squares = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -54,8 +69,15 @@ export function badges({ w, h, words, cells, seconds, last, stuck = [] }) {
   return out;
 }
 
+/** @type {(q: { x: number, y: number }) => Square} */
 const at = (q) => [q.x, q.y];
 
+/**
+ * @template T, K
+ * @param {T[]} list
+ * @param {(v: T) => K} key
+ * @returns {Map<K, T[]>}
+ */
 function groupBy(list, key) {
   const out = new Map();
   for (const v of list) {
@@ -66,6 +88,12 @@ function groupBy(list, key) {
   return out;
 }
 
+/**
+ * @param {Cell[][]} cells
+ * @param {Square | null} last
+ * @param {Square[]} stuck
+ * @returns {Earned[]}
+ */
 function foundIt(cells, last, stuck) {
   if (!last || !stuck.some(([x, y]) => x === last[0] && y === last[1])) return [];
   const c = cells[last[1]]?.[last[0]];
@@ -75,8 +103,13 @@ function foundIt(cells, last, stuck) {
   return [{ p: c.by, kind: 'found', key: [last], on: [] }];
 }
 
+/**
+ * @param {Credit[]} squares
+ * @param {number} seconds
+ * @returns {Earned[]}
+ */
 function unstuck(squares, seconds) {
-  const times = squares.filter((q) => q.t != null).sort((a, b) => a.t - b.t);
+  const times = /** @type {(Credit & { t: number })[]} */ (squares.filter((q) => q.t != null)).sort((a, b) => a.t - b.t);
   let gap = 0, after = -1;
   for (let i = 1; i < times.length; i++) {
     if (times[i].t - times[i - 1].t > gap) { gap = times[i].t - times[i - 1].t; after = i; }
@@ -88,10 +121,16 @@ function unstuck(squares, seconds) {
   return [{ p: first.s, kind: 'unstuck', key: [at(first)], on: run.map(at) }];
 }
 
+/**
+ * @param {Word[]} words
+ * @param {Cell[][]} cells
+ * @returns {Earned[]}
+ */
 function assists(words, cells) {
   const best = new Map();
   for (const word of words) {
-    const qs = word.cells.map(([x, y]) => ({ x, y, ...cells[y][x] })).filter((q) => q.o !== PRE_REVEALED);
+    // Typed as solved, with a time: a word with any square that isn't is skipped.
+    const qs = /** @type {(Cell & Credit)[]} */ (word.cells.map(([x, y]) => ({ x, y, ...cells[y][x] })).filter((q) => q.o !== PRE_REVEALED));
     if (qs.length < ASSIST_MIN + 1 || qs.some((q) => q.s == null)) continue;
     const by = groupBy(qs, (q) => q.s);
     if (by.size !== 2) continue;
@@ -104,9 +143,15 @@ function assists(words, cells) {
   return [...best.values()].sort((a, b) => b.n - a.n).map((b) => b.badge);
 }
 
+/**
+ * @param {Word[]} words
+ * @param {Cell[][]} cells
+ * @returns {Earned[]}
+ */
 function marquees(words, cells) {
   const longest = Math.max(...words.map((word) => word.cells.length));
   if (longest < MARQUEE_MIN) return [];
+  /** @type {Earned[]} */
   const out = [];
   for (const word of words) {
     if (word.cells.length !== longest) continue;
@@ -119,15 +164,23 @@ function marquees(words, cells) {
 
 // The grid in quarters. With an odd width or height, the middle column or
 // row is in both halves.
+/** @type {[where: string, east: number, south: number][]} */
 const CORNERS = [['Northwest', 0, 0], ['Northeast', 1, 0], ['Southwest', 0, 1], ['Southeast', 1, 1]];
+/**
+ * @param {number} w
+ * @param {number} h
+ * @param {Credit[]} squares
+ * @returns {Earned[]}
+ */
 function corners(w, h, squares) {
+  /** @type {{ share: number, badge: Earned }[]} */
   const out = [];
   for (const [where, east, south] of CORNERS) {
     const x0 = east ? Math.floor(w / 2) : 0, x1 = east ? w : Math.ceil(w / 2);
     const y0 = south ? Math.floor(h / 2) : 0, y1 = south ? h : Math.ceil(h / 2);
     const qs = squares.filter((q) => q.x >= x0 && q.x < x1 && q.y >= y0 && q.y < y1);
     if (qs.length < CORNER_MIN) continue;
-    for (const [p, mine] of groupBy(qs.filter((q) => q.s != null), (q) => q.s)) {
+    for (const [p, mine] of groupBy(/** @type {(Credit & { s: number })[]} */ (qs.filter((q) => q.s != null)), (q) => q.s)) {
       const share = mine.length / qs.length;
       if (share >= CORNER_SHARE) {
         out.push({ share, badge: { p, kind: 'corner', where, zone: [x0, y0, x1 - x0, y1 - y0], key: [], on: mine.map(at) } });

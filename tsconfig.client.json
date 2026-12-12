@@ -1,0 +1,17 @@
+// Type checking only (npm run check), from the JSDoc in the code: nothing is
+// built, and the browser runs these files as they are. This is the browser's
+// side: the player's small modules, and core/, which the browser loads too.
+// client/game.js and the other pages aren't checked yet.
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2024",
+    "module": "nodenext",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": []
+  },
+  "include": ["client/common.mjs", "client/edits.mjs", "client/ipuz.mjs", "client/nav.mjs", "client/puz.mjs", "core/*.mjs"]
+}

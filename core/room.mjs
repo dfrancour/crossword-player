@@ -14,6 +14,56 @@ import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from
 import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
+/**
+ * @import { Puzzle, Square } from './format.mjs'
+ * @import { Origin } from './grid.mjs'
+ * @import { Badge } from './badges.mjs'
+ * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
+ */
+
+/**
+ * A square, as the constructor below describes it.
+ * @typedef {object} Cell
+ * @property {string} v
+ * @property {Origin} o
+ * @property {number | null} by
+ * @property {'right' | 'wrong' | null} chk
+ * @property {number | null} [s]
+ * @property {number} [t]
+ * @property {boolean} [h]
+ *
+ * A player's connection, from the host. The room sets color, peer and voice
+ * when it joins, and the last* times as it goes.
+ * @typedef {object} Conn
+ * @property {string} identity
+ * @property {string | null} [session]  the page load it's from (see resent)
+ * @property {string} name
+ * @property {string} color  until it joins, the host may have null here
+ * @property {Cursor | null} [cursor]
+ * @property {number} lastSeq
+ * @property {string} peer   the same
+ * @property {{ muted: boolean } | null} [voice]
+ * @property {number} [lastChatAt]
+ * @property {number} [lastVoiceAt]
+ * @property {number} [lastTurnAt]
+ * @property {(msg: ServerMessage) => void} send
+ * @property {() => void} close
+ *
+ * A solve as the room keeps it: each player with their identity.
+ * @typedef {Omit<Solved, 'players'> & { players?: RoomPlayer[] }} RoomSolved
+ * @typedef {Omit<SolvedPlayer, 'you'> & { id: string }} RoomPlayer
+ *
+ * Voice relay servers, from the host: expiresAt is ms on its clock.
+ * @typedef {{ iceServers: IceServer[], expiresAt: number | null, policy?: 'all' | 'relay' }} TurnServers
+ *
+ * A check or reveal as asked for: the scope, and the cursor it's around.
+ * @typedef {Cursor & { scope: Scope['scope'] }} ScopeAsked
+ *
+ * What serialize() returns, for the host to store. restore() takes one
+ * saved by any version, which may lack fields or have them in an older form.
+ * @typedef {ReturnType<Room['serialize']>} SavedRoom
+ */
+
 // Who has played in a room, not who's in it now, so each keeps a color of
 // their own for as long as the room lives.
 export const MAX_PLAYERS = 8;
@@ -42,6 +92,16 @@ export class Room {
   //           the host's clock), policy? }, or null if voice isn't available
   // destroy:  deletes the room for everyone: what the host stored, and its
   //           connections
+  /**
+   * @param {Puzzle} puzzle
+   * @param {object} [host]
+   * @param {any} [host.saved]
+   * @param {() => void} [host.onChange]
+   * @param {() => number} [host.now]
+   * @param {(fn: () => void) => void} [host.defer]
+   * @param {() => Promise<TurnServers | null>} [host.turn]
+   * @param {() => Promise<void>} [host.destroy]
+   */
   constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null, destroy = async () => {} } = {}) {
     this.puzzle = puzzle;
     this.destroy = destroy;
@@ -49,24 +109,32 @@ export class Room {
     this.now = now;
     this.defer = defer;
     this.turn = turn;
+    /** @type {Set<Conn>} */
     this.conns = new Set();
     // What the next send carries (sendDue): a snapshot for everyone, a
     // snapshot for each player with an edit to acknowledge, and the cursors
     // that moved, for the rest.
     this.fullDue = false;
+    /** @type {Set<Conn>} */
     this.ackDue = new Set();
+    /** @type {Set<Conn>} */
     this.cursorsDue = new Set();
     this.sendQueued = false;
+    /** @type {Map<string, number>} */
     this.colorOf = new Map(); // identity -> color index: the room's players, each their own
     // identity -> peer id, the address other browsers send voice setup to. Not
     // the player id, which opens a socket as that player and so stays private.
+    /** @type {Map<string, string>} */
     this.peerOf = new Map();
+    /** @type {Map<string, number>} */
     this.voiceGoneAt = new Map(); // identity -> when their socket went while in voice
     // identity -> last name seen, so a solve can credit players who have left
     // and the board can show who has been here.
+    /** @type {Map<string, string>} */
     this.nameOf = new Map();
     // Everyone who has been in, in the order they came. Squares name players
     // by their place here: a number is shorter to store than an identity.
+    /** @type {string[]} */
     this.ids = [];
     const { w, h } = puzzle;
 
@@ -79,7 +147,9 @@ export class Room {
     // again doesn't move it. A reveal of a square nobody had typed right
     // stamps only t. h marks one a check showed wrong before anyone typed it
     // right. by and s are places in ids.
-    this.cells = grid(w, h, null);
+    // Typed without the nulls for blocks: the room reaches a square only
+    // through isCell or allCells, which skip them.
+    this.cells = /** @type {Cell[][]} */ (grid(w, h, /** @type {Cell | null} */ (null)));
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (puzzle.solution[y][x] !== null) this.cells[y][x] = { v: '', o: TYPED, by: null, chk: null };
     }
@@ -89,27 +159,34 @@ export class Room {
     }
 
     this.elapsedMs = 0;
+    /** @type {number | null} */
     this.runningSince = null;
     this.started = false;
     this.paused = false;
+    /** @type {string | null} */
     this.pausedBy = null; // the identity of whoever paused, while paused
+    /** @type {RoomSolved | null} */
     this.solved = null;
+    /** @type {ChatMessage[]} */
     this.chat = [];
     this.wasFullAndWrong = false;
     // How the solve went, beyond the squares: wrong letters typed, checks
     // asked for, and the squares that were wrong when the grid last went
     // full but wrong.
+    /** @type {{ wrong: number, checks: number, stuck: Square[] }} */
     this.tally = { wrong: 0, checks: 0, stuck: [] };
     // identity -> [session, seq] of the last edit taken from that player's
     // page: one entry each, for the page they last typed from (see resent).
+    /** @type {Map<string, [session: string, seq: number]>} */
     this.lastEdit = new Map();
     if (saved) this.restore(saved);
   }
 
   // ---------- persistence ----------
 
+  /** @param {any} s a SavedRoom, from any version */
   restore(s) {
-    if (Array.isArray(s.ids)) this.ids = s.ids.filter((id) => typeof id === 'string');
+    if (Array.isArray(s.ids)) this.ids = s.ids.filter((/** @type {unknown} */ id) => typeof id === 'string');
     const upTo = Math.floor((Number(s.elapsedMs) || 0) / 1000);
     if (s.cells?.length === this.puzzle.h) {
       for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
@@ -132,21 +209,22 @@ export class Room {
     this.solved = s.solved ?? null;
     this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
     for (const [identity, idx] of Object.entries(s.colors ?? {})) {
-      if (Number.isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
+      if (isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
     }
     for (const [identity, name] of Object.entries(s.names ?? {})) {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
     for (const [identity, e] of Object.entries(s.lastEdit ?? {})) {
-      if (Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1])) this.lastEdit.set(identity, e);
+      if (Array.isArray(e) && typeof e[0] === 'string' && isInteger(e[1])) this.lastEdit.set(identity, /** @type {[string, number]} */ (e));
     }
-    const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
+    const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((/** @type {any} */ q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
   // Object waking from hibernation): keep the clock running from where it was
   // instead of restarting it at the reload.
+  /** @param {any} s a SavedRoom, from any version */
   resumeClock(s) {
     if (!s?.clock?.runningSince || this.paused || this.solved) return;
     this.elapsedMs = Number(s.clock.elapsedMs) || 0;
@@ -196,6 +274,7 @@ export class Room {
   // Returns an error string if the player can't join. A player is in the room
   // once: joining from another tab closes the old tab's connection (conn.close
   // is the host's).
+  /** @param {Conn} conn */
   join(conn) {
     for (const old of this.conns) {
       if (old.identity !== conn.identity) continue;
@@ -203,16 +282,17 @@ export class Room {
       if (old.voice) this.voiceGoneAt.set(conn.identity, this.now());
       old.close();
     }
-    if (!this.colorOf.has(conn.identity)) {
-      const idx = this.freeColor();
+    let idx = this.colorOf.get(conn.identity);
+    if (idx === undefined) {
+      idx = this.freeColor();
       if (idx < 0) return `This puzzle already has ${MAX_PLAYERS} players.`;
       this.colorOf.set(conn.identity, idx);
     }
-    conn.color = COLORS[this.colorOf.get(conn.identity)];
+    conn.color = COLORS[idx];
     this.nameOf.set(conn.identity, conn.name);
     this.placeOf(conn.identity);
-    if (!this.peerOf.has(conn.identity)) this.peerOf.set(conn.identity, randomId());
-    conn.peer = this.peerOf.get(conn.identity);
+    conn.peer = this.peerOf.get(conn.identity) ?? randomId();
+    this.peerOf.set(conn.identity, conn.peer);
     conn.voice = null; // a new connection isn't in voice until it asks
     this.conns.add(conn);
     this.updateClock();
@@ -240,6 +320,7 @@ export class Room {
   // Whether anything in the room is theirs: a letter or reveal on the board,
   // a square they solved, chat (in their color, which is theirs alone), or
   // the pause.
+  /** @param {string} identity */
   leftAMark(identity) {
     const n = this.ids.indexOf(identity);
     const color = this.colorFor(identity);
@@ -250,6 +331,7 @@ export class Room {
 
   // Re-adds a connection that stayed open while the host reloaded the room.
   // It already has its color and peer id and has seen the chat.
+  /** @param {Conn} conn */
   reattach(conn) {
     const idx = COLORS.indexOf(conn.color);
     if (idx >= 0) this.colorOf.set(conn.identity, idx);
@@ -259,6 +341,7 @@ export class Room {
     this.conns.add(conn);
   }
 
+  /** @param {Conn} conn */
   leave(conn) {
     if (this.conns.delete(conn) && conn.voice) this.voiceGoneAt.set(conn.identity, this.now());
     this.updateClock();
@@ -267,13 +350,18 @@ export class Room {
 
   // ---------- intents ----------
 
+  /**
+   * @param {Conn} conn
+   * @param {ClientMessage} msg  what a page sends; the room checks every
+   *   field all the same, since anyone can send anything
+   */
   handle(conn, msg) {
     if (typeof msg?.t !== 'string') return;
     // A raised seq is always acknowledged with a snapshot, even when the room
     // ignores the edit (lobby, paused, solved, nothing changed): the client
     // keeps an edit it hasn't seen acknowledged and draws it over every
     // snapshot.
-    if (Number.isInteger(msg.seq) && msg.seq > conn.lastSeq) {
+    if (isInteger(msg.seq) && msg.seq > conn.lastSeq) {
       conn.lastSeq = msg.seq;
       this.ackDue.add(conn);
       this.queueSend();
@@ -309,8 +397,12 @@ export class Room {
   // before sessions has none, and its edits all go in, as they always did.
   // Saved with the grid, so the record outlasts the room being evicted
   // between a drop and the reconnect.
+  /**
+   * @param {Conn} conn
+   * @param {number | undefined} seq
+   */
   resent(conn, seq) {
-    if (!conn.session || !Number.isInteger(seq)) return false;
+    if (!conn.session || !isInteger(seq)) return false;
     const last = this.lastEdit.get(conn.identity);
     if (last?.[0] === conn.session && seq <= last[1]) return true;
     this.lastEdit.set(conn.identity, [conn.session, seq]);
@@ -320,6 +412,7 @@ export class Room {
 
   // Any player may delete the room, for everyone. Each hears who did it, then
   // the host deletes what it stored and closes the connections.
+  /** @param {Conn} conn */
   remove(conn) {
     if (!this.conns.has(conn)) return;
     for (const c of this.conns) c.send({ t: 'deleted', by: conn.name, you: c === conn });
@@ -328,6 +421,10 @@ export class Room {
 
   // Also in the lobby, while paused and once solved: flags show on the solved
   // board too.
+  /**
+   * @param {Conn} conn
+   * @param {Cursor} cursor
+   */
   setCursor(conn, { x, y, dir }) {
     if (!this.isCell(x, y) || (dir !== 'across' && dir !== 'down')) return;
     conn.cursor = { x, y, dir };
@@ -335,8 +432,13 @@ export class Room {
     this.queueSend();
   }
 
+  /**
+   * @param {Conn} conn
+   * @param {[x: number, y: number, v: string][]} entries
+   */
   setEntries(conn, entries) {
     if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
+    /** @type {Square | null} */
     let last = null;
     const who = this.placeOf(conn.identity);
     for (const e of entries) {
@@ -355,6 +457,10 @@ export class Room {
     if (last) this.afterGridChange(last);
   }
 
+  /**
+   * @param {Conn} conn
+   * @param {ScopeAsked} msg
+   */
   check(conn, msg) {
     if (!this.playing()) return;
     let any = false;
@@ -372,8 +478,13 @@ export class Room {
     this.changed(true);
   }
 
+  /**
+   * @param {Conn} conn
+   * @param {ScopeAsked} msg
+   */
   reveal(conn, msg) {
     if (!this.playing()) return;
+    /** @type {Square | null} */
     let last = null;
     for (const [x, y] of this.scopeCells(msg)) {
       const c = this.cells[y][x];
@@ -387,6 +498,7 @@ export class Room {
     this.afterGridChange(last);
   }
 
+  /** @param {Conn} conn */
   start(conn) {
     if (this.started) return;
     this.started = true;
@@ -397,6 +509,10 @@ export class Room {
 
   // Pausing stops the clock and hides the grid for everyone, so everyone hears
   // who did it, and the room remembers who paused for the pause screen.
+  /**
+   * @param {Conn} conn
+   * @param {boolean} paused
+   */
   setPaused(conn, paused) {
     if (!this.started || this.solved || this.paused === paused) return;
     this.paused = paused;
@@ -406,6 +522,10 @@ export class Room {
     this.changed(true);
   }
 
+  /**
+   * @param {Conn} conn
+   * @param {string} text
+   */
   say(conn, text) {
     if (typeof text !== 'string') return;
     const now = this.now();
@@ -425,6 +545,10 @@ export class Room {
   }
 
   // Chat already sent keeps the name it went out under.
+  /**
+   * @param {Conn} conn
+   * @param {string} raw
+   */
   rename(conn, raw) {
     if (typeof raw !== 'string') return;
     const name = cleanName(raw);
@@ -442,6 +566,10 @@ export class Room {
 
   // A refused join or leave answers with a snapshot, which shows the sender
   // its real state, so its client can try again.
+  /**
+   * @param {Conn} conn
+   * @param {{ on: boolean, muted?: boolean, resume?: boolean }} msg
+   */
   setVoice(conn, msg) {
     if (typeof msg.on !== 'boolean') return;
     if (msg.on !== !!conn.voice) {
@@ -463,12 +591,17 @@ export class Room {
 
   // Offers, answers and candidates, only between two players in voice. The
   // room sets who it's from and copies only the fields it knows.
+  /**
+   * @param {Conn} conn
+   * @param {Extract<ClientMessage, { t: 'rtc' }>} msg
+   */
   relay(conn, msg) {
     if (!conn.voice || typeof msg.to !== 'string') return;
     if (!RTC_ID_RE.test(msg.cid ?? '') || (msg.rcid != null && !RTC_ID_RE.test(msg.rcid))) return;
     let target = null;
     for (const c of this.conns) if (c.peer === msg.to && c !== conn) target = c;
     if (!target?.voice) return;
+    /** @type {Relayed} */
     const out = { t: 'rtc', from: conn.peer, cid: msg.cid, rcid: msg.rcid ?? null };
     if (msg.sdp !== undefined) {
       const { type, sdp } = msg.sdp ?? {};
@@ -482,7 +615,7 @@ export class Room {
         if (typeof c?.candidate !== 'string' || c.candidate.length > 512) return;
         const mid = c.sdpMid ?? null, line = c.sdpMLineIndex ?? null, frag = c.usernameFragment ?? null;
         if (mid !== null && (typeof mid !== 'string' || mid.length > 32)) return;
-        if (line !== null && !(Number.isInteger(line) && line >= 0 && line < 64)) return;
+        if (line !== null && !(isInteger(line) && line >= 0 && line < 64)) return;
         if (frag !== null && (typeof frag !== 'string' || frag.length > 256)) return;
         out.ice.push({ candidate: c.candidate, sdpMid: mid, sdpMLineIndex: line, usernameFragment: frag });
       }
@@ -493,6 +626,7 @@ export class Room {
 
   // Relay credentials, from the host. Anyone in the room may ask: anyone with
   // the link could join voice anyway.
+  /** @param {Conn} conn */
   async giveTurn(conn) {
     const now = this.now();
     if (now - (conn.lastTurnAt ?? -Infinity) < TURN_GAP_MS) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
@@ -517,11 +651,17 @@ export class Room {
     return this.started && !this.paused && !this.solved;
   }
 
+  /**
+   * @param {any} x
+   * @param {any} y
+   * @returns {boolean}
+   */
   isCell(x, y) {
-    return Number.isInteger(x) && Number.isInteger(y) && !!this.cells[y]?.[x];
+    return isInteger(x) && isInteger(y) && !!this.cells[y]?.[x];
   }
 
   allCells() {
+    /** @type {Square[]} */
     const out = [];
     for (let y = 0; y < this.puzzle.h; y++) for (let x = 0; x < this.puzzle.w; x++) {
       if (this.cells[y][x]) out.push([x, y]);
@@ -529,6 +669,10 @@ export class Room {
     return out;
   }
 
+  /**
+   * @param {ScopeAsked} asked
+   * @returns {Square[]}
+   */
   scopeCells({ scope, x, y, dir }) {
     if (scope === 'puzzle') return this.allCells();
     if (!this.isCell(x, y)) return [];
@@ -541,6 +685,7 @@ export class Room {
   }
 
   // last: the square changed last, where the solve ends if this ends it.
+  /** @param {Square | null} last */
   afterGridChange(last = null) {
     let full = true, correct = true;
     for (const [x, y] of this.allCells()) {
@@ -572,7 +717,12 @@ export class Room {
   //   wrong:    wrong letters typed
   //   checks:   checks that looked at a letter
   // The identities in players stay in the room: see solvedFor.
+  /**
+   * @param {number} seconds
+   * @param {Square | null} last
+   */
   result(seconds, last) {
+    /** @type {Square[]} */
     const revealed = [];
     let squares = 0, unsolved = 0, checked = 0;
     for (const [x, y] of this.allCells()) {
@@ -591,6 +741,10 @@ export class Room {
     };
   }
 
+  /**
+   * @param {number} seconds
+   * @param {Square | null} last
+   */
   badges(seconds, last) {
     const { w, h, words } = this.puzzle;
     return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck });
@@ -598,7 +752,12 @@ export class Room {
 
   // Squares each player solved, most first: each square is theirs who first
   // typed it right. With the badge each earned, from badges.
+  /**
+   * @param {Map<number, Badge>} badges
+   * @returns {RoomPlayer[]}
+   */
   shares(badges = new Map()) {
+    /** @type {Map<number, number>} */
     const count = new Map();
     for (const [x, y] of this.allCells()) {
       const c = this.cells[y][x];
@@ -614,6 +773,7 @@ export class Room {
   }
 
   // A player's place in ids, which squares name them by.
+  /** @param {string} identity */
   placeOf(identity) {
     let n = this.ids.indexOf(identity);
     if (n < 0) n = this.ids.push(identity) - 1;
@@ -628,17 +788,26 @@ export class Room {
 
   // The solve as a player sees it: the scores without identities, and which
   // one is theirs (none, for conn null).
+  /**
+   * @param {Conn | null} conn
+   * @returns {Solved | null}
+   */
   solvedFor(conn) {
     if (!this.solved?.players) return this.solved;
     const players = this.solved.players.map(({ id, ...s }) => (conn && id === conn.identity ? { ...s, you: true } : s));
     return { ...this.solved, players };
   }
 
+  /**
+   * @param {Conn} conn
+   * @returns {Snapshot}
+   */
   snapshotFor(conn) {
     // Once solved, each square's solver as a place in solved.players.
     const rank = new Map((this.solved?.players ?? []).map((p, i) => [p.id, i]));
     const cells = this.cells.map((row) => row.map((c) => {
       if (!c) return null;
+      /** @type {SnapshotCell} */
       const out = { v: c.v };
       if (c.o !== TYPED) out.o = c.o;
       if (c.chk) out.chk = c.chk;
@@ -651,6 +820,7 @@ export class Room {
       if (this.solved && c.s != null && rank.has(this.ids[c.s])) out.p = rank.get(this.ids[c.s]);
       return out;
     }));
+    /** @type {Snapshot['players']} */
     const players = [];
     for (const p of this.conns) {
       players.push({
@@ -698,6 +868,7 @@ export class Room {
   // came. Name and color only.
   away() {
     const here = this.identities();
+    /** @type {Snapshot['away']} */
     const out = [];
     for (const [id, name] of this.nameOf) {
       if (!here.has(id)) out.push({ name, color: this.colorFor(id) });
@@ -705,23 +876,30 @@ export class Room {
     return out;
   }
 
+  /** @param {string} identity */
   colorFor(identity) {
     const idx = this.colorOf.get(identity);
     return idx === undefined ? null : COLORS[idx];
   }
 
+  /** @param {ServerMessage} msg */
   broadcast(msg) {
     for (const c of this.conns) c.send(msg);
   }
 
   // Something one player did to the room for everyone: each hears who, and
   // whether it was them.
+  /**
+   * @param {Conn} conn
+   * @param {Announced} event
+   */
   announce(conn, event) {
     for (const c of this.conns) c.send({ t: 'event', ...event, by: conn.name, you: c === conn });
   }
 
   // Something everyone's snapshot shows changed. Sends coalesce, so a burst
   // of keystrokes sends one update per tick.
+  /** @param {boolean} persist */
   changed(persist) {
     if (persist) this.onChange();
     this.fullDue = true;
@@ -757,16 +935,23 @@ export class Room {
     }
     for (const mover of cursorsDue) {
       if (!this.conns.has(mover) || !mover.cursor) continue;
+      /** @type {ServerMessage} */
       const msg = { t: 'cursor', peer: mover.peer, ...mover.cursor };
       for (const c of this.conns) if (c !== mover && !snapped.has(c)) c.send(msg);
     }
   }
 }
 
+// Number.isInteger, as a check the type checker understands.
+const isInteger = /** @type {(v: unknown) => v is number} */ (Number.isInteger);
+
 // Called as a plain function: Workers' natives reject being called as a method of the room.
+/** @param {() => void} fn */
+// @ts-expect-error setImmediate is Node's, where the tests run; neither the Workers nor the DOM types have it.
 const defaultDefer = (fn) => (globalThis.setImmediate ? setImmediate(fn) : setTimeout(fn, 0));
 
 // Display names: letters, digits, spaces and a little punctuation, 24 chars max.
+/** @param {unknown} s */
 export function cleanName(s) {
   return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 24);
 }
@@ -777,19 +962,35 @@ function randomId() {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/**
+ * @template T
+ * @param {number} w
+ * @param {number} h
+ * @param {T} fill
+ * @returns {T[][]}
+ */
 function grid(w, h, fill) {
   return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
 }
 
 // What a check or reveal covered, for telling the others: the cell and
 // direction only where they matter. scopeCells has already vetted them.
+/**
+ * @param {ScopeAsked} asked
+ * @returns {Scope}
+ */
 function scopeOf({ scope, x, y, dir }) {
   if (scope === 'puzzle') return { scope };
   if (scope === 'square') return { scope, x, y };
   return { scope: 'word', x, y, dir: dir === 'down' ? 'down' : 'across' };
 }
 
+/**
+ * @param {any} obj
+ * @param {string[]} keys
+ */
 function pick(obj, keys) {
+  /** @type {Record<string, unknown>} */
   const out = {};
   for (const k of keys) if (k in obj) out[k] = obj[k];
   return out;

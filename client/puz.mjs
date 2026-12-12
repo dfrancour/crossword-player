@@ -9,15 +9,21 @@
 
 import { MAX_SIZE, NOTES_TEXT } from '../core/format.mjs';
 
+/** @import { Dir, Puzzle, Square, Style, Word } from '../core/format.mjs' */
+
 const MAGIC = 'ACROSS&DOWN\0';
 const DOT = 0x2e; // '.', a block
 const CIRCLED = 0x80;
 
+/**
+ * @param {Uint8Array | ArrayBuffer} input
+ * @returns {Puzzle}
+ */
 export function parsePuz(input) {
   const b = input instanceof Uint8Array ? input : new Uint8Array(input);
   const start = indexOf(b, MAGIC) - 2;
   if (start < 0) throw new Error('This isn’t a .puz file.');
-  const u16 = (o) => b[start + o] | (b[start + o + 1] << 8);
+  const u16 = (/** @type {number} */ o) => b[start + o] | (b[start + o + 1] << 8);
   const w = b[start + 0x2c], h = b[start + 0x2d];
   const clueCount = u16(0x2e);
   const kind = u16(0x30);
@@ -52,6 +58,7 @@ export function parsePuz(input) {
   const table = ext.RTBL ? parseRebusTable(ext.RTBL) : {};
   const solution = [];
   for (let y = 0; y < h; y++) {
+    /** @type {(string | null)[]} */
     const row = [];
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -62,6 +69,7 @@ export function parsePuz(input) {
     solution.push(row);
   }
 
+  /** @type {Record<string, Style>} */
   const styles = {};
   if (ext.GEXT?.length === n) {
     for (let i = 0; i < n; i++) if (ext.GEXT[i] & CIRCLED) styles[`${i % w},${Math.floor(i / w)}`] = { circle: true };
@@ -83,8 +91,16 @@ export function parsePuz(input) {
 
 // Standard numbering: a square gets a number if it starts an across or down
 // word of two or more squares. Clues come in number order, across before down.
+/**
+ * @param {(string | null)[][]} solution
+ * @param {number} w
+ * @param {number} h
+ * @param {string[]} clues
+ */
 function numberWords(solution, w, h, clues) {
+  /** @type {(x: number, y: number) => boolean} */
   const open = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solution[y][x] !== null;
+  /** @type {Word[]} */
   const words = [];
   let num = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -93,8 +109,9 @@ function numberWords(solution, w, h, clues) {
     const down = !open(x, y - 1) && open(x, y + 1);
     if (!across && !down) continue;
     num++;
-    for (const [dir, dx, dy] of [['across', 1, 0], ['down', 0, 1]]) {
+    for (const [dir, dx, dy] of /** @type {[Dir, number, number][]} */ ([['across', 1, 0], ['down', 0, 1]])) {
       if (dir === 'across' ? !across : !down) continue;
+      /** @type {Square[]} */
       const cells = [];
       for (let cx = x, cy = y; open(cx, cy); cx += dx, cy += dy) cells.push([cx, cy]);
       words.push({ i: words.length, dir, num: String(num), clue: clues[words.length] ?? '', cells, linked: [] });
@@ -104,7 +121,12 @@ function numberWords(solution, w, h, clues) {
   return words;
 }
 
+/**
+ * @param {Uint8Array} b
+ * @param {number} pos
+ */
 function readExtensions(b, pos) {
+  /** @type {Record<string, Uint8Array>} */
   const out = {};
   while (pos + 8 <= b.length) {
     const name = String.fromCharCode(b[pos], b[pos + 1], b[pos + 2], b[pos + 3]);
@@ -117,7 +139,9 @@ function readExtensions(b, pos) {
 }
 
 // " 0:HEART; 1:CLUB;" -> { 0: 'HEART', 1: 'CLUB' }
+/** @param {Uint8Array} bytes */
 function parseRebusTable(bytes) {
+  /** @type {Record<number, string>} */
   const out = {};
   for (const m of new TextDecoder('windows-1252').decode(bytes).matchAll(/\s*(\d+):([^;]*);/g)) out[Number(m[1])] = m[2].trim();
   return out;
@@ -127,11 +151,18 @@ function parseRebusTable(bytes) {
 
 // Tries every key from 1000 to 9999 and keeps the one whose result matches the
 // file's checksum of the real solution. Gives up if more than one key matches.
+/**
+ * @param {Uint8Array} grid
+ * @param {number} w
+ * @param {number} h
+ * @param {number} expected
+ */
 function unlock(grid, w, h, expected) {
   const idx = [];
   for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (grid[y * w + x] !== DOT) idx.push(y * w + x);
   const letters = idx.map((i) => grid[i] - 65);
   if (letters.length < 10 || letters.some((v) => v < 0 || v > 25)) throw new Error('This puzzle is locked and can’t be unlocked.');
+  /** @type {number[] | null} */
   let found = null;
   for (let key = 1000; key <= 9999; key++) {
     const out = unscramble(letters, [Math.floor(key / 1000), Math.floor(key / 100) % 10, Math.floor(key / 10) % 10, key % 10]);
@@ -146,6 +177,10 @@ function unlock(grid, w, h, expected) {
 }
 
 // Inverse of Across Lite's scramble, on letters as 0-25 in column-major order.
+/**
+ * @param {number[]} s
+ * @param {number[]} key
+ */
 function unscramble(s, key) {
   const l = s.length;
   for (let r = key.length - 1; r >= 0; r--) {
@@ -157,6 +192,7 @@ function unscramble(s, key) {
   return s;
 }
 
+/** @param {Iterable<number>} bytes */
 export function checksum(bytes, c = 0) {
   for (const v of bytes) {
     c = c & 1 ? (c >> 1) + 0x8000 : c >> 1;
@@ -165,6 +201,10 @@ export function checksum(bytes, c = 0) {
   return c;
 }
 
+/**
+ * @param {Uint8Array} b
+ * @param {string} text
+ */
 function indexOf(b, text) {
   const first = text.charCodeAt(0);
   outer: for (let i = b.indexOf(first); i >= 0; i = b.indexOf(first, i + 1)) {

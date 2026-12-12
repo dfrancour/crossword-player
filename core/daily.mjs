@@ -11,6 +11,7 @@ export const RECENT = 7;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // A real calendar date written YYYY-MM-DD.
+/** @param {unknown} s */
 export function isDate(s) {
   if (typeof s !== 'string' || !DATE_RE.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
@@ -22,12 +23,13 @@ export function today(now = new Date()) {
 }
 
 // The day before a YYYY-MM-DD date.
+/** @param {string} date */
 export function dayBefore(date) {
   return new Date(Date.parse(`${date}T00:00:00Z`) - 86400_000).toISOString().slice(0, 10);
 }
 
 // Where a date's puzzle is, relative to the repository.
-export const puzzlePath = (date) => `puzzles/${date.slice(0, 4)}/${date}.ipuz`;
+export const puzzlePath = (/** @type {string} */ date) => `puzzles/${date.slice(0, 4)}/${date}.ipuz`;
 
 // The index's puzzles, newest first, as { date, title, author, width, height,
 // blocks }. blocks is the grid's shape, row by row, # for a block and . for a
@@ -35,6 +37,11 @@ export const puzzlePath = (date) => `puzzles/${date.slice(0, 4)}/${date}.ipuz`;
 // Entries that aren't well formed are skipped, as are later ones for a date
 // already listed, and fields this doesn't know are dropped. Null if it isn't
 // an index this understands, which callers treat as a failed fetch.
+/**
+ * @typedef {{ date: string, title: string, author: string, width: number | null, height: number | null, blocks: string | null }} DailyEntry
+ * @param {any} data the index, as fetched
+ * @returns {DailyEntry[] | null}
+ */
 export function readIndex(data) {
   if (!data || typeof data !== 'object' || data.schema_version !== 1 || !Array.isArray(data.puzzles)) return null;
   const seen = new Set();
@@ -42,7 +49,7 @@ export function readIndex(data) {
   for (const e of data.puzzles) {
     if (!e || !isDate(e.date) || seen.has(e.date)) continue;
     if (typeof e.title !== 'string' || !e.title.trim()) continue;
-    const size = (n) => (Number.isInteger(n) && n > 0 && n <= 50 ? n : null);
+    const size = (/** @type {any} */ n) => (Number.isInteger(n) && n > 0 && n <= 50 ? n : null);
     const width = size(e.width), height = size(e.height);
     seen.add(e.date);
     out.push({

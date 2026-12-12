@@ -9,23 +9,37 @@
 
 import { isLocked } from '../core/grid.mjs';
 
+/**
+ * @import { SnapshotCell } from '../core/protocol.mjs'
+ * @typedef {{ seq: number, cells: [x: number, y: number, v: string][] }} Op
+ * Squares as the page draws them, null for a block.
+ * @typedef {(Partial<SnapshotCell> | null)[][]} Cells
+ */
+
 export function createEdits(session = randomId()) {
   let seq = 0;
+  /** @type {Op[]} */
   let pending = []; // [{ seq, cells: [[x, y, v]] }], oldest first
   return {
     session,
     get pending() { return pending; },
     // A new edit, waiting for its ack.
+    /** @param {Op['cells']} cells */
     add(cells) {
       const op = { seq: ++seq, cells };
       pending.push(op);
       return op;
     },
     // The room has every edit up to n.
+    /** @param {number} n */
     ack(n) {
       pending = pending.filter((op) => op.seq > n);
     },
     // A snapshot's squares with the edits still waiting drawn over them.
+    /**
+     * @param {Cells} cells
+     * @param {string | null} color
+     */
     over(cells, color) {
       const out = cells.map((row) => row.map((c) => (c ? { ...c } : null)));
       for (const op of pending) applyOp(out, op, color);
@@ -36,6 +50,11 @@ export function createEdits(session = randomId()) {
 
 // An edit as the page shows it before the room has it, in the player's color.
 // A locked square keeps its letter: the room will refuse the edit too.
+/**
+ * @param {Cells} cells
+ * @param {Op} op
+ * @param {string | null} color
+ */
 export function applyOp(cells, op, color) {
   for (const [x, y, v] of op.cells) {
     const c = cells[y][x];

@@ -12,8 +12,15 @@
 import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from '../core/format.mjs';
 import { WEEKDAYS, weekdayOf } from '../core/score.mjs';
 
+/** @import { Dir, Puzzle, Square, Style, Word } from '../core/format.mjs' */
+
+/** @type {Dir[]} */
 const DIRS = ['across', 'down'];
 
+/**
+ * @param {unknown} text the file
+ * @returns {Puzzle}
+ */
 export function parseIpuz(text) {
   let data;
   try {
@@ -36,16 +43,23 @@ export function parseIpuz(text) {
   const BLOCK = String(data.block ?? '#');
   const EMPTY = String(data.empty ?? 0);
   const named = data.styles && typeof data.styles === 'object' ? data.styles : {};
-  const isBlock = (v) => v !== null && v !== undefined && String(v) === BLOCK;
+  const isBlock = (/** @type {unknown} */ v) => v !== null && v !== undefined && String(v) === BLOCK;
+  /** @type {(v: any) => any} */
   const cellOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : { cell: v });
 
+  /** @type {(string | null)[][]} */
   const solution = [];
+  /** @type {(string | null)[][]} */
   const labels = [];
+  /** @type {Record<string, Style>} */
   const styles = {};
+  /** @type {Square[]} */
   const preRevealed = [];
+  /** @type {(x: number, y: number) => Style} */
   const style = (x, y) => (styles[`${x},${y}`] ??= {});
 
   for (let y = 0; y < h; y++) {
+    /** @type {(string | null)[]} */
     const row = [], labelRow = [];
     for (let x = 0; x < w; x++) {
       const raw = data.puzzle[y]?.[x];
@@ -104,6 +118,7 @@ export function parseIpuz(text) {
 // How hard the puzzle is, as a weekday: its own difficulty when that names
 // one ("Thursday", "thu"), else the weekday of its date (mm/dd/yyyy), since
 // daily puzzles are graded by the day they run.
+/** @param {any} data */
 function difficulty(data) {
   const named = String(data.difficulty ?? '').trim().toLowerCase();
   const day = named.length >= 3 && WEEKDAYS.find((d) => d.toLowerCase().startsWith(named));
@@ -114,6 +129,10 @@ function difficulty(data) {
 }
 
 // "é" -> "E", "ab" -> "AB". Throws for anything the player can't take.
+/**
+ * @param {unknown} v
+ * @param {string} EMPTY
+ */
 function readAnswer(v, EMPTY) {
   const raw = v === null || v === undefined ? '' : String(v);
   if (raw === '' || raw === EMPTY) throw new Error('This .ipuz file is missing part of its solution.');
@@ -122,6 +141,12 @@ function readAnswer(v, EMPTY) {
   return s;
 }
 
+/**
+ * @param {any} st
+ * @param {number} x
+ * @param {number} y
+ * @param {(x: number, y: number) => Style} style
+ */
 function applyStyle(st, x, y, style) {
   if (st.shapebg === 'circle') style(x, y).circle = true;
   const color = typeof st.color === 'string' ? st.color.replace(/^#/, '') : null;
@@ -136,11 +161,21 @@ function applyStyle(st, x, y, style) {
 
 // Words run between blocks, omitted squares and bars. Each takes the number
 // printed in its first square, or standard numbering where the file has none.
+/**
+ * @param {(string | null)[][]} solution
+ * @param {Record<string, Style>} styles
+ * @param {(string | null)[][]} labels
+ * @param {number} w
+ * @param {number} h
+ */
 function findWords(solution, styles, labels, w, h) {
+  /** @type {(x: number, y: number) => boolean} */
   const open = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solution[y][x] !== null;
+  /** @type {(x: number, y: number, dir: Dir) => boolean} */
   const joins = (x, y, dir) => (dir === 'across'
     ? open(x + 1, y) && !styles[`${x},${y}`]?.wallRight
     : open(x, y + 1) && !styles[`${x},${y}`]?.wallBottom);
+  /** @type {Word[]} */
   const words = [];
   let n = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -153,6 +188,7 @@ function findWords(solution, styles, labels, w, h) {
     n++;
     for (const dir of starts) {
       const [dx, dy] = dir === 'across' ? [1, 0] : [0, 1];
+      /** @type {Square[]} */
       const cells = [[x, y]];
       for (let cx = x, cy = y; joins(cx, cy, dir); cx += dx, cy += dy) cells.push([cx + dx, cy + dy]);
       words.push({ i: words.length, dir, num: labels[y][x] ?? String(n), clue: '', cells, linked: [] });
@@ -162,14 +198,20 @@ function findWords(solution, styles, labels, w, h) {
   return words;
 }
 
+/**
+ * @param {Word[]} words
+ * @param {any} data
+ */
 function addClues(words, data) {
   const showEnums = data.showenumerations === true;
+  /** @type {Record<string, unknown[]>} */
   const byDir = { across: [], down: [] };
   for (const [key, list] of Object.entries(data.clues ?? {})) {
     const dir = key.split(':')[0].trim().toLowerCase();
     if (byDir[dir] && Array.isArray(list)) byDir[dir].push(...list);
   }
   // A clue names its word by first square ([column, row], counted from 1) or by number.
+  /** @type {(dir: string, ref: any) => Word | null} */
   const find = (dir, ref) => {
     if (!ref) return null;
     const start = ref.location ?? ref.cells?.[0];
@@ -184,13 +226,15 @@ function addClues(words, data) {
     return words.find((w) => w.dir === dir && w.num === label)
       ?? words.find((w) => w.dir === dir && w.num === label.match(/^\d+/)?.[0]) ?? null;
   };
-  const dirOf = (d) => String(d ?? '').split(':')[0].trim().toLowerCase();
+  const dirOf = (/** @type {unknown} */ d) => String(d ?? '').split(':')[0].trim().toLowerCase();
+  /** @type {(a: Word, b: Word) => void} */
   const link = (a, b) => {
     if (a === b) return;
     if (!a.linked.includes(b.i)) a.linked.push(b.i);
     if (!b.linked.includes(a.i)) b.linked.push(a.i);
   };
 
+  /** @type {[Word, any][]} */
   const pending = [];
   for (const dir of DIRS) {
     const inDir = words.filter((w) => w.dir === dir);
@@ -208,19 +252,23 @@ function addClues(words, data) {
   }
   // Cross-references and continuations, once every word has its own clue.
   for (const [word, c] of pending) {
-    for (const ref of [].concat(c.continued ?? [])) {
+    for (const ref of /** @type {any[]} */ ([]).concat(c.continued ?? [])) {
       const other = find(dirOf(ref.direction), ref);
       if (!other) continue;
       link(word, other);
       if (!other.clue) other.clue = `See ${word.num} ${word.dir === 'across' ? 'Across' : 'Down'}`;
     }
-    for (const ref of [].concat(c.references ?? [])) {
+    for (const ref of /** @type {any[]} */ ([]).concat(c.references ?? [])) {
       const other = find(dirOf(ref.direction), ref);
       if (other) link(word, other);
     }
   }
 }
 
+/**
+ * @param {unknown} entry
+ * @returns {any}
+ */
 function readClue(entry) {
   if (typeof entry === 'string') return { clue: entry };
   if (Array.isArray(entry)) return { number: entry[0], clue: entry[1] };
@@ -228,16 +276,19 @@ function readClue(entry) {
 }
 
 // Notes are shown as plain text, keeping their line breaks.
+/** @param {unknown} v */
 function paragraphs(v) {
   return plain(String(v ?? '').replace(/\r\n?/g, '\n').replace(/<br\s*\/?>|<\/p>/gi, '\n'));
 }
 
 // Clues keep simple HTML (the player renders it as text); titles and bylines
 // are shown as-is, so they lose it, and their entities become characters.
+/** @type {Record<string, string>} */
 const ENTITIES = {
   nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&',
   lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', mdash: '—', ndash: '–', hellip: '…',
 };
+/** @param {unknown} v */
 function plain(v) {
   return String(v ?? '')
     .replace(/<[^>]*>/g, '')

@@ -1,0 +1,145 @@
+// What a room's WebSocket carries, both ways, as JSON: one object a message,
+// its type in t. Types only, for the checker (npm run check); there's nothing
+// here to run. The room (core/room.mjs) is what reads and writes them, the
+// room's Durable Object (worker/room-object.mjs) sends welcome and error, and
+// the player reads them (client/game.js, voice.mjs).
+//
+// The page also sends the text "ping" every 20 seconds, which the host
+// answers "pong" without waking the room.
+//
+// The host closes a socket with one of these codes:
+//   4000  no keep-alive for a minute
+//   4003  the room has its eight players (an error message comes first)
+//   4004  no such room
+//   4008  more than 60 messages a second
+//   4009  the player opened the room in another tab, which has it now
+//   4010  the room was deleted (deleted comes first, if a player did it)
+
+/**
+ * @import { Dir, Square } from './format.mjs'
+ * @import { Badge } from './badges.mjs'
+ */
+
+// ---------- shared ----------
+
+/**
+ * @typedef {{ x: number, y: number, dir: Dir }} Cursor
+ *
+ * What a check or reveal covers. x, y and dir are the cursor's; only a word
+ * needs dir.
+ * @typedef {{ scope: 'puzzle' } | { scope: 'square', x: number, y: number } | { scope: 'word', x: number, y: number, dir: Dir }} Scope
+ *
+ * @typedef {{ at: number, name: string, color: string | null, text: string }} ChatMessage
+ *
+ * WebRTC connection setup, in the shape the browser's own objects take.
+ * @typedef {{ type: 'offer' | 'answer', sdp: string }} Description
+ * @typedef {{ candidate: string, sdpMid?: string | null, sdpMLineIndex?: number | null, usernameFragment?: string | null }} Candidate
+ * @typedef {{ urls: string[], username: string, credential: string }} IceServer
+ */
+
+// ---------- from the page ----------
+
+/**
+ * Any message may carry seq, which the room acknowledges in the next state's
+ * ack; the page numbers its edits (set) with it, from 1 each page load.
+ * @typedef {ClientIntent & { seq?: number }} ClientMessage
+ *
+ * @typedef {(
+ *   | { t: 'cursor', x: number, y: number, dir: Dir }
+ *   | { t: 'set', cells: [x: number, y: number, v: string][], cursor?: Cursor }
+ *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
+ *   | { t: 'start' | 'pause' | 'resume' | 'turn' | 'delete' }
+ *   | { t: 'chat', text: string }
+ *   | { t: 'name', name: string }
+ *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
+ *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
+ * )} ClientIntent
+ * set: squares to fill, v '' to empty, and where typing left the cursor.
+ * voice: resume rejoins quietly after the socket dropped.
+ * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
+ */
+
+// ---------- from the room ----------
+
+/**
+ * @typedef {(
+ *   | { t: 'welcome', name: string, color: string | null, voice: boolean }
+ *   | { t: 'error', message: string }
+ *   | Snapshot
+ *   | { t: 'cursor', peer: string | null, x: number, y: number, dir: Dir }
+ *   | { t: 'chatHistory', messages: ChatMessage[] }
+ *   | { t: 'chat', message: ChatMessage }
+ *   | { t: 'chatRejected', text: string }
+ *   | { t: 'event' } & RoomEvent
+ *   | { t: 'deleted', by: string, you: boolean }
+ *   | Relayed
+ *   | { t: 'turn', error: string }
+ *   | { t: 'turn', iceServers: IceServer[], expiresIn: number | null, policy: 'all' | 'relay' }
+ * )} ServerMessage
+ * welcome: voice says whether voice is set up on this site at all.
+ * cursor: only another player's cursor moved.
+ * chatRejected: a chat message sent too soon after the last, handed back.
+ * turn: relay credentials, which last expiresIn ms (null: no end).
+ *
+ * Something that happened, for a toast. Those a player did to the room for
+ * everyone (Announced) say who, and whether it was you.
+ * @typedef {(
+ *   | { kind: 'start', by: string }
+ *   | { kind: 'rename', from: string, to: string }
+ *   | { kind: 'notQuite' }
+ *   | { kind: 'voice', name: string, on: boolean }
+ *   | Announced & { by: string, you: boolean }
+ * )} RoomEvent
+ * @typedef {{ kind: 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
+ *
+ * An rtc message passed on: from is the sender's peer id.
+ * @typedef {{ t: 'rtc', from: string | null, cid: string, rcid: string | null, sdp?: Description, ice?: Required<Candidate>[] }} Relayed
+ */
+
+/**
+ * The room as one player sees it, sent whenever it changes.
+ * @typedef {object} Snapshot
+ * @property {'state'} t
+ * @property {number} ack           the player's highest seq the room has taken
+ * @property {(SnapshotCell | null)[][]} cells   null for a block
+ * @property {SnapshotPlayer[]} players  who's here now
+ * @property {{ name: string, color: string | null }[]} away  who has been and isn't now
+ * @property {{ elapsedMs: number, running: boolean }} clock
+ * @property {boolean} started
+ * @property {boolean} paused
+ * @property {string | null} pausedBy  who paused, unless it was you
+ * @property {Solved | null} solved
+ * @property {string | null} explanation  the constructor's note, once solved
+ *
+ * A square. by is a color: who typed the letter, or once solved, who solved
+ * the square. Once solved, t is when, in seconds into the solve, and p the
+ * solver's place in solved.players.
+ * @typedef {{ v: string, o?: 'revealed' | 'pre', chk?: 'right' | 'wrong', by?: string | null, t?: number, p?: number }} SnapshotCell
+ *
+ * @typedef {object} SnapshotPlayer
+ * @property {string} name
+ * @property {string | null} color
+ * @property {Cursor | null} cursor
+ * @property {boolean} you
+ * @property {string | null} peer   where voice setup for them goes (rtc's to)
+ * @property {{ muted: boolean } | null} voice  null: not in voice
+ *
+ * A finished solve (core/room.mjs result). A room solved before a field
+ * was added doesn't have it.
+ * @typedef {object} Solved
+ * @property {number} at       ms
+ * @property {number} seconds
+ * @property {number} revealedSquares
+ * @property {Square | null} [last]   the square that finished it
+ * @property {Square[]} [revealed]
+ * @property {number} [squares]
+ * @property {SolvedPlayer[]} [players]
+ * @property {number} [score]
+ * @property {string | null} [difficulty]
+ * @property {number} [wrong]
+ * @property {number} [checks]
+ *
+ * @typedef {{ name: string, color: string | null, squares: number, badge?: Badge, you?: boolean }} SolvedPlayer
+ */
+
+export {};

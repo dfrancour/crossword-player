@@ -11,24 +11,48 @@
 
 import { isLocked, wordIndex } from '../core/grid.mjs';
 
+/**
+ * @import { Dir, PublicPuzzle, Square } from '../core/format.mjs'
+ * @import { Cursor, SnapshotCell } from '../core/protocol.mjs'
+ * @typedef {ReturnType<typeof makeBoard>} Board
+ * Typed without the nulls for blocks: these only reach open squares.
+ * @typedef {Pick<SnapshotCell, 'v' | 'o' | 'chk'>[][]} Cells
+ * @typedef {[x: number, y: number, v: string]} Edit
+ * @typedef {{ edits: Edit[], cur: Cursor | null }} Typed
+ */
+
+/** @type {(dir: Dir) => Dir} */
 export const otherDir = (dir) => (dir === 'across' ? 'down' : 'across');
 
 // What moving around needs to know about a puzzle: its shape, its words, the
 // word at each square, and the clue-list order (across, then down).
+/** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'words'>} puzzle */
 export function makeBoard({ w, h, blocks, words }) {
+  /** @type {(dir: Dir) => number[]} */
   const inDir = (dir) => words.filter((word) => word.dir === dir).map((word) => word.i);
   return { w, h, blocks, words, wordAt: wordIndex(w, h, words), order: [...inDir('across'), ...inDir('down')] };
 }
 
+/** @type {(b: Board, x: number, y: number) => boolean} */
 export const isCell = (b, x, y) => x >= 0 && y >= 0 && x < b.w && y < b.h && !b.blocks[y][x];
+/** @type {(b: Board, cur: Cursor) => PublicPuzzle['words'][number] | undefined} */
 export const wordOf = (b, { x, y, dir }) => b.words[b.wordAt[dir][y][x]];
+/** @type {(word: { cells: Square[] }, x: number, y: number) => number} */
 const posIn = (word, x, y) => word.cells.findIndex(([cx, cy]) => cx === x && cy === y);
 // A gap: a square still to fill, either empty or marked wrong by Check.
 // Locked squares always have a letter, so they're never gaps.
+/** @type {(cells: Cells) => (sq: Square) => boolean} */
 const gapIn = (cells) => ([x, y]) => !cells[y][x].v || cells[y][x].chk === 'wrong';
 
 // The cursor at (x, y) facing dir, or facing the other way if no word runs
 // in dir there. Null if (x, y) isn't an open square.
+/**
+ * @param {Board} b
+ * @param {number} x
+ * @param {number} y
+ * @param {Dir} dir
+ * @returns {Cursor | null}
+ */
 export function place(b, x, y, dir) {
   if (!isCell(b, x, y)) return null;
   return { x, y, dir: b.wordAt[dir][y][x] < 0 ? otherDir(dir) : dir };
@@ -36,12 +60,22 @@ export function place(b, x, y, dir) {
 
 // ---------- moving ----------
 
+/**
+ * @param {Board} b
+ * @param {Cursor} cur
+ * @returns {Cursor | null}
+ */
 export function toggleDir(b, cur) {
   const dir = otherDir(cur.dir);
   return b.wordAt[dir][cur.y][cur.x] >= 0 ? { ...cur, dir } : null;
 }
 
 // Into word i: at its first gap, or at its start if it has none.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {number} i
+ */
 export function enterWord(b, cells, i) {
   const word = b.words[i];
   const [x, y] = word.cells.find(gapIn(cells)) || word.cells[0];
@@ -50,6 +84,12 @@ export function enterWord(b, cells, i) {
 
 // The next (delta 1) or previous (-1) clue in list order that has a gap,
 // the cursor's own clue last; null if no clue has one.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @param {number} delta
+ */
 function nextGapWord(b, cells, cur, delta) {
   const { order } = b;
   const start = order.indexOf(wordOf(b, cur)?.i ?? order[0]);
@@ -63,6 +103,12 @@ function nextGapWord(b, cells, cur, delta) {
 // Tab, Enter and the clue bar's arrows: the next (or previous) clue with a
 // gap. Once there are none, just the next clue, so a full grid with a wrong
 // letter in it can still be read clue by clue.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @param {number} delta
+ */
 export function nextWord(b, cells, cur, delta) {
   const next = nextGapWord(b, cells, cur, delta);
   if (next) return next;
@@ -73,6 +119,12 @@ export function nextWord(b, cells, cur, delta) {
 
 // An arrow across the cursor's direction turns it first (where a word runs
 // that way); along it, moves to the next open square, jumping over blocks.
+/**
+ * @param {Board} b
+ * @param {Cursor} cur
+ * @param {number} dx
+ * @param {number} dy
+ */
 export function arrow(b, cur, dx, dy) {
   const dir = dx ? 'across' : 'down';
   if (dir !== cur.dir && b.wordAt[dir][cur.y][cur.x] >= 0) return place(b, cur.x, cur.y, dir);
@@ -85,6 +137,12 @@ export function arrow(b, cur, dx, dy) {
 // After typing in a square: the word's next gap, wrapping round to its
 // start. If that filled the word's last gap, the next clue with a gap.
 // With no gap to go to, the word's next square, or stay at its end.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @param {boolean} filledGap
+ */
 export function advance(b, cells, cur, filledGap) {
   const word = wordOf(b, cur);
   if (!word) return null;
@@ -100,6 +158,10 @@ export function advance(b, cells, cur, filledGap) {
 
 // ---------- typing ----------
 
+/**
+ * @param {Cells} cells
+ * @param {Edit[]} edits
+ */
 function withEdits(cells, edits) {
   if (!edits.length) return cells;
   const out = cells.map((row) => row.slice());
@@ -114,8 +176,16 @@ function withEdits(cells, edits) {
 // Puts value (a letter, or a rebus; '' empties) in the cursor's square unless
 // it's locked, then advances. move = false stays put (a rebus left by
 // clicking elsewhere).
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @param {string} value
+ * @returns {Typed}
+ */
 export function enter(b, cells, cur, value, move = true) {
   const c = cells[cur.y][cur.x];
+  /** @type {Edit[]} */
   const edits = !isLocked(c) && c.v !== value ? [[cur.x, cur.y, value]] : [];
   const filledGap = edits.length > 0 && gapIn(cells)([cur.x, cur.y]);
   const next = move && value ? advance(b, withEdits(cells, edits), cur, filledGap) : null;
@@ -124,18 +194,29 @@ export function enter(b, cells, cur, value, move = true) {
 
 // Empties the cursor's square; if it's already empty (or locked), steps back
 // one square in the word and empties that one instead.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @returns {Typed}
+ */
 export function backspace(b, cells, cur) {
   const c = cells[cur.y][cur.x];
   if (c.v && !isLocked(c)) return { edits: [[cur.x, cur.y, '']], cur: null };
   const word = wordOf(b, cur);
   const i = word ? posIn(word, cur.x, cur.y) : -1;
-  if (i <= 0) return { edits: [], cur: null };
+  if (!word || i <= 0) return { edits: [], cur: null };
   const [x, y] = word.cells[i - 1];
   const prev = cells[y][x];
   return { edits: prev.v && !isLocked(prev) ? [[x, y, '']] : [], cur: place(b, x, y, cur.dir) };
 }
 
 // Delete: empties the cursor's square and stays.
+/**
+ * @param {Cells} cells
+ * @param {Cursor} cur
+ * @returns {Typed}
+ */
 export function clearSquare(cells, cur) {
   const c = cells[cur.y][cur.x];
   return { edits: c.v && !isLocked(c) ? [[cur.x, cur.y, '']] : [], cur: null };

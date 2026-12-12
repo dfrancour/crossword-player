@@ -21,19 +21,29 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 // Monday to Saturday, and Sunday's is a large midweek one. A regular solver's
 // pace on a 15×15 daily: about 8 minutes on a Monday, 11 on a Wednesday, 25 on
 // a Saturday, and 30 for a 21×21 Sunday.
+/** @type {Record<string, number>} */
 export const PACE = { Monday: 2.6, Tuesday: 3, Wednesday: 3.5, Thursday: 4.2, Friday: 5.1, Saturday: 8, Sunday: 4.9 };
 export const PACE_UNKNOWN = PACE.Wednesday;
 export const REVEAL_COST = 8;
 export const CHECK_COST = 2;
 
+// Seconds a square at par: the difficulty's, else Wednesday's.
+/** @param {string | null} difficulty */
+const paceOf = (difficulty) => (difficulty && PACE[difficulty]) || PACE_UNKNOWN;
+
 // A puzzle's difficulty: what it says it is, else the weekday of a daily
 // puzzle's date. Null if neither.
+/**
+ * @param {{ difficulty?: string, daily?: string | null }} puzzle
+ * @returns {string | null}
+ */
 export function difficultyOf(puzzle) {
-  if (WEEKDAYS.includes(puzzle.difficulty)) return puzzle.difficulty;
+  if (puzzle.difficulty && WEEKDAYS.includes(puzzle.difficulty)) return puzzle.difficulty;
   return weekdayOf(puzzle.daily) ?? null;
 }
 
 // 'YYYY-MM-DD' -> 'Monday' etc., or null.
+/** @param {string | null | undefined} date */
 export function weekdayOf(date) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? '');
   if (!m) return null;
@@ -42,17 +52,22 @@ export function weekdayOf(date) {
 }
 
 // Par in seconds for this many squares to fill.
+/**
+ * @param {number} squares
+ * @param {string | null} difficulty
+ */
 export function par(squares, difficulty) {
-  return squares * (PACE[difficulty] ?? PACE_UNKNOWN);
+  return squares * paceOf(difficulty);
 }
 
 // seconds:  the solve's time
 // squares:  squares the players had to fill (not given ones)
 // revealed: of those, how many a reveal filled before anyone typed them right
 // checked:  how many a check showed wrong before anyone typed them right
+/** @param {{ seconds: number, squares: number, revealed?: number, checked?: number, difficulty?: string | null }} solve */
 export function groupScore({ seconds, squares, revealed = 0, checked = 0, difficulty = null }) {
   if (!squares) return 0;
-  const pace = PACE[difficulty] ?? PACE_UNKNOWN;
+  const pace = paceOf(difficulty);
   const cost = (revealed * REVEAL_COST + checked * CHECK_COST) * pace;
   const time = Math.max(1, seconds) + cost;
   return Math.max(1, Math.round(100 + 40 * Math.log2((squares * pace) / time)));
