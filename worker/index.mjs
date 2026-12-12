@@ -188,8 +188,7 @@ async function openRoom(env, key, puzzle) {
 async function socket(request, env, url) {
   if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
   // Block cross-site WebSocket hijacking: the page must come from this host.
-  const origin = request.headers.get('Origin');
-  if (!origin || new URL(origin).host !== url.host) return json(403, { error: 'Forbidden.' });
+  if (originHost(request.headers.get('Origin')) !== url.host) return json(403, { error: 'Forbidden.' });
   const roomId = url.searchParams.get('room') ?? '';
   const player = url.searchParams.get('player') ?? '';
   const name = cleanName(url.searchParams.get('name'));
@@ -205,6 +204,16 @@ async function socket(request, env, url) {
   if (PLAYER_RE.test(session)) headers.set('X-Session', session);
   else headers.delete('X-Session');
   return room(env, roomId).fetch(new Request(request, { headers }));
+}
+
+// The host an Origin header names, or null for none or one that isn't a URL
+// (a sandboxed page sends "null").
+function originHost(origin) {
+  try {
+    return origin ? new URL(origin).host : null;
+  } catch {
+    return null;
+  }
 }
 
 // 128 random bits as 22 base64url characters.

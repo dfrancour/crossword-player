@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRoom, puzzle, start } from './wrangler.mjs';
@@ -167,6 +167,22 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   // A socket needs a player id and a name.
   const bad = new WebSocket(`${w.base.replace('http', 'ws')}/ws?room=${roomId}&name=x`, { headers: { Origin: w.base } });
   assert.equal(await new Promise((r) => { bad.addEventListener('error', () => r('error')); bad.addEventListener('open', () => r('open')); }), 'error');
+
+  // A socket must come from a page on this host: a missing, foreign or
+  // malformed Origin is refused, not an error.
+  const upgrade = (origin) => new Promise((resolve, reject) => {
+    const headers = { Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' };
+    if (origin !== undefined) headers.Origin = origin;
+    const req = httpRequest(`${w.base}/ws?room=${roomId}&player=player-origin&name=x`, { headers });
+    req.on('response', (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('upgrade', (res, sock) => { sock.destroy(); resolve(101); });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.deepEqual(
+    await Promise.all([undefined, 'https://elsewhere.example', 'null', 'not a url'].map(upgrade)),
+    [403, 403, 403, 403],
+  );
 
   // Restart: the room comes back from Durable Object storage.
   await w.stop();
