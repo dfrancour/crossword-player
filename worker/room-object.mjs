@@ -6,7 +6,7 @@
 // A room deletes everything it stored once nobody has been connected for
 // ROOM_IDLE_SECONDS (default 3 days), or SOLVED_ROOM_SECONDS (default 1 day)
 // once its puzzle is solved. A room nobody ever joined goes
-// UNJOINED_ROOM_SECONDS (default 1 hour) after it was made.
+// UNJOINED_ROOM_SECONDS (default 1 day) after it was made.
 
 import { DurableObject } from 'cloudflare:workers';
 import { Room } from '../core/room.mjs';
@@ -30,7 +30,7 @@ const MAX_SOCKETS = 16; // MAX_PLAYERS people, one socket each, plus slack
 const SAVE_MS = 2_000;
 const DEFAULT_IDLE_SECONDS = 3 * 24 * 60 * 60;
 const DEFAULT_SOLVED_SECONDS = 24 * 60 * 60;
-const DEFAULT_UNJOINED_SECONDS = 60 * 60;
+const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 // After an alarm fails. Cloudflare retries a throwing alarm only six times,
 // after which nothing would ever delete the room, so it never throws.
 const ALARM_RETRY_MS = 10 * 60_000;

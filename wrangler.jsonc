@@ -47,7 +47,7 @@
     // ...or this long once its puzzle is solved...
     "SOLVED_ROOM_SECONDS": "86400",
     // ...or this long after it was made, if nobody ever joined it.
-    "UNJOINED_ROOM_SECONDS": "3600",
+    "UNJOINED_ROOM_SECONDS": "86400",
     // New rooms across the whole site, per UTC day.
     "ROOMS_PER_DAY": "1000",
     // ...and from one address (IPv6: one /64), per UTC day.
