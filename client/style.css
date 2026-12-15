@@ -1296,7 +1296,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .banner {
   position: absolute; z-index: 3; top: -1px; left: 50%; translate: -50% -50%;
   padding: 0 10px; border-radius: var(--pill);
-  background: var(--wrong); color: #fff; font-size: 0.72rem; font-weight: 600; line-height: 16px; white-space: nowrap;
+  background: var(--wrong); color: var(--bg); font-size: 0.72rem; font-weight: 600; line-height: 16px; white-space: nowrap;
 }
 /* Back in a room this browser just left while in voice: one press rejoins. */
 .rejoin {
@@ -1327,8 +1327,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 /* Stacked: the board hangs from the top bar, as large at full width as the
    height allows, with the clue right under it and height to spare below.
-   With a keyboard, the clue sits on the keys instead, its arrows by the
-   thumbs, and the spare height is over it. */
+   With a keyboard, and over 600px of height, the clue sits on the keys
+   instead, its arrows by the thumbs, and the spare height is over it. */
 @media (max-width: 899px) {
   .main {
     container-type: inline-size;
@@ -1445,11 +1445,12 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 /* Solved, where the clue sat on the keys: they go but keep their room, so
    the board and the clue stay where they were, and the clue lists take it.
-   The lists' own length doesn't count (contain), or they'd stretch it. An
-   upright screen too short for that lets the board have the room. */
+   The lists' own length doesn't count (contain), or they'd stretch it, and
+   they open at the clue rather than gliding there. A stacked screen of 600px
+   or less lets the board have the room. */
 @media (pointer: coarse) and (max-width: 899px) and (min-height: 601px),
        (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  [data-solved] .kbd:not([hidden]) { display: grid; visibility: hidden; opacity: 0; }
+  [data-solved] .kbd { display: grid; visibility: hidden; opacity: 0; }
   [data-solved] .main > .clues {
     display: grid; grid-area: kbd; contain: size;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
@@ -1460,15 +1461,15 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   [data-solved] .main > .clues > .note { display: none; }
   [data-solved] .main > .clues > section:not(.note) + section { border-top: 0; border-left: 1px solid var(--border); }
   [data-solved] .main > .clues h2 { padding: 8px 12px 2px; }
-  [data-solved] .main > .clues ol { padding: 4px 4px 20px; mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 22px), transparent); }
+  [data-solved] .main > .clues ol { padding: 4px 4px 20px; mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 22px), transparent); scroll-behavior: auto; }
   [data-solved] .main > .clues li { padding-right: 6px; font-size: 0.88rem; }
+  /* The keys fade, then the clues come in. */
+  @media (prefers-reduced-motion: no-preference) {
+    .kbd { transition: opacity 250ms, visibility 250ms; }
+    [data-solved] .main > .clues { animation: clues-in 300ms 200ms ease-out both; }
+  }
 }
-/* The keys fade, then the clues come in. */
-@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
-  .kbd { transition: opacity 250ms, visibility 250ms; }
-  [data-solved] .main > .clues { animation: clues-in 300ms 200ms ease-out both; }
-  @keyframes clues-in { from { opacity: 0; } }
-}
+@keyframes clues-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: rise 160ms ease-out; }
   @media (pointer: coarse) { .toast { animation-name: drop; } }
