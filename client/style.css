@@ -1373,9 +1373,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
     grid-row: 1 / -1;
     width: max(var(--fit), min(var(--need), calc(100cqw - 24px - max(var(--panel-min), 45cqw))));
   }
-  .board-scroll { padding: var(--clue-gap) 0 0; }
+  /* Partners' badges and the rebus box reach a little over the board's
+     edge. The view has room for them past the column's, or the grid would
+     scroll by that much. */
+  .board-col > .board-wrap { margin: 0 -4px -4px; }
+  .board-scroll { padding: var(--clue-gap) 4px 4px; }
   .cluebar { margin: 0; }
-  .paused { inset: var(--clue-gap) 0 0; }
+  .paused { inset: var(--clue-gap) 4px 4px; }
   .main > .clues {
     display: grid; padding: 0; gap: 0;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -1424,7 +1428,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .board-col > .board-wrap {
     --fit: min(calc((100cqh - 16px) * var(--w) / var(--h)), calc(100cqw - 336px));
     --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
-    grid-area: board; grid-template-rows: minmax(0, 1fr);
+    grid-area: board; grid-template-rows: minmax(0, 1fr); margin: 0;
     width: min(calc(max(var(--fit), var(--need)) + 16px), calc(100cqw - 320px));
   }
   .board-col > .cluebar { grid-area: clue; margin: 0 8px 8px; }

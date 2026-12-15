@@ -11,7 +11,7 @@ Live at [crossword.dfrancour.dev](https://crossword.dfrancour.dev).
 | `client/` | The home page, the archive of daily puzzles (`puzzles.html`), the player, and a page for paths that aren't anything (`404.html`); the link-preview image (`preview.png`) and home-screen icons (`manifest.webmanifest`). The browser reads the `.puz` or `.ipuz` file (`puz.mjs`, `ipuz.mjs`) and sends the puzzle to the server. `common.mjs` holds what the browser remembers, including its list of rooms; `daily.mjs` lists the daily puzzles and opens them; `report.mjs` sends errors the page doesn't catch to the server. |
 | `core/` | The puzzle format and its validator (`format.mjs`), the grid rules both sides use (`grid.mjs`), the game rules (`room.mjs`), the `.ipuz` writer for downloads (`ipuz.mjs`), the daily puzzles' dates and index (`daily.mjs`), the messages a room's WebSocket carries, as types only (`protocol.mjs`), and what an error report may say (`redact.mjs`). No dependencies. The browser loads these too, from `/core/`. |
 | `worker/` | A Cloudflare Worker that serves the client and creates rooms, plus one Durable Object per room that holds the puzzle and the solve and relays edits, cursors and chat over WebSockets. `Daily` (`daily.mjs`) keeps a copy of the daily puzzles; `Quota` counts new rooms. `grid-image.mjs` draws the picture in a room's link preview. |
-| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), the player's edits waiting for the room (`client/edits.mjs`, against the real room), an end-to-end test of the Worker under `wrangler dev`, a browser test of voice chat (`voice.browser.mjs`), and the redaction of error reports (`core/redact.mjs`). |
+| `test/` | Unit tests for `core/`, the file readers and moving around the grid (`client/nav.mjs`), the player's edits waiting for the room (`client/edits.mjs`, against the real room), an end-to-end test of the Worker under `wrangler dev`, browser tests of the board's scrolling (`board.browser.mjs`) and voice chat (`voice.browser.mjs`), and the redaction of error reports (`core/redact.mjs`). |
 
 Answers stay on the server while players solve. Players' browsers get the grid and clues without them, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for.
 
@@ -22,10 +22,11 @@ npm install
 npm run dev     # http://localhost:8787, with local Durable Objects
 npm test        # about 30 seconds
 npm run check   # types: the JSDoc in core/, worker/ and the player's small modules, with tsc
-npm run test:voice   # voice chat in three headless Chromiums; first: npx playwright-core install chromium
+npm run test:board   # the board's scrolling in headless Chromium; first: npx playwright-core install chromium
+npm run test:voice   # voice chat in three headless Chromiums; first: the same
 ```
 
-`test:voice` isn't part of `npm test` or CI, since it needs a browser. Run it after changing voice chat.
+`test:board` and `test:voice` aren't part of `npm test` or CI, since they need a browser. Run the first after changing the board's layout or how it scrolls, the second after changing voice chat.
 
 Node 22 or later.
 
