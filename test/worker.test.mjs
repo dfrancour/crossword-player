@@ -444,8 +444,8 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.equal(pub.solution, undefined);
   assert.equal(pub.explanation, undefined);
   assert.equal((await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json()).daily, '2026-01-08');
-  // Its link unfurls with the day first, as the player's top bar has it.
-  assert.match(await (await fetch(`${w.base}/r/${roomId}`)).text(), /<meta property="og:description" content="Thu, Jan 8 · /);
+  // Its link unfurls with the day, rather than Crossbot's name.
+  assert.match(await (await fetch(`${w.base}/r/${roomId}`)).text(), /<meta property="og:description" content="Solve it together · Thu, Jan 8">/);
   // It downloads with its date, in the file and its name.
   const file = await fetch(`${w.base}/api/room/${roomId}/ipuz`);
   assert.match(file.headers.get('content-disposition'), /filename="2026-01-08 Puzzle for 2026-01-08\.ipuz"/);
@@ -614,7 +614,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   };
   const meta = (html, attr) => html.match(new RegExp(`<meta ${attr} content="([^"]*)">`))?.[1];
 
-  // The puzzle's title, author and size, and nothing of who's there.
+  // The puzzle's title, author and grid, and nothing of who's there.
   const { roomId } = await (await createRoom(w.base, { ...puzzle, title: 'Cats & "Dogs" <b>' })).json();
   const ann = connect(w.base, roomId, 'Annabel');
   await ann.until((m) => m.t === 'welcome');
@@ -624,11 +624,30 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
   assert.equal(res.headers.get('etag'), null);
   assert.ok(body.includes('<title>Cats &amp; "Dogs" &lt;b&gt;</title>'));
-  assert.equal(meta(body, 'property="og:title"'), 'Cats & &quot;Dogs&quot; <b>');
-  assert.equal(meta(body, 'property="og:description"'), 'Me · 3×1');
-  assert.equal(meta(body, 'name="description"'), 'Me · 3×1');
+  assert.equal(meta(body, 'property="og:title"'), 'Cats & &quot;Dogs&quot; <b> · Crossword');
+  assert.equal(meta(body, 'property="og:description"'), 'Solve it together · Me');
+  assert.equal(meta(body, 'name="description"'), 'Solve it together · Me');
   assert.ok(!body.includes('Annabel'));
+  const picture = `/r/${roomId}/grid.png`;
+  assert.equal(meta(body, 'property="og:image"'), `https://crossword.dfrancour.dev${picture}`);
+  assert.equal(meta(body, 'property="og:image:alt"'), 'Crossword grid');
+  const before = await fetch(`${w.base}${picture}`);
+  assert.equal(before.status, 200);
+  assert.equal(before.headers.get('content-type'), 'image/png');
+  assert.equal(before.headers.get('x-robots-tag'), 'noindex');
+  // The same picture however far the solve has got.
+  const bytes = Buffer.from(await before.arrayBuffer());
+  ann.send({ t: 'start' });
+  ann.send({ t: 'set', seq: 1, cells: [[0, 0, 'C']] });
+  while ((await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json()).grid !== '+..') await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(Buffer.from(await (await fetch(`${w.base}${picture}`)).arrayBuffer()), bytes);
   ann.ws.close();
+
+  // A title that already says it's a crossword isn't told twice; no author, no trailing dot.
+  const plain = await (await createRoom(w.base, { ...puzzle, title: 'Sunday Crossword', author: '' })).json();
+  ({ body } = await get(`/r/${plain.roomId}`));
+  assert.equal(meta(body, 'property="og:title"'), 'Sunday Crossword');
+  assert.equal(meta(body, 'property="og:description"'), 'Solve it together');
 
   // No room: the player, which says so, as a 404.
   for (const id of ['A'.repeat(22), 'short']) {
@@ -637,6 +656,8 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
     assert.equal(res.headers.get('x-robots-tag'), 'noindex');
     assert.ok(body.includes('id="error-modal"'));
     assert.equal(meta(body, 'property="og:title"'), 'Crossword');
+    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png');
+    assert.equal((await get(`/r/${id}/grid.png`)).res.status, 404, id);
   }
 
   // A page for people at a path that isn't anything; JSON under /api/.
@@ -653,7 +674,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   for (const p of ['/', '/puzzles']) {
     ({ res, body } = await get(p));
     assert.equal(res.headers.get('x-robots-tag'), null, p);
-    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/og.png', p);
+    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png', p);
   }
   assert.equal((await get('/static/index.html')).res.headers.get('x-robots-tag'), 'noindex');
   ({ body } = await get('/robots.txt'));
@@ -664,7 +685,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://crossword.dfrancour.dev/', 'https://crossword.dfrancour.dev/puzzles']);
 
   // Icons where clients look for them, and the files the pages point to.
-  for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/og.png']) {
+  for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/preview.png']) {
     assert.equal((await get(p)).res.status, 200, p);
   }
   const manifest = JSON.parse((await get('/static/manifest.webmanifest')).body);

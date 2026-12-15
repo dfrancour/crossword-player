@@ -8,6 +8,7 @@
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
 //   GET  /puzzles          every daily puzzle
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
+//   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
 //   GET  /static/<file>    client files (client/)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
@@ -32,6 +33,7 @@ import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { cleanName } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
+import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
 
 /**
@@ -61,8 +63,8 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
 };
-// Where the site is, for the links it gives search engines; client/'s pages
-// name it too.
+// Where the site is, for the links it gives search engines and link previews;
+// client/'s pages name it too.
 const SITE = 'https://crossword.dfrancour.dev';
 const NOINDEX = { 'X-Robots-Tag': 'noindex' };
 // Files asked for at the root by clients that don't read the page's links.
@@ -110,6 +112,8 @@ async function route(request, env) {
   if (p === '/') return home(request, env);
   if (p === '/puzzles') return asset(request, env, '/client/puzzles.html');
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
+  const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
+  if (picture) return roomPicture(env, picture[1]);
   if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) {
     const res = await asset(request, env, `/client/${p.slice('/static/'.length)}`);
     if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
@@ -233,7 +237,7 @@ async function home(request, env) {
 }
 
 // The player. A link to a room unfurls in a chat as the room's puzzle: its
-// title, then the date, author and size as the player's top bar has them.
+// title, the date of a daily puzzle or the author of any other, and its grid.
 // Only those: who's in the room and how far they've got stay in the room.
 // A room that doesn't exist (or no longer does) gets the player all the same,
 // which says so, but as a 404.
@@ -251,15 +255,32 @@ async function roomPage(request, env, roomId) {
   if (info) {
     const title = info.title || 'Crossword';
     const day = info.daily && new Date(`${info.daily}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    const byline = [day, info.author, `${info.w}×${info.h}`].filter(Boolean).join(' · ');
+    const heading = /crossword/i.test(title) ? title : `${title} · Crossword`;
+    const description = ['Solve it together', day || info.author].filter(Boolean).join(' · ');
     rewriter
       .on('title', { element(e) { e.setInnerContent(title); } })
-      .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
-      .on('meta[name="description"], meta[property="og:description"]', { element(e) { e.setAttribute('content', byline); } });
+      .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', heading); } })
+      .on('meta[name="description"], meta[property="og:description"]', { element(e) { e.setAttribute('content', description); } })
+      .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', `${SITE}/r/${roomId}/grid.png`); } })
+      .on('meta[property="og:image:alt"]', { element(e) { e.setAttribute('content', 'Crossword grid'); } });
   }
   const res = page(file, rewriter, info ? 200 : 404);
   res.headers.set('X-Robots-Tag', 'noindex');
   return res;
+}
+
+// The picture in a room's link preview. Not under /api/, which robots.txt
+// keeps crawlers out of: the ones that fetch previews may heed it.
+/**
+ * @param {Env} env
+ * @param {string} roomId
+ */
+async function roomPicture(env, roomId) {
+  const puzzle = ROOM_RE.test(roomId) ? await room(env, roomId).publicPuzzle() : null;
+  if (!puzzle) return json(404, { error: 'This room doesn’t exist or has expired.' });
+  return new Response(await gridImage(puzzle), {
+    headers: { ...SECURITY_HEADERS, ...NOINDEX, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' },
+  });
 }
 
 // What's at a path that isn't anything: a page with a way home, for people.
