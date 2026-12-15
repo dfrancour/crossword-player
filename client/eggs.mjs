@@ -777,6 +777,9 @@ async function shattered({ mark, calm }) {
     }
   }
   document.body.append(stage);
+  // All but the field that takes the keys: hidden, it would lose focus.
+  const keys = mark.querySelector('.wordmark-keys');
+  keys.style.visibility = 'visible';
   page.style.visibility = 'hidden';
   try {
     await draw();
@@ -795,6 +798,7 @@ async function shattered({ mark, calm }) {
     }));
   } finally {
     page.style.visibility = '';
+    keys.style.visibility = '';
     stage.remove();
     cracks.remove();
   }
