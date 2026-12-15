@@ -45,6 +45,10 @@ test('the picture is the grid, with 1-Across as the cursor has it', async () => 
     [CELL, CELL, CELL],
     [BG, CELL, CELL],
   ]);
+  // The yellow is a tile set into the word, its corners round.
+  assert.equal(at(328 + 5, 43 + 90), WORD);
+  assert.equal(at(328 + 15, 43 + 15), WORD);
+  assert.equal(at(328 + 15, 43 + 90), SEL);
   const edge = (x, y) => at(328 + x * 182 - 1, 43 + y * 182 + 90);
   assert.equal(edge(1, 1), LINE);
   assert.equal(edge(2, 1), INK, 'a bar');

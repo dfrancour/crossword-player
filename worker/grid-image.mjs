@@ -1,6 +1,7 @@
 // The picture in a room's link preview: its puzzle's grid, empty, as a PNG
-// (link previews don't take SVG). 1-Across is in the word color and its first
-// square in the selected square's yellow, where a new player's cursor starts.
+// (link previews don't take SVG). 1-Across is in the word color, with the
+// selected square's yellow tile set into its first square, where a new
+// player's cursor starts.
 // It comes from the puzzle alone, never the solve, so it's the same for as
 // long as the room is there. The grid keeps to the middle of the picture, as
 // some apps crop previews to a square.
@@ -17,6 +18,16 @@ const BAR = 6;
 // --grid-line, --word, --sel.
 const PALETTE = [0xf5f9fb, 0x0e1214, 0xffffff, 0x737c7f, 0xefdcfe, 0xfcd863];
 const [BG, INK, CELL, LINE, WORD, SEL] = PALETTE.keys();
+// Then the steps from WORD to SEL, for the tile's round corners.
+const STEPS = 8;
+const EDGE = PALETTE.length;
+for (let i = 0; i <= STEPS; i++) {
+  const mix = (/** @type {number} */ shift) => {
+    const from = (PALETTE[WORD] >> shift) & 255, to = (PALETTE[SEL] >> shift) & 255;
+    return Math.round(from + (to - from) * i / STEPS) << shift;
+  };
+  PALETTE.push(mix(16) | mix(8) | mix(0));
+}
 
 /** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'styles' | 'words'>} puzzle */
 export function gridImage({ w, h, blocks, styles, words }) {
@@ -45,13 +56,27 @@ export function gridImage({ w, h, blocks, styles, words }) {
     if (!styles[`${x},${y}`]?.void) rect(sx - FRAME, sy - FRAME, size + 2 * FRAME, size + 2 * FRAME, INK);
   });
   const first = words.find((word) => word.dir === 'across') ?? words[0];
-  const color = new Map(first?.cells.map(([x, y], i) => [`${x},${y}`, i ? WORD : SEL]));
+  const word = new Set(first?.cells.map(([x, y]) => `${x},${y}`));
   each((x, y, sx, sy) => {
     if (!open(x, y)) return;
-    rect(sx, sy, size, size, color.get(`${x},${y}`) ?? CELL);
+    rect(sx, sy, size, size, word.has(`${x},${y}`) ? WORD : CELL);
     if (open(x + 1, y)) rect(sx + size, sy, line, size, LINE);
     if (open(x, y + 1)) rect(sx, sy + size, open(x + 1, y) ? pitch : size, line, LINE);
   });
+  // The tile, in by and as round as client/style.css has it (.cell.sel .v).
+  if (first) {
+    const [x, y] = first.cells[0];
+    const inset = Math.round(size * 0.07), side = size - 2 * inset, radius = size * 0.16;
+    for (let ty = 0; ty < side; ty++) {
+      for (let tx = 0; tx < side; tx++) {
+        // How far the pixel's middle is past the start of a corner's curve.
+        const dx = Math.max(radius - tx - 0.5, tx + 0.5 - side + radius, 0);
+        const dy = Math.max(radius - ty - 0.5, ty + 0.5 - side + radius, 0);
+        const cover = Math.min(Math.max(radius - Math.hypot(dx, dy) + 0.5, 0), 1);
+        px[(top + y * pitch + inset + ty) * WIDTH + left + x * pitch + inset + tx] = EDGE + Math.round(cover * STEPS);
+      }
+    }
+  }
   each((x, y, sx, sy) => {
     const st = styles[`${x},${y}`];
     const off = size - Math.floor((BAR - line) / 2);
