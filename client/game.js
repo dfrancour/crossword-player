@@ -692,10 +692,12 @@ let clueStep = 0;
 function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, cells, cur, delta)); clueStep = 0; }
 function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
-// What a key did (from nav.mjs): its edits, then its move.
+// What a key did (from nav.mjs): its edits, then its move, drawn once for both.
 function apply({ edits, cur: next }) {
-  if (edits.length) setEntries(edits);
-  moveTo(next);
+  const filled = edits.length ? setEntries(edits) : [];
+  if (next) moveTo(next);
+  else if (edits.length) render();
+  washWords(filled);
 }
 
 // Where typing last jumped from into another word, until the cursor moves.
@@ -745,14 +747,14 @@ function commitRebus(move) {
   render();
 }
 
+// Returns the squares that were empty. Whoever calls it draws.
 function setEntries(list) {
   const op = edits.add(list);
   const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
   applyOp(cells, op, myColor);
   unsent.push(op);
   queueFlush();
-  render();
-  washWords(filled);
+  return filled;
 }
 
 // Whether a check would look at anything: a letter typed in what it covers.
@@ -895,6 +897,15 @@ function onMessage(msg) {
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
       const names = starting && lobby.lift();
+      // In the middle of play it's drawn with the frame, however many come in
+      // before it; anything that changes what's on screen is drawn at once.
+      if (prevCells && !msg.solved && msg.paused === wasPaused) {
+        arrivals ??= prevCells;
+        queueRender();
+        voice.update(msg);
+        remember(msg);
+        break;
+      }
       render();
       // In: the name they typed goes to its place.
       if (document.body.hasAttribute('data-joining')) {
@@ -920,9 +931,7 @@ function onMessage(msg) {
       const p = snap?.players?.find((q) => q.peer === msg.peer && !q.you);
       if (!p || !P) break;
       p.cursor = { x: msg.x, y: msg.y, dir: msg.dir };
-      renderFlags();
-      renderHere();
-      renderOffscreen();
+      queueRender();
       break;
     }
     case 'rtc':
@@ -987,8 +996,10 @@ const arrivedAt = new Map();   // player -> when this browser first saw them, fo
 
 // Restarts a one-shot animation class on an element, and takes it off after.
 function flash(el, cls, ms) {
-  el.classList.remove(cls);
-  void el.offsetWidth;
+  if (el.classList.contains(cls)) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+  }
   el.classList.add(cls);
   clearTimeout(el[`_${cls}`]);
   el[`_${cls}`] = setTimeout(() => el.classList.remove(cls), ms);
@@ -1248,8 +1259,23 @@ function renderOffscreen() {
 
 // ---------- rendering ----------
 
+// What came over the socket is drawn once a frame. A page in the background
+// has no frames, so there a timer does it.
+let renderFrame = 0, renderTimer = 0;
+let arrivals = null;          // the squares as last drawn, while a snapshot waits to be
+function queueRender() {
+  if (renderFrame) return;
+  renderFrame = requestAnimationFrame(render);
+  renderTimer = setTimeout(render, 250);
+}
+
 function render() {
   if (!P || !cells) return;
+  cancelAnimationFrame(renderFrame);
+  clearTimeout(renderTimer);
+  renderFrame = 0;
+  const prev = arrivals;
+  arrivals = null;
   // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
   const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
   if (document.body.dataset.phase !== phase) {
@@ -1263,54 +1289,69 @@ function render() {
   // Once solved, the player's own word and clue take their color.
   if (snap?.solved && myColor) paint(document.body, myColor, 'me');
   else for (const p of ['--me', '--me-ink']) document.body.style.removeProperty(p);
-  $('lobby').hidden = phase !== 'lobby';
+  setHidden($('lobby'), phase !== 'lobby');
   if (phase === 'lobby') renderSeats();
   renderTitle(phase);
   const w = curWord();
-  const inWord = new Set(w ? w.cells.map(([x, y]) => `${x},${y}`) : []);
-  const linked = new Set();
-  for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(`${x},${y}`);
+  const linked = new Set(w?.linked ?? []);
 
-
+  // Each square remembers what it last showed, so only those that change are touched.
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
     if (!c) continue;
-    const { el, v } = cellEls[y][x];
-    const key = `${x},${y}`;
+    const sq = cellEls[y][x], { el, v } = sq;
     const isCur = x === cur.x && y === cur.y;
-    if (v.textContent !== c.v) v.textContent = c.v;
-    v.classList.toggle('rebus', c.v.length > 1);
+    const isWord = !isCur && !!w && wordAt[cur.dir][y][x] === w.i;
+    const isLinked = linked.size > 0 && (linked.has(wordAt.across[y][x]) || linked.has(wordAt.down[y][x]));
+    const look = (isCur ? 1 : 0) | (isWord ? 2 : 0) | (isLinked ? 4 : 0) | (c.chk === 'wrong' ? 8 : 0) | (c.chk === 'right' ? 16 : 0) | (c.o === 'revealed' ? 32 : 0);
+    if (sq.text !== c.v) {
+      sq.text = c.v;
+      v.textContent = c.v;
+      v.classList.toggle('rebus', c.v.length > 1);
+    }
     // Once solved, who solved the square, for the board's tint of each
     // player's squares.
     const own = c.by ?? '';
-    if (el.dataset.own !== own) {
+    if (sq.own !== own) {
+      sq.own = own;
       el.dataset.own = own;
       tint(el, own);
     }
-    el.classList.toggle('sel', isCur);
-    el.classList.toggle('word', inWord.has(key) && !isCur);
-    el.classList.toggle('linked', linked.has(key));
-    el.classList.toggle('wrong', c.chk === 'wrong');
-    el.classList.toggle('right', c.chk === 'right');
-    el.classList.toggle('revealed', c.o === 'revealed');
+    const was = sq.look ?? 0;
+    if (was === look) continue;
+    sq.look = look;
+    LOOKS.forEach((name, i) => { if ((was ^ look) & (1 << i)) el.classList.toggle(name, !!(look & (1 << i))); });
   }
-  tileEl.style.setProperty('--x', cur.x);
-  tileEl.style.setProperty('--y', cur.y);
+  if (tileEl._at !== cur) {
+    tileEl._at = cur;
+    tileEl.style.setProperty('--x', cur.x);
+    tileEl.style.setProperty('--y', cur.y);
+  }
 
+  // Everything that only writes comes before what measures the page.
   renderFlags();
+  renderPlayers();
+  const scrollTo = renderClues(w);
+  if (prev && !snap.solved && litBoard()) inkArrivals(prev);
   renderHere();
   renderRebus();
   if (followDue) follow(true);
   renderOffscreen();
-  renderClues(w);
-  renderPlayers();
+  for (const li of scrollTo) scrollList(li);
   // In the clue's place, and who paused it when it's someone else.
-  $('paused-title').hidden = phase !== 'paused';
-  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused';
-  $('timer').title = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
-  $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
+  setHidden($('paused-title'), phase !== 'paused');
+  setText($('paused-title'), snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused');
+  const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
+  if ($('timer').title !== does) $('timer').title = does;
+  setText($('rebus-key'), rebus !== null ? 'Enter' : 'Rebus');
   tickClock();
 }
+
+// A square's classes, by their bit in its look.
+const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
+// Writing even the same text or attribute again costs a layout.
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const setHidden = (el, yes) => { if (el.hidden !== yes) el.hidden = yes; };
 
 // The tab says where the room is at, so it can be watched from another tab:
 // a head count while friends gather, then whether the solve is paused or done.
@@ -1324,15 +1365,19 @@ function renderTitle(phase) {
   if (document.title !== title) document.title = title;
 }
 
+// Returns the clues to bring into view.
 function renderClues(w) {
   const crossDir = cur.dir === 'across' ? 'down' : 'across';
   const cross = wordOf(cur.x, cur.y, crossDir);
   for (const word of P.words) {
-    const done = word.cells.every(([x, y]) => cells[y][x].v);
-    for (const li of clueEls.get(word.i)) {
-      li.classList.toggle('active', word === w);
-      li.classList.toggle('cross', word === cross);
-      li.classList.toggle('done', done);
+    const look = (word === w ? 1 : 0) | (word === cross ? 2 : 0) | (word.cells.every(([x, y]) => cells[y][x].v) ? 4 : 0);
+    const lis = clueEls.get(word.i);
+    if ((lis.look ?? 0) === look) continue;
+    lis.look = look;
+    for (const li of lis) {
+      li.classList.toggle('active', !!(look & 1));
+      li.classList.toggle('cross', !!(look & 2));
+      li.classList.toggle('done', !!(look & 4));
     }
   }
   if (w) {
@@ -1356,10 +1401,10 @@ function renderClues(w) {
     // What a screen reader says for the entry input: no clue while they're hidden.
     const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
     const here = cells[cur.y][cur.x]?.v || 'empty';
-    $('entry').setAttribute('aria-label', litBoard() ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer');
-    scrollList(clueEls.get(w.i)[0]);
-    if (cross) scrollList(clueEls.get(cross.i)[0]);
+    const label = litBoard() ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
+    if ($('entry').getAttribute('aria-label') !== label) $('entry').setAttribute('aria-label', label);
   }
+  return [w, cross].filter(Boolean).map((x) => clueEls.get(x.i)[0]);
 }
 
 // Steps the clue bar's type down until the clue fits in its two lines; 3
@@ -1567,8 +1612,18 @@ function noteVoice() {
 // toggled in place rather than redrawn.
 // Mute buttons show the microphone as it is (slashed while muted) and say what
 // a press does; to a screen reader each is one Mute toggle, pressed while muted.
+let voiceDrawn = null;
 function renderVoice() {
   const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
+  // Every snapshot comes through here, and most leave the controls as they were.
+  const key = [on, muted, listen, voice.available, voice.joining].join();
+  if (key === voiceDrawn) {
+    if (snap) renderPlayers();
+    if (snap && !snap.started) renderSeats();
+    if (on) renderSpeaking();
+    return;
+  }
+  voiceDrawn = key;
   // Without a TURN key (or local development) there's no voice to offer.
   // Someone already in voice keeps its controls, so they can still leave.
   $('voice-bar').hidden = !voice.available && !on;
@@ -1758,7 +1813,7 @@ function renderHere(again = false) {
 // goes above it where there's no room below.
 function renderRebus() {
   const box = $('rebus-box');
-  box.hidden = rebus === null;
+  setHidden(box, rebus === null);
   if (rebus === null) return;
   box.firstChild.textContent = rebus;
   box.style.setProperty('--x', cur.x);
