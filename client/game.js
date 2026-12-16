@@ -6,10 +6,12 @@ import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import { applyOp, createEdits } from './edits.mjs';
+import { clearGlows, glow } from './glow.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
 import * as nav from './nav.mjs';
 import { createPause } from './pause.mjs';
+import { parseRefs } from './refs.mjs';
 import { createVoice } from './voice.mjs';
 
 // What goes over the socket (core/protocol.mjs). This file isn't
@@ -33,9 +35,11 @@ let B = null;                 // P indexed for moving around (nav.mjs)
 let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
 let numAt = null;             // numAt[y][x] -> clue number or ''
 let cellEls = [];             // cellEls[y][x] -> { el, n, v }
+let refs = new Map();         // "14 across" -> word index, for clues named in chat
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
 let flagEls = new Map();      // player -> badge riding on their cursor
 let wordEls = new Map();      // player -> outline around the word they're in
+let hereEls = new Map();      // player -> badges by the clue they're on, in the main list and the sheet
 let tileEl = null;            // the player's own square: the yellow tile
 let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
@@ -66,14 +70,18 @@ const settings = {
   theme: store.get('theme', 'system'),
 };
 
-const lobby = createLobby($('stage'));
-const pause = createPause({ board: $('board'), scroller: $('board-scroll'), onResume: () => { sendAction({ t: 'resume' }); focusEntry(); } });
+const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
+const pause = createPause({
+  board: $('board'), scroller: $('board-scroll'),
+  onResume: () => { sendAction({ t: 'resume' }); focusEntry(); },
+  onPress: (x, y) => poke({ x, y }),
+});
 
 const voice = createVoice({
   send: (msg) => send(msg),
   onChange: () => renderVoice(),
   askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?'),
-  notice: (text) => toast(text),
+  notice: (text) => notify(text),
 });
 
 // ---------- boot ----------
@@ -127,6 +135,7 @@ function index() {
   for (const w of P.words) {
     const [x0, y0] = w.cells[0];
     numAt[y0][x0] = w.num;
+    refs.set(`${w.num} ${w.dir}`, w.i);
   }
   cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
 }
@@ -281,7 +290,7 @@ function wireUi() {
     cancelAnimationFrame(edgeFrame);
     edgeFrame = requestAnimationFrame(() => { renderOffscreen(); renderRebus(); });
   }, { passive: true });
-  // A new size (a turned phone, a resized window, a banner) can leave the
+  // A new size (a turned phone, a resized window, the results) can leave the
   // word out of view, but doesn't take the player from where they've looked.
   new ResizeObserver(() => { if (!browsing) follow(false); renderOffscreen(); }).observe(scroller);
   layer.addEventListener('click', (e) => {
@@ -347,7 +356,9 @@ function wireUi() {
   for (const b of document.querySelectorAll('.menu [data-act]')) {
     b.addEventListener('click', async () => {
       b.closest('.menu').hidden = true;
-      if (b.dataset.confirm && !(await confirmBox(b.dataset.confirm))) return;
+      if (b.dataset.act === 'check' && canEdit() && !checkable(b.dataset.scope)) return notify('There’s nothing to check.');
+      const { confirm, confirmMore, confirmYes } = b.dataset;
+      if (confirm && !(await confirmBox(confirm, { more: confirmMore, yes: confirmYes, danger: b.classList.contains('danger') }))) return;
       menuAction(b.dataset.act, b.dataset.scope);
     });
   }
@@ -387,7 +398,21 @@ function wireUi() {
   // sheets
   $('clues-btn').addEventListener('click', () => openSheet('clue-sheet'));
   $('invite-btn').addEventListener('click', invite);
-  $('chat-btn').addEventListener('click', () => openSheet('chat-sheet'));
+  $('chat-btn').addEventListener('click', () => {
+    if (chatDocked() && !$('chat-sheet').hidden) closeChat();
+    else openSheet('chat-sheet');
+  });
+  sideChat.addEventListener('change', placeChat);
+  // A clue named in a message goes there.
+  $('chat-log').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-word]');
+    if (!b || !snap?.started || snap.paused) return;
+    closeSheets();
+    // Under the board the results stand over the clue, and they've come for it.
+    if (!beside.matches && !$('results').hidden) closeDone();
+    selectWord(Number(b.dataset.word));
+    focusEntry();
+  });
 
   // voice: the toolbar button is there only in voice, as the mute button
   $('voice-btn').addEventListener('click', () => {
@@ -404,8 +429,8 @@ function wireUi() {
     const b = e.target.closest('[data-mute-peer]');
     if (b) voice.toggleMuteFor(b.dataset.mutePeer);
   });
-  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
-  $('scrim').addEventListener('click', () => { if (!$('done-modal').hidden && !beside.matches) closeDone(); else closeSheets(); });
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? closeChat() : closeSheets()));
+  $('scrim').addEventListener('click', closeSheets);
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('chat-input').value.trim();
@@ -414,13 +439,13 @@ function wireUi() {
   });
 
   $('done-close').addEventListener('click', closeDone);
-  for (const id of ['done-replay', 'done-again']) {
-    $(id).addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
-  }
-  // A window that gains or loses the room beside the board takes the results with it.
-  beside.addEventListener('change', () => { if (!$('done-modal').hidden && snap?.solved) showDone(snap.solved, { again: true }); });
-  // The clue was fitted in the device's font if the page's own came late.
-  document.fonts?.ready.then(fitClue);
+  $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
+  // The clue was fitted, and partners' badges placed by theirs, in the
+  // device's font if the page's own came late.
+  document.fonts?.ready.then(() => { fitClue(); renderHere(true); });
+  // Clues that wrap anew, or a list that comes into view, move the badges.
+  const lists = new ResizeObserver(() => renderHere(true));
+  for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
 
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
@@ -452,32 +477,72 @@ function menuAction(act, scope) {
   }
 }
 
+// Room beside the board for the clues, or the results.
+const beside = matchMedia('(min-width: 900px) and (min-height: 501px)');
+// There, chat opens under the clues, part of the page: nothing dims and the
+// grid still takes the keys. Elsewhere, and in the lobby, it's a sheet over
+// the page, as the phone's clues are; on a tablet too, where the keys have
+// that room.
+const sideChat = matchMedia('(min-width: 900px) and (min-height: 501px) and (pointer: fine)');
+const chatDocked = () => $('chat-sheet').classList.contains('docked');
+
 function openSheet(id) {
   closeSheets();
   $(id).hidden = false;
-  $('scrim').hidden = false;
   if (id === 'chat-sheet') {
     // The messages are right there now.
-    if ($('toast').hasAttribute('data-chat')) hideToast();
+    if (notice?.chat) hideNotice();
     unread = 0;
     updateUnread();
+    placeChat();
     const log = $('chat-log');
     log.scrollTop = log.scrollHeight;
     if (!matchMedia('(pointer: coarse)').matches) $('chat-input').focus();
   } else {
     clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' });
   }
+  $('scrim').hidden = !modalOpen();
 }
 
+// Puts the chat where it belongs for the window and what's on, open or not.
+// Moving it keeps what was being typed, and the cursor in it.
+function placeChat() {
+  const sheet = $('chat-sheet'), dock = sideChat.matches && !!snap?.started;
+  if (dock !== chatDocked()) {
+    const typing = document.activeElement === $('chat-input');
+    sheet.classList.toggle('docked', dock);
+    if (dock) $('kbd').before(sheet);
+    else $('scrim').before(sheet);
+    if (typing) $('chat-input').focus({ preventScroll: true });
+    $('chat-log').scrollTop = $('chat-log').scrollHeight;
+    $('scrim').hidden = !modalOpen();
+  }
+  const open = dock && !sheet.hidden;
+  document.body.toggleAttribute('data-chat', open);
+  // Opening under the lists, it takes their lower part.
+  const li = open && clueEls.get(curWord()?.i)?.[0];
+  if (li) scrollList(li);
+  if (dock) $('chat-btn').setAttribute('aria-expanded', String(open));
+  else $('chat-btn').removeAttribute('aria-expanded');
+}
+
+// Those over the page: chat under the clues stays until it's closed itself.
 function closeSheets() {
   $('clue-sheet').hidden = true;
-  $('chat-sheet').hidden = true;
+  if (!chatDocked()) $('chat-sheet').hidden = true;
   if (!modalOpen()) $('scrim').hidden = true;
 }
 
-// The results beside the board aren't in the way of anything.
+function closeChat() {
+  $('chat-sheet').hidden = true;
+  placeChat();
+  closeSheets();
+  focusEntry();
+}
+
+// Whether something over the page has the keys.
 function modalOpen() {
-  return [...document.querySelectorAll('.modal:not(.beside), .sheet')].some((m) => !m.hidden);
+  return [...document.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
 }
 
 function closeMenus() {
@@ -491,9 +556,10 @@ function closeMenus() {
 }
 
 // Esc closes what's on top: an open menu, then a dialog that can be
-// cancelled, then a sheet. Only with nothing open does it reach the grid,
-// where it starts or ends a rebus. The name dialog handles its own Esc, and
-// the error dialogs have nothing to go back to.
+// cancelled, then a sheet, then the results. In the chat under the clues it
+// goes back to the grid and leaves the chat open. Only with nothing open does
+// it reach the grid, where it starts or ends a rebus. The name dialog handles
+// its own Esc, and the error dialogs have nothing to go back to.
 function onEscape(e) {
   if (e.key !== 'Escape' || e.isComposing) return;
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
@@ -501,8 +567,9 @@ function onEscape(e) {
   if (!$('name-modal').hidden || !$('error-modal').hidden || !$('replaced-modal').hidden) return;
   if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
   if (!$('voice-modal').hidden) return stop(), $('voice-cancel').click();
-  if (!$('chat-sheet').hidden || !$('clue-sheet').hidden) return stop(), closeSheets(), focusEntry();
-  if (!$('done-modal').hidden) return stop(), closeDone();
+  if (modalOpen()) return stop(), closeSheets(), focusEntry();
+  if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusEntry();
+  if (!$('results').hidden) return stop(), closeDone();
 }
 
 // ---------- keyboard ----------
@@ -656,10 +723,20 @@ function commitRebus(move) {
 
 function setEntries(list) {
   const op = edits.add(list);
+  const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
   applyOp(cells, op, myColor);
   unsent.push(op);
   queueFlush();
   render();
+  washWords(filled);
+}
+
+// Whether a check would look at anything: a letter typed in what it covers.
+function checkable(scope) {
+  const typed = (c) => !!c?.v && !c.o;
+  if (scope === 'puzzle') return cells.some((row) => row.some(typed));
+  const over = (scope === 'word' && curWord()?.cells) || [[cur.x, cur.y]];
+  return over.some(([x, y]) => typed(cells[y][x]));
 }
 
 // ---------- networking ----------
@@ -672,7 +749,8 @@ function connect() {
     retryMs = 1000;
     unsent = []; // every edit still waiting is sent below
     cursorDue = false;
-    $('banner').hidden = true;
+    offline = false;
+    drawNotice();
     send({ t: 'cursor', ...cur });
     for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells });
     voice.reconnected();
@@ -706,7 +784,8 @@ function connect() {
       };
       return;
     }
-    $('banner').hidden = false;
+    offline = true;
+    drawNotice();
     setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 10_000);
   };
@@ -747,8 +826,27 @@ function send(msg) {
 /** @param {ClientMessage} msg */
 function sendAction(msg) {
   if (send(msg)) return true;
-  toast('Reconnecting… try that again in a moment.');
+  notify('Reconnecting… try that again in a moment.');
   return false;
+}
+
+// A square pressed while there's nothing else to do (core/room.mjs, poke). It
+// shows here at once, and the others hear of it. At most one each 250 ms, a
+// little over what the room takes, so what shows here shows there too.
+let pokedAt = -Infinity;
+function poke(at) {
+  const now = performance.now();
+  if (now - pokedAt < 250) return;
+  pokedAt = now;
+  send({ t: 'poke', ...at });
+  ripple(at, myColor);
+}
+
+// A press, theirs or someone else's. One that comes as the wait ends finds
+// nothing to run over.
+function ripple(at, color) {
+  if (!snap?.started) lobby.hop(at.peer, at.i, color);
+  else if (snap.paused) pause.ripple(at.x, at.y, color);
 }
 
 /** @param {ServerMessage} msg */
@@ -791,6 +889,7 @@ function onMessage(msg) {
       if (!p || !P) break;
       p.cursor = { x: msg.x, y: msg.y, dir: msg.dir };
       renderFlags();
+      renderHere();
       renderOffscreen();
       break;
     }
@@ -802,6 +901,7 @@ function onMessage(msg) {
       break;
     case 'chatHistory':
       $('chat-log').replaceChildren();
+      chatRows = [];
       for (const m of msg.messages) addChat(m, false);
       break;
     case 'chat':
@@ -809,16 +909,19 @@ function onMessage(msg) {
       break;
     case 'chatRejected':
       if (!$('chat-input').value) $('chat-input').value = msg.text;
-      toast('Not sent: wait a moment between messages.');
+      notify('Not sent: wait a moment between messages.');
       break;
     case 'event':
-      if (msg.kind === 'notQuite') toast('The grid is full, but something isn’t right yet.');
-      if (msg.kind === 'start' && !startedHere) toast(`${msg.by} started the puzzle.`);
-      if (msg.kind === 'rename') toast(`${msg.from} is now ${msg.to}.`);
-      if (msg.kind === 'voice') toast(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`);
-      // The pause screen says who paused, so only the rest get a toast.
-      if (msg.kind === 'resume' && !msg.you) toast(`${msg.by} resumed the puzzle.`);
-      if ((msg.kind === 'check' || msg.kind === 'reveal') && !msg.you) toast(`${msg.by} ${msg.kind}ed ${scopeName(msg)}.`);
+      if (msg.kind === 'notQuite') nearMiss(msg);
+      if (msg.kind === 'start' && !startedHere) notify(`${msg.by} started the puzzle.`, { color: colorOf(msg.by) });
+      if (msg.kind === 'rename') notify(`${msg.from} is now ${msg.to}.`, { color: colorOf(msg.from) ?? colorOf(msg.to) });
+      if (msg.kind === 'voice') notify(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`, { color: colorOf(msg.name) });
+      // The pause screen says who paused, so only the rest get a notice.
+      if (msg.kind === 'resume' && !msg.you) notify(`${msg.by} resumed the puzzle.`, { color: colorOf(msg.by) });
+      if ((msg.kind === 'check' || msg.kind === 'reveal') && !msg.you) notify(`${msg.by} ${msg.kind}ed ${scopeName(msg)}.`, { color: colorOf(msg.by) });
+      break;
+    case 'poke':
+      ripple(msg, msg.color);
       break;
     case 'error':
       showError(msg.message);
@@ -828,6 +931,13 @@ function onMessage(msg) {
       break;
     default:
   }
+}
+
+// A player's color, for the dot by a notice about them. Events say only a
+// name, so none if two here share it.
+function colorOf(name) {
+  const named = (snap?.players ?? []).filter((p) => p.name === name);
+  return named.length === 1 ? named[0].color : null;
 }
 
 // What a check or reveal covered, as the others hear it: "a square", "24D",
@@ -852,29 +962,68 @@ function flash(el, cls, ms) {
   el[`_${cls}`] = setTimeout(() => el.classList.remove(cls), ms);
 }
 
-// Another player's letters land in their color, and a word they finish
-// washes with it. This browser's own typing stays still.
+// Another player's letters land in their color. This browser's own typing
+// stays still.
 function inkArrivals(prev) {
   if (!prev || calm.matches) return;
-  const done = new Map();
+  const filled = [];
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const a = prev[y][x], b = cells[y][x];
     if (!b?.v || a?.v === b.v || !b.by || b.by === myColor || b.o === 'revealed') continue;
     const el = cellEls[y][x].el;
     paint(el, b.by);
     flash(el, 'inked', 800);
-    for (const dir of ['across', 'down']) {
-      const i = wordAt[dir][y][x];
-      const w = i >= 0 ? P.words[i] : null;
-      if (w && w.cells.every(([u, v]) => cells[v][u]?.v) && !w.cells.every(([u, v]) => prev[v][u]?.v)) done.set(w, b.by);
-    }
+    if (!a?.v) filled.push([x, y]);
   }
-  for (const [w, color] of done) w.cells.forEach(([x, y], i) => {
-    const el = cellEls[y][x].el;
-    paint(el, color);
-    el.style.setProperty('--i', i);
-    flash(el, 'swept', 900 + i * 45);
+  washWords(filled);
+}
+
+// Whether the board may light up: never while its letters are hidden.
+const litBoard = () => !!snap?.started && !snap.paused;
+
+// A word that just filled up, by anyone's letter, washes square by square,
+// each in the color of whoever typed it, and gray where nobody did. It says
+// the word is full, not that it's right. filled: the squares that were empty.
+function washWords(filled) {
+  if (!filled.length || calm.matches || !litBoard()) return;
+  const full = new Set();
+  for (const [x, y] of filled) for (const dir of ['across', 'down']) {
+    const w = wordOf(x, y, dir);
+    if (w?.cells.every(([u, v]) => cells[v][u]?.v)) full.add(w);
+  }
+  for (const w of full) w.cells.forEach(([x, y], i) => {
+    const c = cells[y][x], by = c.o ? null : c.by;
+    glow(cellEls[y][x].el, by, { delay: i * 45, peak: by && by !== myColor ? 0.5 : 0.36 });
   });
+}
+
+// A word someone named in the chat glows once, in their color, on everyone's
+// board: talking about a clue points at it. Without motion, all at once.
+function glowWord(i, color) {
+  if (!litBoard()) return;
+  P.words[i].cells.forEach(([x, y], n) => glow(cellEls[y][x].el, color, { delay: calm.matches ? 0 : n * 45, peak: 0.6, ms: 900 }));
+}
+
+// The grid is full, but not right. The wave that ends a solve sets out from
+// the last square filled, dies within three or so, and the board shakes its
+// head. It starts from the square just typed and looks the same whatever is
+// wrong, so it gives nothing away. A room on an older version doesn't say
+// which square, and gets just the shake.
+function nearMiss({ last, color }) {
+  notify('The grid is full, but something isn’t right yet.', { color, ms: 5000 });
+  if (calm.matches || !litBoard()) return;
+  if (last) {
+    cellEls.forEach((row, y) => row.forEach(({ el }, x) => {
+      const d = Math.hypot(x - last[0], y - last[1]);
+      if (d >= 3.6 || !cells[y][x]) return;
+      // The last letter itself may still be on its way here.
+      glow(el, d ? cells[y][x].by : color, { delay: d * 85, peak: 0.75 * (1 - d / 5), ms: 520 });
+    }));
+  }
+  $('board').closest('.board-wrap').animate(
+    [0, -5, 5, -5, 5, 0].map((x) => ({ translate: `${x}px` })),
+    { duration: 420, delay: last ? 560 : 0, easing: 'ease-in-out' },
+  );
 }
 
 // Pausing turns the board face down and resuming turns it up, from the square
@@ -882,6 +1031,7 @@ function inkArrivals(prev) {
 function turnBoard(down, by, still) {
   const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
   const els = cellEls.map((row) => row.map((c) => c.el));
+  clearGlows();
   if (down) pause.down(els, at, still);
   else pause.up(els, at);
 }
@@ -891,8 +1041,11 @@ function turnBoard(down, by, still) {
 // reaches the far corner.
 function solveWave(s) {
   doneShownFor = s.at;
+  clearGlows();
   const board = $('board');
   board.classList.remove('dealing', 'turning-up');
+  // Under the board the clue and the keys go now, not for the clue lists first.
+  if (!beside.matches) document.body.toggleAttribute('data-results', true);
   const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
   let far = 0;
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
@@ -1053,9 +1206,13 @@ function render() {
   if (!P || !cells) return;
   // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
   const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
-  document.body.dataset.phase = phase;
+  if (document.body.dataset.phase !== phase) {
+    document.body.dataset.phase = phase;
+    placeChat();
+    chatRows.forEach(drawSay);
+  }
   // The solve says it all: a notice still up goes.
-  if (snap?.solved && !document.body.hasAttribute('data-solved')) hideToast();
+  if (snap?.solved && !document.body.hasAttribute('data-solved')) hideNotice();
   document.body.toggleAttribute('data-solved', !!snap?.solved);
   // Once solved, the player's own word and clue take their color.
   if (snap?.solved && myColor) paint(document.body, myColor, 'me');
@@ -1095,6 +1252,7 @@ function render() {
   tileEl.style.setProperty('--y', cur.y);
 
   renderFlags();
+  renderHere();
   renderRebus();
   if (followDue) follow(true);
   renderOffscreen();
@@ -1149,10 +1307,10 @@ function renderClues(w) {
       $('cluebar').replaceChildren(clue);
       fitClue();
     }
-    // What a screen reader says for the entry input.
+    // What a screen reader says for the entry input: no clue while they're hidden.
     const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
     const here = cells[cur.y][cur.x]?.v || 'empty';
-    $('entry').setAttribute('aria-label', `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.`);
+    $('entry').setAttribute('aria-label', litBoard() ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer');
     scrollList(clueEls.get(w.i)[0]);
     if (cross) scrollList(clueEls.get(cross.i)[0]);
   }
@@ -1172,7 +1330,7 @@ function fitClue() {
 function scrollList(li) {
   const list = li.parentElement;
   if (!list.offsetParent) return;
-  const top = li.offsetTop - list.offsetTop;
+  const top = li.offsetTop;
   // The lists fade out at their ends (style.css), so a clue under a fade isn't in view.
   const fadeTop = 10, fadeBottom = 44;
   if (top < list.scrollTop + fadeTop || top + li.offsetHeight > list.scrollTop + list.clientHeight - fadeBottom) {
@@ -1308,7 +1466,7 @@ function joinVoice() {
   $('scrim').hidden = false;
   const done = () => {
     $('voice-modal').hidden = true;
-    if ($('chat-sheet').hidden) $('scrim').hidden = true;
+    $('scrim').hidden = !modalOpen();
     $('voice-ok').onclick = $('voice-cancel').onclick = null;
   };
   $('voice-ok').onclick = () => { store.set('voiceIntro', true); done(); voice.join(); };
@@ -1469,6 +1627,74 @@ function riding(els, id, className) {
   return el;
 }
 
+// Partners' initials by the clues they're on, in the main lists and the
+// phone's sheet, and by the clue over the board when it's the player's own.
+// Like the flags they're kept, and slide when someone moves. Nothing scrolls
+// for them. Past three on a clue the third counts the rest, and over the
+// board, where the clue needs the width, past two the second. None while the
+// clues are hidden: where someone is would say something about the grid.
+// again: the clues have moved under them.
+const HERE_MAX = 3, WITH_MAX = 2;
+function renderHere(again = false) {
+  const on = new Map();      // word -> partners on it
+  if (snap?.started && !snap.paused) for (const p of snap.players ?? []) {
+    const w = !p.you && p.cursor && wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
+    if (w) on.set(w, [...(on.get(w) ?? []), p]);
+  }
+  const live = new Set();
+  for (const [w, people] of on) people.forEach((p, k) => {
+    // One for each list, so someone who turns a corner leaves one and joins the other.
+    const id = `${p.color} ${p.name} ${w.dir}`;
+    live.add(id);
+    let here = hereEls.get(id);
+    if (!here) {
+      here = { key: '', els: clueEls.get(w.i).map((li) => {
+        const el = document.createElement('span');
+        el.className = 'here';
+        el.setAttribute('aria-hidden', 'true');
+        li.parentElement.append(el);
+        return el;
+      }) };
+      hereEls.set(id, here);
+    }
+    const rest = people.length > HERE_MAX && k === HERE_MAX - 1 ? people.length - k : 0;
+    const key = [w.i, k, rest, k < HERE_MAX, initials(p.name)].join();
+    if (key === here.key && !again) return;
+    const first = !here.key;
+    here.key = key;
+    here.els.forEach((el, n) => {
+      paint(el, p.color);
+      el.textContent = rest ? `+${rest}` : initials(p.name);
+      el.classList.toggle('rest', !!rest);
+      el.hidden = k >= HERE_MAX;
+      el.style.transition = again || first ? 'none' : '';
+      el.style.translate = `${-9 * k}px ${clueEls.get(w.i)[n].offsetTop}px`;
+    });
+  });
+  for (const [id, here] of hereEls) {
+    if (live.has(id)) continue;
+    for (const el of here.els) el.remove();
+    hereEls.delete(id);
+  }
+
+  // The clue over the board keeps room for them while there's anyone to show,
+  // so it doesn't wrap anew when someone joins the player's word.
+  const card = $('clue-with'), mine = on.get(curWord()) ?? [];
+  const others = snap?.started ? snap.players.filter((p) => !p.you).length : 0;
+  card.style.setProperty('--room', Math.min(others, WITH_MAX));
+  const key = JSON.stringify(mine.map((p) => [p.name, p.color]));
+  if (card.dataset.key === key) return;
+  card.dataset.key = key;
+  card.replaceChildren(...mine.slice(0, WITH_MAX).map((p, k) => {
+    const rest = mine.length > WITH_MAX && k === WITH_MAX - 1 ? mine.length - k : 0;
+    const el = document.createElement('span');
+    el.className = `dot${rest ? ' rest' : ''}`;
+    paint(el, p.color);
+    el.textContent = rest ? `+${rest}` : initials(p.name);
+    return el;
+  }));
+}
+
 // The box grows away from the nearer edge of the grid's view, and its hint
 // goes above it where there's no room below.
 function renderRebus() {
@@ -1529,24 +1755,52 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- chat ----------
 
+let chatRows = [];            // { m, say } for each message shown: the element its text is in
+
+// live: said just now. What was said before this page came in is only listed.
 function addChat(m, live) {
   const div = document.createElement('div');
   div.className = 'm';
   const b = document.createElement('b');
   paint(b, m.color || 'inherit');
   b.textContent = m.name;
+  const say = document.createElement('span');
   const t = document.createElement('time');
   t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  div.append(b, document.createTextNode(m.text), t);
+  div.append(b, say, t);
+  const named = drawSay({ m, say });
+  chatRows.push({ m, say });
   const log = $('chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   log.append(div);
   if (atBottom) log.scrollTop = log.scrollHeight;
-  if (live && $('chat-sheet').hidden) {
+  if (!live) return;
+  // A message naming half the puzzle doesn't light half the board.
+  for (const i of [...named].slice(0, 4)) glowWord(i, m.color);
+  if ($('chat-sheet').hidden) {
     unread++;
     updateUnread();
-    toast(`${m.name}: ${m.text}`, { chat: true });
-  }
+    notify(`${m.name}: ${m.text}`, { color: m.color, chat: true });
+  } else if (m.name !== myName || m.color !== myColor) $('announce').textContent = `${m.name}: ${m.text}`;
+}
+
+// A message's text, with the clues it names as buttons. Those are only words
+// while the clues are hidden: that the puzzle has a 14A is for later. Returns
+// the words named.
+function drawSay({ m, say }) {
+  const parts = litBoard() ? parseRefs(m.text, (num, dir) => refs.get(`${num} ${dir}`)) : [m.text];
+  const named = new Set();
+  say.replaceChildren(...parts.map((part) => {
+    if (typeof part === 'string') return document.createTextNode(part);
+    named.add(part.word);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ref';
+    b.dataset.word = part.word;
+    b.textContent = part.text;
+    return b;
+  }));
+  return named;
 }
 
 // A dot on the chat button; the count is for screen readers.
@@ -1557,21 +1811,41 @@ function updateUnread() {
 
 // ---------- dialogs ----------
 
-let toastTimer = null;
-function toast(text, { chat = false } = {}) {
-  const el = $('toast');
-  el.textContent = text;
-  el.hidden = false;
-  el.toggleAttribute('data-chat', chat);
+// What just happened, over the top bar for a few seconds, with a dot in the
+// color of the player it's about. It's one at a time: a new one takes the
+// last one's place. While the connection is down, that stands there instead
+// whenever there's nothing newer to say.
+let notice = null;            // { text, color, chat } while one is up
+let noticeTimer = 0;
+let offline = false;
+function notify(text, { color = null, chat = false, ms = 3500 } = {}) {
+  notice = { text, color, chat };
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(hideNotice, ms);
   $('announce').textContent = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 3500);
+  drawNotice();
 }
 
-function hideToast() {
-  clearTimeout(toastTimer);
-  $('toast').hidden = true;
-  $('announce').textContent = '';
+function hideNotice() {
+  clearTimeout(noticeTimer);
+  notice = null;
+  drawNotice();
+}
+
+function drawNotice() {
+  const el = $('notice'), n = notice ?? (offline ? { text: 'Reconnecting…' } : null);
+  // On its way out it keeps its words (style.css).
+  el.hidden = !n;
+  if (!n) {
+    $('announce').textContent = '';
+    return;
+  }
+  el.classList.toggle('stay', !notice);
+  el.toggleAttribute('data-chat', !!n.chat);
+  el.toggleAttribute('data-who', !!n.color);
+  if (n.color) paint(el, n.color);
+  el.firstElementChild.textContent = n.text;
+  if (!notice) $('announce').textContent = n.text;
 }
 
 // Asks for a name before joining, or, given the current one, offers to change
@@ -1620,14 +1894,20 @@ async function changeName() {
   send({ t: 'name', name });
 }
 
-function confirmBox(text) {
+// more: what it would do, under the question. yes: the button's label, if not
+// Yes. danger: there's no going back.
+function confirmBox(text, { more = '', yes = 'Yes', danger = false } = {}) {
   return new Promise((resolve) => {
     $('confirm-text').textContent = text;
+    $('confirm-more').textContent = more;
+    $('confirm-more').hidden = !more;
+    $('confirm-yes').textContent = yes;
+    $('confirm-yes').classList.toggle('danger', danger);
     $('confirm-modal').hidden = false;
     $('scrim').hidden = false;
     const done = (v) => {
       $('confirm-modal').hidden = true;
-      if ($('chat-sheet').hidden && $('clue-sheet').hidden) $('scrim').hidden = true;
+      $('scrim').hidden = !modalOpen();
       $('confirm-yes').onclick = $('confirm-no').onclick = null;
       resolve(v);
     };
@@ -1636,79 +1916,45 @@ function confirmBox(text) {
   });
 }
 
-// The results of a solve: the grid fills in again square by square, as it
+// The results of a solve: the board fills in again square by square, as it
 // was solved and in its solver's color, while the clock runs up to the time
 // and each player's bar grows. Then the score counts up, and any badges are
 // stamped onto their players' rows one by one, each lighting its squares on
-// the grid. Played once by itself; the clock opens the results again,
-// finished, and pressing the little grid plays them again.
-// With room beside the board, the results stand where the clues were, and the
-// board itself is the grid that replays.
-const beside = matchMedia('(min-width: 900px) and (min-height: 501px)');
+// the board. Played once by itself, and again by Replay; the clock opens the
+// results again, finished. They stand where the clues were, or on a phone
+// where the clue and the keys were, and the board doesn't move for them.
 let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
   saved = saveRoom(roomId, { doneShown: s.at });
-  $('done-title').textContent = s.revealedSquares ? 'Finished' : 'Solved';
-  $('done-puzzle').textContent = [P.title, P.author].filter(Boolean).join(' · ');
+  const title = s.revealedSquares ? 'Finished' : 'Solved';
+  $('done-title').textContent = title;
   // The constructor's note: the room sends it only once the puzzle is solved.
   $('done-note').hidden = !snap?.explanation;
   $('done-note-text').textContent = snap?.explanation ?? '';
   result?.finish();
-  const modal = $('done-modal'), side = beside.matches;
-  modal.classList.toggle('beside', side);
-  modal.setAttribute('role', side ? 'region' : 'dialog');
-  (side ? document.querySelector('.main') : document.body).append(modal);
-  document.body.toggleAttribute('data-results', side);
-  result = buildResult(s, side);
-  modal.hidden = false;
-  $('done-close').textContent = side ? 'Clues' : 'Close';
-  if (!modalOpen()) $('scrim').hidden = true;
-  if (side) focusEntry();
-  else {
-    $('scrim').hidden = false;
-    $('done-close').focus({ preventScroll: true });
-  }
-  $('done-replay').disabled = $('done-again').disabled = calm.matches;
+  result = buildResult(s);
+  $('results').hidden = false;
+  $('results').scrollTop = 0;
+  document.body.toggleAttribute('data-results', true);
+  $('announce').textContent = `${title} in ${fmtTime(s.seconds)}`;
+  if (!modalOpen()) focusEntry();
+  $('done-again').disabled = calm.matches;
   if (again || calm.matches) result.finish();
   else result.play();
 }
 
-function buildResult(s, side) {
-  // The grid that replays: the board, or the little one in the dialog.
+function buildResult(s) {
   // Squares come from the snapshot: once solved, each says who solved it (by)
-  // and when (t).
-  const grid = $(side ? 'board' : 'done-grid');
-  if (!side) {
-    grid.style.setProperty('--w', P.w);
-    grid.style.setProperty('--h', P.h);
-    grid.classList.toggle('tall', P.h > P.w);
-  }
+  // and when (t), and by their place in players (p); one nobody solved has
+  // none.
+  const board = $('board');
   const squares = [];
-  const minis = [];
-  // Each square says who solved it by their place in players (p); a square
-  // nobody solved has none.
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-    const c = cells[y][x];
-    if (side) {
-      const { el } = cellEls[y][x];
-      if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
-      else el.classList.add('lit'); // there from the start
-      minis.push(el);
-      continue;
-    }
-    const el = document.createElement('i');
-    if (!c) el.className = P.styles[`${x},${y}`]?.void ? 'void' : 'b';
-    else if (c.o === 'pre') el.className = 'g';
-    else {
-      if (c.by) paint(el, c.by);
-      else el.className = 'r';
-      if (s.last?.[0] === x && s.last?.[1] === y) el.classList.add('last');
-      squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
-    }
-    minis.push(el);
+    const c = cells[y][x], { el } = cellEls[y][x];
+    if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
+    else el.classList.add('lit'); // there from the start
   }
-  if (!side) grid.replaceChildren(...minis);
   squares.sort((a, b) => a.t - b.t);
 
   // A row for each player's squares, then any a reveal filled. They add up
@@ -1727,16 +1973,16 @@ function buildResult(s, side) {
   let zone = null, spotted = null;
   const spot = (r) => {
     spotted = r;
-    for (const el of minis) el.classList.remove('on', 'key');
+    for (const el of board.querySelectorAll('.on, .key')) el.classList.remove('on', 'key');
     zone?.remove();
     zone = null;
-    grid.classList.toggle('spot', !!r);
+    board.classList.toggle('spot', !!r);
     for (const a of awards) {
       a.stamp.classList.toggle('lit', a === r);
       a.stamp.setAttribute('aria-pressed', String(a === r));
     }
     if (!r) return;
-    const at = ([x, y]) => minis[y * P.w + x];
+    const at = ([x, y]) => cellEls[y]?.[x]?.el;
     for (const xy of r.badge.on) at(xy)?.classList.add('on');
     for (const xy of r.badge.key) at(xy)?.classList.add('key');
     if (r.badge.zone) {
@@ -1744,7 +1990,7 @@ function buildResult(s, side) {
       zone = Object.assign(document.createElement('span'), { className: 'zone' });
       paint(zone, r.color);
       Object.assign(zone.style, { left: `${(100 * x) / P.w}%`, top: `${(100 * y) / P.h}%`, width: `${(100 * w) / P.w}%`, height: `${(100 * h) / P.h}%` });
-      grid.append(zone);
+      board.append(zone);
     }
   };
   let timers = [];
@@ -1794,7 +2040,7 @@ function buildResult(s, side) {
     showTime(time, fmtTime(Math.floor(now)));
   };
   // The last square pops as the score starts counting: the solve lands.
-  const lastSquare = s.last && minis[s.last[1] * P.w + s.last[0]];
+  const lastSquare = s.last && cellEls[s.last[1]][s.last[0]].el;
   const land = () => {
     lastSquare?.classList.remove('landed');
     void lastSquare?.offsetWidth;
@@ -1806,13 +2052,13 @@ function buildResult(s, side) {
     score.set(1);
     for (const r of awards) r.show(false);
     spot(null);
-    grid.classList.remove('replaying');
+    board.classList.remove('replaying');
   };
   const play = () => {
     stop();
     spot(null);
     for (const r of awards) r.hide();
-    grid.classList.add('replaying');
+    board.classList.add('replaying');
     score.set(0);
     showAt(0);
     // The solve in about two and a half seconds, longer for a bigger grid;
@@ -1831,8 +2077,8 @@ function buildResult(s, side) {
         score.set(1 - (1 - k) ** 3);
         if (k >= 1) {
           raf = 0;
-          grid.classList.remove('replaying');
-          throwLetters(squares, side ? lastSquare ?? grid : $('done-scorebox'));
+          board.classList.remove('replaying');
+          throwLetters(squares, lastSquare ?? board);
           award();
           return;
         }
@@ -1962,6 +2208,8 @@ function scoreBox(s) {
   // A solve from before scores were kept: just its time.
   box.classList.toggle('bare', !Number.isFinite(s.score));
   const out = $('done-score');
+  // Its room from the start, so the time beside it doesn't move as it counts.
+  out.style.minWidth = `${String(n).length * 0.55}em`;
   return {
     // k: 0 to 1 of the way to the score.
     set(k) {
@@ -1974,15 +2222,14 @@ function scoreBox(s) {
 
 function closeDone() {
   result?.finish();
-  $('done-modal').hidden = true;
+  $('results').hidden = true;
   $('thrown').replaceChildren();
   document.body.removeAttribute('data-results');
-  if (!modalOpen()) $('scrim').hidden = true;
   focusEntry();
 }
 
 // The puzzle throws its own letters, in their solvers' colors, from the
-// middle of an element: the last square, or the score in the dialog.
+// middle of the last square, or of the board.
 function throwLetters(squares, from) {
   if (calm.matches) return;
   const at = from.getBoundingClientRect(), layer = $('thrown');
@@ -2021,7 +2268,7 @@ function plural(n, word) {
 async function invite() {
   try {
     await navigator.clipboard.writeText(inviteUrl);
-    toast('Link copied');
+    notify('Link copied');
   } catch {
     prompt('Copy this link:', inviteUrl);
   }

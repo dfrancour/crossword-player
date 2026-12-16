@@ -18,7 +18,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @import { Puzzle, Square } from './format.mjs'
  * @import { Origin } from './grid.mjs'
  * @import { Badge } from './badges.mjs'
- * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
+ * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Poked, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
  */
 
 /**
@@ -46,6 +46,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @property {number} [lastChatAt]
  * @property {number} [lastVoiceAt]
  * @property {number} [lastTurnAt]
+ * @property {number} [lastPokeAt]
  * @property {(msg: ServerMessage) => void} send
  * @property {() => void} close
  *
@@ -75,6 +76,8 @@ const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh
 const TURN_GAP_MS = 1000;
+const POKE_GAP_MS = 200; // presses while waiting, per connection; client/game.js sends at most one each 250 ms
+const NAME_MAX = 24;
 // A player whose socket went while they were in voice and comes back within
 // this long rejoins without an announcement.
 const VOICE_RESUME_MS = 60_000;
@@ -383,6 +386,7 @@ export class Room {
       case 'voice': return this.setVoice(conn, msg);
       case 'rtc': return this.relay(conn, msg);
       case 'turn': return this.giveTurn(conn);
+      case 'poke': return this.poke(conn, msg);
       case 'delete': return this.remove(conn);
       default:
     }
@@ -408,6 +412,35 @@ export class Room {
     this.lastEdit.set(conn.identity, [conn.session, seq]);
     this.onChange();
     return false;
+  }
+
+  // A press on a square while there's nothing else to do: the others see it
+  // ripple. In the lobby it's a letter of someone's name, and while paused a
+  // square of the board; any other time it's nothing. The room only passes it
+  // on: it changes no state, saves nothing and sends no snapshot. One too soon
+  // after the last is dropped. A black square is as good as any other, as the
+  // board is face down: refusing it would say which they are.
+  /**
+   * @param {Conn} conn
+   * @param {Extract<ClientMessage, { t: 'poke' }>} msg
+   */
+  poke(conn, msg) {
+    if (!this.conns.has(conn)) return;
+    const { x, y, peer, i } = /** @type {{ x?: unknown, y?: unknown, peer?: unknown, i?: unknown }} */ (msg);
+    /** @type {Poked} */
+    let at;
+    if (!this.started) {
+      if (typeof peer !== 'string' || ![...this.conns].some((c) => c.peer === peer)) return;
+      if (!isInteger(i) || i < 0 || i >= NAME_MAX) return;
+      at = { peer, i };
+    } else if (this.paused && !this.solved) {
+      if (!isInteger(x) || !isInteger(y) || x < 0 || y < 0 || x >= this.puzzle.w || y >= this.puzzle.h) return;
+      at = { x, y };
+    } else return;
+    const now = this.now();
+    if (now - (conn.lastPokeAt ?? -Infinity) < POKE_GAP_MS) return;
+    conn.lastPokeAt = now;
+    for (const c of this.conns) if (c !== conn) c.send({ t: 'poke', color: conn.color, ...at });
   }
 
   // Any player may delete the room, for everyone. Each hears who did it, then
@@ -701,7 +734,10 @@ export class Room {
       this.runningSince = null;
     } else if (full && !this.wasFullAndWrong) {
       this.tally.stuck = this.allCells().filter(([x, y]) => this.cells[y][x].v !== this.puzzle.solution[y][x]);
-      this.broadcast({ t: 'event', kind: 'notQuite' });
+      // Where the last letter went and who put it there, never where the
+      // mistake is.
+      const by = last && this.cells[last[1]][last[0]].by;
+      this.broadcast({ t: 'event', kind: 'notQuite', last, color: by == null ? null : this.colorFor(this.ids[by]) });
     }
     this.wasFullAndWrong = full && !correct;
     this.changed(true);
@@ -953,7 +989,7 @@ const defaultDefer = (fn) => (globalThis.setImmediate ? setImmediate(fn) : setTi
 // Display names: letters, digits, spaces and a little punctuation, 24 chars max.
 /** @param {unknown} s */
 export function cleanName(s) {
-  return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 24);
+  return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, NAME_MAX);
 }
 
 // 64 random bits as 11 base64url characters.

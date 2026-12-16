@@ -25,11 +25,13 @@
 <script type="module" src="/static/game.js"></script>
 <link rel="modulepreload" href="/static/common.mjs">
 <link rel="modulepreload" href="/static/daily.mjs">
+<link rel="modulepreload" href="/static/glow.mjs">
 <link rel="modulepreload" href="/static/lobby.mjs">
 <link rel="modulepreload" href="/static/lost.mjs">
 <link rel="modulepreload" href="/static/names.mjs">
 <link rel="modulepreload" href="/static/nav.mjs">
 <link rel="modulepreload" href="/static/pause.mjs">
+<link rel="modulepreload" href="/static/refs.mjs">
 <link rel="modulepreload" href="/static/voice.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
 <link rel="modulepreload" href="/core/room.mjs">
@@ -107,10 +109,12 @@
           <div class="sep"></div>
           <a id="download" download>Download puzzle</a>
           <div class="sep"></div>
-          <button type="button" class="danger" data-act="delete" data-confirm="Delete this room for everyone? The puzzle and everyone’s progress go, and the link stops working.">Delete room</button>
+          <button type="button" class="danger" data-act="delete" data-confirm="Delete this room?" data-confirm-more="Everyone’s progress goes with it, and the link stops working." data-confirm-yes="Delete room">Delete room</button>
         </div>
       </div>
     </div>
+    <!-- What just happened, or that the connection is down: in the bar, so it never covers a square. -->
+    <div class="notice" id="notice" hidden><span></span></div>
   </header>
 
   <!-- Always in the grid, so a hidden notice doesn't shift the rows. -->
@@ -124,11 +128,11 @@
 
   <main class="main">
     <section class="board-col">
-      <div class="banner" id="banner" hidden>Reconnecting…</div>
       <div class="cluebar">
         <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
         <strong class="paused-by" id="paused-title" hidden></strong>
+        <div class="with" id="clue-with" aria-hidden="true"></div>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div class="board-wrap">
@@ -156,6 +160,29 @@
           <button class="btn" type="button" id="lobby-share" hidden>Share</button>
           <button class="btn primary start" type="button" id="start">Start puzzle</button>
         </div>
+      </div>
+    </section>
+    <!-- Once it's solved: beside the board, or under it where the clue and the keys were. -->
+    <section class="results" id="results" aria-labelledby="done-title" hidden>
+      <h2 class="sr-only" id="done-title">Solved</h2>
+      <div class="score-box" id="done-scorebox">
+        <div class="done-num" id="done-num">
+          <strong class="score" id="done-score"></strong>
+          <span class="time" id="done-time"></span>
+        </div>
+        <span class="record" id="done-fastest"></span>
+        <div class="hist" id="done-hist" aria-hidden="true"></div>
+        <span class="record" id="done-best"></span>
+      </div>
+      <ul class="players-done" id="done-players"></ul>
+      <ul class="tally" id="done-tally"></ul>
+      <section class="done-note" id="done-note" hidden aria-labelledby="done-note-title">
+        <h3 id="done-note-title">About this puzzle</h3>
+        <p id="done-note-text"></p>
+      </section>
+      <div class="actions">
+        <button class="btn" type="button" id="done-again">Replay</button>
+        <button class="btn primary" type="button" id="done-close">Clues</button>
       </div>
     </section>
     <div class="kbd" id="kbd" hidden></div>
@@ -202,47 +229,15 @@
   </form>
 </div>
 
-<div class="modal" id="confirm-modal" hidden role="dialog" aria-labelledby="confirm-text">
+<div class="modal" id="confirm-modal" hidden role="dialog" aria-labelledby="confirm-text" aria-describedby="confirm-more">
   <h2 id="confirm-text"></h2>
+  <p id="confirm-more" hidden></p>
   <div class="actions">
     <button class="btn" type="button" id="confirm-no">Cancel</button>
     <button class="btn primary" type="button" id="confirm-yes">Yes</button>
   </div>
 </div>
 
-<div class="modal done-modal" id="done-modal" hidden role="dialog" aria-labelledby="done-title">
-  <div class="done-head">
-    <span class="done-badge" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
-    <div class="done-heading">
-      <h2 id="done-title">Solved</h2>
-      <p class="done-puzzle" id="done-puzzle"></p>
-    </div>
-  </div>
-  <div class="done-hero">
-    <button class="replay" type="button" id="done-replay" aria-label="Replay the solve"><span class="mini" id="done-grid"></span></button>
-    <div class="score-box" id="done-scorebox">
-      <div class="done-num" id="done-num">
-        <strong class="score" id="done-score"></strong>
-        <span class="time" id="done-time"></span>
-      </div>
-      <span class="record" id="done-fastest"></span>
-      <div class="hist" id="done-hist" aria-hidden="true"></div>
-      <span class="record" id="done-best"></span>
-    </div>
-  </div>
-  <div class="done-foot">
-    <ul class="players-done" id="done-players"></ul>
-    <ul class="tally" id="done-tally"></ul>
-  </div>
-  <section class="done-note" id="done-note" hidden aria-labelledby="done-note-title">
-    <h3 id="done-note-title">About this puzzle</h3>
-    <p id="done-note-text"></p>
-  </section>
-  <div class="actions">
-    <button class="btn beside-only" type="button" id="done-again">Replay</button>
-    <button class="btn primary" type="button" id="done-close">Close</button>
-  </div>
-</div>
 <!-- The puzzle's letters, thrown once its score is in. -->
 <div class="thrown" id="thrown" aria-hidden="true"></div>
 
@@ -275,8 +270,7 @@
   </div>
 </div>
 
-<div class="toast" id="toast" hidden></div>
-<!-- What the toasts say, for screen readers: a live region that's always there. -->
+<!-- What the notices say, for screen readers: a live region that's always there. -->
 <div class="sr-only" id="announce" role="status" aria-live="polite"></div>
 </body>
 </html>

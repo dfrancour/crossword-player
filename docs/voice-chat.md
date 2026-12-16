@@ -88,7 +88,7 @@ Each entry in `state.players` gains:
 { t: 'voice', on: bool, muted: bool, resume?: bool }
 ```
 
-Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown as a toast like a rename. A client that was in voice sends `resume: true` when its socket reconnects, and the Room doesn't announce that, but only if it saw that player's previous socket go while in voice in the last 60 seconds; otherwise `resume` is ignored and the join is announced, so nobody joins unannounced. (A room that hibernated in between has forgotten, and announces it.)
+Joins, leaves or mutes. The Room keeps it on the connection (`conn.voice`, in `CONN_FIELDS`) and sends a snapshot. Joining or leaving also broadcasts `{ t: 'event', kind: 'voice', name, on }`, shown in the top bar like a rename. A client that was in voice sends `resume: true` when its socket reconnects, and the Room doesn't announce that, but only if it saw that player's previous socket go while in voice in the last 60 seconds; otherwise `resume` is ignored and the join is announced, so nobody joins unannounced. (A room that hibernated in between has forgotten, and announces it.)
 
 Joining or leaving is accepted at most every 500 ms per connection, because each one makes every other voice player set up or tear down a connection. One that comes too soon isn't applied; the sender gets a snapshot, which shows its real state. The client throttles itself to the same gap, keeps the state the player asked for, and sends it again whenever a snapshot disagrees, so a well-behaved client never hits the limit and never ends up out of step. Mute changes aren't limited: they only change a snapshot.
 
@@ -198,11 +198,11 @@ Credentials last 4 hours, and the room hands out the same ones while more than h
 Text chat stays the room's shared record and the one channel everyone is in. Voice adds who's talking and how to join, in the places people already look for who's in the room:
 
 - **Toolbar.** Voice is joined from the chat sheet. While you're in voice, a mute button sits beside Chat and lights up while you're speaking, so muting is one tap away while solving; listening only, it opens the chat sheet. Below 760 px it's icon-only, like the other tools. Both mute buttons show the microphone as it is (slashed while muted), say what a press does, and to a screen reader are a Mute toggle pressed while muted.
-- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. While you're in voice, a faded mark means your connection to that player hasn't come up yet. The sheet's header, beside its title, has Join voice, or Mute and Leave voice while in voice; the sheet covers the toolbar, so its own mute button is still needed. Clicking another voice player's name mutes them for you only.
+- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. While you're in voice, a faded mark means your connection to that player hasn't come up yet. The sheet's header, beside its title, has Join voice, or Mute and Leave voice while in voice; the sheet covers the toolbar, so its own mute button is still needed. On a desktop, once the puzzle has started, the same chat stands under the clues instead of over the page, with all of this on one line. Clicking another voice player's name mutes them for you only.
 - **Player dots** in the top bar get the same marks, and a player's **name in the lobby** deepens in color while they talk, so you can see who's talking without opening the sheet.
-- **Events.** Joining and leaving voice show as toasts ("Alex joined voice"), like renames. They aren't saved to the chat history: the roster shows who's in voice now, and a log of joins would push out messages.
+- **Events.** Joining and leaving voice show in the top bar ("Alex joined voice"), like renames. They aren't saved to the chat history: the roster shows who's in voice now, and a log of joins would push out messages.
 - **Phases.** Voice works in the lobby (that's when people are gathering), while paused and after the solve. Pause hides the grid, not the people.
-- **Unread** dots and chat toasts work as before, whether or not you're in voice.
+- **Unread** dots and chat notices work as before, whether or not you're in voice.
 
 ## Security and privacy
 
@@ -217,7 +217,7 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 ### The rules
 
 1. **Nothing until Join.** No `getUserMedia`, no `RTCPeerConnection`, no candidate gathering until the player presses Join voice on this page. The Room refuses `rtc` from or to anyone not in voice, so a player who never joins never connects to anyone.
-2. **Only voice players connect.** Being in voice is consent to connect with the other voice players, and only them. Every voice player shows in the roster and on their dot, and joining posts a toast, so nobody is listening unseen.
+2. **Only voice players connect.** Being in voice is consent to connect with the other voice players, and only them. Every voice player shows in the roster and on their dot, and joining posts a notice, so nobody is listening unseen.
 3. **Say it before it happens.** The first Join explains, in a line or two, that the other players in voice will hear you, that audio goes through a relay so they can't see your network address, and that headphones avoid echo.
 4. **The server sets who a message is from.** A client can't pose as another peer, and can only reach peers that are in voice.
 5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page. After a reload it may offer Rejoin, which is that click.

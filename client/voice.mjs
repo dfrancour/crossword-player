@@ -34,7 +34,7 @@ const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.1
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('');
 
 // send(msg) -> whether it went out; onChange() redraws; askListenOnly() -> Promise<bool>;
-// notice(text) shows a toast. The messages are in core/protocol.mjs.
+// notice(text) says it in the top bar. The messages are in core/protocol.mjs.
 /**
  * @import { ClientMessage, ServerMessage, Snapshot } from '../core/protocol.mjs'
  * @param {{ send: (msg: ClientMessage) => boolean, onChange: () => void, askListenOnly: () => Promise<boolean>, notice: (text: string) => void }} host

@@ -146,6 +146,9 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* There's no going back. */
+.btn.danger { background: var(--wrong); border-color: var(--wrong); color: var(--player-ink); }
+.btn.danger:hover { background: color-mix(in oklab, var(--wrong) 88%, var(--ink)); border-color: transparent; }
 .btn:disabled { opacity: 0.6; cursor: default; }
 .btn.quiet { border-color: transparent; background: transparent; }
 
@@ -441,8 +444,10 @@ button.row-link:hover { background: var(--hover); }
   grid-template-rows: auto auto minmax(0, 1fr); /* topbar, notices, main */
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+  overflow-x: clip; /* the board shakes past the edge of a phone */
 }
 .topbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -543,6 +548,36 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 .players .dot.speaking { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc); }
 button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outline-offset: 1px; }
 
+/* What just happened, with a dot for whoever did it, between the bar's title
+   and its buttons. Narrower, it's over the whole bar for the few seconds it's
+   up, and presses go through it to the buttons. That the connection is down
+   can last, so it only ever takes the title's place. */
+@media (min-width: 560px) {
+  .app .topbar { display: grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, 1fr); }
+}
+.notice {
+  position: absolute; z-index: 60; inset: 0; margin: auto; padding: 0 16px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: var(--bg); font-weight: 600; line-height: 1.25;
+  pointer-events: none;
+}
+.notice:is([data-who], .stay)::before {
+  content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pc);
+}
+.notice.stay { grid-column: 2 / 3; grid-row: 1 / -1; justify-content: flex-start; padding: 0; }
+.notice.stay::before { background: var(--wrong); }
+/* Someone's message can run long. */
+.notice span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+@media (min-width: 1000px) {
+  .notice, .notice.stay { grid-column: 2 / 3; width: fit-content; max-width: 100%; justify-content: center; padding: 0 16px; }
+}
+@media (max-width: 559px) { .notice { justify-content: flex-start; } }
+/* With the page dimmed behind a sheet or a dialog, a pill over both. */
+body:has(> .scrim:not([hidden])) .notice {
+  bottom: auto; width: fit-content; max-width: calc(100% - 16px); margin-top: 5px; padding: 7px 16px;
+  background: var(--surface); border-radius: var(--pill); box-shadow: var(--shadow);
+}
+
 @media (pointer: coarse) { .app { --sq-min: 22px; --sq-fits: 17px; } }
 /* The board, with the keyboard under it on touch screens. */
 .main {
@@ -567,7 +602,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
    then scroll. */
 .cluebar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   height: var(--clue-h);
   margin: 0 8px; padding: 0 2px;
@@ -617,6 +652,12 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   /* Half the first line's leftover height, in the chip's own em. */
   margin-top: calc((var(--lh) / var(--size) - 1.55) * 0.5em);
 }
+
+/* Partners on the same word: after the clue, in room that's kept for them
+   while anyone else is here (--room, client/game.js). */
+.with { display: flex; justify-content: flex-end; min-width: calc(min(var(--room, 0), 1) * 10px + var(--room, 0) * 13px); }
+.with .dot { width: 20px; height: 20px; font-size: 0.62rem; box-shadow: 0 0 0 2px color-mix(in srgb, var(--word) 60%, var(--surface)); }
+.with .dot + .dot { margin-left: -7px; }
 
 /* Typing goes into this input, out of sight over the board, so phone
    keyboards, input methods and focus work as they do anywhere else. */
@@ -707,6 +748,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
 }
 [data-solved] .tile { display: none; }
+/* A flash of color over a square, under its letter and the yellow tile
+   (client/glow.mjs): a word just filled, one named in chat, a press. */
+.glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc); opacity: 0; pointer-events: none; }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. A second player
    in the same word draws inside the first. Their badge marks their square.
@@ -750,10 +794,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   pointer-events: none;
 }
 .cell .v {
+  /* In squares under 30px the number takes more of the room, so the letter is
+     a little smaller and lower, clear of it. */
+  --low: clamp(0px, (30px - var(--sq1)) * 100, var(--sq1) * 0.02);
   position: absolute; inset: 0;
   display: grid; place-items: center;
-  padding-top: calc(100cqw / var(--w) * 0.14);
-  font-size: calc(100cqw / var(--w) * 0.6);
+  padding-top: calc(var(--sq1) * 0.14 + 3 * var(--low));
+  font-size: calc(var(--sq1) * 0.6 - 2 * var(--low));
   font-weight: 500;
   line-height: 1;
   pointer-events: none;
@@ -808,7 +855,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
     var(--wrong) calc(50% + var(--slash) / 2), transparent calc(50% + var(--slash) / 2));
   background-repeat: no-repeat;
   background-size: calc(var(--sq1) * 0.56) calc(var(--sq1) * 0.56);
-  background-position: calc(50% + var(--sq1) * 0.06) calc(50% + var(--sq1) * 0.1);
+  background-position: calc(50% + var(--sq1) * 0.06) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--low));
 }
 .cell.right .v { color: var(--right); }
 /* Revealed letters read like checked ones; a small, faint corner tells them apart. */
@@ -831,12 +878,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 [data-solved] .cell.sel { color: inherit; --num: inherit; --wrong: inherit; --right: inherit; }
 [data-solved] .cell.sel .v {
-  inset: calc(var(--sq1) * 0.07); padding-top: calc(var(--sq1) * 0.07); border-radius: calc(var(--sq1) * 0.16);
+  inset: calc(var(--sq1) * 0.07); padding-top: calc(var(--sq1) * 0.07 + 3 * var(--low)); border-radius: calc(var(--sq1) * 0.16);
   box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.06, 2.5px) var(--me, var(--accent));
 }
 
 /* Paused: every square face down (client/pause.mjs), the message spelled on
-   the backs. The letters under them are hidden outright as well. */
+   the backs. What's under them is hidden outright as well, once they're down:
+   a pressed square turns over again, and must turn over nothing. */
 .backs {
   --sq1: calc(100cqw / var(--w));
   position: absolute; inset: 0; z-index: 4; /* above the badges and the rebus box */
@@ -853,6 +901,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   content: ""; position: absolute; inset: 14%;
   border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent); border-radius: 12%;
 }
+.down:not(.go) { cursor: pointer; }
+.down b { position: relative; z-index: 1; font-weight: inherit; }
 .down:is(.said, .go)::after { display: none; }
 .down button {
   position: absolute; inset: 7%; display: grid; place-items: center; padding: 0;
@@ -864,7 +914,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .down .icon { width: 56%; height: 56%; fill: currentColor; }
 /* The frame stays over the backs' corners. */
 .board:has(> .backs)::after { z-index: 5; }
-[data-phase="paused"] .cell .v { visibility: hidden; }
+[data-phase="paused"] .cell .v,
+[data-phase="paused"] .board:not(.turning-down, .turning-up) .cell:not(.void) { visibility: hidden; }
 [data-phase="paused"] .board > :is(.tile, .flag, .pword) { opacity: 0; }
 [data-phase="paused"] .cluebar { position: relative; }
 .paused-by { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.01em; }
@@ -963,10 +1014,10 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   background: linear-gradient(135deg, color-mix(in oklab, var(--c) var(--mix), var(--cell)) 50%, color-mix(in oklab, var(--d) var(--mix), var(--cell)) 50%);
   box-shadow: 0 0 0 1.5px var(--frame); border-radius: 3px;
   font: 500 calc(var(--s) * 0.58) / 1 var(--font-grid);
-  -webkit-user-select: none; user-select: none;
+  -webkit-user-select: none; user-select: none; cursor: pointer;
 }
-.name-sq b { font-weight: inherit; }
-.name-sq i { position: absolute; top: 7%; left: 9%; font: normal 500 calc(var(--s) * 0.24) / 1 var(--font-grid); }
+.name-sq b { position: relative; z-index: 1; font-weight: inherit; }
+.name-sq i { position: absolute; z-index: 1; top: 7%; left: 9%; font: normal 500 calc(var(--s) * 0.24) / 1 var(--font-grid); }
 /* Talking, in voice. */
 .name-sq.speaking { --mix: calc(var(--own-mix) + 35%); }
 /* Alone: someone else's name, still to come. */
@@ -1014,12 +1065,13 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 }
 /* The lists fade out at their ends instead of cutting a clue in half. */
 .clues ol {
+  position: relative; /* for the badges */
   list-style: none; margin: 0; padding: 6px 8px 40px; overflow-y: auto; overscroll-behavior: contain;
   mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent);
 }
 .clues li {
   display: grid; grid-template-columns: 2.1em minmax(0, 1fr);
-  padding: 5px 10px 5px 4px; border-radius: var(--radius); cursor: pointer;
+  padding: 5px 28px 5px 4px; border-radius: var(--radius); cursor: pointer;
   font-family: var(--font-clue); font-size: var(--t-md); line-height: 1.38;
 }
 .clues li b {
@@ -1034,6 +1086,15 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .clues li.cross b { color: var(--accent); }
 .clues li.active, .clues li.active:hover { background: var(--word); color: var(--ink); }
 .clues li.active b { color: var(--ink); }
+/* A partner's badge by the clue they're on, in the margin the clues leave. */
+.here {
+  position: absolute; top: 6px; right: 14px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--pc); color: var(--pc-ink); box-shadow: 0 0 0 1.5px var(--surface);
+  font: 700 0.6rem / 1 var(--font-ui); letter-spacing: -0.02em;
+  pointer-events: none;
+}
+:is(.here, .with .dot).rest { background: var(--muted); color: var(--surface); }
 .note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-family: var(--font-clue); line-height: 1.35; }
 .clues .note p { padding: 0 18px 12px; }
 /* Beside the board the note spans both columns and scrolls if it's long. */
@@ -1051,7 +1112,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .kbd-row { display: flex; gap: 6px; justify-content: center; }
 .kbd button {
   flex: 1 1 0; max-width: 46px; min-width: 0;
-  height: 46px; border: 0; border-radius: var(--radius-sm);
+  height: 46px; padding: 0; border: 0; border-radius: var(--radius-sm);
   background: var(--key); color: var(--key-ink); box-shadow: 0 1px 0 var(--key-base);
   font-size: var(--t-xl); font-weight: 400; line-height: 1; cursor: pointer;
   -webkit-user-select: none; user-select: none;
@@ -1061,7 +1122,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 /* A pressed key sinks. */
 .kbd button:active { background: var(--key-press); box-shadow: none; transform: translateY(1px); }
 
-/* menus, sheets, modals, toasts */
+/* menus, sheets, modals */
 .menu-wrap { position: relative; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
@@ -1136,6 +1197,14 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .chat-log .m { line-height: 1.35; overflow-wrap: anywhere; }
 .chat-log .m b { color: var(--pc); margin-right: 6px; }
 .chat-log .m time { color: var(--muted); font-size: var(--t-sm); margin-left: 6px; }
+/* A clue someone named: the clue card's number chip, pressed to go there. */
+.chat-log .ref {
+  position: relative; padding: 0 5px; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+  background: var(--accent); color: var(--accent-ink);
+  font: 700 0.8em / 1.6 var(--font-ui); letter-spacing: 0.02em;
+}
+.chat-log .ref:hover { background: var(--accent-hover); }
+@media (pointer: coarse) { .chat-log .ref::after { content: ""; position: absolute; inset: -11px -6px; } }
 .chat-form { display: flex; gap: 8px; padding: 10px 12px 12px; }
 .chat-form input {
   flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink);
@@ -1164,6 +1233,24 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .voice-btn.live .icon { color: var(--accent); }
 .voice-btn.off .icon { color: var(--muted); }
 
+/* Chat under the clues, as part of their panel (client/game.js, placeChat):
+   who's here and Close on one line, so the messages get the height. */
+.sheet.docked {
+  position: static; grid-column: 2; grid-row: 2; width: auto; height: clamp(190px, 36cqh, 300px);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: var(--elev-1);
+  grid-template: "who head" auto "log log" minmax(0, 1fr) "form form" auto / minmax(0, 1fr) auto;
+}
+.docked header { grid-area: head; align-self: start; padding: 7px 10px 5px 8px; }
+.docked header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.docked header .close { width: 28px; height: 28px; }
+.docked .chat-wrap { display: contents; }
+.docked .who { grid-area: who; align-self: center; max-height: 54px; overflow-y: auto; gap: 4px 10px; padding: 8px 0 6px 18px; border: 0; }
+.docked .chat-log { grid-area: log; display: flex; flex-direction: column; gap: 7px; padding: 4px 18px 10px; }
+/* The last thing said is by the field, not up under the names. */
+.docked .chat-log .m:first-child { margin-top: auto; }
+.docked .chat-form { grid-area: form; padding: 0 10px 10px; }
+.docked .chat-form input { padding-block: 8px; }
+
 .clue-sheet .clues { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; padding: 0 8px 12px; }
 /* One scrolling list: each section takes its full height. With the min-height:
    0 above, the grid would split the sheet evenly and long lists would overlap. */
@@ -1190,76 +1277,48 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 #name-form input { flex: 1 1 100%; }
 
-/* The solved screen: what was solved; the grid as it was solved beside the
-   score and the time; each player's squares; what else happened; then the
-   constructor's note. */
-.done-modal { gap: 20px; width: min(440px, calc(100% - 32px)); }
-.done-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.done-badge {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
-  background: var(--accent); color: var(--accent-ink);
+/* The results of a solve, on the page: beside the board where the clues
+   were, or on a phone under it, or beside it, where the clue and the keys
+   were (further down). Either way the board is the grid that replays. This is
+   the phone's: the score, the time and the buttons on a line that stays; the
+   players; then the run of scores and the rest, scrolling. */
+.results {
+  --tint: 62%; /* how much of a player's color their bar takes, as their squares do */
+  min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start;
+  padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
 }
-.done-badge .icon { width: 22px; height: 22px; stroke-width: 3; }
-.done-heading { min-width: 0; }
-.modal .done-puzzle { font-size: var(--t-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.done-hero {
-  --side: min(140px, calc((100cqw - 20px) / 2));
-  container-type: inline-size;
-  display: flex; justify-content: center; align-items: center; gap: clamp(16px, 7cqw, 32px);
-  padding: 18px 12px; border-radius: var(--radius-md); background: var(--hover);
-}
-/* Each player's color, washed toward the squares, as the little grid and the
-   players' bars draw it. */
-.done-modal { --tint: 62%; }
-:root[data-theme="dark"] .done-modal { --tint: 90%; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .done-modal { --tint: 90%; } }
-/* The little grid: no frame and no blocks, so the puzzle's shape is the
-   gaps; each square fills in its solver's color, a revealed one with the
-   grid's corner mark, and the last one typed is ringed. */
-.replay {
-  flex: none; display: grid; place-items: center; width: var(--side); height: var(--side);
-  padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--radius-sm);
-}
-.replay:disabled { cursor: default; }
-.mini {
-  display: grid; grid-template-columns: repeat(var(--w), 1fr); gap: 1px;
-  width: 100%; aspect-ratio: var(--w) / var(--h);
-}
-.mini.tall { width: auto; height: 100%; }
-.mini i { display: block; aspect-ratio: 1; border-radius: 1px; background: color-mix(in oklch, var(--ink) 7%, transparent); position: relative; }
-.mini i:is(.b, .void) { background: none; }
-.mini i.g { background: color-mix(in oklab, var(--muted) 30%, var(--cell)); }
-.mini i.lit { background: color-mix(in oklab, var(--pc) var(--tint), var(--cell)); }
-.mini i.r.lit { background: color-mix(in oklab, var(--right) 14%, var(--cell)); }
-.mini i.r.lit::after {
-  content: ""; position: absolute; top: 0; right: 0; width: 55%; height: 55%;
-  background: var(--right); clip-path: polygon(0 0, 100% 0, 100% 100%);
-}
-.mini i.last.lit { z-index: 1; background: var(--pc); box-shadow: 0 0 0 1.5px var(--hover), 0 0 0 3px var(--pc); }
-/* A badge lit on the grid: the rest falls back, its squares come up in
-   full, the one it turned on ringed, and a corner outlined. */
-.mini { position: relative; }
-.mini.spot i:not(.b, .void) { background: color-mix(in oklab, var(--pc, var(--muted)) 13%, var(--cell)); box-shadow: none; }
-.mini.spot i.r::after { opacity: 0.25; }
-.mini.spot i.on { background: var(--pc); }
-.mini.spot i.key { z-index: 1; background: var(--pc); box-shadow: 0 0 0 1.5px var(--hover), 0 0 0 3px var(--pc); }
-.mini .zone { position: absolute; margin: -3px; border: 1.5px dashed var(--pc); border-radius: 4px; pointer-events: none; }
+:root[data-theme="dark"] .results { --tint: 90%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .results { --tint: 90%; } }
+.results > * { grid-column: 1 / -1; }
+.results .actions { display: flex; gap: 8px; }
+.results .actions .btn { padding: 9px 14px; border-radius: var(--radius-md); font-weight: 600; }
+.score-box { display: contents; }
+.done-num { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.results > .actions { grid-column: 2; grid-row: 1; align-items: center; }
+.results :is(.done-num, .actions) { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--bg); }
+/* The line across the scores is a little wider than they are. */
+.results .done-num { margin-left: -4px; padding-left: 4px; }
+.results .players-done { grid-row: 2; margin-top: 4px; }
+.hist { grid-column: 1; grid-row: 3 / span 2; margin-top: 16px; }
+.record { grid-column: 2; align-self: end; justify-self: end; margin-top: 8px; }
+#done-fastest { grid-row: 3; } #done-best { grid-row: 4; }
+.results .tally { margin-top: 14px; }
+.results .done-note { margin-top: 18px; }
 
 /* The score, the time, and the run of recent scores it joins: today's bar
    last, the best before it as a line across. A record lights up in the
    accent. */
-.score-box { flex: none; display: grid; justify-items: center; gap: 8px; min-width: var(--side); }
-.done-num { display: grid; justify-items: center; gap: 4px; }
 .done-num .score { font-size: var(--t-3xl); font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; }
-.done-num .time { font-size: var(--t-md); font-weight: 600; color: var(--muted); line-height: 1.1; }
-.record { font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); line-height: 1.2; text-align: center; }
+.done-num .time { font-size: var(--t-xl); font-weight: 600; color: var(--muted); line-height: 1.1; }
+.record { font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); line-height: 1.2; }
 .record:empty { display: none; }
 .record.new { color: var(--accent); }
 .done-num.fastest .time { color: var(--accent); }
 .done-num.high .score {
   background: linear-gradient(180deg, var(--ink) 40%, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.hist { position: relative; display: flex; align-items: flex-end; gap: 2px; width: min(112px, var(--side)); height: 30px; }
+.hist { position: relative; display: flex; align-items: flex-end; gap: 2px; width: 112px; height: 30px; }
 .hist[hidden] { display: none; }
 .hist i { flex: 1; min-width: 0; border-radius: 1.5px; background: color-mix(in oklch, var(--ink) 16%, transparent); height: var(--h); }
 .hist i.today { background: var(--ink); }
@@ -1271,12 +1330,11 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .score-box.replaying .time { color: var(--ink); }
 .score-box.bare :is(.score, .hist, .record) { display: none; }
 
-.done-foot { display: grid; gap: 14px; }
 /* A row for each player: their squares, and a bar for their share of all
-   there were, in the color their squares have in the little grid. Then the
+   there were, in the color their squares have on the board. Then the
    squares a reveal filled, hatched. The bars grow as the replay fills the grid. */
-.players-done { list-style: none; margin: -6px -4px; padding: 6px 4px; display: grid; gap: 11px; max-height: 40vh; overflow-y: auto; }
-.players-done li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 5px; align-items: center; }
+.players-done { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.players-done li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center; }
 .players-done .dot {
   width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--t-xs); font-weight: 700;
   background: var(--pc); color: var(--pc-ink);
@@ -1295,7 +1353,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .players-done .revealed :is(.name, .n) { color: var(--muted); font-weight: 450; }
 .players-done .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 4.5px); opacity: 0.6; }
 /* A badge: stamped on the row in its player's color, its mark and its name,
-   a little crooked. Pressing it lights its squares on the grid. */
+   a little crooked. Pressing it lights its squares on the board. */
 .stamp {
   flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
   padding: 3px 6px 3px 5px; border: 1.5px solid currentColor; border-radius: 4px;
@@ -1311,7 +1369,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .stamp.wait { visibility: hidden; }
 /* The checks, beside the mark the grid gives a checked letter. */
 .tally {
-  list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; gap: 18px;
+  list-style: none; margin: 0; padding: 0; display: flex; gap: 18px;
   color: var(--muted); font-size: var(--t-md);
 }
 .tally[hidden] { display: none; }
@@ -1323,35 +1381,40 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .tally .checked i { color: var(--right); }
 .tally .checked .icon { width: 12px; height: 12px; stroke-width: 3; }
 
-.done-note p { color: var(--ink); white-space: pre-line; line-height: 1.5; max-height: 30vh; overflow-y: auto; }
+.done-note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
 .done-note h3 {
   margin: 0 0 10px; font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
 }
 
-/* With room beside the board (client/game.js): where the clues were, on the
-   page rather than over it, and the board is the grid that replays. */
-.beside-only { display: none; }
-.done-modal.beside {
-  position: static; transform: none; width: auto; grid-column: 2; grid-row: 1 / -1; align-self: stretch;
-  align-content: start; gap: 28px; padding: 28px; overflow-y: auto; box-shadow: var(--elev-1); z-index: auto;
+/* Beside the score, neither button outshines it. */
+@media not ((min-width: 900px) and (min-height: 501px)) {
+  .results .btn.primary { background: var(--surface); border-color: var(--border); color: inherit; }
+  .results .btn.primary:hover { background: var(--hover); }
 }
-.beside .done-head, .beside .replay { display: none; }
-.beside .done-hero { container-type: normal; display: grid; justify-content: start; padding: 0; background: none; }
-.beside .score-box { grid-template: auto 1fr auto / auto auto; justify-content: start; gap: 6px 36px; }
-.beside .done-num { grid-row: 1 / -1; align-self: end; justify-items: start; gap: 12px; }
-.beside :is(.record, .hist) { grid-column: 2; justify-self: start; }
-.beside .record { align-self: end; text-align: left; }
-.beside .hist { width: 150px; height: 64px; align-self: end; }
-.beside .done-num .score { font-size: 5.5rem; line-height: 0.8; letter-spacing: -0.05em; margin-left: -0.04em; }
-.beside .done-num .time { font-size: var(--t-lg); }
-.beside .players-done { max-height: none; overflow: visible; max-width: 520px; }
-.beside .done-foot { justify-items: stretch; }
-.beside .tally { justify-content: flex-start; }
-.beside .done-note p { max-height: none; max-width: 60ch; }
-.beside .actions { justify-content: flex-start; }
-.beside .actions .btn { padding: 10px 20px; border-radius: var(--radius-md); }
-.beside .beside-only { display: block; }
-[data-results] .main > .clues { display: none !important; }
+/* With room beside the board: the clues' panel, and everything larger. */
+@media (min-width: 900px) and (min-height: 501px) {
+  .results {
+    grid-column: 2; grid-row: 1 / -1; grid-template-columns: minmax(0, 1fr);
+    gap: 28px; padding: 28px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--elev-1);
+  }
+  /* The chat stands under them, as under the clues. */
+  [data-chat] .results { grid-row: 1; }
+  .score-box { display: grid; grid-template: auto 1fr auto / auto auto; justify-content: start; gap: 6px 36px; }
+  .results :is(.done-num, .actions) { position: static; margin: 0; padding: 0; background: none; }
+  .done-num { grid-row: 1 / -1; align-self: end; display: grid; justify-items: start; gap: 12px; }
+  .done-num .score { font-size: 5.5rem; line-height: 0.8; letter-spacing: -0.05em; margin-left: -0.04em; }
+  .done-num .time { font-size: var(--t-lg); }
+  :is(.record, .hist) { grid-column: 2; grid-row: auto; justify-self: start; margin: 0; }
+  #done-fastest, #done-best { grid-row: auto; }
+  .hist { width: 150px; height: 64px; align-self: end; }
+  .results .players-done { grid-row: auto; gap: 11px; max-width: 520px; margin: 0; }
+  .players-done li { row-gap: 5px; }
+  .results :is(.tally, .done-note) { margin: 0; }
+  .done-note p { max-width: 60ch; }
+  .results > .actions { grid-column: 1; grid-row: auto; }
+  .results .actions .btn { padding: 10px 20px; }
+}
 /* The board while it replays: a square is empty until it's solved again. */
 .board.replaying .cell:not(.lit, .block) { --own-mix: 0%; }
 .board.replaying .cell:not(.lit) .v { visibility: hidden; }
@@ -1363,7 +1426,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .board.spot .cell.key .v { inset: 0; box-shadow: inset 0 0 0 clamp(2px, var(--sq1) * 0.07, 3px) var(--own); }
 .board .zone { position: absolute; z-index: 2; border: 2.5px dashed var(--pc); border-radius: var(--radius-sm); pointer-events: none; }
 
-/* The puzzle's letters, thrown from the last square, or the score, once it's in. */
+/* The puzzle's letters, thrown from the last square once the score is in. */
 .thrown { position: fixed; z-index: 55; width: 0; height: 0; pointer-events: none; }
 .thrown i {
   position: absolute; display: grid; place-items: center; width: var(--s); height: var(--s);
@@ -1375,24 +1438,6 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 .sr-only {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-}
-.toast {
-  position: fixed; z-index: 60; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-  background: var(--ink); color: var(--bg);
-  padding: 10px 16px; border-radius: var(--radius); box-shadow: var(--shadow);
-  max-width: calc(100% - 32px); text-align: center;
-  pointer-events: none;
-}
-/* With the on-screen keyboard at the bottom, notices come in at the top. */
-@media (pointer: coarse) {
-  .toast { bottom: auto; top: calc(64px + env(safe-area-inset-top, 0px)); }
-}
-/* Over the layout, so nothing moves for it, and small enough for the space
-   between the top bar's buttons and the board. */
-.banner {
-  position: absolute; z-index: 3; top: -1px; left: 50%; translate: -50% -50%;
-  padding: 0 10px; border-radius: var(--pill);
-  background: var(--wrong); color: var(--bg); font-size: var(--t-xs); font-weight: 600; line-height: 16px; white-space: nowrap;
 }
 /* Back in a room this browser just left while in voice: one press rejoins. */
 .rejoin {
@@ -1409,6 +1454,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title timer tools" "back people timer tools"; row-gap: 0; }
   .topbar .back { grid-area: back; }
   .topbar .titles { grid-area: title; align-self: end; }
+  .archive-bar .titles { grid-row: 1 / -1; align-self: center; } /* nobody's under it */
   .topbar .byline, .people .invite { display: none; }
   .people { grid-area: people; min-width: 0; align-self: start; padding: 3px 2px 2px; }
   .people .dot { width: 19px; height: 19px; font-size: 0.6rem; }
@@ -1471,7 +1517,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .main {
     --clue-gap: 10px; --panel-min: 340px;
     container-type: size;
-    grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr) auto auto; /* clues, chat, keys */
     justify-content: center; gap: 0 24px;
     padding: 16px 20px 20px;
   }
@@ -1495,13 +1541,15 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
     box-shadow: var(--elev-1);
     overflow: hidden;
   }
+  /* With the chat open under it, the two are one panel. */
+  [data-chat] .main > :is(.clues, .results) { border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .main > .clues > section:not(.note) + section { border-left: 1px solid var(--border); }
   .main > .clues > .note { border-bottom: 1px solid var(--border); }
   .clues-btn { display: none; }
   /* On a tablet the keyboard sits under the clues, so the board keeps the
      height. */
   .main > .kbd {
-    grid-column: 2; margin-top: 12px;
+    grid-column: 2; grid-row: 3; margin-top: 12px;
     padding: 8px 6px; border-radius: var(--radius-lg);
     box-shadow: inset 0 0 0 1px var(--border);
   }
@@ -1574,23 +1622,49 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   [data-solved] .main > .clues > section:not(.note) + section { border-top: 0; border-left: 1px solid var(--border); }
   [data-solved] .main > .clues h2 { padding: 8px 12px 2px; }
   [data-solved] .main > .clues ol { padding: 4px 4px 20px; mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 22px), transparent); scroll-behavior: auto; }
-  [data-solved] .main > .clues li { padding-right: 6px; font-size: var(--t-md); }
+  [data-solved] .main > .clues li { padding-right: 24px; font-size: var(--t-md); }
+  [data-solved] .main > .clues .here { right: 7px; }
   /* The keys fade, then the clues come in. */
   @media (prefers-reduced-motion: no-preference) {
-    .kbd { transition: opacity 250ms, visibility 250ms; }
+    .kbd, [data-results] .board-col > .cluebar { transition: opacity 250ms, visibility 250ms; }
     [data-solved] .main > .clues { animation: clues-in 300ms 200ms ease-out both; }
   }
 }
+/* The results under the board, or beside it on a phone on its side. Where the
+   clue and the keys keep their room they're over it, and the board doesn't
+   move; a shorter or a desktop screen gives up the clue for them. A grid too
+   big to show whole is shown whole all the same: now it's a picture. */
+[data-results] .main > .clues { display: none !important; }
+[data-results] :is(.board, .board-col, .board-col > .board-wrap) { --need: 0px; }
+@media (max-width: 899px) {
+  .results { grid-area: 2 / 1 / -1 / -1; }
+  [data-results] .main { grid-template-rows: minmax(0, max-content) minmax(208px, 1fr); grid-template-areas: "board" "done"; }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: none; }
+}
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px) {
+  [data-results] .main {
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr) auto auto;
+    grid-template-areas: "board" "." "clue" "kbd";
+  }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
+}
+@media (min-width: 900px) and (max-height: 500px) { .results { grid-column: 2; grid-row: 1 / -1; } }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .results { grid-area: 1 / 2 / -1 / -1; }
+  [data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
+}
 @keyframes clues-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .toast { animation: rise 160ms ease-out; }
-  @media (pointer: coarse) { .toast { animation-name: drop; } }
-  .done-modal:not([hidden], .beside) { animation: arrive 220ms ease-out; }
-  .done-modal.beside:not([hidden]) { animation: clues-in 300ms ease-out; }
-  @keyframes arrive { from { transform: translate(-50%, -46%); opacity: 0; } }
+  /* A notice comes down into the bar, and goes the way it came. */
+  .notice { transition: opacity 250ms, translate 250ms, display 250ms allow-discrete; }
+  .notice[hidden] { opacity: 0; translate: 0 -6px; }
+  @starting-style { .notice:not([hidden]) { opacity: 0; translate: 0 -6px; } }
+  .here { transition: translate 140ms ease-out; animation: pop 180ms ease-out; }
+  .with .dot { animation: pop 180ms ease-out; }
+  .results:not([hidden]) { animation: clues-in 300ms ease-out; }
   /* The replay: each square pops in as it's solved, and the labels come
      in once the bar is full. The score lands with a bounce. */
-  .mini i.lit { animation: pip 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes pip { from { scale: 0.2; } }
   .score-box :is(.score, .hist, .record) { transition: opacity 240ms ease-out; }
   .score-box .time { transition: color 420ms; }
@@ -1602,7 +1676,6 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   .players-done .bar i { transition: width 120ms linear; }
   /* A badge comes down from above like a stamp, leaves a ring of ink, and
      the row gives under it. */
-  .mini.spot i, .mini i.on, .mini i.key { transition: background-color 240ms, box-shadow 240ms; }
   .stamp.in { animation: stamp-down 480ms cubic-bezier(0.55, 0, 0.3, 1) both; }
   .stamp.in::after {
     content: ""; position: absolute; inset: -4px; border: 1.5px solid currentColor; border-radius: var(--radius-sm); opacity: 0;
@@ -1616,9 +1689,7 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   @keyframes ink-ring { from { opacity: 0.5; } to { opacity: 0; scale: 1.3 1.7; } }
   .players-done li.thump { animation: thump 350ms 180ms ease-out; }
   @keyframes thump { 30% { translate: 0 1.5px; } }
-  .mini i.last.landed { animation: landed 520ms var(--spring); }
   @keyframes landed { 35% { scale: 1.9; } }
-  .replay:not(:disabled):hover .mini { outline: 3px solid color-mix(in oklch, var(--accent) 22%, transparent); outline-offset: 4px; border-radius: 2px; }
   /* On the board, each square flares and its letter pops as it's solved again. */
   .board.replaying .cell.lit { background-image: linear-gradient(var(--wash), var(--wash)); animation: flare 420ms ease-out; }
   .board.replaying .cell.lit .v { animation: pip 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -1650,11 +1721,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
     30% { color: var(--pc); scale: 1.05; opacity: 1; }
     60% { color: var(--pc); scale: 1; }
   }
-  /* A word they finish washes with their color, square by square. The wash
-     is a layer over the square's own background, under its letter, so the
-     square's marks (circle, revealed corner) stay put. */
-  .cell.swept, .board.wave .cell:not(.block) { background-image: linear-gradient(var(--wash), var(--wash)); }
-  .cell.swept { animation: sweep 640ms ease-out both; animation-delay: calc(var(--i) * 45ms); }
+  .board.wave .cell:not(.block) { background-image: linear-gradient(var(--wash), var(--wash)); }
+  /* A wash of a player's color. */
   @keyframes sweep { 25% { --wash: color-mix(in oklch, var(--pc) 22%, transparent); } }
 
   /* Solved: a wave spreads from the last square, each square flaring in its
@@ -1738,6 +1806,4 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   @keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
   .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
-  @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
-  @keyframes drop { from { transform: translate(-50%, -8px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 }

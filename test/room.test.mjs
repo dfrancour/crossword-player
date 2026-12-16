@@ -244,6 +244,22 @@ test('full but wrong grid sends one notQuite event', () => {
   assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
 });
 
+test('notQuite says where the last letter went and whose it was, not where the mistake is', () => {
+  const heard = (wrongAt) => {
+    const room = new Room(puzzle());
+    const a = conn('a'), b = conn('b');
+    room.join(a); room.join(b);
+    start(room, a);
+    type(room, a, ALL.slice(0, 7).map(([x, y, v]) => [x, y, `${x},${y}` === wrongAt ? 'Z' : v]), 1);
+    type(room, b, [[2, 2, wrongAt === '2,2' ? 'Z' : 'D']], 1);
+    const [msg] = a.inbox.filter((m) => m.kind === 'notQuite');
+    assert.deepEqual(msg, { t: 'event', kind: 'notQuite', last: [2, 2], color: b.color });
+    return msg;
+  };
+  assert.deepEqual(heard('0,0'), heard('1,2'));
+  assert.deepEqual(heard('0,0'), heard('2,2'));
+});
+
 test('whoever fixes a full but wrong grid finds it, after a reload too', () => {
   let now = 1e6;
   const room = new Room(puzzle(), { now: () => now });
@@ -996,4 +1012,119 @@ test('any player can delete the room for everyone, and each hears who did', asyn
   assert.equal(destroyed, 1);
   assert.deepEqual(a.inbox.at(-1), { t: 'deleted', by: 'b', you: false });
   assert.deepEqual(b.inbox.at(-1), { t: 'deleted', by: 'b', you: true });
+});
+
+// ---------- presses while waiting ----------
+
+// A room with a clock to move on, its storage writes counted, and each
+// player's messages since the last look.
+function poking(names = ['a', 'b', 'c']) {
+  const at = { now: 1000 };
+  const saves = { n: 0 };
+  const queued = [];
+  const room = new Room(puzzle(), { now: () => at.now, onChange: () => { saves.n++; }, defer: (fn) => queued.push(fn) });
+  const conns = names.map(conn);
+  for (const c of conns) room.join(c);
+  const tick = () => { for (const fn of queued.splice(0)) fn(); };
+  const heard = () => {
+    tick();
+    return conns.map((c) => c.inbox.splice(0));
+  };
+  heard();
+  return { room, at, saves, conns, heard };
+}
+
+test('a press in the lobby goes to the others, with the presser’s color', () => {
+  const { room, conns: [a, b], heard } = poking();
+  room.handle(a, { t: 'poke', peer: b.peer, i: 2 });
+  const poke = { t: 'poke', color: a.color, peer: b.peer, i: 2 };
+  assert.deepEqual(heard(), [[], [poke], [poke]]);
+});
+
+test('a press on a paused board goes to the others, black squares too', () => {
+  const { room, at, conns: [a, b], heard } = poking();
+  start(room, a);
+  room.handle(a, { t: 'pause' });
+  heard();
+  room.handle(b, { t: 'poke', x: 2, y: 0 });
+  at.now += 1000;
+  room.handle(b, { t: 'poke', x: 1, y: 1 });
+  const pokes = [{ t: 'poke', color: b.color, x: 2, y: 0 }, { t: 'poke', color: b.color, x: 1, y: 1 }];
+  assert.deepEqual(heard(), [pokes, [], pokes]);
+});
+
+test('a press is nothing while playing and once solved', () => {
+  const { room, at, conns: [a, b], heard } = poking();
+  const press = () => {
+    at.now += 1000;
+    for (const where of [{ x: 0, y: 0 }, { peer: b.peer, i: 0 }]) room.handle(a, { t: 'poke', ...where });
+  };
+  start(room, a);
+  heard();
+  press();
+  assert.deepEqual(heard(), [[], [], []]);
+  type(room, a, ALL, 1);
+  assert.ok(room.solved);
+  heard();
+  press();
+  assert.deepEqual(heard(), [[], [], []]);
+});
+
+test('a press changes nothing: no save, no snapshot, and the room stays paused or in its lobby', () => {
+  const { room, at, saves, conns: [a, b], heard } = poking();
+  for (const where of [{ peer: b.peer, i: 0 }, { x: 0, y: 0 }]) {
+    const before = JSON.stringify(room.serialize()), saved = saves.n;
+    at.now += 1000;
+    room.handle(a, { t: 'poke', ...where });
+    const [, others] = heard();
+    assert.deepEqual(others.map((m) => m.t), ['poke']);
+    assert.equal(JSON.stringify(room.serialize()), before);
+    assert.equal(saves.n, saved);
+    if (!room.started) {
+      start(room, a);
+      room.handle(a, { t: 'pause' });
+      heard();
+    }
+  }
+  assert.ok(room.paused);
+});
+
+test('presses that make no sense go nowhere', () => {
+  const { room, at, conns: [a, b], heard } = poking();
+  const outsider = conn('x');
+  const bad = (c, list) => {
+    for (const where of list) {
+      at.now += 1000;
+      room.handle(c, { t: 'poke', ...where });
+      assert.deepEqual(heard(), [[], [], []], JSON.stringify(where));
+    }
+  };
+  const lobby = [{}, { peer: b.peer }, { i: 0 }, { peer: 'nobody', i: 0 }, { peer: b.peer, i: -1 }, { peer: b.peer, i: 24 }, { peer: b.peer, i: 1.5 },
+    { peer: b.peer, i: '0' }, { peer: [b.peer], i: 0 }, { peer: 'b', i: 0 }, { x: 0, y: 0 }];
+  bad(a, lobby);
+  bad(outsider, [{ peer: b.peer, i: 0 }]);
+  start(room, a);
+  room.handle(a, { t: 'pause' });
+  heard();
+  bad(a, [{}, { x: 0 }, { x: -1, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 3 }, { x: 0.5, y: 0 }, { x: '0', y: 0 }, { x: NaN, y: 0 }, { peer: b.peer, i: 0 }]);
+  bad(outsider, [{ x: 0, y: 0 }]);
+});
+
+test('only what a press is gets passed on', () => {
+  const { room, conns: [a, b], heard } = poking();
+  room.handle(a, { t: 'poke', peer: b.peer, i: 1, color: 'red', by: 'b', x: 1, junk: 'x'.repeat(100) });
+  assert.deepEqual(heard()[1], [{ t: 'poke', color: a.color, peer: b.peer, i: 1 }]);
+});
+
+test('presses are limited to one every 200 ms per connection', () => {
+  const { room, at, conns: [a, b], heard } = poking();
+  const press = (c, i) => room.handle(c, { t: 'poke', peer: a.peer, i });
+  press(a, 0);
+  press(a, 1);
+  press(b, 2);
+  at.now += 199;
+  press(a, 3);
+  at.now += 1;
+  press(a, 4);
+  assert.deepEqual(heard()[2].map((m) => m.i), [0, 2, 4]);
 });

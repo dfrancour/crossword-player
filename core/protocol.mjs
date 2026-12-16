@@ -29,6 +29,10 @@
  * needs dir.
  * @typedef {{ scope: 'puzzle' } | { scope: 'square', x: number, y: number } | { scope: 'word', x: number, y: number, dir: Dir }} Scope
  *
+ * What someone waiting pressed: a square of the paused board, or in the lobby
+ * the i-th letter of peer's name.
+ * @typedef {{ x: number, y: number } | { peer: string, i: number }} Poked
+ *
  * @typedef {{ at: number, name: string, color: string | null, text: string }} ChatMessage
  *
  * WebRTC connection setup, in the shape the browser's own objects take.
@@ -52,10 +56,12 @@
  *   | { t: 'chat', text: string }
  *   | { t: 'name', name: string }
  *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
+ *   | { t: 'poke' } & Poked
  *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
  * )} ClientIntent
  * set: squares to fill, v '' to empty, and where typing left the cursor.
  * voice: resume rejoins quietly after the socket dropped.
+ * poke: a press while waiting, for the others to see ripple.
  * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
  */
 
@@ -71,6 +77,7 @@
  *   | { t: 'chat', message: ChatMessage }
  *   | { t: 'chatRejected', text: string }
  *   | { t: 'event' } & RoomEvent
+ *   | { t: 'poke', color: string | null } & Poked
  *   | { t: 'deleted', by: string, you: boolean }
  *   | Relayed
  *   | { t: 'turn', error: string }
@@ -81,15 +88,19 @@
  * chatRejected: a chat message sent too soon after the last, handed back.
  * turn: relay credentials, which last expiresIn ms (null: no end).
  *
- * Something that happened, for a toast. Those a player did to the room for
+ * poke: another player pressed something while waiting, in their color.
+ *
+ * Something that happened, for a notice in the top bar. Those a player did to the room for
  * everyone (Announced) say who, and whether it was you.
  * @typedef {(
  *   | { kind: 'start', by: string }
  *   | { kind: 'rename', from: string, to: string }
- *   | { kind: 'notQuite' }
+ *   | { kind: 'notQuite', last?: Square | null, color?: string | null }
  *   | { kind: 'voice', name: string, on: boolean }
  *   | Announced & { by: string, you: boolean }
  * )} RoomEvent
+ * notQuite: last is the square filled last, and color whoever filled it. A
+ * room on an older version says neither.
  * @typedef {{ kind: 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
  *
  * An rtc message passed on: from is the sender's peer id.

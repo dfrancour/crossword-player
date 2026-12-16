@@ -1,18 +1,30 @@
 // The lobby: everyone in the room as a crossword of their names (names.mjs),
 // in their colors. Someone new rearranges it, the squares springing to their
-// new places, and Start deals them out into the board.
+// new places, and Start deals them out into the board. While they wait,
+// pressing a letter makes them all hop, on everyone's screen.
 
 import { paint, playerColor } from './common.mjs';
+import { glow } from './glow.mjs';
 import { gridNames, layout } from './names.mjs';
 
 const MAX_SQUARE = 64;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// stage: the element the crossword fills.
-export function createLobby(stage) {
+// stage: the element the crossword fills. onPress(peer, i): the i-th letter of
+// a player's name, pressed. Screens lay the names out each to fit themselves,
+// so a letter goes by whose it is, not where.
+export function createLobby(stage, onPress) {
   const tiles = new Map(); // "peer:letter" -> its square; one for each name where two cross
   const ghosts = [];       // the empty name, while the player is alone
   let people = [], me = null, drawn = '';
+
+  stage.addEventListener('click', (e) => {
+    const t = e.target.closest('.name-sq');
+    if (!t) return;
+    // Alone, the empty name's squares set their own name hopping.
+    if (t.dataset.peer) onPress(t.dataset.peer, Number(t.dataset.i));
+    else if (me?.peer) onPress(me.peer, Math.floor((gridNames([me.name])[0].length - 1) / 2));
+  });
 
   // Their own name is a button that changes it.
   const mine = document.createElement('button');
@@ -66,6 +78,8 @@ export function createLobby(stage) {
         t.firstChild.textContent = s.num;
         t.lastChild.textContent = s.ch;
         t.dataset.peer = p.peer;
+        t.dataset.i = i;
+        t._at = [x, y];
         // Where two names cross, half in each color.
         t.style.setProperty('--c', playerColor(people[s.words[0]].color));
         t.style.setProperty('--d', playerColor(people[s.words[1] ?? s.words[0]].color));
@@ -106,6 +120,23 @@ export function createLobby(stage) {
       people = list;
       me = list.find((p) => p.you) ?? null;
       draw();
+    },
+
+    // The letters hop, in a wave from the one pressed. Without motion, that
+    // one lights up in the presser's color.
+    hop(peer, i, color) {
+      const from = tiles.get(`${peer}:${i}`);
+      if (!from) return;
+      if (calm.matches) return glow(from, color);
+      const size = from.offsetWidth;
+      for (const t of tiles.values()) {
+        const d = Math.hypot(t._at[0] - from._at[0], t._at[1] - from._at[1]);
+        t.animate([
+          { transform: 'none', easing: 'ease-out' },
+          { transform: `translateY(${(-0.38 * size) / (1 + d * 0.12)}px)`, easing: 'ease-in' },
+          { transform: 'none' },
+        ], { duration: 340, delay: d * 55 });
+      }
     },
 
     // The squares as they stand, copied over the page, so they can leave the

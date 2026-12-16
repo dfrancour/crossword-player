@@ -1,12 +1,18 @@
 // Pausing turns the board's squares face down, in a wave from the square of
 // whoever paused, and the backs spell it out: PAUSED, and a yellow square
-// that resumes. Resuming turns them up again. The letters under the backs
+// that resumes. Resuming turns them up again. The squares under the backs
 // are hidden outright too (style.css).
+//
+// Pressing a square while it's paused sends a ripple out from it, on everyone's
+// board: squares turn over, to a back that looks the same, under a wash of the
+// presser's color.
 
 import { el } from './daily.mjs';
+import { glow } from './glow.mjs';
 
 const SPREAD = 480, TURN = 360; // ms: the wave across the board, and one square's turn
 const PLAY = '▶';
+const REACH = 9.5; // squares a ripple runs, fading as it goes
 
 // Where the message goes: the first of these that fits on whole squares in
 // view, as near the middle as it can be.
@@ -30,14 +36,22 @@ export function spell(w, h, free, mid = { x: (w - 1) / 2, y: (h - 1) / 2 }) {
   return new Map();
 }
 
-export function createPause({ board, scroller, onResume }) {
+// onPress(x, y): a square pressed while it's all face down, but not the one
+// that resumes.
+export function createPause({ board, scroller, onResume, onPress }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let backs = null, timer = 0;
+  let wide = 0;              // squares to a row
+  let settled = false;       // all face down, and not on their way up
+  const flips = new Map();   // back -> its flip, while it's turning
 
   const clear = () => {
     clearTimeout(timer);
+    for (const a of flips.values()) a.cancel();
+    flips.clear();
     backs?.remove();
     backs = null;
+    settled = false;
     board.classList.remove('turning-down', 'turning-up');
   };
 
@@ -71,7 +85,13 @@ export function createPause({ board, scroller, onResume }) {
         y: ((Math.max(view.top, b.top) + Math.min(view.bottom, b.bottom)) / 2 - b.top) / sq - 0.5,
       };
       const words = spell(cells[0].length, cells.length, seen, mid);
+      wide = cells[0].length;
       backs = el('div', 'backs');
+      backs.addEventListener('click', (e) => {
+        const back = e.target.closest('.down:not(.go)');
+        const n = back ? [...backs.children].indexOf(back) : -1;
+        if (n >= 0 && settled) onPress(n % wide, Math.floor(n / wide));
+      });
       for (const s of stagger(cells, from)) {
         const ch = words.get(`${s.x},${s.y}`);
         const back = el('div', s.c.classList.contains('void') ? 'gap' : ch === PLAY ? 'down go' : ch ? 'down said' : 'down');
@@ -87,26 +107,56 @@ export function createPause({ board, scroller, onResume }) {
           back.append(go);
         } else if (ch) {
           back.setAttribute('aria-hidden', 'true');
-          back.textContent = ch;
+          back.append(el('b', '', ch));
         }
         backs.append(back);
       }
       board.append(backs);
-      if (still || calm.matches) return;
+      if (still || calm.matches) {
+        settled = true;
+        return;
+      }
       board.classList.add('turning-down');
-      timer = setTimeout(() => board.classList.remove('turning-down'), SPREAD + TURN);
+      timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, SPREAD + TURN);
     },
 
     up(cells, from) {
       if (!backs) return;
       if (calm.matches) return clear();
       clearTimeout(timer);
+      settled = false;
+      // A ripple still running gives way to the turn.
+      for (const a of flips.values()) a.cancel();
+      flips.clear();
       stagger(cells, from).forEach((s, i) => backs.children[i]?.style.setProperty('--d', s.d.toFixed(3)));
       board.classList.remove('turning-down');
       board.classList.add('turning-up');
       // They can't be pressed on their way out.
       backs.inert = true;
       timer = setTimeout(clear, SPREAD + TURN);
+    },
+
+    // A ripple from a square, in a player's color. Each square turns away and
+    // comes round as it was; one already turning only takes the color, so two
+    // ripples mix where they cross. Without motion, just the square pressed.
+    ripple(x, y, color) {
+      if (!backs || !settled) return;
+      [...backs.children].forEach((back, n) => {
+        const d = Math.hypot((n % wide) - x, Math.floor(n / wide) - y);
+        if (d > (calm.matches ? 0 : REACH) || !back.matches('.down:not(.go)')) return;
+        const delay = d * 52;
+        glow(back, color, { delay, peak: 0.7 * (1 - d / (REACH + 1)), ms: 560 });
+        if (calm.matches || flips.has(back)) return;
+        const edge = (deg) => `perspective(500px) rotateY(${deg}deg)`;
+        const flip = back.animate([
+          { transform: edge(0), easing: 'ease-in' },
+          { transform: edge(90), offset: 0.45 },
+          { transform: edge(-90), offset: 0.4501, easing: 'ease-out' },
+          { transform: edge(0) },
+        ], { duration: 480, delay });
+        flips.set(back, flip);
+        flip.onfinish = () => flips.delete(back);
+      });
     },
   };
 }
