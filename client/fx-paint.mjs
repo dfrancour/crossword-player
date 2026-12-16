@@ -1,0 +1,505 @@
+// Draws the board's big moments on one canvas over it: the squares growing in
+// after Start, turning face down and up again, the ripples between, the wave
+// that ends a solve and its replay. It runs in a worker (fx-worker.mjs) where
+// the browser can, so nothing the page does holds it up, and on the page where
+// it can't. It knows only what it's sent (fx.mjs) and what time it is.
+//
+// Each square's face is drawn once, ahead of time, into a sheet of them, and
+// again only when it changes, so a frame is a copy or two a square.
+
+const bezier = (x1, y1, x2, y2) => {
+  const at = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
+  const table = new Float32Array(257);
+  let t = 0;
+  for (let i = 0; i <= 256; i++) {
+    const x = i / 256;
+    while (t < 1 && at(x1, x2, t) < x) t += 1 / 1024;
+    table[i] = at(y1, y2, Math.min(1, t));
+  }
+  return (x) => table[Math.max(0, Math.min(256, Math.round(x * 256)))];
+};
+const play = typeof Path2D === 'undefined' ? null : new Path2D('m8 5 11 7-11 7z');
+const easeIn = bezier(0.42, 0, 1, 1), easeOut = bezier(0, 0, 0.58, 1), easeInOut = bezier(0.42, 0, 0.58, 1);
+const SPRING = [0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1];
+const spring = (x) => {
+  const i = Math.max(0, Math.min(1, x)) * (SPRING.length - 1), k = Math.min(SPRING.length - 2, Math.floor(i));
+  return SPRING[k] + (SPRING[k + 1] - SPRING[k]) * (i - k);
+};
+const lerp = (a, b, k) => a + (b - a) * k;
+// Through [offset, value] stops, each stretch eased by ease.
+const stops = (list, p, ease = (x) => x) => {
+  if (p <= 0) return list[0][1];
+  for (let i = 1; i < list.length; i++) if (p <= list[i][0]) return lerp(list[i - 1][1], list[i][1], ease((p - list[i - 1][0]) / (list[i][0] - list[i - 1][0])));
+  return list.at(-1)[1];
+};
+
+const THIN = 72; // degrees
+const AWAY = 170, IN = 200; // ms: one square's turn, as pause.mjs's TURN
+const FONT = '"Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+// surface(w, h): a new canvas to draw on ahead of time.
+export function createPainter(canvas, surface, frame) {
+  const ctx = canvas.getContext('2d');
+  let g = null;            // the grid: w, h, sq1 and where each square is, in device pixels
+  let look = null;         // colors
+  let cells = [];          // each square's face: { block, void, n, v, bg, plain, ... }
+  let faces = null, fx = null; // the sheet, and its context
+  let stale = new Set();   // faces to draw again
+  let backs = null;        // the few backs there are: plain, the message's letters, and play
+  let scene = null, ripples = [], running = false;
+  const now = () => performance.timeOrigin + performance.now();
+
+  // ---------- faces ----------
+
+  const PAD = 2;
+  // Squares are whole pixels, so some are one wider than others: cw and ch are
+  // those of the square being drawn.
+  const sized = (x, y) => { g.cw = g.ws[x]; g.ch = g.hs[y]; };
+  const step = () => g.most + 2 * g.d + PAD;
+  const slot = (i) => [(i % g.w) * step(), Math.floor(i / g.w) * step()];
+  const text = (c, ch, size, weight, color, x, y, align = 'center', spacing = 0) => {
+    c.font = `${weight} ${size}px ${FONT}`;
+    if ('letterSpacing' in c) c.letterSpacing = `${spacing * size}px`;
+    c.textAlign = align;
+    c.fillStyle = color;
+    c.fillText(ch, x, y);
+  };
+  // Where a line of text sits in a box this tall, its line as tall as its type.
+  const metrics = new Map();
+  const baseline = (c, size, weight, top, height) => {
+    const key = `${weight} ${size}`;
+    let m = metrics.get(key);
+    if (!m) {
+      c.font = `${weight} ${size}px ${FONT}`;
+      const t = c.measureText('H');
+      metrics.set(key, m = { a: t.fontBoundingBoxAscent ?? size * 0.95, b: t.fontBoundingBoxDescent ?? size * 0.25 });
+    }
+    return top + (height - size) / 2 + (size - m.a - m.b) / 2 + m.a;
+  };
+  const letter = (c, q, w, h, color = q.ink) => {
+    if (!q.v) return;
+    const s = g.sq1, low = Math.max(0, Math.min(s * 0.02, (30 * g.dpr - s) * 100));
+    const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + 3 * low;
+    text(c, q.v, size, 500, color, w / 2, baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
+  };
+  const number = (c, q, sel) => {
+    if (!q.n) return;
+    const s = g.sq1, size = Math.max(s * 0.25, Math.min(7 * g.dpr, s * 0.32));
+    const inset = sel || q.here;
+    text(c, q.n, size, 500, sel ? look.selInk : look.num, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
+  };
+  // What's drawn on a square besides its letter and number.
+  const marks = (c, q, w, h) => {
+    const s = g.sq1, d = g.d;
+    if (q.circle) {
+      c.strokeStyle = look.circle;
+      c.lineWidth = d;
+      c.beginPath();
+      c.ellipse(w / 2, h / 2, w / 2 - 1.5 * d, h / 2 - 1.5 * d, 0, 0, 7);
+      c.stroke();
+    }
+    c.fillStyle = look.wall;
+    if (q.wallR) c.fillRect(w - s * 0.06, 0, s * 0.06, h);
+    if (q.wallB) c.fillRect(0, h - s * 0.06, w, s * 0.06);
+    if (q.mark === 'wrong') {
+      const box = s * 0.56, low = Math.max(0, Math.min(s * 0.02, (30 * g.dpr - s) * 100));
+      const x = (w - box) * 0.5 + s * 0.06, y = (h - box) * 0.5 + s * 0.1 + 1.5 * low;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, box, box);
+      c.clip();
+      c.strokeStyle = look.wrong;
+      c.lineWidth = s * 0.055;
+      c.beginPath();
+      c.moveTo(x - 9, y + box + 9);
+      c.lineTo(x + box + 9, y - 9);
+      c.stroke();
+      c.restore();
+    } else if (q.mark) {
+      c.fillStyle = look.mark;
+      c.beginPath();
+      if (q.mark === 'right') { c.moveTo(w - s * 0.18, 0); c.lineTo(w, 0); c.lineTo(w, s * 0.18); }
+      else c.arc(w - s * 0.13, s * 0.13, s * 0.06, 0, 7);
+      c.fill();
+    }
+  };
+  const ink = (q) => (q.mark === 'wrong' ? look.wrong : q.mark === 'revealed' ? look.right : look.ink);
+  // A square as it lies, with its hairline round it, its corner at 0, 0.
+  const face = (c, q, { plain = false, letters = true, numbers = true } = {}) => {
+    const { cw, ch, d } = g;
+    c.fillStyle = q.void ? look.bg : q.block ? look.block : look.line;
+    c.fillRect(-d, -d, cw + 2 * d, ch + 2 * d);
+    if (q.block || q.void) return;
+    c.fillStyle = plain ? q.base : q.bg;
+    c.fillRect(0, 0, cw, ch);
+    marks(c, q, cw, ch);
+    if (numbers) number(c, q, q.sel && !plain);
+    if (letters) letter(c, q, cw, ch, ink(q));
+  };
+  const refresh = () => {
+    if (!stale.size) return;
+    for (const i of stale) {
+      const [x, y] = slot(i);
+      sized(i % g.w, Math.floor(i / g.w));
+      fx.setTransform(1, 0, 0, 1, x + g.d, y + g.d);
+      fx.clearRect(-g.d, -g.d, g.cw + 2 * g.d, g.ch + 2 * g.d);
+      face(fx, cells[i]);
+    }
+    stale.clear();
+  };
+
+  const round = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
+  const back = (c, ch) => {
+    const { cw, ch: h, d, sq1: s } = g;
+    c.fillStyle = look.pauseLine;
+    c.fillRect(-d, -d, cw + 2 * d, h + 2 * d);
+    c.fillStyle = look.word;
+    c.fillRect(0, 0, cw, h);
+    if (!ch) {
+      const i = cw * 0.14, e = Math.max(1, Math.floor(g.dpr)); // as a border is, rounded down
+      c.strokeStyle = look.backLine;
+      c.lineWidth = e;
+      round(c, i + e / 2, i + e / 2, cw - 2 * i - e, h - 2 * i - e, (cw - 2 * i) * 0.12);
+      c.stroke();
+    } else if (ch !== '▶') {
+      text(c, ch, s * 0.6, 700, look.ink, cw / 2, baseline(c, s * 0.6, 700, s * 0.14, h - s * 0.14));
+    }
+  };
+  const go = (c) => {
+    // The yellow square that resumes. The button itself is the page's, over this.
+    const { cw, ch: h } = g, i = cw * 0.07, b = cw - 2 * i, k = (b * 0.56) / 24;
+    c.save();
+    c.shadowColor = look.shadow;
+    c.shadowBlur = 2 * g.dpr;
+    c.shadowOffsetY = g.dpr;
+    c.fillStyle = look.sel;
+    round(c, i, i, b, h - 2 * i, b * 0.18);
+    c.fill();
+    c.shadowColor = 'transparent';
+    c.translate(cw / 2 - 12 * k, h / 2 - 12 * k);
+    c.scale(k, k);
+    c.fillStyle = c.strokeStyle = look.selInk;
+    c.lineWidth = 2;
+    c.lineCap = c.lineJoin = 'round';
+    c.fill(play);
+    c.stroke(play);
+    c.restore();
+  };
+  const buildBacks = () => {
+    const kinds = ['', ...new Set('PAUSED'), '▶'], sizes = [];
+    for (const w of new Set(g.ws)) for (const h of new Set(g.hs)) sizes.push([w, h]);
+    const sheet = surface(kinds.length * step(), sizes.length * step()), c = sheet.getContext('2d');
+    backs = { sheet, x: new Map(kinds.map((k, i) => [k, i * step()])), y: new Map(sizes.map(([w, h], i) => [w * 4096 + h, i * step()])) };
+    for (const [w, h] of sizes) for (const [k, x] of backs.x) {
+      g.cw = w; g.ch = h;
+      c.setTransform(1, 0, 0, 1, x + g.d, backs.y.get(w * 4096 + h) + g.d);
+      back(c, k);
+    }
+  };
+
+  // ---------- frames ----------
+
+  const CUT = () => [g.cw + 2 * g.d, g.ch + 2 * g.d];
+  // Sets the origin to a square's corner, scaled about its middle.
+  const put = (x, y, k = 1) => {
+    sized(x, y);
+    const { xs, ys, cw, ch } = g;
+    ctx.setTransform(k, 0, 0, k, xs[x] + (cw * (1 - k)) / 2, ys[y] + (ch * (1 - k)) / 2);
+  };
+  // Tipped some degrees about an axis through its middle.
+  const tip = (x, y, ax, ay, deg) => {
+    sized(x, y);
+    const { xs, ys, cw, ch } = g, cos = Math.cos((deg * Math.PI) / 180), k = 1 - cos;
+    const a = cos + k * ax * ax, b = k * ax * ay, e = cos + k * ay * ay;
+    ctx.setTransform(a, b, b, e, xs[x] + cw / 2 - (a * cw + b * ch) / 2, ys[y] + ch / 2 - (b * cw + e * ch) / 2);
+  };
+  const stampFace = (i) => { const [w, h] = CUT(), [x, y] = slot(i); ctx.drawImage(faces, x, y, w, h, -g.d, -g.d, w, h); };
+  const said = (ch) => text(ctx, ch, g.sq1 * 0.6, 700, look.ink, g.cw / 2, baseline(ctx, g.sq1 * 0.6, 700, g.sq1 * 0.14, g.ch - g.sq1 * 0.14));
+  const stampBack = (ch) => { const [w, h] = CUT(); ctx.drawImage(backs.sheet, backs.x.get(ch), backs.y.get(g.cw * 4096 + g.ch), w, h, -g.d, -g.d, w, h); };
+  const flat = (line, fill) => { const [w, h] = CUT(); ctx.fillStyle = line; ctx.fillRect(-g.d, -g.d, w, h); ctx.fillStyle = fill; ctx.fillRect(0, 0, g.cw, g.ch); };
+  // A square's face or back, shaded, and as two plain shapes where it's too
+  // near edge on to read.
+  const showFace = (i, shade, thin) => {
+    const q = cells[i];
+    if (thin) flat(q.block ? look.block : look.line, q.block ? look.block : q.bg);
+    else if (shade) face(ctx, q, { letters: false, numbers: false });
+    else return stampFace(i);
+    // The shade is on the square, not on its letter.
+    wash(look.pauseShade, shade);
+    if (q.block || q.void) return;
+    number(ctx, q, q.sel);
+    letter(ctx, q, g.cw, g.ch, ink(q));
+  };
+  const showBack = (ch, shade, thin) => {
+    const lit = ch && ch !== '▶';
+    if (thin || (lit && shade)) flat(look.pauseLine, look.word);
+    else stampBack(ch);
+    wash(look.pauseShade, shade);
+    if (ch === '▶') go(ctx);
+    else if (lit && (shade || thin)) said(ch);
+  };
+  const wash = (color, alpha, pad = 0) => {
+    if (alpha <= 0) return;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(-pad, -pad, g.cw + 2 * pad, g.ch + 2 * pad);
+    ctx.globalAlpha = 1;
+  };
+  const tile = (x, y, alpha = 1, k = 1) => {
+    if (alpha <= 0 || k <= 0) return;
+    put(x, y, k);
+    const i = g.cw * 0.07, w = g.cw - 2 * i, h = g.ch - 2 * i;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = look.sel;
+    ctx.shadowColor = look.shadow;
+    ctx.shadowBlur = 2 * g.dpr;
+    ctx.shadowOffsetY = g.dpr;
+    round(ctx, i, i, w, h, w * 0.18);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.globalAlpha = 1;
+  };
+  const ground = (color) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  const each = (f) => { for (let y = 0, i = 0; y < g.h; y++) for (let x = 0; x < g.w; x++, i++) f(cells[i], x, y, i); };
+
+  // The black squares, under the hairlines of the rest.
+  const dark = () => each((q, x, y, i) => { if (q.block || q.void) { put(x, y); stampFace(i); } });
+
+  // The player's own square as it lies: the tile under its number and letter.
+  const own = (alpha = 1) => {
+    const { x, y } = g.cur, q = cells[y * g.w + x];
+    if (!q || q.block) return;
+    tile(x, y, alpha);
+    put(x, y);
+    number(ctx, q, true);
+    letter(ctx, q, g.cw, g.ch, ink(q));
+  };
+
+  const scenes = {
+    // Each square turns away as the wave reaches it, and its back comes round.
+    down(t, s) {
+      ground(look.pauseGround);
+      turn(t, s, (i, shade, thin) => showFace(i, shade, thin), (i, shade, thin) => showBack(s.said[i] ?? '', shade, thin), () => tile(g.cur.x, g.cur.y, t < 100 ? 1 - ease(t / 100) : 0));
+      return t < s.ms;
+    },
+    up(t, s) {
+      ground(look.pauseGround);
+      turn(t, s, (i, shade, thin) => showBack(s.said[i] ?? '', shade, thin), (i, shade, thin) => showFace(i, shade, thin), null, (x, y) => { if (x === g.cur.x && y === g.cur.y) own(); });
+      return t < s.ms;
+    },
+    // Face down, with whatever ripples are running.
+    paused(t, s, at) {
+      ground(look.pauseGround);
+      ripples = ripples.filter((r) => at - r.at < r.reach * 58 + 620);
+      each((q, x, y, i) => {
+        if (q.void) return;
+        const ch = s.said[i] ?? '';
+        put(x, y);
+        let color = null, shade = 0;
+        const washes = [];
+        if (ch !== '▶') for (const r of ripples) {
+          const dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy), p = (at - r.at - d * 58) / 620;
+          if (d >= r.reach || p <= 0 || p >= 1) continue;
+          const f = 1 - d / r.reach;
+          if (!r.calm) tip(x, y, d ? -dy / d : 1, d ? dx / d : 0, stops([[0, 0], [0.35, 52], [0.72, -15], [1, 0]], easeInOut(p)) * f);
+          color = r.color;
+          washes.push([color, 0.62 * f * stops([[0, 0], [0.3, 1], [1, 0]], easeOut(p))]);
+          if (!r.calm) shade = Math.max(shade, 0.42 * f * stops([[0, 0], [0.3, 1], [1, 0]], easeOut(Math.min(1, (p * 620) / 400))));
+        }
+        if (ch && washes.length) flat(look.pauseLine, look.word);
+        else stampBack(ch);
+        if (ch === '▶') go(ctx);
+        for (const [c, a] of washes) wash(c, a);
+        wash(look.shade, shade);
+        if (washes.length && ch) said(ch);
+      });
+      return ripples.length > 0;
+    },
+    // The squares grow from where the names land.
+    deal(t, s) {
+      ground(look.bg);
+      each((q, x, y, i) => {
+        const p = (t - s.at[i]) / (q.block ? 180 : 300);
+        if (q.void || p <= 0) return;
+        if (q.block) {
+          const k = easeOut(Math.min(1, p));
+          put(x, y, lerp(1.5, 1, k));
+          ctx.globalAlpha = k;
+          ctx.fillStyle = look.block;
+          ctx.fillRect(0, 0, g.cw, g.ch);
+          ctx.globalAlpha = 1;
+          return;
+        }
+        put(x, y, p >= 1 ? 1 : stops([[0, 0], [0.7, 1.08], [1, 1]], easeOut(p)));
+        face(ctx, q, { plain: true, letters: false, numbers: false });
+        const gp = (t - s.at[i]) / 700;
+        if (gp < 1) wash(s.colors[i], stops([[0, 0.5], [0.3, 0.42], [1, 0]], easeOut(gp)));
+        // The player's word comes as it's done.
+        if (q.bg !== q.base && t > s.ms) wash(q.bg, Math.min(1, (t - s.ms) / 90));
+        number(ctx, q);
+        letter(ctx, q, g.cw, g.ch, ink(q));
+      });
+      const k = (t - s.tile) / 420;
+      if (k > 0) {
+        tile(g.cur.x, g.cur.y, 1, spring(k));
+        const q = cells[g.cur.y * g.w + g.cur.x];
+        put(g.cur.x, g.cur.y);
+        number(ctx, q, true);
+        letter(ctx, q, g.cw, g.ch, ink(q));
+      }
+      return t < s.ms + 100;
+    },
+    // Solved: every letter lifts off in a wave from the last one in.
+    wave(t, s) {
+      const line = (q, x, y, i) => (t - s.d[i] * s.step);
+      ground(look.block);
+      dark();
+      each((q, x, y, i) => {
+        if (q.block || q.void) return;
+        put(x, y);
+        face(ctx, q, { plain: true, letters: false, numbers: false });
+        if (t < 90 && q.was && q.was !== q.base) wash(q.was, 1 - t / 90);
+        const p = line(q, x, y, i) / 520;
+        if (p > 0 && p < 1) wash(q.own ?? look.muted, 0.75 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
+        number(ctx, q);
+      });
+      each((q, x, y, i) => {
+        if (q.block || q.void || !q.v) return;
+        const p = q.given ? 0 : line(q, x, y, i) / 420;
+        if (p >= 1) return;
+        const up = p <= 0 ? 0 : p < 0.45 ? lerp(0, 0.26, easeOut(p / 0.45)) : lerp(0.26, 0.8, easeIn((p - 0.45) / 0.55));
+        put(x, y);
+        ctx.translate(0, -up * g.ch);
+        ctx.globalAlpha = p < 0.45 ? 1 : 1 - easeIn((p - 0.45) / 0.55);
+        letter(ctx, q, g.cw, g.ch, ink(q));
+        ctx.globalAlpha = 1;
+      });
+      return t < s.ms;
+    },
+    // And is solved again, each square when it was. s.at: when each is, in ms.
+    replay(t, s) {
+      ground(look.block);
+      dark();
+      each((q, x, y, i) => {
+        if (q.block || q.void) return;
+        put(x, y);
+        const e = t - s.at[i];
+        if (e >= 420) return stampFace(i);
+        face(ctx, q, { plain: true, letters: false, numbers: false });
+        if (q.bg !== q.base && e > 0) wash(q.bg, Math.min(1, ease(e / 240)));
+        if (e > 0) { wash(q.own ?? look.accent, 0.55 * stops([[0, 0], [0.3, 1], [1, 0]], e / 420, easeOut)); marks(ctx, q, g.cw, g.ch); }
+        number(ctx, q);
+        if (e > 0 || q.given) {
+          if (e > 0 && e < 220 && !q.given) put(x, y, lerp(0.3, 1, easeOut(e / 220)));
+          letter(ctx, q, g.cw, g.ch, ink(q));
+        }
+      });
+      // The last square pops as the score starts counting.
+      const p = (t - s.full) / 520;
+      if (s.last && p > 0 && p < 1) {
+        const q = cells[s.last.y * g.w + s.last.x];
+        put(s.last.x, s.last.y);
+        ctx.fillStyle = q.bg;
+        ctx.fillRect(0, 0, g.cw, g.ch);
+        marks(ctx, q, g.cw, g.ch);
+        number(ctx, q);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, g.cw, g.ch);
+        ctx.clip();
+        put(s.last.x, s.last.y, p < 0.35 ? lerp(1, 1.9, spring(p / 0.35)) : lerp(1.9, 1, spring((p - 0.35) / 0.65)));
+        letter(ctx, q, g.cw, g.ch, ink(q));
+        ctx.restore();
+      }
+      return t < s.ms;
+    },
+  };
+  const ease = bezier(0.25, 0.1, 0.25, 1);
+
+  // from: what's there before the wave, to: after it. under: drawn between.
+  function turn(t, s, from, to, under, settled) {
+    each((q, x, y, i) => {
+      if (q.void) { put(x, y); stampFace(i); return; }
+      const dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy), e = t - d * s.step;
+      const ax = d ? -dy / d : 1, ay = d ? dx / d : 0;
+      if (e <= 0) { put(x, y); from(i, 0, false); return; }
+      if (e < AWAY) {
+        const k = easeIn(e / AWAY);
+        tip(x, y, ax, ay, 90 * k);
+        from(i, k, 90 * k > THIN);
+        return;
+      }
+      if (e < AWAY + IN) {
+        const k = 1 - easeOut((e - AWAY) / IN);
+        tip(x, y, ax, ay, -90 * k);
+        to(i, k, 90 * k > THIN);
+        return;
+      }
+      put(x, y);
+      to(i, 0, false);
+      settled?.(x, y);
+    });
+    under?.();
+  }
+
+  const draw = () => {
+    if (!scene || !g) return false;
+    const at = now();
+    return scenes[scene.k](Math.max(0, at - scene.t0), scene, at);
+  };
+  const loop = () => {
+    running = draw();
+    if (running) return frame(loop);
+    if (scene?.then) { scene = { ...scene, k: scene.then, then: null }; if (draw()) { running = true; frame(loop); } }
+  };
+  const wake = () => { if (!running) { running = true; loop(); } };
+
+  // The type has come, or come late (its first use can be in another): again.
+  const fresh = () => {
+    metrics.clear();
+    if (!g || cells.length !== g.w * g.h) return;
+    stale = new Set(cells.keys());
+    refresh();
+    buildBacks();
+    if (scene && !running) draw();
+  };
+
+  return {
+    // m: what the page sends (fx.mjs). Grid and faces first, then a scene.
+    take(m) {
+      if (m.grid) {
+        g = m.grid;
+        look = m.look;
+        if (canvas.width !== g.W || canvas.height !== g.H) { canvas.width = g.W; canvas.height = g.H; }
+        faces = surface(g.w * step(), g.h * step());
+        fx = faces.getContext('2d');
+        metrics.clear();
+        backs = null;
+        stale = new Set(cells.keys());
+      }
+      if (m.cur && g) g.cur = m.cur;
+      for (const [i, q] of m.cells ?? []) { cells[i] = q; stale.add(i); }
+      if (g && cells.length === g.w * g.h) {
+        refresh();
+        if (!backs) buildBacks();
+      }
+      if (m.ripple) ripples.push(m.ripple);
+      if (m.scene) {
+        if (m.scene.k !== 'paused') ripples = [];
+        scene = m.scene;
+      }
+      if (m.t0 !== undefined && scene) scene = { ...scene, t0: m.t0 };
+      if (m.clear) {
+        scene = null;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      if (scene) wake();
+    },
+    fresh,
+  };
+}

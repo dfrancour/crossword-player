@@ -14,6 +14,10 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @property --wash { syntax: "<color>"; inherits: false; initial-value: transparent; }
+/* The width of the board within its frame, worked out once, on the board. Its
+   squares are sized from it rather than from the board as a container: a
+   container's layout takes its contents' styles with it every time. */
+@property --in { syntax: "<length>"; inherits: true; initial-value: 0px; }
 :root {
   --spring: linear(0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1);
   /* Palette from dfrancour.dev: cool neutrals, purple accent. */
@@ -690,8 +694,9 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The grid as large as fits, but never with squares under --sq-min: then
    it scrolls, and follows the player's word (game.js, follow). Auto margins
    center it while it fits and give way to scrolling when it doesn't. */
+/* (--pad, --pad-x: its padding, for the board.) */
 .board-scroll {
-  container-type: size;
+  position: relative;
   display: grid;
   padding: 8px;
   overflow: auto;
@@ -699,11 +704,13 @@ body:has(> .scrim:not([hidden])) .notice {
   scrollbar-width: thin;
 }
 .board {
-  container-type: inline-size;
-  --fit: min(100cqw, 100cqh * var(--w) / var(--h));
-  --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
-  width: max(var(--fit), var(--need));
-  margin: 0 auto auto;
+  /* --in is set to fit the room it has (client/fit.mjs): as a container of
+     the board's, the scroller would have every square's style worked out again
+     whenever anything beside it was laid out. */
+  width: calc(var(--in) + 4px);
+  /* Out of the way of the layouts that measure the page around it: each would
+     size the board anew, and work every square's styles out again with it. */
+  position: absolute; top: var(--pad, 8px); left: var(--pad-x, 8px); right: var(--pad-x, 8px); margin: 0 auto;
   aspect-ratio: var(--w) / var(--h);
   display: grid;
   grid-template-columns: repeat(var(--w), minmax(0, 1fr));
@@ -714,13 +721,11 @@ body:has(> .scrim:not([hidden])) .notice {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  position: relative;
   isolation: isolate; /* so a gap in the shape (z-index -1) stays above the board's background */
 }
 /* The picture from a list, in the board's place until it's drawn under it
    (client/arrive.mjs). */
-.board-scroll:has(> .standin) > .board { grid-area: 1 / 1; }
-.board-scroll:has(> .standin:not(.landed)) > .board:not(.standin) { opacity: 0; }
+.board-scroll.stood > .board:not(.standin) { opacity: 0; }
 .standin { pointer-events: none; }
 .standin .thumb { grid-area: 1 / 1 / -1 / -1; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
 /* The gaps between squares take the black squares' color and each white
@@ -733,7 +738,7 @@ body:has(> .scrim:not([hidden])) .notice {
   box-shadow: 0 0 0 6px var(--bg);
 }
 .cell {
-  --sq1: calc(100cqw / var(--w));
+  --sq1: calc(var(--in) / var(--w));
   position: relative;
   background: var(--cell);
   box-shadow: 0 0 0 1px var(--grid-line);
@@ -759,7 +764,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .cell :is(.n, .v), .cell.sel::before { z-index: 1; }
 .cell.sel .n { top: calc(var(--sq1) * 0.1); left: calc(var(--sq1) * 0.13); }
 .tile {
-  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
   position: absolute; left: 0; top: 0; width: var(--sq); height: var(--sq); pointer-events: none;
   translate: calc(var(--x, 0) * (var(--sq) + 1px)) calc(var(--y, 0) * (var(--sq) + 1px));
 }
@@ -768,8 +773,15 @@ body:has(> .scrim:not([hidden])) .notice {
   background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
 }
 [data-solved] .tile { display: none; }
+/* The scroller's padding past the board's far edges, for one that scrolls. */
+.board::before { content: ""; position: absolute; inset: 0 calc(-1.5px - var(--pad-x, 8px)) calc(-1.5px - var(--pad-x, 8px)) 0; z-index: -1; pointer-events: none; }
 /* A flash of color over a square, under its letter and the yellow tile
    (client/glow.mjs): a word just filled, one named in chat, a press. */
+.glows {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  position: absolute; inset: 0; pointer-events: none;
+}
+.glows .glow { inset: auto; left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px)); width: var(--sq); height: var(--sq); }
 .glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc); opacity: 0; pointer-events: none; }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. Players on the
@@ -777,7 +789,7 @@ body:has(> .scrim:not([hidden])) .notice {
    badge marks their square. Toned down in dark mode, where their colors are
    light enough to outshine the player's own word. */
 .pword {
-  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
   --t: clamp(1.5px, var(--sq) * 0.045, 2px);
   position: absolute; overflow: visible;
   left: calc(var(--x) * (var(--sq) + 1px) - 1px);
@@ -798,12 +810,12 @@ body:has(> .scrim:not([hidden])) .notice {
    neighbors' numbers. Others on the same square (--n of them in all) fan out
    to its right, and the fan moves left where the board's edge would cut it. */
 .flag {
-  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
   --size: clamp(min(16px, var(--sq) * 0.7), var(--sq) * 0.42, 24px);
   --corner: calc((var(--x) + 1) * (var(--sq) + 1px) - var(--size) * 0.55);
   --fan: calc(var(--size) * 0.78);
   position: absolute; z-index: 1;
-  left: calc(min(var(--corner), 100cqw + 4px - var(--size) - var(--fan) * (var(--n, 1) - 1)) + var(--fan) * var(--k, 0));
+  left: calc(min(var(--corner), var(--in) + 4px - var(--size) - var(--fan) * (var(--n, 1) - 1)) + var(--fan) * var(--k, 0));
   top: min(calc((var(--y) + 1) * (var(--sq) + 1px) - var(--size) * 0.55), calc(var(--h) * (var(--sq) + 1px) - var(--size) + 3px));
   width: var(--size); height: var(--size); border-radius: 50%;
   display: grid; place-items: center;
@@ -834,11 +846,11 @@ body:has(> .scrim:not([hidden])) .notice {
   line-height: 1;
   pointer-events: none;
 }
-.cell .v.rebus { font-size: calc(100cqw / var(--w) * 0.3); letter-spacing: -0.02em; }
+.cell .v.rebus { font-size: calc(var(--in) / var(--w) * 0.3); letter-spacing: -0.02em; }
 /* Typing several letters into one square: a box over the square, big enough
    to read, that grows sideways as letters go in. */
 .rebus-box {
-  --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
   --pad: 3px;
   position: absolute; z-index: 3; /* above the players' badges */
   left: calc(var(--x) * (var(--sq) + 1px) - var(--pad));
@@ -919,42 +931,22 @@ body:has(> .scrim:not([hidden])) .notice {
 /* Paused: every square face down (client/pause.mjs), the message spelled on
    the backs. What's under them is hidden outright as well, once they're down:
    a pressed square turns over again, and must turn over nothing. */
-.backs {
-  --sq1: calc(100cqw / var(--w));
-  position: absolute; inset: 0; z-index: 4; /* above the badges and the rebus box */
-  display: grid; gap: 1px;
-  grid-template-columns: repeat(var(--w), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--h), minmax(0, 1fr));
+.down.go {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  position: absolute; z-index: 5; width: var(--sq); height: var(--sq);
+  left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px));
 }
-/* The black squares draw their own edges while they're turning, as the white
-   ones always do: what's behind them all isn't theirs now. */
-.board:has(> .backs) { background: var(--pause-ground); }
-.board:has(> .backs) .cell.block:not(.void) { box-shadow: 0 0 0 1px var(--block); }
-.down {
-  position: relative; display: grid; place-items: center; padding-top: calc(var(--sq1) * 0.14);
-  background-color: var(--word); box-shadow: 0 0 0 1px var(--pause-line);
-  color: var(--ink); font: 700 calc(var(--sq1) * 0.6) / 1 var(--font-grid);
-}
-.down::after {
-  content: ""; position: absolute; inset: 14%;
-  border: 1px solid color-mix(in oklab, var(--accent) 12%, transparent); border-radius: 12%;
-}
-.down:not(.go) { cursor: pointer; }
-.down b { position: relative; z-index: 1; font-weight: inherit; }
-.down:is(.said, .go)::after { display: none; }
-.down button {
-  position: absolute; inset: 7%; display: grid; place-items: center; padding: 0;
-  border: 0; border-radius: 18%; background: var(--sel); color: var(--sel-ink); cursor: pointer;
-  box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
-}
+/* The yellow square itself is drawn with the backs. */
+.down button { position: absolute; inset: 7%; padding: 0; border: 0; border-radius: 18%; background: none; cursor: pointer; }
 /* A target a thumb can hit, whatever the square's size. */
-.down button::after { content: ""; position: absolute; inset: min(0px, (var(--sq1) - 48px) / 2); }
-.down .icon { width: 56%; height: 56%; fill: currentColor; }
+.down button::after { content: ""; position: absolute; inset: min(0px, (var(--in) / var(--w) - 48px) / 2); }
+/* The board's big moments are drawn on this, over it (client/fx.mjs). */
+.fx { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
 /* The frame stays over the backs' corners. */
-.board:has(> .backs)::after { z-index: 5; }
-[data-phase="paused"] .cell .v,
-[data-phase="paused"] .board:not(.turning-down, .turning-up) .cell:not(.void) { visibility: hidden; }
+.board.covered::after { z-index: 5; }
+[data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
 [data-phase="paused"] .board > :is(.tile, .flag, .pword) { opacity: 0; }
+.board.covered > :is(.flag, .pword) { z-index: 5; }
 [data-phase="paused"] .cluebar { position: relative; }
 .paused-by { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.01em; }
 
@@ -994,7 +986,7 @@ body:has(> .scrim:not([hidden])) .notice {
    snapshot says whether the room is still in its lobby, the lobby replaces
    the board and clues, and pausing hides the clues along with the grid. */
 [data-phase="connecting"] .cluebar,
-[data-phase="connecting"] .board-wrap:not(:has(.standin)),
+[data-phase="connecting"] .board-wrap:not(.stood-in),
 [data-phase="connecting"] .main > .clues { visibility: hidden; opacity: 0; }
 [data-phase="paused"] .cluebar > :not(.paused-by),
 [data-phase="paused"] .clues :is(li > *, .note p) { visibility: hidden; }
@@ -1003,18 +995,18 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The puzzle fades in as one piece once the first snapshot arrives. The
    space stays reserved while connecting, so nothing moves when it shows. */
 @media (prefers-reduced-motion: no-preference) {
-  .cluebar, .board-wrap:not(:has(.standin)), .main > .clues { transition: opacity 200ms ease-out; }
+  .cluebar, .board-wrap:not(.stood-in), .main > .clues { transition: opacity 200ms ease-out; }
 }
-[data-phase="lobby"] .main > :not(.lobby),
-[data-phase="lobby"] .play-only.play-only,
-[data-phase="lobby"] .kbd { display: none; }
+/* Laid out under the lobby but not shown, so Start finds it ready. */
+[data-phase="lobby"] .main > :not(.lobby) { visibility: hidden; }
+[data-phase="lobby"] .play-only.play-only { display: none; }
 /* Until the room says where it's at, and when there's no room: none of the
    game's controls, which would do nothing. */
 :is([data-phase="connecting"], [data-phase="error"]) :is(.play-only, .kbd) { display: none !important; }
 [data-phase="error"] :is(.titles, .people, .tools, .main) { visibility: hidden; }
 
 .lobby {
-  grid-column: 1 / -1; grid-row: 1 / -1;
+  position: absolute; inset: var(--main-pad, 0px);
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center;
   padding: 24px 16px;
   overflow-y: auto;
@@ -1459,7 +1451,7 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 .players-done .n { font-weight: 700; }
 .players-done .bar { grid-column: 2 / -1; height: 6px; border-radius: 3px; background: color-mix(in oklch, var(--ink) 7%, transparent); overflow: hidden; }
-.players-done .bar i { display: block; height: 100%; width: var(--share, 0%); border-radius: inherit; background: color-mix(in oklab, var(--pc) var(--tint), var(--cell)); }
+.players-done .bar i { display: block; height: 100%; translate: calc(var(--share, 0%) - 100%) 0; border-radius: inherit; background: color-mix(in oklab, var(--pc) var(--tint), var(--cell)); }
 .players-done .revealed .dot { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
 .players-done .revealed .dot .icon { width: 12px; height: 12px; }
 .players-done .revealed :is(.name, .n) { color: var(--muted); font-weight: 450; }
@@ -1528,12 +1520,8 @@ body:has(> .scrim:not([hidden])) .notice {
   .results .actions .btn { padding: 10px 20px; }
 }
 /* The board while it replays: a square is empty until it's solved again. */
-.board.replaying .cell:not(.lit, .block) { --wash-on: 0%; }
-.board.replaying .cell:not(.lit) .v { visibility: hidden; }
 .board:is(.wave, .replaying, .spot) > :is(.flag, .pword) { opacity: 0; }
-[data-solved] .board:is(.wave, .replaying, .spot) .cell.sel .v { box-shadow: none; }
-/* The wave before it: plain squares, until each is solved again. */
-.board.wave .cell { --wash-on: 0%; overflow: visible; }
+[data-solved] .board.spot .cell.sel .v { box-shadow: none; }
 /* A badge lit on it: the rest falls back. */
 .board.spot .cell { --wash-on: 30%; }
 [data-solved] .board.spot .cell.on[data-own]:not(.shaded) { background-color: color-mix(in oklab, var(--own) 50%, var(--cell)); }
@@ -1632,7 +1620,7 @@ body:has(> .scrim:not([hidden])) .notice {
     container-type: size;
     grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr) auto auto; /* clues, chat, keys */
     justify-content: center; gap: 0 24px;
-    padding: 16px 20px 20px;
+    padding: var(--main-pad); --main-pad: 16px 20px 20px;
   }
   /* As tall as the height allows, or, for a grid that scrolls, as wide as
      squares of --sq-min need, but leaving the clues most of half the width. */
@@ -1646,7 +1634,7 @@ body:has(> .scrim:not([hidden])) .notice {
      edge. The view has room for them past the column's, or the grid would
      scroll by that much. */
   .board-col > .board-wrap { margin: 0 -4px -4px; }
-  .board-scroll { padding: var(--clue-gap) 4px 4px; }
+  .board-scroll { padding: var(--clue-gap) 4px 4px; --pad: var(--clue-gap); --pad-x: 4px; }
   .cluebar { margin: 0; }
   .main > .clues {
     display: grid; padding: 0; gap: 0;
@@ -1702,8 +1690,8 @@ body:has(> .scrim:not([hidden])) .notice {
     width: min(calc(max(var(--fit), var(--need)) + 16px), calc(100cqw - 320px));
   }
   .board-col > .cluebar { grid-area: clue; margin: 0 8px 8px; }
-  .board-scroll { padding: 8px; }
-  .board { margin: auto; }
+  .board-scroll { padding: 8px; --pad: 8px; --pad-x: 8px; }
+  .board { top: calc(8px + var(--over, 0px)); }
   .main > .kbd { grid-area: kbd; margin-top: 0; padding: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 0; box-shadow: none; }
   .main > .clues { display: none; }
   .clues-btn { display: flex; }
@@ -1809,7 +1797,7 @@ body:has(> .scrim:not([hidden])) .notice {
   @keyframes bump { 50% { scale: 1.1; } }
   @keyframes land { from { scale: 0.86; } }
   @keyframes bar-rise { from { scale: 1 0; } }
-  .players-done .bar i { transition: width 120ms linear; }
+  .players-done .bar i { transition: translate 120ms linear; }
   /* A badge comes down from above like a stamp, leaves a ring of ink, and
      the row gives under it. */
   .stamp.in { animation: stamp-down 480ms cubic-bezier(0.55, 0, 0.3, 1) both; }
@@ -1825,12 +1813,7 @@ body:has(> .scrim:not([hidden])) .notice {
   @keyframes ink-ring { from { opacity: 0.5; } to { opacity: 0; scale: 1.3 1.7; } }
   .players-done li.thump { animation: thump 350ms 180ms ease-out; }
   @keyframes thump { 30% { translate: 0 1.5px; } }
-  @keyframes landed { 35% { scale: 1.9; } }
-  /* On the board, each square flares and its letter pops as it's solved again. */
-  .board.replaying .cell.lit:not(.given) { background-image: linear-gradient(var(--wash), var(--wash)); animation: flare 420ms ease-out; }
-  .board.replaying .cell.lit:not(.given) .v { animation: pip 220ms ease-out; }
-  .board .cell.landed .v { animation: landed 520ms var(--spring); }
-  .board.replaying .cell, .board.spot .cell { transition: background-color 240ms; }
+  .board.spot .cell { transition: background-color 240ms; }
   /* The clue lists come back under the results once it's all been told. */
   [data-told] .main > .clues > * { transition: opacity 400ms; }
 
@@ -1841,17 +1824,9 @@ body:has(> .scrim:not([hidden])) .notice {
     30% { color: var(--pc); scale: 1.05; opacity: 1; }
     60% { color: var(--pc); scale: 1; }
   }
-  .board.wave .cell:not(.block) { background-image: linear-gradient(var(--wash), var(--wash)); }
   /* A wash of a player's color. */
   @keyframes sweep { 25% { --wash: color-mix(in oklch, var(--pc) 22%, transparent); } }
 
-  /* Solved: a wave spreads from the last square, each square flaring in its
-     solver's color as its letter lifts off. */
-  .board.wave .cell:not(.block) { animation: wash-by 520ms ease-out both; animation-delay: calc(var(--d) * var(--step)); }
-  .board.wave .cell:not(.block, .given) .v { animation: lift-off 420ms ease-out both; animation-delay: calc(var(--d) * var(--step)); }
-  @keyframes wash-by { 35% { --wash: color-mix(in oklch, var(--own, var(--muted)) 75%, transparent); } }
-  @keyframes lift-off { 45% { translate: 0 -26%; opacity: 1; animation-timing-function: ease-in; } 100% { translate: 0 -80%; opacity: 0; } }
-  @keyframes flare { 30% { --wash: color-mix(in oklch, var(--own, var(--accent)) 55%, transparent); } }
   @keyframes glow { 30% { --wash: color-mix(in oklch, var(--accent) 18%, transparent); } }
   @keyframes hop { 30% { translate: 0 -10%; scale: 1.08; } }
   /* The wordmark spelled out again: the same wave, across its word. */
@@ -1885,22 +1860,8 @@ body:has(> .scrim:not([hidden])) .notice {
   .board.dealing { background: transparent; }
   .board.dealing::after { opacity: 0; transition: none; }
   .board::after { transition: opacity 250ms; }
-  .board.dealing .cell:is(.word, .linked, .sel):not(.shaded) { background: var(--cell); }
-  .board.dealing .tile { animation: pop-in 420ms var(--spring) var(--tile-in) backwards; }
   .board.dealing > .flag { display: none; }
-  /* Pausing: each square tips out of the light the way the wave is going, and
-     its back comes round after it; resuming, the other way. The letters go as
-     their square is edge on. Times as in client/pause.mjs. */
-  .board:is(.turning-down, .turning-up) :is(.cell, .down) { background-image: linear-gradient(var(--wash), var(--wash)); }
-  .board.turning-down .cell { animation: turn-away 170ms var(--at) ease-in both; }
-  .board.turning-down .cell .v { animation: stay calc(var(--at) + 170ms); }
-  .board.turning-down .down { animation: turn-in 200ms calc(var(--at) + 170ms) ease-out backwards; }
-  .board.turning-up .down { animation: turn-away 170ms var(--at) ease-in both; }
-  .board.turning-up .cell { animation: turn-in 200ms calc(var(--at) + 170ms) ease-out backwards; }
   .board.turning-up > :is(.flag, .pword) { opacity: 0; }
-  @keyframes stay { from, to { visibility: visible; } }
-  @keyframes turn-away { to { transform: perspective(340px) rotate3d(var(--ax), var(--ay), 0, 90deg); --wash: var(--pause-shade); } }
-  @keyframes turn-in { from { transform: perspective(340px) rotate3d(var(--ax), var(--ay), 0, -90deg); --wash: var(--pause-shade); } }
   .stray { transition: translate 900ms var(--spring), rotate 900ms var(--spring); }
   .tile { transition: translate 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 100ms; }
   .flag { transition: left 140ms ease-out, top 140ms ease-out, opacity 200ms; animation: pop 180ms calc(var(--k, 0) * 50ms) ease-out backwards; }
@@ -1946,8 +1907,8 @@ body:has(> .scrim:not([hidden])) .notice {
   }
   /* With no row to go to, the board goes with its page. */
   ::view-transition-old(board):only-child { animation-duration: 220ms; animation-delay: 0s; }
-  :root:has(#board)::view-transition-old(board) { display: none; }
-  :root:has(#board)::view-transition-new(board) { animation: none; }
+  :root.room::view-transition-old(board) { display: none; }
+  :root.room::view-transition-new(board) { animation: none; }
   .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
 }

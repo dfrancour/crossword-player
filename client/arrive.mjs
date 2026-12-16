@@ -8,6 +8,7 @@
 // first drawn (game.html, data-trip; worker/index.mjs), so it needs little.
 
 import { rooms } from './common.mjs';
+import { fitBoard } from './fit.mjs';
 import { thumb } from './thumb.mjs';
 import { carry, leaving, showing } from './trip.mjs';
 
@@ -27,6 +28,9 @@ addEventListener('pagereveal', (e) => {
   standin.setAttribute('aria-hidden', 'true');
   standin.append(thumb(r).firstChild);
   $('board-scroll').append(standin);
+  $('board-scroll').classList.add('stood');
+  $('board-scroll').parentElement.classList.add('stood-in');
+  fitBoard(standin, r);
   landed = e.viewTransition.finished.catch(() => {});
   carry(inView(standin), e.viewTransition);
 });
@@ -49,9 +53,10 @@ export async function boardDrawn() {
   standin = null;
   $('board').classList.add('laid');
   // Someone has paused it since: the grid isn't to be seen.
-  if (document.body.dataset.phase === 'paused') return box.remove();
+  const gone = () => { box.remove(); $('board-scroll').classList.remove('stood'); $('board-scroll').parentElement.classList.remove('stood-in'); };
+  if (document.body.dataset.phase === 'paused') return gone();
   await landed;
-  box.classList.add('landed');
+  $('board-scroll').classList.remove('stood');
   await box.animate({ opacity: [1, 0] }, { duration: 260, fill: 'forwards' }).finished;
-  box.remove();
+  gone();
 }

@@ -1,8 +1,9 @@
 // The board's scrolling in a real browser: a grid that shows whole stays put
 // whatever is drawn over its edges, and one that doesn't follows the player.
-// Also that Start deals the names in without the board blinking after, that a
-// press on a notice stays on it and the icons beside it can still be pressed,
-// that a solve ends with its letters back and the clues under the results,
+// Also that Start deals the names in without the board blinking after, that
+// nothing of the puzzle shows in the lobby or while it's paused, that a press
+// on a notice stays on it and the icons beside it can still be pressed, that a
+// solve ends with its letters back and the clues under the results,
 // that a puzzle's picture grows into its board, though never a hidden one's,
 // and that a name is written in squares, the same way wherever it's asked for.
 // Layout can't run in Node, so this is the only automated check of it. Not
@@ -41,6 +42,10 @@ const view = (page) => page.evaluate(() => {
     inView: q.left >= v.left - 1 && q.top >= v.top - 1 && q.right <= v.right + 1 && q.bottom <= v.bottom + 1,
   };
 });
+// How many squares and clues can be seen. The board is laid out under the lobby
+// and the backs of a paused one, and must not show through.
+const showing = (page) => page.evaluate(() => [...document.querySelectorAll('.cell, .clues li > *')]
+  .filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length);
 
 test('the board in a browser', { timeout: 120_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-board-'));
@@ -106,6 +111,7 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
 
   await t.test('Start deals the names in, the board stays up, and it pauses and resumes', async () => {
     const [me, pal] = await pair(15, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'no-preference' }, async (page) => {
+      assert.equal(await showing(page), 0, 'squares or clues show in the lobby');
       await page.evaluate(() => {
         const seen = window.seen = { opacity: 1, letter: Infinity };
         const look = () => {
@@ -120,11 +126,13 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await me.waitForTimeout(2000);
     const { opacity, letter } = await me.evaluate(() => window.seen);
     assert.equal(opacity, 1);
+    assert.ok(await showing(me) >= 225);
     assert.ok(letter > 10 && letter < Infinity, `letters down to ${letter}px`);
 
     await pal.click('#timer');
     await phase(me, 'paused');
-    await me.waitForTimeout(1000);
+    await me.waitForTimeout(1500); // the squares are all face down
+    for (const page of [me, pal]) assert.equal(await showing(page), 0, 'squares or clues show while paused');
     await pal.click('#resume', { timeout: 3000 });
     await phase(me, 'playing');
     // "Pal resumed the puzzle." is over the timer: a tap there puts it away.

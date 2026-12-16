@@ -6,6 +6,8 @@ import { boardDrawn } from './arrive.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { applyOp, createEdits } from './edits.mjs';
+import { fitBoard } from './fit.mjs';
+import { createFx } from './fx.mjs';
 import { clearGlows, glow } from './glow.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
@@ -73,8 +75,9 @@ const settings = {
 
 const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
 const plate = createNameplate();
+const fx = createFx($('board')); // what draws the board's big moments
 const pause = createPause({
-  board: $('board'), scroller: $('board-scroll'),
+  board: $('board'), scroller: $('board-scroll'), fx,
   onResume: () => { sendAction({ t: 'resume' }); focusEntry(); },
   onPress: (x, y) => poke({ x, y }),
 });
@@ -108,6 +111,7 @@ async function init() {
   const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
   cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
 
+  fx.faces(faces);
   renderTitle('connecting');
   $('title').textContent = P.title;
   // A daily puzzle's date, as a day (so in UTC, where its midday is the same
@@ -153,6 +157,11 @@ function buildBoard() {
   // The puzzle's shape, for the board and for the layout around it.
   document.documentElement.style.setProperty('--w', P.w);
   document.documentElement.style.setProperty('--h', P.h);
+  const fit = () => fitBoard(board, P);
+  fit();
+  new ResizeObserver(fit).observe($('board-scroll'));
+  new MutationObserver(fit).observe(document.body, { attributeFilter: ['data-results'] });
+  matchMedia('(pointer: coarse)').addEventListener('change', fit);
   cellEls = [];
   for (let y = 0; y < P.h; y++) {
     const row = [];
@@ -180,6 +189,8 @@ function buildBoard() {
     }
     cellEls.push(row);
   }
+  // What flashes over the squares (glow.mjs), under the tile and their letters.
+  board.append(Object.assign(document.createElement('div'), { className: 'glows' }));
   // The player's own square: a tile that slides between them, over the
   // squares and under their letters.
   tileEl = document.createElement('div');
@@ -489,6 +500,7 @@ function menuAction(act, scope) {
     store.set('theme', next);
     $('theme-name').textContent = cap(next);
     applyTheme(next);
+    fx.theme();
   }
 }
 
@@ -896,7 +908,19 @@ function onMessage(msg) {
       cells = edits.over(msg.cells, myColor);
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
-      const names = starting && lobby.lift();
+      // The letters set out first, for where the board lies under the lobby;
+      // the page changes behind them a frame or two later, however long it takes.
+      // A page in the background has no frames, and just changes.
+      if (starting && !document.hidden) {
+        endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), cur, fx, () => { endDeal = null; });
+        requestAnimationFrame(() => requestAnimationFrame(() => { render(); voice.update(snap); remember(snap); }));
+        break;
+      }
+      // The board's moment goes to whoever draws it first, so it's under way
+      // while the page catches up with it.
+      const turning = !!msg.paused !== wasPaused, solving = msg.solved && doneShownFor !== msg.solved.at && !wasSolved && !calm.matches;
+      if (turning && !opening) turnBoard(msg.paused, pauser, false);
+      if (solving) solveWave(msg.solved);
       // In the middle of play it's drawn with the frame, however many come in
       // before it; anything that changes what's on screen is drawn at once.
       if (prevCells && !msg.solved && msg.paused === wasPaused) {
@@ -912,15 +936,11 @@ function onMessage(msg) {
         document.body.removeAttribute('data-joining');
         nameLands();
       }
-      if (names) endDeal = deal(names, $('board'), cellEls.map((row) => row.map((c) => c.el)), () => { endDeal = null; });
       boardDrawn();
-      if (!!msg.paused !== wasPaused) turnBoard(msg.paused, pauser, opening);
+      if (turning && opening) turnBoard(msg.paused, pauser, true);
       voice.update(msg); // redraws the voice parts
       if (!msg.solved) inkArrivals(prevCells);
-      if (msg.solved && doneShownFor !== msg.solved.at) {
-        if (wasSolved || calm.matches) showDone(msg.solved);
-        else solveWave(msg.solved);
-      }
+      if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
       remember(msg);
       break;
     }
@@ -1079,11 +1099,36 @@ let endDeal = null;
 // of whoever paused. The room says who only when it's someone else.
 function turnBoard(down, by, still) {
   const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
-  const els = cellEls.map((row) => row.map((c) => c.el));
   endDeal?.();
   clearGlows();
-  if (down) pause.down(els, at, still);
-  else pause.up(els, at);
+  if (down) pause.down(P.blocks.map((row, y) => row.map((_, x) => !!P.styles[`${x},${y}`]?.void)), at, still);
+  else pause.up(at);
+}
+
+// How each square looks now, for the canvas that draws the big moments to have
+// its face ready (fx.mjs).
+function faces({ look, color, colors, mix }) {
+  const solved = !!snap?.solved, w = solved ? null : curWord();
+  const key = (x, y) => y * P.w + x;
+  const word = new Set(w?.cells.map(([x, y]) => key(x, y))), linked = new Set();
+  for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(key(x, y));
+  const out = [];
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const st = P.styles[`${x},${y}`], c = cells[y][x];
+    if (!c) { out.push({ block: !st?.void, void: !!st?.void }); continue; }
+    const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell, k = key(x, y);
+    const own = solved && c.by ? colors.get(c.by)?.t ?? color(c.by) : null;
+    out.push({
+      n: numAt[y][x], v: c.v, base,
+      bg: solved ? (own && !st?.bg ? own : base) : word.has(k) ? look.word : linked.has(k) ? look.linked : base,
+      was: solved && curWord()?.cells.some(([u, v]) => u === x && v === y) ? look.word : undefined,
+      own: solved && c.by ? color(c.by) : undefined, given: c.o === 'pre' || undefined,
+      sel: (!solved && x === cur.x && y === cur.y) || undefined, here: (x === cur.x && y === cur.y) || undefined,
+      mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
+      circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,
+    });
+  }
+  return { cur: { x: cur.x, y: cur.y }, cells: out };
 }
 
 // The last letter in: the letters lift off in a wave from it, and once the
@@ -1092,7 +1137,6 @@ function solveWave(s) {
   doneShownFor = s.at;
   endDeal?.();
   clearGlows();
-  $('board').classList.remove('turning-up');
   // Under the board the clue and the keys go now, not for the clue lists first.
   if (!beside.matches) document.body.toggleAttribute('data-results', true);
   setTimeout(() => showDone(s), liftLetters(s));
@@ -1103,17 +1147,12 @@ function solveWave(s) {
 // long it takes; the squares are empty then, until the board drops the wave.
 function liftLetters(s) {
   const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
-  let far = 0;
-  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-    const d = Math.hypot(x - lx, y - ly);
-    far = Math.max(far, d);
-    cellEls[y][x].el.style.setProperty('--d', d.toFixed(2));
-    cellEls[y][x].el.classList.toggle('given', cells[y][x]?.o === 'pre');
-  }
+  const d = P.blocks.flatMap((row, y) => row.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
   // The wave takes the same time on any grid: farther squares, closer together.
   const step = Math.min(62, 900 / Math.max(1, far));
-  $('board').style.setProperty('--step', `${step.toFixed(1)}ms`);
-  $('board').classList.add('wave');
+  $('board').classList.remove('turning-up');
+  $('board').classList.add('wave', 'covered');
+  fx.play({ k: 'wave', d, step, ms: far * step + 640 });
   return far * step + 640;
 }
 
@@ -1338,6 +1377,7 @@ function render() {
   if (followDue) follow(true);
   renderOffscreen();
   for (const li of scrollTo) scrollList(li);
+  fx.changed();
   // In the clue's place, and who paused it when it's someone else.
   setHidden($('paused-title'), phase !== 'paused');
   setText($('paused-title'), snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused');
@@ -2079,7 +2119,6 @@ function buildResult(s) {
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x], { el } = cellEls[y][x];
     if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
-    else if (c) el.classList.add('lit', 'given'); // there from the start
   }
   squares.sort((a, b) => a.t - b.t);
 
@@ -2161,20 +2200,13 @@ function buildResult(s) {
     const counts = new Map();
     for (const q of squares) {
       const on = q.t <= now && k > 0;
-      q.el.classList.toggle('lit', on);
       if (on) counts.set(q.who, (counts.get(q.who) ?? 0) + 1);
     }
     // A player's row counts their place; the row a reveal filled, the rest.
     rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color ? i : null) ?? 0));
     showTime(time, fmtTime(Math.floor(now)));
   };
-  // The last square pops as the score starts counting: the solve lands.
   const lastSquare = s.last && cellEls[s.last[1]][s.last[0]].el;
-  const land = () => {
-    lastSquare?.classList.remove('landed');
-    void lastSquare?.offsetWidth;
-    lastSquare?.classList.add('landed');
-  };
   const finish = () => {
     stop();
     told(true);
@@ -2182,7 +2214,11 @@ function buildResult(s) {
     score.set(1);
     for (const r of awards) r.show(false);
     spot(null);
-    board.classList.remove('replaying', 'wave');
+    uncover();
+  };
+  const uncover = () => {
+    board.classList.remove('replaying', 'wave', 'covered');
+    fx.clear();
   };
   // again: from the wave that lifts the letters off, which the first time has
   // just been.
@@ -2194,30 +2230,35 @@ function buildResult(s) {
     for (const r of awards) r.hide();
     score.set(0);
     showAt(0);
-    board.classList.remove('replaying');
     if (again) later(liftLetters(s), fill);
     else fill();
   };
   const fill = () => {
-    board.classList.add('replaying');
+    board.classList.add('replaying', 'covered');
     board.classList.remove('wave');
     // The solve in about two and a half seconds, longer for a bigger grid;
     // then the score counts up.
     const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
     const scoreMs = 520;
     const t0 = performance.now() + 250;
+    // Given squares are there from the start, and a frame after its time each
+    // of the rest comes.
+    const at = Array(P.w * P.h).fill(-1e4);
+    for (const q of squares) at[q.y * P.w + q.x] = Math.max(0, (q.t / Math.max(1, s.seconds)) * replayMs);
+    // The last square pops as the score starts counting: the solve lands.
+    fx.play({ k: 'replay', t0: performance.timeOrigin + t0, at, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + scoreMs });
     let filled = false;
     const frame = (t) => {
       const e = t - t0;
       if (e < replayMs) {
         showAt(Math.max(0, e / replayMs));
       } else {
-        if (!filled) { filled = true; showAt(1); land(); }
+        if (!filled) { filled = true; showAt(1); }
         const k = Math.min(1, (e - replayMs) / scoreMs);
         score.set(1 - (1 - k) ** 3);
         if (k >= 1) {
           raf = 0;
-          board.classList.remove('replaying');
+          uncover();
           throwLetters(squares, lastSquare ?? board);
           award(LAND);
           return;
@@ -2259,6 +2300,7 @@ function playerRow(p, total) {
   }
   li.append(dot, name, n, bar);
   const stamp = p.color && p.badge ? badgeStamp(p.badge) : null;
+  let grown = -1;
   if (stamp) name.append(stamp);
   return {
     el: li, n: p.squares, color: p.color ?? null, badge: stamp && p.badge, stamp,
@@ -2273,6 +2315,8 @@ function playerRow(p, total) {
       li.classList.add('thump');
     },
     grow: (k) => {
+      if (k === grown) return;
+      grown = k;
       n.textContent = k;
       bar.style.setProperty('--share', `${total ? (100 * k) / total : 0}%`);
     },

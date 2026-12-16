@@ -17,7 +17,14 @@ export function glow(el, color, { delay = 0, from = 0, peak = 0.5, ms = 640 } = 
   s.className = 'glow';
   s.setAttribute('aria-hidden', 'true');
   paint(s, color ?? 'var(--muted)');
-  el.append(s);
+  // A square of the board's goes in a layer over them all: in the square itself,
+  // each one coming and going would lay the whole page out again.
+  const layer = el.matches('.cell') && el.parentElement?.querySelector(':scope > .glows');
+  if (layer) {
+    s.style.setProperty('--x', el.dataset.x ?? '');
+    s.style.setProperty('--y', el.dataset.y ?? '');
+  }
+  (layer || el).append(s);
   const a = s.animate([{ opacity: from }, { opacity: peak, offset: 0.3 }, { opacity: 0 }], { duration: ms, delay, easing: 'ease-out' });
   live.add(a);
   a.onfinish = a.oncancel = () => { live.delete(a); s.remove(); };

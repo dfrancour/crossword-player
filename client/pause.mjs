@@ -1,7 +1,7 @@
 // Pausing turns the board's squares face down, in a wave from the square of
 // whoever paused, and the backs spell it out: PAUSED, and a yellow square
 // that resumes. Resuming turns them up again. The squares under the backs
-// are hidden outright too (style.css).
+// are hidden outright too (style.css). The turning is drawn by fx-paint.mjs.
 //
 // Every square tips the way the wave is going, about an axis across its path,
 // so the wave reads as rings. What shows between them is a deeper lavender.
@@ -10,13 +10,11 @@
 // board: the backs rock as it passes, under a wash of the presser's color.
 
 import { el } from './daily.mjs';
-import { glow } from './glow.mjs';
 
 const STEP = 34, LONG = 680; // ms: the wave, from a square to the next, and the longest it takes across
-const TURN = 370;            // ms: one square's turn: 170 away, 200 in (style.css)
+const TURN = 370;            // ms: one square's turn: 170 away, 200 in (fx-paint.mjs)
 const PLAY = '▶';
 const REACH = 10;            // squares a ripple runs, fading as it goes
-const SHADE = 'oklch(20% 0.06 310)'; // a square tipped out of the light, as --pause-shade
 
 // Where the message goes: the first of these that fits on whole squares in
 // view, as near the middle as it can be.
@@ -41,112 +39,91 @@ export function spell(w, h, free, mid = { x: (w - 1) / 2, y: (h - 1) / 2 }) {
 }
 
 // onPress(x, y): a square pressed while it's all face down, but not the one
-// that resumes.
-export function createPause({ board, scroller, onResume, onPress }) {
+// that resumes. fx: what draws it (fx.mjs).
+export function createPause({ board, scroller, fx, onResume, onPress }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let backs = null, timer = 0;
-  let wide = 0;              // squares to a row
+  let timer = 0, go = null;
+  let wide = 0, high = 0, gaps = null, said = null; // the grid, and the message's letters by square
   let settled = false;       // all face down, and not on their way up
-  const rocking = new Set(); // the animations of a ripple
 
-  // A ripple still running gives way to the turn.
-  const steady = () => {
-    for (const a of rocking) a.cancel();
-    rocking.clear();
+  // One square's turn and the wave's pace, from a square, on this grid.
+  const wave = (from) => {
+    const far = Math.max(1, Math.hypot(Math.max(from.x, wide - 1 - from.x), Math.max(from.y, high - 1 - from.y)));
+    const step = Math.min(STEP, LONG / far);
+    return { x: from.x, y: from.y, step, ms: far * step + TURN };
   };
 
   const clear = () => {
     clearTimeout(timer);
-    steady();
-    backs?.remove();
-    backs = null;
+    go?.remove();
+    go = null;
+    said = null;
     settled = false;
-    board.classList.remove('turning-down', 'turning-up');
+    board.classList.remove('turning-down', 'turning-up', 'covered');
+    fx.clear();
   };
 
-  // Sets squares, and the backs over them, to turn in a wave from a square:
-  // when each goes (--at), and the axis it tips about (--ax, --ay). Returns
-  // how long it all takes.
-  const wave = (cells, from) => {
-    const spots = cells.flatMap((row, y) => row.map((c, x) => ({ c, x: x - from.x, y: y - from.y })));
-    const far = Math.max(1, ...spots.map((s) => Math.hypot(s.x, s.y)));
-    const step = Math.min(STEP, LONG / far);
-    spots.forEach(({ c, x, y }, i) => {
-      const d = Math.hypot(x, y);
-      for (const s of [c, backs.children[i]]) {
-        s.style.setProperty('--at', `${Math.round(d * step)}ms`);
-        s.style.setProperty('--ax', d ? (-y / d).toFixed(3) : 1);
-        s.style.setProperty('--ay', d ? (x / d).toFixed(3) : 0);
-      }
-    });
-    return far * step + TURN;
-  };
+  board.addEventListener('click', (e) => {
+    if (!said || !settled || e.target.closest('#resume')) return;
+    const r = board.getBoundingClientRect(), sq = (r.width - 4) / wide;
+    const x = Math.floor((e.clientX - r.left - 2) / sq), y = Math.floor((e.clientY - r.top - 2) / sq);
+    if (x >= 0 && y >= 0 && x < wide && y < high && !gaps[y][x] && said[y * wide + x] !== PLAY) onPress(x, y);
+  });
 
   return {
-    // cells: the board's rows of square elements. from: where the wave
-    // starts. atOnce: no wave, for a page that opens on a paused room.
-    down(cells, from, atOnce) {
-      clear();
-      const view = scroller.getBoundingClientRect();
-      const seen = (x, y) => {
-        const c = cells[y]?.[x];
-        if (!c || c.classList.contains('void')) return false;
-        const r = c.getBoundingClientRect();
-        return r.left >= view.left - 1 && r.right <= view.right + 1 && r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
-      };
-      const b = board.getBoundingClientRect(), sq = b.width / cells[0].length;
+    // gaps: rows of whether each square is a gap in the grid's shape. from:
+    // where the wave starts. atOnce: no wave, for a page that opens on a
+    // paused room.
+    down(shape, from, atOnce) {
+      clearTimeout(timer);
+      go?.remove();
+      gaps = shape;
+      wide = gaps[0].length;
+      high = gaps.length;
+      settled = false;
+      const view = scroller.getBoundingClientRect(), b = board.getBoundingClientRect(), sq = (b.width - 4) / wide;
+      const seen = (x, y) => !gaps[y]?.[x] && x < wide && y < high
+        && b.left + 2 + x * sq >= view.left - 1 && b.left + 2 + (x + 1) * sq <= view.right + 1
+        && b.top + 2 + y * sq >= view.top - 1 && b.top + 2 + (y + 1) * sq <= view.bottom + 1;
       const mid = {
         x: ((Math.max(view.left, b.left) + Math.min(view.right, b.right)) / 2 - b.left) / sq - 0.5,
         y: ((Math.max(view.top, b.top) + Math.min(view.bottom, b.bottom)) / 2 - b.top) / sq - 0.5,
       };
-      const words = spell(cells[0].length, cells.length, seen, mid);
-      wide = cells[0].length;
-      backs = el('div', 'backs');
-      backs.addEventListener('click', (e) => {
-        const back = e.target.closest('.down:not(.go)');
-        const n = back ? [...backs.children].indexOf(back) : -1;
-        if (n >= 0 && settled) onPress(n % wide, Math.floor(n / wide));
-      });
-      cells.forEach((row, y) => row.forEach((c, x) => {
-        const ch = words.get(`${x},${y}`);
-        const back = el('div', c.classList.contains('void') ? 'gap' : ch === PLAY ? 'down go' : ch ? 'down said' : 'down');
-        if (ch === PLAY) {
-          const go = el('button');
-          go.type = 'button';
-          go.id = 'resume';
-          go.title = 'Resume';
-          go.setAttribute('aria-label', 'Resume');
-          go.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>';
-          go.addEventListener('click', onResume);
-          back.append(go);
-        } else if (ch) {
-          back.setAttribute('aria-hidden', 'true');
-          back.append(el('b', '', ch));
-        }
-        backs.append(back);
-      }));
-      board.append(backs);
-      if (atOnce || calm.matches) {
-        settled = true;
-        return;
+      said = {};
+      let at = null;
+      for (const [key, ch] of spell(wide, high, seen, mid)) {
+        const [x, y] = key.split(',').map(Number);
+        said[y * wide + x] = ch;
+        if (ch === PLAY) at = { x, y };
       }
-      const ms = wave(cells, from);
-      board.classList.add('turning-down');
-      timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, ms);
+      const still = atOnce || calm.matches, w = wave(from);
+      fx.play(still ? { k: 'paused', said } : { k: 'down', then: 'paused', said, ...w });
+      board.classList.remove('turning-up');
+      board.classList.add('covered');
+      board.classList.toggle('turning-down', !still);
+      go = el('div', 'down go');
+      go.style.setProperty('--x', at?.x ?? 0);
+      go.style.setProperty('--y', at?.y ?? 0);
+      go.innerHTML = '<button type="button" id="resume" title="Resume" aria-label="Resume"></button>';
+      go.firstChild.addEventListener('click', onResume);
+      board.append(go);
+      if (still) settled = true;
+      else timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, w.ms);
     },
 
-    up(cells, from) {
-      if (!backs) return;
+    up(from) {
+      if (!said) return;
       if (calm.matches) return clear();
       clearTimeout(timer);
       settled = false;
-      steady();
-      const ms = wave(cells, from);
+      const w = wave(from);
+      fx.play({ k: 'up', said, ...w });
       board.classList.remove('turning-down');
       board.classList.add('turning-up');
-      // They can't be pressed on their way out.
-      backs.inert = true;
-      timer = setTimeout(clear, ms);
+      // It can't be pressed on its way out.
+      go?.remove();
+      go = null;
+      timer = setTimeout(clear, w.ms + 60);
     },
 
     // A ripple from a square, in a player's color. Each square tips the way
@@ -154,24 +131,7 @@ export function createPause({ board, scroller, onResume, onPress }) {
     // message stays up. Two ripples add where they cross. Without motion, just
     // the square pressed.
     ripple(x, y, color) {
-      if (!backs || !settled) return;
-      [...backs.children].forEach((back, n) => {
-        const dx = (n % wide) - x, dy = Math.floor(n / wide) - y, d = Math.hypot(dx, dy);
-        if (d > (calm.matches ? 0 : REACH) || !back.matches('.down:not(.go)')) return;
-        const delay = d * 58, f = 1 - d / REACH;
-        glow(back, color, { delay, peak: 0.62 * f, ms: 620 });
-        if (calm.matches || !f) return;
-        glow(back, SHADE, { delay, peak: 0.42 * f, ms: 400 });
-        const tip = (deg) => `perspective(340px) rotate3d(${d ? -dy / d : 1}, ${d ? dx / d : 0}, 0, ${deg * f}deg)`;
-        const a = back.animate([
-          { transform: tip(0) },
-          { transform: tip(52), offset: 0.35 },
-          { transform: tip(-15), offset: 0.72 },
-          { transform: tip(0) },
-        ], { duration: 620, delay, easing: 'ease-in-out', composite: 'add' });
-        rocking.add(a);
-        a.onfinish = () => rocking.delete(a);
-      });
+      if (said && settled) fx.ripple(x, y, color, calm.matches ? 1 : REACH, calm.matches);
     },
   };
 }
