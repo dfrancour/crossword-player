@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="/static/glow.mjs">
 <link rel="modulepreload" href="/static/lobby.mjs">
 <link rel="modulepreload" href="/static/lost.mjs">
+<link rel="modulepreload" href="/static/nameplate.mjs">
 <link rel="modulepreload" href="/static/names.mjs">
 <link rel="modulepreload" href="/static/nav.mjs">
 <link rel="modulepreload" href="/static/pause.mjs">
@@ -221,15 +222,6 @@
 </aside>
 
 <div class="scrim" id="scrim" hidden></div>
-
-<div class="modal" id="name-modal" hidden role="dialog" aria-labelledby="name-title">
-  <h2 id="name-title">Your name</h2>
-  <form id="name-form" class="actions" autocomplete="off">
-    <input id="name-input" maxlength="24" required placeholder="Name" aria-label="Name">
-    <button class="btn" type="button" id="name-cancel" hidden>Cancel</button>
-    <button class="btn primary" type="submit" id="name-ok">Join</button>
-  </form>
-</div>
 
 <div class="modal" id="confirm-modal" hidden role="dialog" aria-labelledby="confirm-text" aria-describedby="confirm-more">
   <h2 id="confirm-text"></h2>

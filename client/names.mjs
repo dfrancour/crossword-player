@@ -20,7 +20,7 @@
  * @property {number} crossings
  */
 
-const MAX_LETTERS = 12;
+export const MAX_LETTERS = 12;
 
 // What goes in the grid for each name: its first word, or as much of the
 // whole name as fits where someone else here has the same first word.

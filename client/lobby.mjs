@@ -5,7 +5,7 @@
 
 import { paint, tint } from './common.mjs';
 import { glow } from './glow.mjs';
-import { gridNames, layout } from './names.mjs';
+import { MAX_LETTERS, gridNames, layout } from './names.mjs';
 
 const MAX_SQUARE = 64;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,6 +18,7 @@ export function createLobby(stage, onPress) {
   const frames = new Map(); // player -> the line around their name
   const ghosts = [];        // the empty name, while the player is alone
   let people = [], me = null, drawn = '';
+  let away = false;         // their own name is off being written (nameplate.mjs)
 
   stage.addEventListener('click', (e) => {
     const t = e.target.closest('.name-sq');
@@ -57,6 +58,7 @@ export function createLobby(stage, onPress) {
       el.style.setProperty('--s', `${size}px`);
       el.style.setProperty('--x', `${ox + x * size}px`);
       el.style.setProperty('--y', `${oy + y * size}px`);
+      el._mid = { x: ox + (x + 0.5) * size, y: oy + (y + 0.5) * size, s: size };
     };
     // Around a whole name.
     const around = (el, e) => {
@@ -116,6 +118,7 @@ export function createLobby(stage, onPress) {
     for (const [id, t] of tiles) if (!live.has(id)) { t.remove(); tiles.delete(id); }
     for (const [peer, f] of frames) if (!people.some((p) => p.peer === peer)) { f.remove(); frames.delete(peer); }
     if (!mine.isConnected) stage.append(mine);
+    if (away) hold(true);
 
     for (const g of ghosts.splice(0)) g.remove();
     if (alone) {
@@ -130,10 +133,35 @@ export function createLobby(stage, onPress) {
     }
   }
 
+  // The player's own name as it's drawn: its letters' squares, in order.
+  const own = () => Array.from({ length: MAX_LETTERS }, (_, i) => tiles.get(`${me?.peer}:${i}`)).filter(Boolean);
+
+  // Takes their name out of the crossword while it's being written, its place
+  // kept, and puts it back.
+  function hold(on) {
+    const back = away && !on;
+    away = on;
+    const f = frames.get(me?.peer);
+    for (const el of [...own(), ...(f ? [f] : []), mine]) {
+      el.classList.toggle('away', on);
+      el.classList.remove('in');
+    }
+    // As when it's drawn: the line around it comes once its letters are there.
+    if (back && f && !calm.matches) for (const el of [f, mine]) el.animate({ opacity: [0, 1] }, 200);
+  }
+
   // A turned phone or a resized window: the same names, fitted again.
   new ResizeObserver(() => draw({ still: true })).observe(stage);
 
   return {
+    hold,
+
+    // Where its squares go, on the page: their middles, and their size.
+    spots() {
+      const at = stage.getBoundingClientRect();
+      return own().map(({ _mid: m }) => ({ x: at.left + m.x, y: at.top + m.y, s: m.s }));
+    },
+
     update(list) {
       people = list;
       me = list.find((p) => p.you) ?? null;
@@ -166,7 +194,7 @@ export function createLobby(stage, onPress) {
       layer.setAttribute('aria-hidden', 'true');
       for (const t of [...tiles.values(), ...frames.values()]) {
         const r = t.getBoundingClientRect();
-        if (!r.width) continue;
+        if (!r.width || t.matches('.away')) continue;
         const c = t.cloneNode(true);
         c.classList.remove('in', 'speaking');
         c.removeAttribute('data-peer');

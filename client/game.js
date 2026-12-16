@@ -5,11 +5,11 @@ import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores
 import { boardDrawn } from './arrive.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
-import { cleanName } from '../core/room.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { clearGlows, glow } from './glow.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
+import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
 import { createPause } from './pause.mjs';
 import { parseRefs } from './refs.mjs';
@@ -72,6 +72,7 @@ const settings = {
 };
 
 const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
+const plate = createNameplate();
 const pause = createPause({
   board: $('board'), scroller: $('board-scroll'),
   onResume: () => { sendAction({ t: 'resume' }); focusEntry(); },
@@ -93,6 +94,8 @@ applyTheme(settings.theme);
 init().catch((e) => showError(e.message || 'Something went wrong loading this puzzle.'));
 
 async function init() {
+  // Nothing of the room but its title, until they have a name to be in it with.
+  document.body.toggleAttribute('data-joining', !myName);
   const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`);
   if (res.status === 404) return showLost(GONE);
   if (!res.ok) throw new Error('Something went wrong loading this puzzle.');
@@ -119,7 +122,9 @@ async function init() {
   doneShownFor = saved.doneShown ?? null;
 
   if (!myName) {
-    myName = await askName();
+    $('lobby').classList.add('joined');
+    lobby.hold(true);
+    myName = await plate.ask();
     store.set('name', myName);
   }
   connect();
@@ -339,7 +344,7 @@ function wireUi() {
 
   // The player's own badge, in the top bar, the lobby or the chat, changes their name.
   for (const id of ['players', 'stage', 'who']) {
-    $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(); });
+    $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(id, !e.detail); });
   }
 
   // menus
@@ -408,7 +413,7 @@ function wireUi() {
   $('notice').addEventListener('mousedown', (e) => e.preventDefault());
   $('notice').addEventListener('click', () => {
     if (!notice) return;
-    if (notice.chat && $('name-modal').hidden) openSheet('chat-sheet');
+    if (notice.chat && !plate.asking) openSheet('chat-sheet');
     hideNotice();
   });
   // A clue named in a message goes there.
@@ -552,16 +557,15 @@ function closeChat() {
 }
 
 // Whether something over the page has the keys.
-function modalOpen() {
-  return [...document.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
-}
+const overPage = () => [...document.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
+const modalOpen = () => plate.asking || overPage();
 
 // Dims the page behind a sheet or a dialog, and behind a dialog the chat too,
 // which otherwise stands above the dimming.
 function dim() {
   const asking = [...document.querySelectorAll('.modal')].some((m) => !m.hidden);
   $('scrim').classList.toggle('over', asking);
-  $('scrim').hidden = !modalOpen();
+  $('scrim').hidden = !overPage();
 }
 
 function closeMenus() {
@@ -577,13 +581,14 @@ function closeMenus() {
 // Esc closes what's on top: an open menu, then a dialog that can be
 // cancelled, then a sheet, then the results. In the chat under the clues it
 // goes back to the grid and leaves the chat open. Only with nothing open does
-// it reach the grid, where it starts or ends a rebus. The name dialog handles
-// its own Esc, and the error dialogs have nothing to go back to.
+// it reach the grid, where it starts or ends a rebus. The error dialogs have
+// nothing to go back to.
 function onEscape(e) {
   if (e.key !== 'Escape' || e.isComposing) return;
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
   if ([...document.querySelectorAll('.menu')].some((m) => !m.hidden)) return stop(), closeMenus();
-  if (!$('name-modal').hidden || !$('error-modal').hidden || !$('replaced-modal').hidden) return;
+  if (!$('error-modal').hidden || !$('replaced-modal').hidden) return;
+  if (plate.asking) return stop(), plate.cancel();
   if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
   if (!$('voice-modal').hidden) return stop(), $('voice-cancel').click();
   if (modalOpen()) return stop(), closeSheets(), focusEntry();
@@ -873,6 +878,7 @@ function onMessage(msg) {
   switch (msg.t) {
     case 'welcome':
       myColor = msg.color;
+      plate.wear(myColor);
       voice.setAvailable(msg.voice === true);
       break;
     case 'state': {
@@ -890,6 +896,11 @@ function onMessage(msg) {
       if (msg.paused || msg.solved) rebus = null;
       const names = starting && lobby.lift();
       render();
+      // In: the name they typed goes to its place.
+      if (document.body.hasAttribute('data-joining')) {
+        document.body.removeAttribute('data-joining');
+        nameLands();
+      }
       if (names) endDeal = deal(names, $('board'), cellEls.map((row) => row.map((c) => c.el)), () => { endDeal = null; });
       boardDrawn();
       if (!!msg.paused !== wasPaused) turnBoard(msg.paused, pauser, opening);
@@ -1899,50 +1910,41 @@ function drawNotice() {
   if (!notice) $('announce').textContent = n.text;
 }
 
-// Asks for a name before joining, or, given the current one, offers to change
-// it (resolving to null if the player cancels).
-function askName(current = '') {
-  return new Promise((resolve) => {
-    const input = $('name-input');
-    $('name-title').textContent = current ? 'Change your name' : 'Your name';
-    $('name-ok').textContent = current ? 'Save' : 'Join';
-    $('name-cancel').hidden = !current;
-    input.value = current;
-    input.setCustomValidity('');
-    $('name-modal').hidden = false;
-    dim();
-    input.focus();
-    input.select();
-    const done = (name) => {
-      $('name-modal').hidden = true;
-      dim();
-      $('name-form').onsubmit = $('name-cancel').onclick = $('name-modal').onkeydown = input.oninput = null;
-      resolve(name);
-    };
-    input.oninput = () => input.setCustomValidity('');
-    $('name-form').onsubmit = (e) => {
-      e.preventDefault();
-      // Cleaned as the server will, so what's saved is what others see.
-      const name = cleanName(input.value);
-      if (name) return done(name);
-      input.setCustomValidity('Use letters or numbers.');
-      input.reportValidity();
-    };
-    if (current) {
-      $('name-cancel').onclick = () => done(null);
-      $('name-modal').onkeydown = (e) => { if (e.key === 'Escape') done(null); };
-    }
-  });
+// Where the player's name is on the page, for its letters to come from and go
+// to (nameplate.mjs): its squares in the lobby; after that the badge that was
+// pressed, or else the one in the top bar.
+function nameHome(id = 'players') {
+  if (snap && !snap.started) return { squares: lobby.spots };
+  return { badge: [id, 'players'].map((b) => $(b).querySelector('[data-rename]')).find((el) => el?.offsetParent) };
 }
 
-// The new name goes out now, or with the next reconnect if the connection is down.
-async function changeName() {
+// Sends the letters there. In the lobby they take the place of its own.
+async function nameLands(id) {
+  await plate.land(nameHome(id));
+  if (!plate.asking) lobby.hold(false);
+}
+
+// The new name goes out now, or with the next reconnect if the connection is
+// down. id: what their badge is in. byKey: pressed from the keyboard, which
+// then stays on it.
+async function changeName(id, byKey) {
+  if (plate.asking) return;
   closeSheets();
-  const name = await askName(myName);
-  if (!name || name === myName) return;
-  myName = name;
-  store.set('name', name);
-  send({ t: 'name', name });
+  const asked = plate.ask({ name: myName, color: myColor, from: nameHome(id) });
+  lobby.hold(true);
+  const name = await asked;
+  if (name && name !== myName) {
+    myName = name;
+    store.set('name', name);
+    send({ t: 'name', name });
+    // Here at once, for the letters to go to.
+    const me = snap.players.find((p) => p.you);
+    if (me) me.name = name;
+    render();
+  }
+  if (snap.started) focusEntry();
+  await nameLands(id);
+  if (byKey && !snap.started && !modalOpen()) $('stage').querySelector('[data-rename]')?.focus();
 }
 
 // more: what it would do, under the question. yes: the button's label, which
@@ -2368,6 +2370,7 @@ async function invite() {
 function showError(text) {
   // Nothing of the game behind it: there's no game to go back to.
   failed = true;
+  plate.shut();
   document.body.dataset.phase = 'error';
   boardDrawn();
   $('error-text').textContent = text;
@@ -2378,6 +2381,7 @@ function showError(text) {
 // No room to be in: it's gone, or never was.
 function showLost(text) {
   failed = true;
+  plate.shut();
   document.body.dataset.phase = 'error';
   boardDrawn();
   closeMenus();

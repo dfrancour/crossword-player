@@ -1323,13 +1323,71 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 .modal h2 { margin: 0; font-size: var(--t-xl); text-wrap: balance; }
 .modal p { margin: 0; color: var(--muted); }
-.modal input {
-  font: inherit; font-size: 16px; color: var(--ink); padding: 10px 12px;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
-}
-.modal input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-#name-form input { flex: 1 1 100%; }
+
+/* Writing a name (client/nameplate.mjs): a clue, its squares, and what to
+   press, on the page itself. Over the lobby or the board, the page fades back
+   behind it. Near the top where there's a phone's keyboard, so that coming up
+   it covers nothing and moves nothing. */
+.plate {
+  position: fixed; inset: 0; z-index: 44; overflow: hidden;
+  display: grid; justify-items: center; align-items: center;
+  padding: 72px 16px 16px;
+}
+.plate.over::before { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, var(--bg) 95%, transparent); }
+.plate-in { position: relative; width: min(720px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 20px; }
+.plate.landing { pointer-events: none; }
+.plate-clue { display: flex; align-items: center; gap: 8px; font-size: var(--t-lg); font-weight: 500; }
+.plate-clue .num { padding: 0 5px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font: 700 0.8em / 1.55 var(--font-ui); letter-spacing: 0.02em; }
+.plate-word { position: relative; width: 100%; height: 124px; contain: layout style; }
+.plate-word input {
+  position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%;
+  margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; text-align: center; cursor: text;
+}
+.plate-acts { display: flex; gap: 10px; }
+.plate-acts .btn { min-width: 132px; padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; }
+.plate-acts .primary { box-shadow: var(--glow); transition: opacity 200ms, background-color 150ms; }
+.plate.empty .plate-acts .primary { opacity: 0.45; box-shadow: none; }
+.plate.waiting .plate-acts { pointer-events: none; }
+/* Its squares are the lobby's (.name-sq), in the color of the player's word
+   until they have their own. Each draws its part of the frame around them
+   all, wherever there's no square beside it. */
+.plate .name-sq {
+  --line: 2px; --l1: calc(var(--l, 0) * -1 * var(--line)); --r1: calc(var(--r, 0) * var(--line)); --t1: calc(var(--t, 0) * -1 * var(--line)); --b1: calc(var(--b, 0) * var(--line));
+  --r0: calc((1 - var(--r, 0)) * 1px); --b0: calc((1 - var(--b, 0)) * 1px);
+  width: var(--s); height: var(--s); background: var(--word);
+  box-shadow: inset calc(-1 * var(--r0)) calc(-1 * var(--b0)) var(--grid-line), var(--l1) var(--t1) var(--frame), var(--r1) var(--t1) var(--frame), var(--l1) var(--b1) var(--frame), var(--r1) var(--b1) var(--frame);
+}
+.plate .name-sq.k { background: var(--block); }
+.plate .name-sq::before { content: ""; position: absolute; inset: 0 var(--r0) var(--b0) 0; background: var(--half); opacity: 0; }
+.plate.worn .name-sq:not(.k, .next)::before { opacity: 1; }
+/* The yellow tile, as on the board. */
+.plate .name-sq::after { content: ""; position: absolute; inset: 7%; background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3); opacity: 0; }
+.plate-word input:focus + .plate-squares .name-sq:is(.sel, .next)::after, .plate.empty .next::after { opacity: 1; }
+.plate-word input:focus + .plate-squares .name-sq:is(.sel, .next), .plate.empty .next { color: var(--sel-ink); }
+.plate .name-sq:is(.sel, .next) i { top: 11%; left: 14%; }
+/* The empty square, waiting for a letter. */
+.plate .name-sq.next { z-index: 2; background: none; box-shadow: none; outline: 1.5px dashed color-mix(in oklch, var(--muted) 70%, transparent); outline-offset: -1px; border-radius: 3px; }
+.plate .next.out { visibility: hidden; }
+.plate .next.no { color: var(--sel-wrong); }
+/* On its way, it's only the letters. */
+.plate:is(.coming, .landing) .name-sq { width: calc(var(--s) - 1px); height: calc(var(--s) - 1px); box-shadow: 0 0 0 1px var(--grid-line); }
+.plate.landing :is(.plate-clue, .plate-acts), .plate.landing::before { opacity: 0; }
+/* Their place in the lobby, while they're at it. */
+.stage .away { visibility: hidden; transition: none !important; animation: none !important; }
+/* Until they're in the room, its title and the way back are all there is. */
+[data-joining] :is(.people, .tools) { visibility: hidden; min-height: 24px; }
+[data-joining] .topbar { z-index: 45; }
+@media (max-width: 559px), (pointer: coarse) { .plate { align-items: start; padding-top: clamp(84px, 14vw, 160px); } }
+/* A phone on its side, with half of that its keyboard's: the buttons go up beside the clue. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .plate { align-items: start; padding-top: 64px; }
+  .plate-in { grid-template: ". clue acts ." auto "word word word word" auto / 1fr auto auto 1fr; align-items: center; gap: 8px 12px; }
+  .plate-clue { grid-area: clue; }
+  .plate-acts { grid-area: acts; }
+  .plate-word { grid-area: word; height: 60px; }
+  .plate-acts .btn { min-width: 96px; padding: 8px 14px; }
+}
 
 /* The results of a solve, on the page: beside the board where the clues
    were, or on a phone under it, or beside it, where the clue and the keys
@@ -1865,6 +1923,12 @@ body:has(> .scrim:not([hidden])) .notice {
   :is([data-phase="playing"], [data-phase="paused"]) .board:not(.laid) { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }
   .lobby-card { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* From the name they've just typed, which goes to its place on it: that
+     stays where it is. */
+  .joined .lobby-card { animation-name: fade-in; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .plate.over::before, .plate :is(.plate-clue, .plate-acts) { animation: fade-in 220ms ease-out; transition: opacity 160ms; }
+  .plate .name-sq::before { transition: opacity 300ms; }
   /* Home: today's puzzle and the shelves settle in. */
   .home > :is(.lead, .shelf) { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .home > .shelf { animation-delay: 60ms; }

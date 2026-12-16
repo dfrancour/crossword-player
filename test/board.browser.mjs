@@ -2,8 +2,9 @@
 // whatever is drawn over its edges, and one that doesn't follows the player.
 // Also that Start deals the names in without the board blinking after, that a
 // press on a notice stays on it and the icons beside it can still be pressed,
-// that a solve ends with its letters back and the clues under the results, and
-// that a puzzle's picture grows into its board, though never a hidden one's.
+// that a solve ends with its letters back and the clues under the results,
+// that a puzzle's picture grows into its board, though never a hidden one's,
+// and that a name is written in squares, the same way wherever it's asked for.
 // Layout can't run in Node, so this is the only automated check of it. Not
 // part of `npm test`: it needs a browser, from `npx playwright-core install
 // chromium`. Run it with `npm run test:board`.
@@ -193,5 +194,96 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await phase(me, 'lobby');
     assert.equal(await opens(me, roomId), false, 'in its lobby');
     assert.deepEqual(errors, []);
+  });
+
+  // What the squares spell, _ for the empty one.
+  const spelled = (page) => page.evaluate(() => {
+    const squares = [...document.querySelectorAll('.plate .name-sq:not(.out)')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { ch: el.matches('.next') ? '_' : el.matches('.k') ? ' ' : el.lastChild.textContent, x: r.left, y: Math.round(r.top / 8) };
+    });
+    return squares.sort((a, b) => a.y - b.y || a.x - b.x).map((q) => q.ch).join('');
+  });
+  // The browser says a moment later that its cursor has moved.
+  const spells = async (page, want) => {
+    for (let i = 0; i < 40 && (await spelled(page)) !== want; i++) await page.waitForTimeout(25);
+    assert.equal(await spelled(page), want);
+  };
+  const gone = (page) => page.locator('.plate').waitFor({ state: 'detached' });
+  const lobbyNames = (page) => page.locator('#seats li').allTextContents();
+
+  await t.test('a name is written in squares, and joins the room', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    const page = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true })).newPage();
+    await page.goto(`${w.base}/r/${roomId}`);
+    await page.locator('.plate').waitFor();
+    await spells(page, '_');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'name-input');
+    const hidden = await page.evaluate(() => ['.board-wrap', '.cluebar', '.clues', '#lobby', '.tools'].every((q) => !document.querySelector(q).checkVisibility({ visibilityProperty: true })));
+    assert.ok(hidden, 'something of the room shows');
+
+    // Nothing, or nothing it can use, goes nowhere.
+    await page.click('#name-ok');
+    await page.keyboard.insertText('🎉');
+    assert.equal(await page.inputValue('#name-input'), '');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.body.dataset.phase), 'connecting');
+
+    await page.keyboard.type('Drek');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+    await spells(page, 'D_REK');
+    await page.keyboard.type('e');
+    await spells(page, 'DE_REK');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Fr');
+    await spells(page, 'DEREK FR_');
+    await page.keyboard.press('Control+a');
+    await spells(page, 'DEREK FR');
+    // As long as a name gets: no empty square is left, and all of it's on screen.
+    await page.keyboard.insertText('Bartholomew Featherstonehaugh');
+    await spells(page, 'BARTHOLOMEW FEATHERSTONE');
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.plate .name-sq:not(.out)')].every((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.width >= 20;
+    })));
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('Ana’s');
+    await page.keyboard.press('Enter');
+    await phase(page, 'lobby');
+    await gone(page);
+    assert.deepEqual(await lobbyNames(page), ["Ana's (you)"]);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.name'))), "Ana's");
+  });
+
+  await t.test('a name changes the same way in the lobby and during play', async () => {
+    const [me, pal] = await pair(5, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' }, async (page) => {
+      await page.waitForFunction(() => document.querySelectorAll('#seats li').length === 2);
+      await page.click('.my-name');
+      await spells(page, 'ME');
+      await page.keyboard.type('Robin');
+      await page.keyboard.press('Escape');
+      await gone(page);
+      assert.deepEqual((await lobbyNames(page)).sort(), ['Me (you)', 'Pal']);
+      await page.click('.my-name');
+      await page.keyboard.type('Rob');
+      await page.click('#name-ok');
+      await gone(page);
+      // Its letters are back in the crossword, in sight.
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('.stage .name-sq')].filter((el) => el.checkVisibility({ visibilityProperty: true })).length), 6);
+    });
+    await pal.waitForFunction(() => document.querySelector('#players').textContent.includes('R'));
+    await me.waitForTimeout(1500); // dealt
+    await me.click('#players [data-rename]');
+    await me.keyboard.type('AB');
+    await me.keyboard.press('Tab');
+    await me.keyboard.press('Tab');
+    await me.keyboard.press('Tab');
+    assert.equal(await me.evaluate(() => document.activeElement.id), 'name-input', 'Tab left the squares');
+    await me.keyboard.press('Enter');
+    await gone(me);
+    assert.equal(await me.evaluate(() => [...document.querySelectorAll('.cell .v')].map((v) => v.textContent).join('')), '', 'the grid took the name');
+    await me.keyboard.type('A');
+    assert.equal(await square(me, 0, 0).locator('.v').textContent(), 'A');
+    await pal.waitForFunction(() => document.querySelector('#who').textContent.includes('AB'));
   });
 });
