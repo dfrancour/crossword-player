@@ -4,10 +4,12 @@
 import { applyTheme } from './common.mjs';
 import { el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
 import { dailyRow, refreshRooms } from './rows.mjs';
+import { listTrips, settled } from './trip.mjs';
 
 const $ = (id) => document.getElementById(id);
 
 applyTheme();
+listTrips();
 
 let daily = null;
 let opening = false;
@@ -20,6 +22,7 @@ async function load() {
     $('status').textContent = e.message;
     return;
   }
+  await settled();
   render();
 }
 
@@ -53,10 +56,10 @@ function render() {
 // The list, and how this browser's rooms are doing now, each drawn as it comes.
 function all() {
   load();
-  refreshRooms().then(render);
+  refreshRooms().then(settled).then(render);
 }
 
 all();
 addEventListener('pageshow', (e) => { if (e.persisted) { opening = false; all(); } });
 // Another tab solved or opened something.
-addEventListener('storage', (e) => { if (e.key === 'xw.rooms') render(); });
+addEventListener('storage', (e) => { if (e.key === 'xw.rooms') settled().then(render); });

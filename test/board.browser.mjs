@@ -1,10 +1,12 @@
 // The board's scrolling in a real browser: a grid that shows whole stays put
 // whatever is drawn over its edges, and one that doesn't follows the player.
-// Also that Start deals the names in without the board blinking after, and
-// that a press on a notice stays on it. Layout can't run in Node, so this is
-// the only automated check of it. Not part of `npm test`: it needs a browser,
-// from `npx playwright-core install chromium`. Run it with
-// `npm run test:board`.
+// Also that Start deals the names in without the board blinking after, that a
+// press on a notice stays on it and the icons beside it can still be pressed,
+// that a solve ends with its letters back and the clues under the results, and
+// that a puzzle's picture grows into its board, though never a hidden one's.
+// Layout can't run in Node, so this is the only automated check of it. Not
+// part of `npm test`: it needs a browser, from `npx playwright-core install
+// chromium`. Run it with `npm run test:board`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -65,6 +67,7 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     for (const page of pages) await square(page, 0, 0).waitFor();
     return pages;
   }
+  const phase = (page, p) => page.waitForFunction((p) => document.body.dataset.phase === p, p);
 
   await t.test('a grid that shows whole never scrolls', async () => {
     const [me, pal] = await pair(15, { viewport: { width: 1440, height: 800 } });
@@ -118,14 +121,18 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(opacity, 1);
     assert.ok(letter > 10 && letter < Infinity, `letters down to ${letter}px`);
 
-    const phase = (page, p) => page.waitForFunction((p) => document.body.dataset.phase === p, p);
     await pal.click('#timer');
     await phase(me, 'paused');
     await me.waitForTimeout(1000);
     await pal.click('#resume', { timeout: 3000 });
     await phase(me, 'playing');
     // "Pal resumed the puzzle." is over the timer: a tap there puts it away.
+    // The icons beside it are clear of it.
     await me.locator('#notice').waitFor();
+    assert.ok(await me.evaluate(() => {
+      const r = document.getElementById('chat-btn').getBoundingClientRect();
+      return !!document.elementFromPoint(r.left + 2, r.top + r.height / 2)?.closest('#chat-btn');
+    }), 'the chat button is covered');
     const r = await me.locator('#timer').boundingBox();
     const tap = () => me.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
     await tap();
@@ -133,5 +140,58 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await me.evaluate(() => document.body.dataset.phase), 'playing');
     await tap();
     await phase(me, 'paused');
+  });
+
+  await t.test('a solve ends with the letters back and the clues under the results', async () => {
+    const [me, pal] = await pair(5, { viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    await me.waitForTimeout(1800); // dealt
+    for (let y = 0; y < 5; y++) {
+      await square(me, 0, y).click();
+      if (!(await me.locator(`.cell.word[data-x="1"][data-y="${y}"]`).count())) await me.keyboard.press('Space');
+      await me.keyboard.type('AAAAA');
+    }
+    await me.locator('#results').waitFor();
+    await me.waitForFunction(() => document.body.hasAttribute('data-told'), null, { timeout: 15_000 });
+    const end = await me.evaluate(() => {
+      const r = document.getElementById('results').getBoundingClientRect(), c = document.getElementById('clues').getBoundingClientRect();
+      const letters = [...document.querySelectorAll('.cell .v')].map((v) => getComputedStyle(v));
+      return { under: c.top >= r.bottom - 1 && c.height > 150, letters: letters.filter((s) => s.visibility === 'visible' && s.opacity === '1').length };
+    });
+    assert.deepEqual(end, { under: true, letters: 25 });
+    await me.locator('#down li').nth(2).click();
+    assert.match(await me.locator('#cluebar').textContent(), /Column 2/);
+    await pal.locator('#results').waitFor();
+  });
+
+  await t.test('a puzzle’s picture grows into its board, but not while its grid is hidden', async () => {
+    const errors = [];
+    // Whether a picture ever stands in for the board, on the way in.
+    const opens = async (page, id) => {
+      await page.goto(w.base);
+      await page.locator(`a[href="/r/${id}"]`).click();
+      await page.waitForURL(`**/r/${id}`);
+      await page.waitForFunction(() => document.body.dataset.phase !== 'connecting');
+      await page.waitForFunction(() => !document.querySelector('.standin'));
+      return page.evaluate(() => window.stood);
+    };
+    const [me, pal] = await pair(15, { viewport: { width: 1440, height: 800 }, reducedMotion: 'no-preference' }, async (page) => {
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        window.stood = false;
+        new MutationObserver(() => { window.stood ||= !!document.querySelector('.standin'); }).observe(document, { childList: true, subtree: true });
+      });
+    });
+    const id = me.url().split('/').pop();
+    await me.waitForTimeout(1200); // on the clock
+    assert.equal(await opens(me, id), true);
+    await pal.click('#timer');
+    await phase(me, 'paused');
+    assert.equal(await opens(me, id), false, 'paused');
+
+    const { roomId } = await (await createRoom(w.base, open(15))).json();
+    await me.goto(`${w.base}/r/${roomId}`);
+    await phase(me, 'lobby');
+    assert.equal(await opens(me, roomId), false, 'in its lobby');
+    assert.deepEqual(errors, []);
   });
 });

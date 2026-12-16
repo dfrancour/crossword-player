@@ -110,7 +110,7 @@ async function route(request, env) {
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return home(request, env);
-  if (p === '/puzzles') return asset(request, env, '/client/puzzles.html');
+  if (p === '/puzzles') return page(request, await pageFile(request, env, '/client/puzzles.html'));
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
   const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
   if (picture) return roomPicture(env, picture[1]);
@@ -231,7 +231,7 @@ const listDaily = async (env, all) => json(200, await dailyList(env, all));
 async function home(request, env) {
   const [file, list] = await Promise.all([pageFile(request, env, '/client/index.html'), dailyList(env, false)]);
   const data = JSON.stringify(list).replace(/</g, '\\u003c');
-  return page(file, new HTMLRewriter().on('body', {
+  return page(request, file, new HTMLRewriter().on('body', {
     element(e) { e.append(`<script type="application/json" id="daily-list">${data}</script>`, { html: true }); },
   }));
 }
@@ -264,7 +264,7 @@ async function roomPage(request, env, roomId) {
       .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', `${SITE}/r/${roomId}/grid.png`); } })
       .on('meta[property="og:image:alt"]', { element(e) { e.setAttribute('content', 'Crossword grid'); } });
   }
-  const res = page(file, rewriter, info ? 200 : 404);
+  const res = page(request, file, rewriter, info ? 200 : 404);
   res.headers.set('X-Robots-Tag', 'noindex');
   return res;
 }
@@ -289,7 +289,7 @@ async function roomPicture(env, roomId) {
  * @param {Request} request
  * @param {Env} env
  */
-const notFound = async (request, env) => page(await pageFile(request, env, '/client/404.html'), new HTMLRewriter(), 404);
+const notFound = async (request, env) => page(request, await pageFile(request, env, '/client/404.html'), new HTMLRewriter(), 404);
 
 /**
  * @param {Request} request
@@ -300,11 +300,18 @@ const pageFile = (request, env, path) => env.ASSETS.fetch(new Request(new URL(pa
 
 // One of client/'s pages, changed on the way out. What it says can change
 // with more than the file, so it's sent whole each time rather than as a 304.
+// Going from one page to another, a puzzle's picture grows into its board or
+// back (client/trip.mjs), and for that the page has to hold off drawing until
+// its script has run. The browser has the one before it up meanwhile. Anyone
+// arriving from elsewhere has nothing to look at, so theirs doesn't wait.
 /**
+ * @param {Request} request
  * @param {Response} file
- * @param {HTMLRewriter} rewriter
  */
-function page(file, rewriter, status = 200) {
+function page(request, file, rewriter = new HTMLRewriter(), status = 200) {
+  if (request.headers.get('Sec-Fetch-Site') === 'same-origin') {
+    rewriter.on('script[data-trip]', { element(e) { e.setAttribute('blocking', 'render'); } });
+  }
   const done = rewriter.transform(file);
   const out = new Response(done.body, { status, headers: done.headers });
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);

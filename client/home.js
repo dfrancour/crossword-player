@@ -7,10 +7,12 @@ import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
 import { fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
+import { listTrips, settled } from './trip.mjs';
 
 const $ = (id) => document.getElementById(id);
 
 applyTheme();
+listTrips();
 
 // ---------- opening a puzzle ----------
 
@@ -219,6 +221,7 @@ async function loadDaily() {
   } catch {
     // Keep what was shown; files still open.
   }
+  await settled();
   render();
 }
 
@@ -262,13 +265,14 @@ addEventListener('pageshow', (e) => {
   refresh();
   loadDaily();
 });
-addEventListener('storage', (e) => { if (e.key === 'xw.rooms') render(); });
+addEventListener('storage', (e) => { if (e.key === 'xw.rooms') settled().then(render); });
 
 // Draws the list from this browser's records, then again once each room has
 // said how it's doing now.
 async function refresh() {
   render();
   await refreshRooms();
+  await settled();
   render();
 }
 

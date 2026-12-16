@@ -3,16 +3,20 @@
 // that resumes. Resuming turns them up again. The squares under the backs
 // are hidden outright too (style.css).
 //
+// Every square tips the way the wave is going, about an axis across its path,
+// so the wave reads as rings. What shows between them is a deeper lavender.
+//
 // Pressing a square while it's paused sends a ripple out from it, on everyone's
-// board: squares turn over, to a back that looks the same, under a wash of the
-// presser's color.
+// board: the backs rock as it passes, under a wash of the presser's color.
 
 import { el } from './daily.mjs';
 import { glow } from './glow.mjs';
 
-const SPREAD = 480, TURN = 360; // ms: the wave across the board, and one square's turn
+const STEP = 34, LONG = 680; // ms: the wave, from a square to the next, and the longest it takes across
+const TURN = 370;            // ms: one square's turn: 170 away, 200 in (style.css)
 const PLAY = '▶';
-const REACH = 9.5; // squares a ripple runs, fading as it goes
+const REACH = 10;            // squares a ripple runs, fading as it goes
+const SHADE = 'oklch(20% 0.06 310)'; // a square tipped out of the light, as --pause-shade
 
 // Where the message goes: the first of these that fits on whole squares in
 // view, as near the middle as it can be.
@@ -43,34 +47,45 @@ export function createPause({ board, scroller, onResume, onPress }) {
   let backs = null, timer = 0;
   let wide = 0;              // squares to a row
   let settled = false;       // all face down, and not on their way up
-  const flips = new Map();   // back -> its flip, while it's turning
+  const rocking = new Set(); // the animations of a ripple
+
+  // A ripple still running gives way to the turn.
+  const steady = () => {
+    for (const a of rocking) a.cancel();
+    rocking.clear();
+  };
 
   const clear = () => {
     clearTimeout(timer);
-    for (const a of flips.values()) a.cancel();
-    flips.clear();
+    steady();
     backs?.remove();
     backs = null;
     settled = false;
     board.classList.remove('turning-down', 'turning-up');
   };
 
-  // Each square's place in the wave from a square, 0 to 1.
-  const stagger = (cells, from) => {
-    let far = 1;
-    const at = cells.flatMap((row, y) => row.map((c, x) => {
-      const d = Math.hypot(x - from.x, y - from.y);
-      far = Math.max(far, d);
-      return { c, x, y, d };
-    }));
-    for (const s of at) s.c.style.setProperty('--d', (s.d / far).toFixed(3));
-    return at.map((s) => ({ ...s, d: s.d / far }));
+  // Sets squares, and the backs over them, to turn in a wave from a square:
+  // when each goes (--at), and the axis it tips about (--ax, --ay). Returns
+  // how long it all takes.
+  const wave = (cells, from) => {
+    const spots = cells.flatMap((row, y) => row.map((c, x) => ({ c, x: x - from.x, y: y - from.y })));
+    const far = Math.max(1, ...spots.map((s) => Math.hypot(s.x, s.y)));
+    const step = Math.min(STEP, LONG / far);
+    spots.forEach(({ c, x, y }, i) => {
+      const d = Math.hypot(x, y);
+      for (const s of [c, backs.children[i]]) {
+        s.style.setProperty('--at', `${Math.round(d * step)}ms`);
+        s.style.setProperty('--ax', d ? (-y / d).toFixed(3) : 1);
+        s.style.setProperty('--ay', d ? (x / d).toFixed(3) : 0);
+      }
+    });
+    return far * step + TURN;
   };
 
   return {
     // cells: the board's rows of square elements. from: where the wave
-    // starts. still: no wave, for a page that opens on a paused room.
-    down(cells, from, still) {
+    // starts. atOnce: no wave, for a page that opens on a paused room.
+    down(cells, from, atOnce) {
       clear();
       const view = scroller.getBoundingClientRect();
       const seen = (x, y) => {
@@ -92,10 +107,9 @@ export function createPause({ board, scroller, onResume, onPress }) {
         const n = back ? [...backs.children].indexOf(back) : -1;
         if (n >= 0 && settled) onPress(n % wide, Math.floor(n / wide));
       });
-      for (const s of stagger(cells, from)) {
-        const ch = words.get(`${s.x},${s.y}`);
-        const back = el('div', s.c.classList.contains('void') ? 'gap' : ch === PLAY ? 'down go' : ch ? 'down said' : 'down');
-        back.style.setProperty('--d', s.d.toFixed(3));
+      cells.forEach((row, y) => row.forEach((c, x) => {
+        const ch = words.get(`${x},${y}`);
+        const back = el('div', c.classList.contains('void') ? 'gap' : ch === PLAY ? 'down go' : ch ? 'down said' : 'down');
         if (ch === PLAY) {
           const go = el('button');
           go.type = 'button';
@@ -110,14 +124,15 @@ export function createPause({ board, scroller, onResume, onPress }) {
           back.append(el('b', '', ch));
         }
         backs.append(back);
-      }
+      }));
       board.append(backs);
-      if (still || calm.matches) {
+      if (atOnce || calm.matches) {
         settled = true;
         return;
       }
+      const ms = wave(cells, from);
       board.classList.add('turning-down');
-      timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, SPREAD + TURN);
+      timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, ms);
     },
 
     up(cells, from) {
@@ -125,37 +140,37 @@ export function createPause({ board, scroller, onResume, onPress }) {
       if (calm.matches) return clear();
       clearTimeout(timer);
       settled = false;
-      // A ripple still running gives way to the turn.
-      for (const a of flips.values()) a.cancel();
-      flips.clear();
-      stagger(cells, from).forEach((s, i) => backs.children[i]?.style.setProperty('--d', s.d.toFixed(3)));
+      steady();
+      const ms = wave(cells, from);
       board.classList.remove('turning-down');
       board.classList.add('turning-up');
       // They can't be pressed on their way out.
       backs.inert = true;
-      timer = setTimeout(clear, SPREAD + TURN);
+      timer = setTimeout(clear, ms);
     },
 
-    // A ripple from a square, in a player's color. Each square turns away and
-    // comes round as it was; one already turning only takes the color, so two
-    // ripples mix where they cross. Without motion, just the square pressed.
+    // A ripple from a square, in a player's color. Each square tips the way
+    // it's going, darkening, and rocks back; never as far as its edge, so the
+    // message stays up. Two ripples add where they cross. Without motion, just
+    // the square pressed.
     ripple(x, y, color) {
       if (!backs || !settled) return;
       [...backs.children].forEach((back, n) => {
-        const d = Math.hypot((n % wide) - x, Math.floor(n / wide) - y);
+        const dx = (n % wide) - x, dy = Math.floor(n / wide) - y, d = Math.hypot(dx, dy);
         if (d > (calm.matches ? 0 : REACH) || !back.matches('.down:not(.go)')) return;
-        const delay = d * 52;
-        glow(back, color, { delay, peak: 0.7 * (1 - d / (REACH + 1)), ms: 560 });
-        if (calm.matches || flips.has(back)) return;
-        const edge = (deg) => `perspective(500px) rotateY(${deg}deg)`;
-        const flip = back.animate([
-          { transform: edge(0), easing: 'ease-in' },
-          { transform: edge(90), offset: 0.45 },
-          { transform: edge(-90), offset: 0.4501, easing: 'ease-out' },
-          { transform: edge(0) },
-        ], { duration: 480, delay });
-        flips.set(back, flip);
-        flip.onfinish = () => flips.delete(back);
+        const delay = d * 58, f = 1 - d / REACH;
+        glow(back, color, { delay, peak: 0.62 * f, ms: 620 });
+        if (calm.matches || !f) return;
+        glow(back, SHADE, { delay, peak: 0.42 * f, ms: 400 });
+        const tip = (deg) => `perspective(340px) rotate3d(${d ? -dy / d : 1}, ${d ? dx / d : 0}, 0, ${deg * f}deg)`;
+        const a = back.animate([
+          { transform: tip(0) },
+          { transform: tip(52), offset: 0.35 },
+          { transform: tip(-15), offset: 0.72 },
+          { transform: tip(0) },
+        ], { duration: 620, delay, easing: 'ease-in-out', composite: 'add' });
+        rocking.add(a);
+        a.onfinish = () => rocking.delete(a);
       });
     },
   };

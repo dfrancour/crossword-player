@@ -45,7 +45,7 @@ export function progress(grid) {
 // { id, title, author, w, h,
 //   daily,       the date of the daily puzzle it was opened for, or null
 //   grid,        progressGrid() from core/grid.mjs
-//   elapsedMs, solved,                     as in the room's state
+//   elapsedMs, paused, solved,             as in the room's state, paused as this browser last saw it
 //   with,        names of the other people seen in the room
 //   openedAt, seenAt,                      ms; seenAt is the last time this browser was in the room
 //   doneShown,   solved.at of the solve whose summary was shown
@@ -62,6 +62,7 @@ export function progress(grid) {
  * @property {string | null} [daily]
  * @property {string} [grid]
  * @property {number} [elapsedMs]
+ * @property {boolean} [paused]
  * @property {any} [solved]  a Solved, as stored by whichever version of the page
  * @property {string[]} [with]
  * @property {number} openedAt
@@ -176,7 +177,7 @@ export function forgetRoom(id) {
 // A player's color as CSS: its theme's version from style.css. Anything not
 // in the palette (an older room's chat) is drawn as given.
 /** @param {string} color */
-export function playerColor(color) {
+function playerColor(color) {
   const i = COLORS.indexOf(color);
   return i < 0 ? color : `var(--p${i})`;
 }
@@ -202,4 +203,19 @@ export function paint(el, color, name = 'pc') {
   const i = COLORS.indexOf(color);
   el.style.setProperty(`--${name}`, playerColor(color));
   el.style.setProperty(`--${name}-ink`, i < 0 ? 'var(--player-ink)' : `var(--p${i}-ink, var(--player-ink))`);
+}
+
+// Gives an element a player's color and, as --own-t (or another name's), the
+// tint their squares take where the theme has picked one (style.css, --t0 to
+// --t7): elsewhere it's left unset, and the style mixes its own. No color, no
+// tint.
+/**
+ * @param {HTMLElement} el
+ * @param {string | null | undefined} color
+ */
+export function tint(el, color, name = 'own') {
+  const i = COLORS.indexOf(color ?? '');
+  // An empty value takes the property off.
+  el.style.setProperty(`--${name}`, color ? playerColor(color) : '');
+  el.style.setProperty(`--${name}-t`, i < 0 ? '' : `var(--t${i})`);
 }

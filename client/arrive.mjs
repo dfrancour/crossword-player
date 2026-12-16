@@ -1,0 +1,57 @@
+// The room's side of the trip from a list and back (trip.mjs). The board
+// isn't there yet as the page comes in: its squares come with the room's
+// first message. So the same picture the list had stands in for it, the size
+// the board will be, until that's drawn under it. Not for a puzzle that hasn't
+// been started, or is paused: nothing of its grid shows then.
+//
+// Coming from another of the site's pages, this one waits for it before it's
+// first drawn (game.html, data-trip; worker/index.mjs), so it needs little.
+
+import { rooms } from './common.mjs';
+import { thumb } from './thumb.mjs';
+import { carry, leaving, showing } from './trip.mjs';
+
+const $ = (id) => document.getElementById(id);
+const id = location.pathname.split('/').pop();
+let standin = null, landed = Promise.resolve();
+
+addEventListener('pagereveal', (e) => {
+  const r = rooms().find((r) => r.id === id);
+  // Come back to with its board already drawn, it needs nothing.
+  if (!e.viewTransition || !showing(r) || !r.w || !r.h || document.body.dataset.phase !== 'connecting') return;
+  document.documentElement.style.setProperty('--w', r.w);
+  document.documentElement.style.setProperty('--h', r.h);
+  $('title').textContent = r.title;
+  standin = document.createElement('div');
+  standin.className = 'board standin';
+  standin.setAttribute('aria-hidden', 'true');
+  standin.append(thumb(r).firstChild);
+  $('board-scroll').append(standin);
+  landed = e.viewTransition.finished.catch(() => {});
+  carry(inView(standin), e.viewTransition);
+});
+
+addEventListener('pageswap', (e) => {
+  leaving(id);
+  if (e.viewTransition && document.body.dataset.phase === 'playing') carry(inView($('board')), e.viewTransition);
+});
+
+// A grid that scrolls is the part of it in view.
+function inView(board) {
+  const view = $('board-scroll');
+  return view.scrollWidth > view.clientWidth + 1 || view.scrollHeight > view.clientHeight + 1 ? view : board;
+}
+
+// The board is drawn, or never will be: the picture over it goes.
+export async function boardDrawn() {
+  if (!standin) return;
+  const box = standin;
+  standin = null;
+  $('board').classList.add('laid');
+  // Someone has paused it since: the grid isn't to be seen.
+  if (document.body.dataset.phase === 'paused') return box.remove();
+  await landed;
+  box.classList.add('landed');
+  await box.animate({ opacity: [1, 0] }, { duration: 260, fill: 'forwards' }).finished;
+  box.remove();
+}

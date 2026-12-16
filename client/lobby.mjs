@@ -1,9 +1,9 @@
 // The lobby: everyone in the room as a crossword of their names (names.mjs),
 // in their colors. Someone new rearranges it, the squares springing to their
-// new places, and Start deals them out into the board. While they wait,
-// pressing a letter makes them all hop, on everyone's screen.
+// new places, and Start sends them out for the board to grow from. While they
+// wait, pressing a letter makes them all hop, on everyone's screen.
 
-import { paint, playerColor } from './common.mjs';
+import { paint, tint } from './common.mjs';
 import { glow } from './glow.mjs';
 import { gridNames, layout } from './names.mjs';
 
@@ -14,8 +14,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 // a player's name, pressed. Screens lay the names out each to fit themselves,
 // so a letter goes by whose it is, not where.
 export function createLobby(stage, onPress) {
-  const tiles = new Map(); // "peer:letter" -> its square; one for each name where two cross
-  const ghosts = [];       // the empty name, while the player is alone
+  const tiles = new Map();  // "peer:letter" -> its square; one for each name where two cross
+  const frames = new Map(); // player -> the line around their name
+  const ghosts = [];        // the empty name, while the player is alone
   let people = [], me = null, drawn = '';
 
   stage.addEventListener('click', (e) => {
@@ -49,12 +50,19 @@ export function createLobby(stage, onPress) {
     const alone = people.length === 1;
     const cx = Math.floor((l.w - 1) / 2);
     const above = alone ? 1 : 0, h = l.h + (alone ? 3 : 0);
-    const size = Math.floor(Math.min(MAX_SQUARE, (W - 32) / l.w, (H - 32) / h));
+    // Room all round for the pencil past the end of their name.
+    const size = Math.floor(Math.min(MAX_SQUARE, (W - 56) / l.w, (H - 56) / h));
     const ox = Math.round((W - size * l.w) / 2), oy = Math.round((H - size * h) / 2) + above * size;
     const put = (el, x, y) => {
       el.style.setProperty('--s', `${size}px`);
       el.style.setProperty('--x', `${ox + x * size}px`);
       el.style.setProperty('--y', `${oy + y * size}px`);
+    };
+    // Around a whole name.
+    const around = (el, e) => {
+      put(el, ...e.cells[0]);
+      el.style.setProperty('--cols', e.dx ? e.cells.length : 1);
+      el.style.setProperty('--rows', e.dx ? 1 : e.cells.length);
     };
     stage.classList.toggle('still', still || first);
 
@@ -80,23 +88,33 @@ export function createLobby(stage, onPress) {
         t.dataset.peer = p.peer;
         t.dataset.i = i;
         t._at = [x, y];
+        t._color = p.color;
         // Where two names cross, half in each color.
-        t.style.setProperty('--c', playerColor(people[s.words[0]].color));
-        t.style.setProperty('--d', playerColor(people[s.words[1] ?? s.words[0]].color));
+        tint(t, people[s.words[0]].color, 'c');
+        tint(t, people[s.words[1] ?? s.words[0]].color, 'd');
         t.style.setProperty('--n', n++);
         put(t, x, y);
       });
+      let f = frames.get(p.peer);
+      if (!f) {
+        f = document.createElement('div');
+        f.className = 'name-frame';
+        frames.set(p.peer, f);
+        stage.append(f);
+      }
+      around(f, e);
+      // Drawn again once the squares have sprung to their places.
+      if (!still && !calm.matches) f.animate({ opacity: [0, 0, 1], offset: [0, 0.65, 1] }, 900);
       if (p.peer === me?.peer) {
-        const [x, y] = e.cells[0];
-        put(mine, x, y);
-        mine.style.setProperty('--cols', e.dx ? e.cells.length : 1);
-        mine.style.setProperty('--rows', e.dx ? 1 : e.cells.length);
+        around(mine, e);
+        mine.classList.toggle('upright', !e.dx);
         mine.title = `${p.name} (you): change your name`;
         mine.setAttribute('aria-label', mine.title);
         paint(mine, p.color);
       }
     }
     for (const [id, t] of tiles) if (!live.has(id)) { t.remove(); tiles.delete(id); }
+    for (const [peer, f] of frames) if (!people.some((p) => p.peer === peer)) { f.remove(); frames.delete(peer); }
     if (!mine.isConnected) stage.append(mine);
 
     for (const g of ghosts.splice(0)) g.remove();
@@ -131,26 +149,28 @@ export function createLobby(stage, onPress) {
       const size = from.offsetWidth;
       for (const t of tiles.values()) {
         const d = Math.hypot(t._at[0] - from._at[0], t._at[1] - from._at[1]);
+        // Over the frames while it's up.
         t.animate([
-          { transform: 'none', easing: 'ease-out' },
-          { transform: `translateY(${(-0.38 * size) / (1 + d * 0.12)}px)`, easing: 'ease-in' },
-          { transform: 'none' },
+          { transform: 'none', zIndex: 2, easing: 'ease-out' },
+          { transform: `translateY(${(-0.38 * size) / (1 + d * 0.12)}px)`, zIndex: 2, easing: 'ease-in' },
+          { transform: 'none', zIndex: 2 },
         ], { duration: 340, delay: d * 55 });
       }
     },
 
-    // The squares as they stand, copied over the page, so they can leave the
+    // The names as they stand, copied over the page, so they can leave the
     // lobby as it goes.
     lift() {
       const layer = document.createElement('div');
       layer.className = 'dealt';
       layer.setAttribute('aria-hidden', 'true');
-      for (const t of tiles.values()) {
+      for (const t of [...tiles.values(), ...frames.values()]) {
         const r = t.getBoundingClientRect();
         if (!r.width) continue;
         const c = t.cloneNode(true);
-        c.className = 'name-sq';
+        c.classList.remove('in', 'speaking');
         c.removeAttribute('data-peer');
+        c._color = t._color;
         c.style.setProperty('--x', `${r.left}px`);
         c.style.setProperty('--y', `${r.top}px`);
         layer.append(c);
@@ -161,33 +181,82 @@ export function createLobby(stage, onPress) {
   };
 }
 
-// Deals the lifted squares out to open squares across the board, which comes
-// up under them from its middle: the white squares, then the black. It only
+const FLY = 500;             // ms: a letter's flight
+const STEP = 62, LONG = 900; // ms: how fast the board grows from a landing, a square at a time, and the longest it takes
+const BLACK = 920;           // ms: the black squares, after the white
+
+// Start: each lifted letter flies to an open square, and the board grows from
+// every landing at once, each square in the color of whoever's letter is
+// nearest before it drains to white. The black squares come last. It only
 // draws: the board takes letters from the first moment. cells: the board's
-// rows of square elements, blocks included.
-export function deal(layer, board, cells) {
-  const open = cells.flat().filter((el) => !el.matches('.block, .void'));
-  const flying = [...layer.children];
-  if (calm.matches || !open.length) return layer.remove();
-  const my = (cells.length - 1) / 2, mx = (cells[0].length - 1) / 2;
-  const far = Math.hypot(mx, my);
-  cells.forEach((row, y) => row.forEach((el, x) => el.style.setProperty('--d', (Math.hypot(x - mx, y - my) / far).toFixed(3))));
-  // Measured as the squares will lie, before they shrink to come up.
+// rows of square elements, blocks included. done runs once it's all in.
+// Returns a function that ends it at once, for when the board has something
+// else to show.
+export function deal(layer, board, cells, done) {
+  const squares = cells.flatMap((row, y) => row.map((el, x) => ({ el, x, y })));
+  const open = squares.filter((s) => !s.el.matches('.block, .void'));
+  const letters = [...layer.querySelectorAll('.name-sq')];
+  if (calm.matches || !open.length || !letters.length) {
+    layer.remove();
+    done();
+    return () => {};
+  }
   board.classList.add('laid');
+  // Measured as the squares will lie, before they shrink to come up.
   const view = board.parentElement.getBoundingClientRect();
-  const seen = open.map((el) => el.getBoundingClientRect()).filter((r) => r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom);
-  const landings = seen.length ? seen : [board.getBoundingClientRect()];
-  board.classList.add('dealing');
-  setTimeout(() => board.classList.remove('dealing'), 1300);
-  // Spread over the board, and no two names' letters in step.
-  const anims = flying.map((t, i) => {
-    const from = t.getBoundingClientRect(), to = landings[(i * 37 + 11) % landings.length];
+  for (const s of open) s.r = s.el.getBoundingClientRect();
+  const seen = open.filter(({ r }) => r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom);
+  const goals = seen.length ? seen : open;
+
+  const anims = [];
+  const run = (el, frames, how) => anims.push(el.animate(frames, how));
+  for (const f of layer.querySelectorAll('.name-frame')) run(f, { opacity: [1, 0] }, { duration: 150, fill: 'forwards' });
+  // Spread over the board, each name's letters one after another.
+  const lands = letters.map((t, i) => {
+    const goal = goals[(i * 53 + 17) % goals.length], from = t.getBoundingClientRect(), to = goal.r;
     const dx = (to.left + to.right - from.left - from.right) / 2, dy = (to.top + to.bottom - from.top - from.bottom) / 2;
-    return t.animate([
-      { transform: 'none', opacity: 1, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' },
-      { transform: `translate(${dx}px, ${dy}px) scale(${to.width / from.width})`, opacity: 1, offset: 0.8 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${to.width / from.width})`, opacity: 0 },
-    ], { duration: 620, delay: i * 12, fill: 'both' }).finished;
+    const k = to.width / from.width, wait = Number(t.dataset.i) * 26;
+    run(t, [
+      { transform: 'none' },
+      { transform: `translate(${dx / 2}px, ${dy / 2 - 46}px) scale(${(1 + k) / 2 + 0.15})`, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${k})` },
+    ], { duration: FLY, delay: wait, easing: 'cubic-bezier(0.45, 0, 0.3, 1)', fill: 'both' });
+    run(t, { opacity: [1, 0] }, { duration: 280, delay: FLY + wait + 240, fill: 'forwards' });
+    return { x: goal.x, y: goal.y, color: t._color, at: FLY + wait };
   });
-  Promise.allSettled(anims).then(() => layer.remove());
+
+  const off = (s, l) => Math.hypot(s.x - l.x, s.y - l.y);
+  const step = Math.min(STEP, LONG / Math.max(1, ...open.map((s) => Math.min(...lands.map((l) => off(s, l))))));
+  let last = 0;
+  for (const s of open) {
+    let wait = Infinity, color = null;
+    for (const l of lands) {
+      const t = l.at + off(s, l) * step;
+      if (t < wait) { wait = t; color = l.color; }
+    }
+    last = Math.max(last, wait);
+    run(s.el, { scale: [0, 1.08, 1], offset: [0, 0.7, 1] }, { duration: 300, delay: wait, easing: 'ease-out', fill: 'backwards' });
+    glow(s.el, color, { delay: wait, from: 0.5, peak: 0.42, ms: 700 });
+    // The player's own square brings the yellow tile with it.
+    if (s.el.matches('.sel')) board.style.setProperty('--tile-in', `${Math.round(wait + 120)}ms`);
+  }
+  const mid = { x: (cells[0].length - 1) / 2, y: (cells.length - 1) / 2 };
+  const black = Math.max(BLACK, last - 60), slow = Math.min(14, 200 / Math.max(1, off(mid, { x: 0, y: 0 })));
+  let end = last + 300;
+  for (const s of squares) if (s.el.matches('.block')) {
+    const wait = black + off(s, mid) * slow;
+    end = Math.max(end, wait + 180);
+    run(s.el, { opacity: [0, 1], scale: [1.5, 1] }, { duration: 180, delay: wait, easing: 'ease-out', fill: 'backwards' });
+  }
+
+  board.classList.add('dealing');
+  const finish = () => {
+    clearTimeout(timer);
+    for (const a of anims) a.cancel();
+    layer.remove();
+    board.classList.remove('dealing');
+    done();
+  };
+  const timer = setTimeout(finish, end + 120);
+  return finish;
 }

@@ -22,6 +22,7 @@
 <link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 <script type="module" src="/static/report.mjs"></script>
+<script type="module" src="/static/arrive.mjs" data-trip></script>
 <script type="module" src="/static/game.js"></script>
 <link rel="modulepreload" href="/static/common.mjs">
 <link rel="modulepreload" href="/static/daily.mjs">
@@ -32,6 +33,8 @@
 <link rel="modulepreload" href="/static/nav.mjs">
 <link rel="modulepreload" href="/static/pause.mjs">
 <link rel="modulepreload" href="/static/refs.mjs">
+<link rel="modulepreload" href="/static/thumb.mjs">
+<link rel="modulepreload" href="/static/trip.mjs">
 <link rel="modulepreload" href="/static/voice.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
 <link rel="modulepreload" href="/core/room.mjs">
@@ -132,7 +135,6 @@
         <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
         <strong class="paused-by" id="paused-title" hidden></strong>
-        <div class="with" id="clue-with" aria-hidden="true"></div>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div class="board-wrap">

@@ -1,7 +1,8 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, playerColor, recentScores, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores, saveRoom, store, tint } from './common.mjs';
+import { boardDrawn } from './arrive.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
@@ -169,7 +170,6 @@ function buildBoard() {
       el.append(n, v);
       el.dataset.x = x;
       el.dataset.y = y;
-      el.style.setProperty('--d', x + y);
       board.append(el);
       row.push({ el, n, v });
     }
@@ -447,11 +447,12 @@ function wireUi() {
   });
 
   $('done-close').addEventListener('click', closeDone);
-  $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
+  $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(true); });
   // The clue was fitted, and partners' badges placed by theirs, in the
   // device's font if the page's own came late.
   document.fonts?.ready.then(() => { fitClue(); renderHere(true); });
   // Clues that wrap anew, or a list that comes into view, move the badges.
+  new ResizeObserver(placeResults).observe(document.querySelector('.main'));
   const lists = new ResizeObserver(() => renderHere(true));
   for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
 
@@ -527,6 +528,7 @@ function placeChat() {
   }
   const open = dock && !sheet.hidden;
   document.body.toggleAttribute('data-chat', open);
+  placeResults();
   // Opening under the lists, it takes their lower part.
   const li = open && clueEls.get(curWord()?.i)?.[0];
   if (li) scrollList(li);
@@ -879,7 +881,8 @@ function onMessage(msg) {
       if (msg.paused || msg.solved) rebus = null;
       const names = starting && lobby.lift();
       render();
-      if (names) deal(names, $('board'), cellEls.map((row) => row.map((c) => c.el)));
+      if (names) endDeal = deal(names, $('board'), cellEls.map((row) => row.map((c) => c.el)), () => { endDeal = null; });
+      boardDrawn();
       if (!!msg.paused !== wasPaused) turnBoard(msg.paused, pauser, opening);
       voice.update(msg); // redraws the voice parts
       if (!msg.solved) inkArrivals(prevCells);
@@ -993,8 +996,11 @@ const litBoard = () => !!snap?.started && !snap.paused;
 // A word that just filled up, by anyone's letter, washes square by square,
 // each in the color of whoever typed it, and gray where nobody did. It says
 // the word is full, not that it's right. filled: the squares that were empty.
+// Not for the last of them all: what comes then is the solve's wave, or the
+// one that dies away because something's wrong, and a wash would cheer it.
 function washWords(filled) {
   if (!filled.length || calm.matches || !litBoard()) return;
+  if (cells.every((row) => row.every((c) => !c || c.v))) return;
   const full = new Set();
   for (const [x, y] of filled) for (const dir of ['across', 'down']) {
     const w = wordOf(x, y, dir);
@@ -1035,38 +1041,49 @@ function nearMiss({ last, color }) {
   );
 }
 
+// Ends the board's arrival after Start, if it's still on its way.
+let endDeal = null;
+
 // Pausing turns the board face down and resuming turns it up, from the square
 // of whoever paused. The room says who only when it's someone else.
 function turnBoard(down, by, still) {
   const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
   const els = cellEls.map((row) => row.map((c) => c.el));
+  endDeal?.();
   clearGlows();
   if (down) pause.down(els, at, still);
   else pause.up(els, at);
 }
 
-// The last letter in: a wave spreads from it across the grid, each square
-// flaring in the color of whoever solved it, and the results land as it
-// reaches the far corner.
+// The last letter in: the letters lift off in a wave from it, and once the
+// last have gone the results come, and put them back (buildResult).
 function solveWave(s) {
   doneShownFor = s.at;
+  endDeal?.();
   clearGlows();
-  const board = $('board');
-  board.classList.remove('dealing', 'turning-up');
+  $('board').classList.remove('turning-up');
   // Under the board the clue and the keys go now, not for the clue lists first.
   if (!beside.matches) document.body.toggleAttribute('data-results', true);
+  setTimeout(() => showDone(s), liftLetters(s));
+}
+
+// A wave from the last square solved: each square flares in the color of
+// whoever solved it as its letter lifts off. Given letters stay. Returns how
+// long it takes; the squares are empty then, until the board drops the wave.
+function liftLetters(s) {
   const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
   let far = 0;
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const d = Math.hypot(x - lx, y - ly);
     far = Math.max(far, d);
     cellEls[y][x].el.style.setProperty('--d', d.toFixed(2));
+    cellEls[y][x].el.classList.toggle('given', cells[y][x]?.o === 'pre');
   }
   // The wave takes the same time on any grid: farther squares, closer together.
-  const step = Math.min(45, 700 / Math.max(1, far));
-  board.style.setProperty('--step', `${step.toFixed(1)}ms`);
-  board.classList.add('wave');
-  setTimeout(() => { board.classList.remove('wave'); showDone(s); }, far * step + 620);
+  const step = Math.min(62, 900 / Math.max(1, far));
+  $('board').style.setProperty('--step', `${step.toFixed(1)}ms`);
+  $('board').classList.add('wave');
+  return far * step + 640;
 }
 
 // Players who weren't in the last snapshot get an entrance.
@@ -1245,10 +1262,10 @@ function render() {
     v.classList.toggle('rebus', c.v.length > 1);
     // Once solved, who solved the square, for the board's tint of each
     // player's squares.
-    const own = c.by ? playerColor(c.by) : '';
+    const own = c.by ?? '';
     if (el.dataset.own !== own) {
       el.dataset.own = own;
-      if (own) el.style.setProperty('--own', own); else el.style.removeProperty('--own');
+      tint(el, own);
     }
     el.classList.toggle('sel', isCur);
     el.classList.toggle('word', inWord.has(key) && !isCur);
@@ -1575,15 +1592,17 @@ function renderSpeaking() {
 
 // Each other player's initials ride along with their cursor, and an outline
 // in their color goes around their word: fill is kept for the player's own
-// word, so another's never reads as theirs, and shows on top of it. Both are
-// kept per player, so they glide instead of being redrawn. Colors alone
-// aren't unique: a returning player keeps theirs even if it's been handed
-// out since. Once solved, the board shows who filled each square, so the
-// player's own word drops its fill for an outline like everyone else's.
+// word, so another's never reads as theirs, and shows on top of it. Everyone
+// on the same word shares one outline, in equal lengths of their colors, and
+// more than four on a square are three and a count. Both are kept per player,
+// so they glide instead of being redrawn, and the lengths slide to make room.
+// Colors alone aren't unique: a returning player keeps theirs even if it's
+// been handed out since. Once solved, the board shows who filled each square,
+// so the player's own word drops its fill for an outline like everyone else's.
 function renderFlags() {
   const live = new Set();
-  const onSquare = new Map();   // square -> badges already on it
-  const onWord = new Map();     // word -> outlines already around it
+  const onSquare = new Map();   // square -> { el, p } of the badges on it
+  const onWord = new Map();     // word -> the outlines around it
   for (const p of snap?.players ?? []) {
     const cursor = p.you ? snap.solved && cur : p.cursor;
     if (!cursor) continue;
@@ -1591,48 +1610,57 @@ function renderFlags() {
     live.add(id);
     if (!p.you) {
       const key = `${cursor.x},${cursor.y}`;
-      const onIt = onSquare.get(key) ?? [];
-      const k = onIt.length;
-      onSquare.set(key, onIt);
-      const el = riding(flagEls, id, 'flag');
-      const text = initials(p.name);
-      if (el.textContent !== text) el.textContent = text;
+      const el = riding(flagEls, id, () => document.createElement('span'), 'flag');
       paint(el, p.color);
       el.style.setProperty('--x', cursor.x);
       el.style.setProperty('--y', cursor.y);
-      el.style.setProperty('--k', k);
-      el.style.setProperty('--n', k + 1);
-      for (const other of onIt) other.style.setProperty('--n', k + 1);
-      onIt.push(el);
+      onSquare.set(key, [...(onSquare.get(key) ?? []), { el, p }]);
     }
 
     const w = wordOf(cursor.x, cursor.y, cursor.dir);
-    const box = riding(wordEls, id, 'pword');
-    box.hidden = !w;
+    const box = riding(wordEls, id, outline, 'pword');
+    box.toggleAttribute('hidden', !w);
     if (!w) continue;
     const [x0, y0] = w.cells[0];
     const [x1, y1] = w.cells[w.cells.length - 1];
-    const j = onWord.get(w) ?? 0;
-    onWord.set(w, j + 1);
+    onWord.set(w, [...(onWord.get(w) ?? []), box]);
     paint(box, p.color);
     box.style.setProperty('--x', x0);
     box.style.setProperty('--y', y0);
     box.style.setProperty('--cols', x1 - x0 + 1);
     box.style.setProperty('--rows', y1 - y0 + 1);
-    box.style.setProperty('--k', j);
   }
-  for (const els of [flagEls, wordEls]) {
-    for (const [id, el] of els) {
-      if (!live.has(id)) { el.remove(); els.delete(id); }
-    }
+  for (const on of onSquare.values()) on.forEach(({ el, p }, k) => {
+    const rest = on.length > 4 && k === 3 ? on.length - 3 : 0;
+    const text = rest ? `+${rest}` : initials(p.name);
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('rest', !!rest);
+    el.hidden = on.length > 4 && k > 3;
+    el.style.setProperty('--k', Math.min(k, 3));
+    el.style.setProperty('--n', Math.min(on.length, 4));
+  });
+  for (const on of onWord.values()) on.forEach((box, i) => {
+    box.classList.toggle('shared', on.length > 1);
+    // Laid out as it starts, so it's seen to grow from there.
+    if (box._new) box.getBoundingClientRect();
+    box._new = false;
+    share(box, 100 / on.length, (100 * i) / on.length);
+  });
+  for (const [id, el] of flagEls) if (!live.has(id)) { el.remove(); flagEls.delete(id); }
+  for (const [id, el] of wordEls) if (!live.has(id)) {
+    // The others close up over the length they had.
+    share(el, 0, 100);
+    el.classList.add('gone');
+    setTimeout(() => el.remove(), 260);
+    wordEls.delete(id);
   }
 }
 
-function riding(els, id, className) {
+function riding(els, id, make, className) {
   let el = els.get(id);
   if (!el) {
-    el = document.createElement('span');
-    el.className = className;
+    el = make();
+    el.setAttribute('class', className);
     el.setAttribute('aria-hidden', 'true');
     $('board').append(el);
     els.set(id, el);
@@ -1640,14 +1668,29 @@ function riding(els, id, className) {
   return el;
 }
 
+// The line around a word, a hundred long whatever the word, to be shared out.
+// A new one starts with no length, at the end.
+function outline() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  line.setAttribute('pathLength', 100);
+  svg.append(line);
+  share(svg, 0, 100);
+  svg._new = true;
+  return svg;
+}
+
+function share(box, length, from) {
+  box.firstChild.style.strokeDasharray = `${length} ${100 - length}`;
+  box.firstChild.style.strokeDashoffset = -from;
+}
+
 // Partners' initials by the clues they're on, in the main lists and the
-// phone's sheet, and by the clue over the board when it's the player's own.
-// Like the flags they're kept, and slide when someone moves. Nothing scrolls
-// for them. Past three on a clue the third counts the rest, and over the
-// board, where the clue needs the width, past two the second. None while the
-// clues are hidden: where someone is would say something about the grid.
-// again: the clues have moved under them.
-const HERE_MAX = 3, WITH_MAX = 2;
+// phone's sheet. Like the flags they're kept, and slide when someone moves.
+// Nothing scrolls for them. Past three on a clue the third counts the rest.
+// None while the clues are hidden: where someone is would say something about
+// the grid. again: the clues have moved under them.
+const HERE_MAX = 3;
 function renderHere(again = false) {
   const on = new Map();      // word -> partners on it
   if (snap?.started && !snap.paused) for (const p of snap.players ?? []) {
@@ -1681,7 +1724,7 @@ function renderHere(again = false) {
       el.classList.toggle('rest', !!rest);
       el.hidden = k >= HERE_MAX;
       el.style.transition = again || first ? 'none' : '';
-      el.style.translate = `${-9 * k}px ${clueEls.get(w.i)[n].offsetTop}px`;
+      el.style.translate = `${-13 * k}px ${clueEls.get(w.i)[n].offsetTop}px`;
     });
   });
   for (const [id, here] of hereEls) {
@@ -1689,23 +1732,6 @@ function renderHere(again = false) {
     for (const el of here.els) el.remove();
     hereEls.delete(id);
   }
-
-  // The clue over the board keeps room for them while there's anyone to show,
-  // so it doesn't wrap anew when someone joins the player's word.
-  const card = $('clue-with'), mine = on.get(curWord()) ?? [];
-  const others = snap?.started ? snap.players.filter((p) => !p.you).length : 0;
-  card.style.setProperty('--room', Math.min(others, WITH_MAX));
-  const key = JSON.stringify(mine.map((p) => [p.name, p.color]));
-  if (card.dataset.key === key) return;
-  card.dataset.key = key;
-  card.replaceChildren(...mine.slice(0, WITH_MAX).map((p, k) => {
-    const rest = mine.length > WITH_MAX && k === WITH_MAX - 1 ? mine.length - k : 0;
-    const el = document.createElement('span');
-    el.className = `dot${rest ? ' rest' : ''}`;
-    paint(el, p.color);
-    el.textContent = rest ? `+${rest}` : initials(p.name);
-    return el;
-  }));
 }
 
 // The box grows away from the nearer edge of the grid's view, and its hint
@@ -1755,11 +1781,13 @@ function remember(s, now = false) {
   const due = Date.now() - saved.seenAt >= (grid === saved.grid ? 30_000 : 10_000);
   if (!now && !news && !due) return;
   saved = saveRoom(roomId, {
-    grid, elapsedMs: s.clock.elapsedMs, solved: s.solved, with: company, seenAt: Date.now(),
+    grid, elapsedMs: s.clock.elapsedMs, paused: s.paused, solved: s.solved, with: company, seenAt: Date.now(),
     ...(s.solved?.players?.some((p) => p.you) && { played: true }),
     ...(s.solved && { own: owners(s.cells) }),
   });
 }
+// The list this page gives way to shows the board as it was left.
+addEventListener('pageswap', () => { if (lastSnap) remember(lastSnap, true); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden') return;
   if (lastSnap) remember(lastSnap, true);
@@ -1930,13 +1958,16 @@ function confirmBox(text, { more = '', yes = 'Yes', danger = false } = {}) {
   });
 }
 
-// The results of a solve: the board fills in again square by square, as it
-// was solved and in its solver's color, while the clock runs up to the time
-// and each player's bar grows. Then the score counts up, and any badges are
-// stamped onto their players' rows one by one, each lighting its squares on
-// the board. Played once by itself, and again by Replay; the clock opens the
-// results again, finished. They stand where the clues were, or on a phone
-// where the clue and the keys were, and the board doesn't move for them.
+// The results of a solve, one thing at a time. The letters have lifted off
+// the board; it fills in again square by square, as it was solved and in its
+// solver's color, while the clock runs up to the time and each player's bar
+// grows. The score counts up, the last square throws some of the letters, and
+// once they've landed any badges are stamped onto their players' rows one by
+// one, each lighting its squares on the board. Played once by itself, and
+// again, wave and all, by Replay; the clock opens the results again,
+// finished. They stand where the clues were, and where there's height for
+// both the clues come back under them at the end; on a phone they're where
+// the clue and the keys were. The board doesn't move for them.
 let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
@@ -1956,6 +1987,20 @@ function showDone(s, { again = false } = {}) {
   $('done-again').disabled = calm.matches;
   if (again || calm.matches) result.finish();
   else result.play();
+  // Once it's all in there, for its height.
+  placeResults();
+}
+
+// Beside the board, the clue lists go under the results if there's height for
+// a fair piece of them; else the two take turns, with a button.
+function placeResults() {
+  const body = document.body, results = $('results'), lists = $('clues');
+  body.toggleAttribute('data-below', beside.matches && !results.hidden);
+  if (!body.hasAttribute('data-below')) return;
+  // Side by side the lists need less of it than one over the other.
+  const least = matchMedia('(min-width: 1200px)').matches ? 190 : 300;
+  if (results.scrollHeight > results.clientHeight + 1 || lists.clientHeight < least) return body.removeAttribute('data-below');
+  for (const li of lists.querySelectorAll('li:is(.active, .cross)')) scrollList(li);
 }
 
 function buildResult(s) {
@@ -2009,9 +2054,12 @@ function buildResult(s) {
   };
   let timers = [];
   const later = (ms, f) => timers.push(setTimeout(f, ms));
-  const award = () => {
-    awards.forEach((r, i) => later(350 + i * 1100, () => { r.show(true); spot(r); }));
-    if (awards.length) later(350 + awards.length * 1100 + 400, () => spot(null));
+  // The clue lists under the results wait for the end of it.
+  const told = (yes) => document.body.toggleAttribute('data-told', yes);
+  // after: ms, for the thrown letters to land first.
+  const award = (after) => {
+    awards.forEach((r, i) => later(after + i * 900, () => { r.show(true); spot(r); }));
+    later(after + awards.length * 900, () => { spot(null); told(true); });
   };
   for (const r of awards) {
     r.stamp.addEventListener('click', () => {
@@ -2022,9 +2070,9 @@ function buildResult(s) {
     });
   }
 
-  // The checks asked for, which cost the score time. Drawn as the grid draws
-  // a checked letter; the words are for screen readers and on hover. Wrong
-  // letters cost the group nothing, so they go uncounted here.
+  // The checks asked for, which cost the score time; the words are for
+  // screen readers and on hover. Wrong letters cost the group nothing, so
+  // they go uncounted here.
   const tally = [];
   if (s.checks) tally.push(mark('checked', s.checks, plural(s.checks, 'check')));
   $('done-tally').replaceChildren(...tally);
@@ -2062,23 +2110,34 @@ function buildResult(s) {
   };
   const finish = () => {
     stop();
+    told(true);
     showAt(1);
     score.set(1);
     for (const r of awards) r.show(false);
     spot(null);
-    board.classList.remove('replaying');
+    board.classList.remove('replaying', 'wave');
   };
-  const play = () => {
+  // again: from the wave that lifts the letters off, which the first time has
+  // just been.
+  const play = (again = false) => {
     stop();
     spot(null);
+    told(false);
+    $('thrown').replaceChildren();
     for (const r of awards) r.hide();
-    board.classList.add('replaying');
     score.set(0);
     showAt(0);
+    board.classList.remove('replaying');
+    if (again) later(liftLetters(s), fill);
+    else fill();
+  };
+  const fill = () => {
+    board.classList.add('replaying');
+    board.classList.remove('wave');
     // The solve in about two and a half seconds, longer for a bigger grid;
     // then the score counts up.
     const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
-    const scoreMs = 700;
+    const scoreMs = 520;
     const t0 = performance.now() + 250;
     let filled = false;
     const frame = (t) => {
@@ -2093,7 +2152,7 @@ function buildResult(s) {
           raf = 0;
           board.classList.remove('replaying');
           throwLetters(squares, lastSquare ?? board);
-          award();
+          award(LAND);
           return;
         }
       }
@@ -2238,41 +2297,49 @@ function closeDone() {
   result?.finish();
   $('results').hidden = true;
   $('thrown').replaceChildren();
-  document.body.removeAttribute('data-results');
+  for (const a of ['data-results', 'data-below', 'data-told']) document.body.removeAttribute(a);
   focusEntry();
 }
 
-// The puzzle throws its own letters, in their solvers' colors, from the
-// middle of the last square, or of the board.
+// The last square (or the middle of the board) throws some of the puzzle's
+// letters, in their solvers' colors, up and over to land spread about the
+// middle of the board, where they rest a moment and sink away. All of it
+// stays in view.
+const LAND = 1450; // ms: until the last have landed
 function throwLetters(squares, from) {
   if (calm.matches) return;
-  const at = from.getBoundingClientRect(), layer = $('thrown');
-  layer.style.left = `${at.left + at.width / 2}px`;
-  layer.style.top = `${at.top + at.height / 2}px`;
+  const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const at = from.getBoundingClientRect(), b = $('board').getBoundingClientRect();
+  const [x0, y0] = mid(at), [cx] = mid(b), cy = b.top + b.height * 0.45;
   // As large as the board's squares where they come from it, within reason.
   const size = Math.max(20, Math.min(40, from.matches('.cell') ? at.width * 0.8 : 22));
+  const within = (v, max) => Math.max(size * 0.7, Math.min(max - size * 0.7, v));
   const lettered = squares.filter((q) => q.c.v);
   const picked = [];
-  while (picked.length < 34 && lettered.length) picked.push(...lettered.splice(Math.floor(Math.random() * lettered.length), 1));
-  // Each is thrown up and out, then falls: x eases out, y rises to a peak
-  // and drops under gravity.
-  layer.replaceChildren(...picked.map(({ c }) => {
+  while (picked.length < 24 && lettered.length) picked.push(...lettered.splice(Math.floor(Math.random() * lettered.length), 1));
+  $('thrown').replaceChildren(...picked.map(({ c }) => {
     const el = document.createElement('i');
     el.textContent = [...c.v][0];
     if (c.by) paint(el, c.by);
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
-    const v = size * (4 + Math.random() * 6);
-    const set = (k, value) => el.style.setProperty(k, value);
-    set('--s', `${size}px`);
-    set('--x', `${Math.cos(angle) * v * 1.4}px`);
-    set('--peak', `${Math.sin(angle) * v}px`);
-    set('--fall', `${size * (9 + Math.random() * 8)}px`);
-    set('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
-    set('--d', `${Math.round(Math.random() * 90)}ms`);
+    el.style.setProperty('--s', `${size}px`);
     return el;
   }));
-  clearTimeout(layer._t);
-  layer._t = setTimeout(() => layer.replaceChildren(), 2000);
+  [...$('thrown').children].forEach((el, i, all) => {
+    // Each lands on a turn of a spiral, so no two land together.
+    const angle = i * 2.4, r = (0.25 + (0.75 * ((i * 7) % all.length)) / all.length) * b.width * 0.46;
+    const tx = within(cx + Math.cos(angle) * r, innerWidth), ty = within(cy + Math.sin(angle) * r * 0.8, innerHeight);
+    const up = 90 + ((i * 37) % 70), turn = (i % 2 ? 1 : -1) * (140 + i * 9);
+    const pose = (x, y, deg, k) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${deg}deg) scale(${k})`;
+    el.animate([
+      ...Array.from({ length: 13 }, (_, j) => {
+        const p = j / 12;
+        const y = Math.max(size * 0.7, y0 + (ty - y0) * p - up * 4 * p * (1 - p));
+        return { transform: pose(x0 + (tx - x0) * p, y, turn * p, 0.4 + 0.6 * Math.min(1, p * 3)), opacity: 1, offset: p * 0.62 };
+      }),
+      { transform: pose(tx, ty, turn, 1), opacity: 1, offset: 0.82 },
+      { transform: pose(tx, ty + 14, turn, 0.8), opacity: 0 },
+    ], { duration: 1500, delay: i * 9, fill: 'both' }).onfinish = () => el.remove();
+  });
 }
 
 function plural(n, word) {
@@ -2292,6 +2359,7 @@ function showError(text) {
   // Nothing of the game behind it: there's no game to go back to.
   failed = true;
   document.body.dataset.phase = 'error';
+  boardDrawn();
   $('error-text').textContent = text;
   $('error-modal').hidden = false;
   $('scrim').hidden = false;
@@ -2301,6 +2369,7 @@ function showError(text) {
 function showLost(text) {
   failed = true;
   document.body.dataset.phase = 'error';
+  boardDrawn();
   closeMenus();
   $('lost-text').textContent = text;
   if (!$('lost').hidden) return;

@@ -10,15 +10,15 @@ const live = new Set();
 /**
  * @param {HTMLElement} el
  * @param {string | null | undefined} color  a player's, or gray for nobody's
- * @param {{ delay?: number, peak?: number, ms?: number }} [how]
+ * @param {{ delay?: number, from?: number, peak?: number, ms?: number }} [how]  from: how strong it starts
  */
-export function glow(el, color, { delay = 0, peak = 0.5, ms = 640 } = {}) {
+export function glow(el, color, { delay = 0, from = 0, peak = 0.5, ms = 640 } = {}) {
   const s = document.createElement('s');
   s.className = 'glow';
   s.setAttribute('aria-hidden', 'true');
   paint(s, color ?? 'var(--muted)');
   el.append(s);
-  const a = s.animate([{ opacity: 0 }, { opacity: peak, offset: 0.3 }, { opacity: 0 }], { duration: ms, delay, easing: 'ease-out' });
+  const a = s.animate([{ opacity: from }, { opacity: peak, offset: 0.3 }, { opacity: 0 }], { duration: ms, delay, easing: 'ease-out' });
   live.add(a);
   a.onfinish = a.oncancel = () => { live.delete(a); s.remove(); };
 }
