@@ -1,8 +1,10 @@
 // The board's scrolling in a real browser: a grid that shows whole stays put
 // whatever is drawn over its edges, and one that doesn't follows the player.
-// Layout can't run in Node, so this is the only automated check of it. Not
-// part of `npm test`: it needs a browser, from `npx playwright-core install
-// chromium`. Run it with `npm run test:board`.
+// Also that Start deals the names in without the board blinking after, and
+// that a press on a notice stays on it. Layout can't run in Node, so this is
+// the only automated check of it. Not part of `npm test`: it needs a browser,
+// from `npx playwright-core install chromium`. Run it with
+// `npm run test:board`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -47,8 +49,9 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
   });
   t.after(() => b.close());
 
-  // Two players in a new room, the first with the given screen.
-  async function pair(size, screen) {
+  // Two players in a new room, the first with the given screen. before: run on
+  // their page ahead of Start.
+  async function pair(size, screen, before) {
     const { roomId } = await (await createRoom(w.base, open(size))).json();
     const pages = [];
     for (const [name, options] of [['Me', screen], ['Pal', { viewport: { width: 1440, height: 800 } }]]) {
@@ -57,6 +60,7 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
       await page.goto(`${w.base}/r/${roomId}`);
       pages.push(page);
     }
+    await before?.(pages[0]);
     await pages[0].click('#start');
     for (const page of pages) await square(page, 0, 0).waitFor();
     return pages;
@@ -94,5 +98,40 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
       assert.ok(inView, `word ${i}`);
     }
     assert.ok(seen.size > 2);
+  });
+
+  await t.test('Start deals the names in, the board stays up, and it pauses and resumes', async () => {
+    const [me, pal] = await pair(15, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'no-preference' }, async (page) => {
+      await page.evaluate(() => {
+        const seen = window.seen = { opacity: 1, letter: Infinity };
+        const look = () => {
+          const board = document.getElementById('board');
+          if (board.classList.contains('laid')) seen.opacity = Math.min(seen.opacity, Number(getComputedStyle(board).opacity));
+          for (const t of document.querySelectorAll('.dealt .name-sq')) seen.letter = Math.min(seen.letter, t.getBoundingClientRect().width);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+    });
+    await me.waitForTimeout(2000);
+    const { opacity, letter } = await me.evaluate(() => window.seen);
+    assert.equal(opacity, 1);
+    assert.ok(letter > 10 && letter < Infinity, `letters down to ${letter}px`);
+
+    const phase = (page, p) => page.waitForFunction((p) => document.body.dataset.phase === p, p);
+    await pal.click('#timer');
+    await phase(me, 'paused');
+    await me.waitForTimeout(1000);
+    await pal.click('#resume', { timeout: 3000 });
+    await phase(me, 'playing');
+    // "Pal resumed the puzzle." is over the timer: a tap there puts it away.
+    await me.locator('#notice').waitFor();
+    const r = await me.locator('#timer').boundingBox();
+    const tap = () => me.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+    await tap();
+    await me.locator('#notice').waitFor({ state: 'hidden' });
+    assert.equal(await me.evaluate(() => document.body.dataset.phase), 'playing');
+    await tap();
+    await phase(me, 'paused');
   });
 });

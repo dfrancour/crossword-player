@@ -119,7 +119,7 @@ test('falls back to standard numbering when the grid has no numbers', () => {
 });
 
 test('says what is wrong with files it cannot play', () => {
-  assert.throws(() => parseIpuz('not json'), /isn’t an .ipuz/);
+  assert.throws(() => parseIpuz('not json'), /isn’t a \.puz or \.ipuz file/);
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ kind: ['http://ipuz.org/sudoku#1'] }))), /Only crossword/);
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ kind: ['http://ipuz.org/crossword/diagramless#1'] }))), /Diagramless/);
   assert.throws(() => parseIpuz(JSON.stringify(ipuz({ solution: undefined }))), /no solution/);

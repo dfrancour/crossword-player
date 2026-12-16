@@ -403,6 +403,14 @@ function wireUi() {
     else openSheet('chat-sheet');
   });
   sideChat.addEventListener('change', placeChat);
+  // A message that's up opens the chat; any other notice goes. Typing goes on
+  // where it was.
+  $('notice').addEventListener('mousedown', (e) => e.preventDefault());
+  $('notice').addEventListener('click', () => {
+    if (!notice) return;
+    if (notice.chat && $('name-modal').hidden) openSheet('chat-sheet');
+    hideNotice();
+  });
   // A clue named in a message goes there.
   $('chat-log').addEventListener('click', (e) => {
     const b = e.target.closest('[data-word]');
@@ -863,6 +871,7 @@ function onMessage(msg) {
       const wasPaused = !!snap?.paused, opening = !snap?.started;
       const pauser = snap?.paused ? snap.pausedBy : msg.pausedBy;
       notePlayers(snap, msg);
+      if (msg.paused && !wasPaused && notice?.playing) hideNotice();
       snap = msg;
       edits.ack(msg.ack);
       cells = edits.over(msg.cells, myColor);
@@ -917,7 +926,7 @@ function onMessage(msg) {
       if (msg.kind === 'rename') notify(`${msg.from} is now ${msg.to}.`, { color: colorOf(msg.from) ?? colorOf(msg.to) });
       if (msg.kind === 'voice') notify(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`, { color: colorOf(msg.name) });
       // The pause screen says who paused, so only the rest get a notice.
-      if (msg.kind === 'resume' && !msg.you) notify(`${msg.by} resumed the puzzle.`, { color: colorOf(msg.by) });
+      if (msg.kind === 'resume' && !msg.you) notify(`${msg.by} resumed the puzzle.`, { color: colorOf(msg.by), playing: true });
       if ((msg.kind === 'check' || msg.kind === 'reveal') && !msg.you) notify(`${msg.by} ${msg.kind}ed ${scopeName(msg)}.`, { color: colorOf(msg.by) });
       break;
     case 'poke':
@@ -1258,9 +1267,9 @@ function render() {
   renderOffscreen();
   renderClues(w);
   renderPlayers();
-  // The board says it's paused; who paused it, when it's someone else, goes here.
-  $('paused-title').hidden = !snap?.pausedBy;
-  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : '';
+  // In the clue's place, and who paused it when it's someone else.
+  $('paused-title').hidden = phase !== 'paused';
+  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused';
   $('timer').title = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
   $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
   tickClock();
@@ -1582,8 +1591,9 @@ function renderFlags() {
     live.add(id);
     if (!p.you) {
       const key = `${cursor.x},${cursor.y}`;
-      const k = onSquare.get(key) ?? 0;
-      onSquare.set(key, k + 1);
+      const onIt = onSquare.get(key) ?? [];
+      const k = onIt.length;
+      onSquare.set(key, onIt);
       const el = riding(flagEls, id, 'flag');
       const text = initials(p.name);
       if (el.textContent !== text) el.textContent = text;
@@ -1591,6 +1601,9 @@ function renderFlags() {
       el.style.setProperty('--x', cursor.x);
       el.style.setProperty('--y', cursor.y);
       el.style.setProperty('--k', k);
+      el.style.setProperty('--n', k + 1);
+      for (const other of onIt) other.style.setProperty('--n', k + 1);
+      onIt.push(el);
     }
 
     const w = wordOf(cursor.x, cursor.y, cursor.dir);
@@ -1818,8 +1831,9 @@ function updateUnread() {
 let notice = null;            // { text, color, chat } while one is up
 let noticeTimer = 0;
 let offline = false;
-function notify(text, { color = null, chat = false, ms = 3500 } = {}) {
-  notice = { text, color, chat };
+// playing: only true while the puzzle's on, so pausing takes it down.
+function notify(text, { color = null, chat = false, playing = false, ms = 3500 } = {}) {
+  notice = { text, color, chat, playing };
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(hideNotice, ms);
   $('announce').textContent = text;
@@ -1953,7 +1967,7 @@ function buildResult(s) {
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x], { el } = cellEls[y][x];
     if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
-    else el.classList.add('lit'); // there from the start
+    else if (c) el.classList.add('lit', 'given'); // there from the start
   }
   squares.sort((a, b) => a.t - b.t);
 

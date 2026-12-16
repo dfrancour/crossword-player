@@ -22,7 +22,7 @@ const CIRCLED = 0x80;
 export function parsePuz(input) {
   const b = input instanceof Uint8Array ? input : new Uint8Array(input);
   const start = indexOf(b, MAGIC) - 2;
-  if (start < 0) throw new Error('This isn’t a .puz file.');
+  if (start < 0) throw new Error('This isn’t a .puz or .ipuz file.');
   const u16 = (/** @type {number} */ o) => b[start + o] | (b[start + o + 1] << 8);
   const w = b[start + 0x2c], h = b[start + 0x2d];
   const clueCount = u16(0x2e);

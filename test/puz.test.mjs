@@ -111,7 +111,7 @@ test('reads UTF-8 text in version 2 files', () => {
 });
 
 test('rejects files it cannot read', () => {
-  assert.throws(() => parsePuz(new TextEncoder().encode('hello')), /isn’t a \.puz/);
+  assert.throws(() => parsePuz(new TextEncoder().encode('hello')), /isn’t a \.puz or \.ipuz file/);
   const ok = makePuz({ rows: ['AB', 'CD'], clues: ['1', '2', '3', '4'] });
   assert.throws(() => parsePuz(ok.subarray(0, 0x34 + 3)), /cut short/);
   assert.throws(() => parsePuz(makePuz({ rows: ['AB', 'CD'], clues: ['1', '2', '3'] })), /clues don’t match/);

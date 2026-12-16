@@ -172,12 +172,13 @@ export function deal(layer, board, cells) {
   const my = (cells.length - 1) / 2, mx = (cells[0].length - 1) / 2;
   const far = Math.hypot(mx, my);
   cells.forEach((row, y) => row.forEach((el, x) => el.style.setProperty('--d', (Math.hypot(x - mx, y - my) / far).toFixed(3))));
-  board.classList.add('dealing');
-  setTimeout(() => board.classList.remove('dealing'), 1300);
-
+  // Measured as the squares will lie, before they shrink to come up.
+  board.classList.add('laid');
   const view = board.parentElement.getBoundingClientRect();
   const seen = open.map((el) => el.getBoundingClientRect()).filter((r) => r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom);
   const landings = seen.length ? seen : [board.getBoundingClientRect()];
+  board.classList.add('dealing');
+  setTimeout(() => board.classList.remove('dealing'), 1300);
   // Spread over the board, and no two names' letters in step.
   const anims = flying.map((t, i) => {
     const from = t.getBoundingClientRect(), to = landings[(i * 37 + 11) % landings.length];

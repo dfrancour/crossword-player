@@ -27,9 +27,9 @@ export function parseIpuz(text) {
     // Version 1 files may be wrapped as ipuz({...}).
     data = JSON.parse(String(text).trim().replace(/^ipuz\(([\s\S]*)\)[\s;]*$/, '$1'));
   } catch {
-    throw new Error('This isn’t an .ipuz file.');
+    throw new Error('This isn’t a .puz or .ipuz file.');
   }
-  if (!data || typeof data !== 'object') throw new Error('This isn’t an .ipuz file.');
+  if (!data || typeof data !== 'object') throw new Error('This isn’t a .puz or .ipuz file.');
   const kinds = [].concat(data.kind ?? []).map(String);
   if (!kinds.some((k) => k.includes('ipuz.org/crossword'))) throw new Error('Only crossword .ipuz files are supported.');
   if (kinds.some((k) => k.includes('diagramless'))) throw new Error('Diagramless puzzles aren’t supported.');

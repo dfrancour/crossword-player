@@ -401,6 +401,8 @@ button.row-link:hover { background: var(--hover); }
 .archive-bar h1 { margin: 0; }
 .archive { width: min(672px, 100%); margin-inline: auto; display: grid; gap: 28px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .archive .status { margin: 0; color: var(--muted); }
+/* Out of the grid, and its gap, but still there to be read out. */
+.archive .status:empty { position: absolute; }
 .months { display: grid; gap: 28px; }
 .months .shelf { width: 100%; }
 
@@ -550,8 +552,8 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
 
 /* What just happened, with a dot for whoever did it, between the bar's title
    and its buttons. Narrower, it's over the whole bar for the few seconds it's
-   up, and presses go through it to the buttons. That the connection is down
-   can last, so it only ever takes the title's place. */
+   up. A press on it is for it, never for the button it covers. That the
+   connection is down can last, so it only ever takes the title's place. */
 @media (min-width: 560px) {
   .app .topbar { display: grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, 1fr); }
 }
@@ -559,8 +561,9 @@ button.dot:hover, button.dot:focus-visible { outline: 2px solid var(--pc); outli
   position: absolute; z-index: 60; inset: 0; margin: auto; padding: 0 16px;
   display: flex; align-items: center; justify-content: center; gap: 10px;
   background: var(--bg); font-weight: 600; line-height: 1.25;
-  pointer-events: none;
 }
+.notice:not(.stay) { cursor: pointer; }
+.notice[hidden] { pointer-events: none; }
 .notice:is([data-who], .stay)::before {
   content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pc);
 }
@@ -770,12 +773,15 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 /* Another player's initials, pinned to the bottom-right corner of the square
    they're on: the corner that covers the least of their letter and of the
-   neighbors' numbers. A second player on the same square stacks to its left. */
+   neighbors' numbers. Others on the same square (--n of them in all) stack to
+   its left, and the stack moves right where the board's edge would cut it. */
 .flag {
   --sq: calc((100cqw - (var(--w) - 1) * 1px) / var(--w));
   --size: clamp(min(16px, var(--sq) * 0.7), var(--sq) * 0.42, 24px);
+  --corner: calc((var(--x) + 1) * (var(--sq) + 1px) - var(--size) * 0.55);
+  --over: max(0px, var(--size) * 0.7 * (var(--n, 1) - 1) - var(--corner) - 4px);
   position: absolute; z-index: 1;
-  left: min(calc((var(--x) + 1) * (var(--sq) + 1px) - var(--size) * (0.55 + 0.7 * var(--k))), calc(100cqw - var(--size) + 4px));
+  left: min(calc(var(--corner) + var(--over) - var(--size) * 0.7 * var(--k)), calc(100cqw - var(--size) + 4px));
   top: min(calc((var(--y) + 1) * (var(--sq) + 1px) - var(--size) * 0.55), calc(var(--h) * (var(--sq) + 1px) - var(--size) + 3px));
   width: var(--size); height: var(--size); border-radius: 50%;
   display: grid; place-items: center;
@@ -1691,8 +1697,8 @@ body:has(> .scrim:not([hidden])) .notice {
   @keyframes thump { 30% { translate: 0 1.5px; } }
   @keyframes landed { 35% { scale: 1.9; } }
   /* On the board, each square flares and its letter pops as it's solved again. */
-  .board.replaying .cell.lit { background-image: linear-gradient(var(--wash), var(--wash)); animation: flare 420ms ease-out; }
-  .board.replaying .cell.lit .v { animation: pip 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .board.replaying .cell.lit:not(.given) { background-image: linear-gradient(var(--wash), var(--wash)); animation: flare 420ms ease-out; }
+  .board.replaying .cell.lit:not(.given) .v { animation: pip 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   .board .cell.landed .v { animation: landed 520ms var(--spring); }
   .board.replaying .cell, .board.spot .cell { transition: background-color 240ms; }
   /* The letters are thrown: across at a slowing pace, up to a peak, then down
@@ -1796,7 +1802,7 @@ body:has(> .scrim:not([hidden])) .notice {
   .cluebar .clue[data-from="prev"] { --from: -12px, 0; }
   @keyframes clue-in { from { opacity: 0; transform: translate(var(--from)); } }
   .kbd button { transition: background-color 80ms, transform 80ms; }
-  :is([data-phase="playing"], [data-phase="paused"]) .board:not(.dealing) { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :is([data-phase="playing"], [data-phase="paused"]) .board:not(.laid) { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }
   .lobby-card { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   /* Home: today's puzzle and the shelves settle in. */
