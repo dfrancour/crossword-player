@@ -50,6 +50,7 @@ export function progress(grid) {
 //   openedAt, seenAt,                      ms; seenAt is the last time this browser was in the room
 //   doneShown,   solved.at of the solve whose summary was shown
 //   played,      this browser's player solved squares in it
+//   own,         once solved, who solved each square, from owners() below
 //   gone }       the room has expired; kept only for solved puzzles
 /**
  * @typedef {object} RoomRecord
@@ -67,6 +68,7 @@ export function progress(grid) {
  * @property {number} seenAt
  * @property {number} [doneShown]
  * @property {boolean} [played]
+ * @property {string} [own]
  * @property {boolean} [gone]
  */
 
@@ -177,6 +179,17 @@ export function forgetRoom(id) {
 export function playerColor(color) {
   const i = COLORS.indexOf(color);
   return i < 0 ? color : `var(--p${i})`;
+}
+
+// Who solved each square of a solved grid, row by row: the number of their
+// color, or '-' for a block and a square nobody solved. Kept so the lists can
+// draw the solve after its room has gone.
+/** @param {readonly (readonly ({ by?: string | null } | null)[])[]} cells */
+export function owners(cells) {
+  return cells.flat().map((c) => {
+    const i = c?.by ? COLORS.indexOf(c.by) : -1;
+    return i < 0 ? '-' : String(i);
+  }).join('');
 }
 
 // Colors an element and what's inside it for a player: --pc, and --pc-ink

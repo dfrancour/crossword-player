@@ -5,7 +5,7 @@
 // without a room is a button to open one; on the lead it says Play.
 
 import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
-import { dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
+import { DAILY_AUTHOR, dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -69,7 +69,8 @@ function solvedLine(r) {
     `${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`,
     s.revealedSquares ? `${s.revealedSquares} revealed` : '',
     r.with?.length ? `with ${names(r.with)}` : '',
-    day(s.at),
+    // A daily puzzle solved on its day: the line above has the date.
+    r.daily === localDate(s.at) ? '' : day(s.at),
   ].filter(Boolean).join(' · ');
   return Number.isFinite(s.score) ? [scoreMark(s.score), text] : text;
 }
@@ -83,9 +84,14 @@ function scoreMark(score) {
 
 // ---------- rows ----------
 
-// The date first, so it's what's left when a narrow screen cuts the line short.
+// What tells this puzzle from the rest: the date, then an author or a size
+// only when it isn't the usual one.
 export function byline({ date, author, w, h }, today) {
-  return [date && shortDate(date, today), author && `By ${author}`, w && h ? `${w}×${h}` : ''].filter(Boolean).join(' · ');
+  return [
+    date && shortDate(date, today),
+    author && !(date && author === DAILY_AUTHOR) && `By ${author}`,
+    w && h && !(w === 15 && h === 15) ? `${w}×${h}` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 // A day's puzzle (from the index). Pressing it goes to this browser's room for
@@ -96,16 +102,12 @@ export function dailyRow(p, today, open) {
 }
 
 // The newest puzzle, at the top of the home page: the same as its row, larger,
-// with Today or Yesterday over the title when that's so.
+// with Today or Yesterday for its date when that's so.
 export function dailyLead(p, today, open) {
   const main = dailyLink(p, today, open, 'Play');
   main.classList.add('lead-link');
-  const day = dayLabel(p.date, today);
-  if (day === 'Today' || day === 'Yesterday') {
-    const t = el('time', 'lead-day', day);
-    t.dateTime = p.date;
-    main.querySelector('.row-body').prepend(t);
-  }
+  const line = main.querySelector('.row-detail');
+  line.textContent = line.textContent.replace(shortDate(p.date, today), dayLabel(p.date, today));
   return main;
 }
 
@@ -165,26 +167,34 @@ function link({ title, line, room, picture, href, open, say }) {
 }
 
 // A small picture of a grid ({ w, h, grid } as a room's summary gives it):
-// blocks, empty squares and filled squares. Drawn as the board is: the
-// hairlines show between squares, and blocks cover them, so runs of blocks
-// are solid shapes. Sized by its longer side to the box it's in.
+// blocks, empty squares and filled squares, or, solved where this browser
+// saw it, each square in the color of whoever solved it (own, from
+// common.mjs). Sized by its longer side to the box it's in.
 export function thumb(r) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', `thumb ${r.w >= r.h ? 'wide' : 'tall'}`);
   svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
   svg.setAttribute('aria-hidden', 'true');
+  // Squares meet without a seam between them.
+  svg.setAttribute('shape-rendering', 'crispEdges');
   const rect = (x, y, w, h, cls) => {
     const e = document.createElementNS(SVG, 'rect');
     for (const [k, v] of Object.entries({ x, y, width: w, height: h })) e.setAttribute(k, v);
     if (cls) e.setAttribute('class', cls);
     svg.append(e);
   };
-  rect(0, 0, r.w, r.h, 'bg');
-  const grid = typeof r.grid === 'string' && r.grid.length === r.w * r.h ? r.grid : EMPTY.repeat(r.w * r.h);
-  for (let i = 0; i < grid.length; i++) {
-    const x = i % r.w, y = Math.floor(i / r.w);
-    if (grid[i] === BLOCK) rect(x, y, 1, 1, 'b');
-    else rect(x + 0.05, y + 0.05, 0.9, 0.9, grid[i] === FILLED ? 'f' : null);
+  rect(0, 0, r.w, r.h);
+  const size = r.w * r.h;
+  const grid = typeof r.grid === 'string' && r.grid.length === size ? r.grid : EMPTY.repeat(size);
+  const own = r.solved && typeof r.own === 'string' && r.own.length === size ? r.own : null;
+  const look = (i) => (grid[i] === BLOCK ? 'b' : own ? (/[0-7]/.test(own[i]) ? `p${own[i]}` : '') : grid[i] === FILLED ? 'f' : '');
+  // One rect for each run of squares alike.
+  for (let y = 0; y < r.h; y++) {
+    for (let x = 0; x < r.w;) {
+      const cls = look(y * r.w + x), from = x;
+      while (x < r.w && look(y * r.w + x) === cls) x++;
+      if (cls) rect(from, y, x - from, 1, cls);
+    }
   }
   return el('div', 'thumb-box', [svg]);
 }
@@ -223,6 +233,12 @@ function day(ms) {
   const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400_000);
   if (days < 2) return cap(new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-days, 'day'));
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+
+// The day an instant falls on here, as a puzzle's date is written.
+function localDate(ms) {
+  const d = new Date(ms);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }

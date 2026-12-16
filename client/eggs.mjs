@@ -87,7 +87,7 @@ async function scrambled({ letters, calm }) {
   }
   // Text on its own in its element only, and put back only if nothing else
   // has changed it meanwhile (a button that says Opening…, a row redrawn).
-  const texts = visible('#open-label, .lead-day, .lead .row-title, .shelf h2, .row-title, .shelf-more span')
+  const texts = visible('#open-label, .lead .row-title, .shelf h2, .row-title, .shelf-more span')
     .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE)
     .map((el) => ({ node: el.firstChild, text: el.firstChild.data, shown: el.firstChild.data }));
   const start = performance.now();

@@ -6,6 +6,9 @@
 import { fmtTime, progress, rooms } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
+// Who makes the daily puzzles, so the lists needn't say it on every row.
+export const DAILY_AUTHOR = 'Crossbot';
+
 // { today, puzzles: [{ date, title, author, width, height, blocks }], more }, newest
 // first: the newest few, or with all, every one.
 export async function fetchDaily(all = false) {

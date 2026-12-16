@@ -86,7 +86,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   assert.match(roomId, /^[A-Za-z0-9_-]{22}$/);
 
   // Pages, assets and headers.
-  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/static/report.mjs', '/core/redact.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
+  for (const p of ['/', `/r/${roomId}`, '/static/game.js', '/static/home.js', '/static/common.mjs', '/static/puz.mjs', '/static/daily.mjs', '/static/rows.mjs', '/static/edits.mjs', '/static/report.mjs', '/static/lobby.mjs', '/static/names.mjs', '/static/pause.mjs', '/static/lost.mjs', '/static/schibsted-grotesk.woff2', '/static/schibsted-grotesk-ext.woff2', '/core/redact.mjs', '/core/daily.mjs', '/puzzles', '/static/puzzles.js', '/static/favicon.ico', '/static/favicon.svg', '/static/apple-touch-icon.png', '/static/dfrancour.png']) {
     const r = await fetch(`${w.base}${p}`);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
@@ -664,7 +664,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   ({ res, body } = await get('/nope'));
   assert.equal(res.status, 404);
   assert.match(res.headers.get('content-type'), /^text\/html/);
-  assert.ok(body.includes('This page doesn’t exist.'));
+  assert.ok(body.includes('aria-label="Not found"'));
   ({ res, body } = await get('/api/nope'));
   assert.equal(res.status, 404);
   assert.deepEqual(JSON.parse(body), { error: 'Not found.' });

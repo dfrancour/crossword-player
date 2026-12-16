@@ -1,12 +1,15 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, fullSize, noteRecords, paint, playerColor, recentScores, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, playerColor, recentScores, saveRoom, store } from './common.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { cleanName } from '../core/room.mjs';
 import { applyOp, createEdits } from './edits.mjs';
+import { createLobby, deal } from './lobby.mjs';
+import { lose } from './lost.mjs';
 import * as nav from './nav.mjs';
+import { createPause } from './pause.mjs';
 import { createVoice } from './voice.mjs';
 
 // What goes over the socket (core/protocol.mjs). This file isn't
@@ -33,6 +36,7 @@ let cellEls = [];             // cellEls[y][x] -> { el, n, v }
 let clueEls = new Map();      // word index -> [li in main list, li in sheet]
 let flagEls = new Map();      // player -> badge riding on their cursor
 let wordEls = new Map();      // player -> outline around the word they're in
+let tileEl = null;            // the player's own square: the yellow tile
 let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
 let snap = null;              // last server snapshot
@@ -62,6 +66,9 @@ const settings = {
   theme: store.get('theme', 'system'),
 };
 
+const lobby = createLobby($('stage'));
+const pause = createPause({ board: $('board'), scroller: $('board-scroll'), onResume: () => { sendAction({ t: 'resume' }); focusEntry(); } });
+
 const voice = createVoice({
   send: (msg) => send(msg),
   onChange: () => renderVoice(),
@@ -71,12 +78,15 @@ const voice = createVoice({
 
 // ---------- boot ----------
 
+const GONE = 'This room doesn’t exist or has expired.';
+
 applyTheme(settings.theme);
 init().catch((e) => showError(e.message || 'Something went wrong loading this puzzle.'));
 
 async function init() {
   const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`);
-  if (!res.ok) throw new Error('This room doesn’t exist or has expired.');
+  if (res.status === 404) return showLost(GONE);
+  if (!res.ok) throw new Error('Something went wrong loading this puzzle.');
   P = await res.json();
   index();
   buildBoard();
@@ -156,6 +166,11 @@ function buildBoard() {
     }
     cellEls.push(row);
   }
+  // The player's own square: a tile that slides between them, over the
+  // squares and under their letters.
+  tileEl = document.createElement('div');
+  tileEl.className = 'tile';
+  board.append(tileEl);
   // While typing several letters into one square, they show in a box over it.
   const box = document.createElement('div');
   box.className = 'rebus-box';
@@ -302,7 +317,6 @@ function wireUi() {
     if (snap?.solved) showDone(snap.solved, { again: true });
     else sendAction({ t: snap?.paused ? 'resume' : 'pause' });
   });
-  $('resume').addEventListener('click', () => sendAction({ t: 'resume' }));
 
   // lobby
   $('lobby-copy').addEventListener('click', invite);
@@ -315,7 +329,7 @@ function wireUi() {
   $('start').addEventListener('click', () => { startedHere = true; send({ t: 'start' }); });
 
   // The player's own badge, in the top bar, the lobby or the chat, changes their name.
-  for (const id of ['players', 'seats', 'who']) {
+  for (const id of ['players', 'stage', 'who']) {
     $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(); });
   }
 
@@ -338,6 +352,12 @@ function wireUi() {
     });
   }
 
+
+  // Phones have no room for Help in the bar: it's in the More menu there.
+  const narrow = matchMedia('(max-width: 559px)');
+  const placeHelp = () => $(narrow.matches ? 'help-narrow' : 'help-menu').append($('help'));
+  narrow.addEventListener('change', placeHelp);
+  placeHelp();
 
   // Check and Reveal share one Square / Word / Puzzle picker.
   const setScope = (scope) => {
@@ -385,7 +405,7 @@ function wireUi() {
     if (b) voice.toggleMuteFor(b.dataset.mutePeer);
   });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
-  $('scrim').addEventListener('click', () => { if (!$('done-modal').hidden) closeDone(); else closeSheets(); });
+  $('scrim').addEventListener('click', () => { if (!$('done-modal').hidden && !beside.matches) closeDone(); else closeSheets(); });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('chat-input').value.trim();
@@ -394,7 +414,13 @@ function wireUi() {
   });
 
   $('done-close').addEventListener('click', closeDone);
-  $('done-replay').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
+  for (const id of ['done-replay', 'done-again']) {
+    $(id).addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(); });
+  }
+  // A window that gains or loses the room beside the board takes the results with it.
+  beside.addEventListener('change', () => { if (!$('done-modal').hidden && snap?.solved) showDone(snap.solved, { again: true }); });
+  // The clue was fitted in the device's font if the page's own came late.
+  document.fonts?.ready.then(fitClue);
 
   // Keys go to the entry input when it has focus. From anywhere else they
   // still reach the grid, except Tab, Enter and Space on a button or link,
@@ -446,11 +472,12 @@ function openSheet(id) {
 function closeSheets() {
   $('clue-sheet').hidden = true;
   $('chat-sheet').hidden = true;
-  if (![...document.querySelectorAll('.modal')].some((m) => !m.hidden)) $('scrim').hidden = true;
+  if (!modalOpen()) $('scrim').hidden = true;
 }
 
+// The results beside the board aren't in the way of anything.
 function modalOpen() {
-  return [...document.querySelectorAll('.modal, .sheet')].some((m) => !m.hidden);
+  return [...document.querySelectorAll('.modal:not(.beside), .sheet')].some((m) => !m.hidden);
 }
 
 function closeMenus() {
@@ -474,8 +501,8 @@ function onEscape(e) {
   if (!$('name-modal').hidden || !$('error-modal').hidden || !$('replaced-modal').hidden) return;
   if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
   if (!$('voice-modal').hidden) return stop(), $('voice-cancel').click();
-  if (!$('done-modal').hidden) return stop(), closeDone();
   if (!$('chat-sheet').hidden || !$('clue-sheet').hidden) return stop(), closeSheets(), focusEntry();
+  if (!$('done-modal').hidden) return stop(), closeDone();
 }
 
 // ---------- keyboard ----------
@@ -657,12 +684,12 @@ function connect() {
   };
   ws.onclose = (e) => {
     if (e.code === 4003) return;
-    if (e.code === 4004) return showError('This room doesn’t exist or has expired.');
+    if (e.code === 4004) return showLost(GONE);
     if (e.code === 4010) {
       // Deleted, by a player (who said so just before) or by the site.
       voice.replaced();
       closeSheets();
-      return showError(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
+      return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
     }
     if (e.code === 4009) {
       // This player opened the room in another tab, which took over. Don't
@@ -734,13 +761,19 @@ function onMessage(msg) {
     case 'state': {
       const prevCells = snap?.started && !snap.solved ? cells : null;
       const wasSolved = !snap || !!snap.solved;
+      const starting = !!snap && !snap.started && msg.started && !calm.matches;
+      const wasPaused = !!snap?.paused, opening = !snap?.started;
+      const pauser = snap?.paused ? snap.pausedBy : msg.pausedBy;
       notePlayers(snap, msg);
       snap = msg;
       edits.ack(msg.ack);
       cells = edits.over(msg.cells, myColor);
       clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
       if (msg.paused || msg.solved) rebus = null;
+      const names = starting && lobby.lift();
       render();
+      if (names) deal(names, $('board'), cellEls.map((row) => row.map((c) => c.el)));
+      if (!!msg.paused !== wasPaused) turnBoard(msg.paused, pauser, opening);
       voice.update(msg); // redraws the voice parts
       if (!msg.solved) inkArrivals(prevCells);
       if (msg.solved && doneShownFor !== msg.solved.at) {
@@ -844,12 +877,22 @@ function inkArrivals(prev) {
   });
 }
 
+// Pausing turns the board face down and resuming turns it up, from the square
+// of whoever paused. The room says who only when it's someone else.
+function turnBoard(down, by, still) {
+  const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
+  const els = cellEls.map((row) => row.map((c) => c.el));
+  if (down) pause.down(els, at, still);
+  else pause.up(els, at);
+}
+
 // The last letter in: a wave spreads from it across the grid, each square
 // flaring in the color of whoever solved it, and the results land as it
 // reaches the far corner.
 function solveWave(s) {
   doneShownFor = s.at;
   const board = $('board');
+  board.classList.remove('dealing', 'turning-up');
   const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
   let far = 0;
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
@@ -1048,6 +1091,8 @@ function render() {
     el.classList.toggle('right', c.chk === 'right');
     el.classList.toggle('revealed', c.o === 'revealed');
   }
+  tileEl.style.setProperty('--x', cur.x);
+  tileEl.style.setProperty('--y', cur.y);
 
   renderFlags();
   renderRebus();
@@ -1055,8 +1100,9 @@ function render() {
   renderOffscreen();
   renderClues(w);
   renderPlayers();
-  $('paused').hidden = !snap?.paused;
-  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused';
+  // The board says it's paused; who paused it, when it's someone else, goes here.
+  $('paused-title').hidden = !snap?.pausedBy;
+  $('paused-title').textContent = snap?.pausedBy ? `Paused by ${snap.pausedBy}` : '';
   $('timer').title = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
   $('rebus-key').textContent = rebus !== null ? 'Enter' : 'Rebus';
   tickClock();
@@ -1236,51 +1282,19 @@ function renderPlayers() {
   renderSpeaking();
 }
 
+// The lobby's crossword of who's here, and, for screen readers, the list.
 function renderSeats() {
   const people = snap.players ?? [];
+  lobby.update(people);
   const key = playersKey(people);
   if (key === seatsDrawn) return;
   seatsDrawn = key;
   $('seat-count').textContent = `${people.length} of ${MAX_PLAYERS}`;
-  // Everyone here, then one open seat while there's room for more.
-  const seats = [];
-  for (let i = 0; i < Math.min(people.length + 1, MAX_PLAYERS); i++) {
-    const p = people[i];
+  $('seats').replaceChildren(...people.map((p) => {
     const li = document.createElement('li');
-    const d = document.createElement('span');
-    d.className = 'dot';
-    const name = document.createElement('span');
-    name.className = 'name';
-    if (p) {
-      arrival(li, p);
-      d.dataset.peer = p.peer;
-      paint(d, p.color);
-      d.textContent = initials(p.name);
-      if (p.voice) d.append(voiceMark(p));
-      name.textContent = p.name;
-    } else {
-      li.className = 'open';
-      name.textContent = 'Waiting…';
-    }
-    if (p?.you) {
-      // A pencil on their own badge says the name can be changed.
-      const edit = document.createElement('span');
-      edit.className = 'edit';
-      d.append(edit);
-      const you = document.createElement('span');
-      you.className = 'you';
-      you.textContent = 'You';
-      const b = badge('span', p);
-      b.append(d, name, you);
-      li.classList.add('me');
-      li.append(b);
-    } else {
-      if (p) li.title = p.name + voiceLabel(p);
-      li.append(d, name);
-    }
-    seats.push(li);
-  }
-  $('seats').replaceChildren(...seats);
+    li.textContent = `${p.name}${p.you ? ' (you)' : ''}${voiceLabel(p)}`;
+    return li;
+  }));
   renderSpeaking();
 }
 
@@ -1479,7 +1493,12 @@ function initials(name) {
 function tickClock() {
   const ms = clock.ms + (clock.running ? performance.now() - clock.at : 0);
   const text = fmtTime(Math.floor(ms / 1000));
-  if ($('clock').textContent !== text) $('clock').textContent = text;
+  if ($('clock').textContent !== text) showTime($('clock'), text);
+}
+
+// Each digit in a box of its own, all one width: a running clock holds still.
+function showTime(el, text) {
+  el.replaceChildren(...[...text].map((ch) => /\d/.test(ch) ? Object.assign(document.createElement('i'), { textContent: ch }) : ch));
 }
 
 // The home page lists this browser's rooms with their progress. Each write
@@ -1499,6 +1518,7 @@ function remember(s, now = false) {
   saved = saveRoom(roomId, {
     grid, elapsedMs: s.clock.elapsedMs, solved: s.solved, with: company, seenAt: Date.now(),
     ...(s.solved?.players?.some((p) => p.you) && { played: true }),
+    ...(s.solved && { own: owners(s.cells) }),
   });
 }
 document.addEventListener('visibilitychange', () => {
@@ -1622,6 +1642,9 @@ function confirmBox(text) {
 // stamped onto their players' rows one by one, each lighting its squares on
 // the grid. Played once by itself; the clock opens the results again,
 // finished, and pressing the little grid plays them again.
+// With room beside the board, the results stand where the clues were, and the
+// board itself is the grid that replays.
+const beside = matchMedia('(min-width: 900px) and (min-height: 501px)');
 let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
@@ -1631,29 +1654,49 @@ function showDone(s, { again = false } = {}) {
   // The constructor's note: the room sends it only once the puzzle is solved.
   $('done-note').hidden = !snap?.explanation;
   $('done-note-text').textContent = snap?.explanation ?? '';
-  result?.stop();
-  result = buildResult(s);
-  $('done-modal').hidden = false;
-  $('scrim').hidden = false;
-  $('done-close').focus({ preventScroll: true });
-  $('done-replay').disabled = calm.matches;
+  result?.finish();
+  const modal = $('done-modal'), side = beside.matches;
+  modal.classList.toggle('beside', side);
+  modal.setAttribute('role', side ? 'region' : 'dialog');
+  (side ? document.querySelector('.main') : document.body).append(modal);
+  document.body.toggleAttribute('data-results', side);
+  result = buildResult(s, side);
+  modal.hidden = false;
+  $('done-close').textContent = side ? 'Clues' : 'Close';
+  if (!modalOpen()) $('scrim').hidden = true;
+  if (side) focusEntry();
+  else {
+    $('scrim').hidden = false;
+    $('done-close').focus({ preventScroll: true });
+  }
+  $('done-replay').disabled = $('done-again').disabled = calm.matches;
   if (again || calm.matches) result.finish();
   else result.play();
 }
 
-function buildResult(s) {
-  // The little grid. Squares come from the snapshot: once solved, each says
-  // who solved it (by) and when (t).
-  const grid = $('done-grid');
-  grid.style.setProperty('--w', P.w);
-  grid.style.setProperty('--h', P.h);
-  grid.classList.toggle('tall', P.h > P.w);
+function buildResult(s, side) {
+  // The grid that replays: the board, or the little one in the dialog.
+  // Squares come from the snapshot: once solved, each says who solved it (by)
+  // and when (t).
+  const grid = $(side ? 'board' : 'done-grid');
+  if (!side) {
+    grid.style.setProperty('--w', P.w);
+    grid.style.setProperty('--h', P.h);
+    grid.classList.toggle('tall', P.h > P.w);
+  }
   const squares = [];
   const minis = [];
   // Each square says who solved it by their place in players (p); a square
   // nobody solved has none.
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
     const c = cells[y][x];
+    if (side) {
+      const { el } = cellEls[y][x];
+      if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
+      else el.classList.add('lit'); // there from the start
+      minis.push(el);
+      continue;
+    }
     const el = document.createElement('i');
     if (!c) el.className = P.styles[`${x},${y}`]?.void ? 'void' : 'b';
     else if (c.o === 'pre') el.className = 'g';
@@ -1661,13 +1704,12 @@ function buildResult(s) {
       if (c.by) paint(el, c.by);
       else el.className = 'r';
       if (s.last?.[0] === x && s.last?.[1] === y) el.classList.add('last');
-      squares.push({ el, t: c.t ?? s.seconds, who: c.p ?? null });
+      squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
     }
     minis.push(el);
   }
-  grid.replaceChildren(...minis);
+  if (!side) grid.replaceChildren(...minis);
   squares.sort((a, b) => a.t - b.t);
-  grid.parentElement.setAttribute('aria-label', 'Replay the solve');
 
   // A row for each player's squares, then any a reveal filled. They add up
   // to every square there was to solve.
@@ -1749,7 +1791,7 @@ function buildResult(s) {
     }
     // A player's row counts their place; the row a reveal filled, the rest.
     rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color ? i : null) ?? 0));
-    time.textContent = fmtTime(Math.floor(now));
+    showTime(time, fmtTime(Math.floor(now)));
   };
   // The last square pops as the score starts counting: the solve lands.
   const lastSquare = s.last && minis[s.last[1] * P.w + s.last[0]];
@@ -1764,11 +1806,13 @@ function buildResult(s) {
     score.set(1);
     for (const r of awards) r.show(false);
     spot(null);
+    grid.classList.remove('replaying');
   };
   const play = () => {
     stop();
     spot(null);
     for (const r of awards) r.hide();
+    grid.classList.add('replaying');
     score.set(0);
     showAt(0);
     // The solve in about two and a half seconds, longer for a bigger grid;
@@ -1785,7 +1829,13 @@ function buildResult(s) {
         if (!filled) { filled = true; showAt(1); land(); }
         const k = Math.min(1, (e - replayMs) / scoreMs);
         score.set(1 - (1 - k) ** 3);
-        if (k >= 1) { raf = 0; burst(players.map((p) => p.color), $('done-scorebox')); award(); return; }
+        if (k >= 1) {
+          raf = 0;
+          grid.classList.remove('replaying');
+          throwLetters(squares, side ? lastSquare ?? grid : $('done-scorebox'));
+          award();
+          return;
+        }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -1925,37 +1975,43 @@ function scoreBox(s) {
 function closeDone() {
   result?.finish();
   $('done-modal').hidden = true;
-  $('confetti').replaceChildren();
+  $('thrown').replaceChildren();
+  document.body.removeAttribute('data-results');
   if (!modalOpen()) $('scrim').hidden = true;
   focusEntry();
 }
 
-// Confetti in the solvers' colors, from the middle of an element in the
-// results.
-function burst(colors, from) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (!colors.length) colors = ['var(--accent)'];
-  const box = $('done-modal').getBoundingClientRect(), at = from.getBoundingClientRect();
-  $('confetti').style.left = `${at.left + at.width / 2 - box.left - $('done-modal').clientLeft}px`;
-  $('confetti').style.top = `${at.top + at.height / 2 - box.top - $('done-modal').clientTop}px`;
-  // Each piece is thrown up and out, then falls: x eases out, y rises to a
-  // peak and drops under gravity.
-  const pieces = Array.from({ length: 40 }, (_, i) => {
-    const piece = document.createElement('i');
+// The puzzle throws its own letters, in their solvers' colors, from the
+// middle of an element: the last square, or the score in the dialog.
+function throwLetters(squares, from) {
+  if (calm.matches) return;
+  const at = from.getBoundingClientRect(), layer = $('thrown');
+  layer.style.left = `${at.left + at.width / 2}px`;
+  layer.style.top = `${at.top + at.height / 2}px`;
+  // As large as the board's squares where they come from it, within reason.
+  const size = Math.max(20, Math.min(40, from.matches('.cell') ? at.width * 0.8 : 22));
+  const lettered = squares.filter((q) => q.c.v);
+  const picked = [];
+  while (picked.length < 34 && lettered.length) picked.push(...lettered.splice(Math.floor(Math.random() * lettered.length), 1));
+  // Each is thrown up and out, then falls: x eases out, y rises to a peak
+  // and drops under gravity.
+  layer.replaceChildren(...picked.map(({ c }) => {
+    const el = document.createElement('i');
+    el.textContent = [...c.v][0];
+    if (c.by) paint(el, c.by);
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
-    const v = 80 + Math.random() * 110;
-    paint(piece, colors[i % colors.length]);
-    piece.style.setProperty('--x', `${Math.cos(angle) * v * 1.3}px`);
-    piece.style.setProperty('--peak', `${Math.sin(angle) * v}px`);
-    piece.style.setProperty('--fall', `${200 + Math.random() * 180}px`);
-    piece.style.setProperty('--r', `${Math.round(Math.random() * 900 - 450)}deg`);
-    piece.style.setProperty('--d', `${Math.round(Math.random() * 90)}ms`);
-    piece.style.setProperty('--w', `${5 + Math.round(Math.random() * 5)}px`);
-    piece.style.setProperty('--h', `${8 + Math.round(Math.random() * 7)}px`);
-    return piece;
-  });
-  $('confetti').replaceChildren(...pieces);
-  setTimeout(() => $('confetti').replaceChildren(), 2000);
+    const v = size * (4 + Math.random() * 6);
+    const set = (k, value) => el.style.setProperty(k, value);
+    set('--s', `${size}px`);
+    set('--x', `${Math.cos(angle) * v * 1.4}px`);
+    set('--peak', `${Math.sin(angle) * v}px`);
+    set('--fall', `${size * (9 + Math.random() * 8)}px`);
+    set('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
+    set('--d', `${Math.round(Math.random() * 90)}ms`);
+    return el;
+  }));
+  clearTimeout(layer._t);
+  layer._t = setTimeout(() => layer.replaceChildren(), 2000);
 }
 
 function plural(n, word) {
@@ -1978,6 +2034,17 @@ function showError(text) {
   $('error-text').textContent = text;
   $('error-modal').hidden = false;
   $('scrim').hidden = false;
+}
+
+// No room to be in: it's gone, or never was.
+function showLost(text) {
+  failed = true;
+  document.body.dataset.phase = 'error';
+  closeMenus();
+  $('lost-text').textContent = text;
+  if (!$('lost').hidden) return;
+  $('lost').hidden = false;
+  lose($('lost'));
 }
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }

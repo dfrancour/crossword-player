@@ -19,11 +19,17 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Crossword">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 <script type="module" src="/static/report.mjs"></script>
 <script type="module" src="/static/game.js"></script>
 <link rel="modulepreload" href="/static/common.mjs">
+<link rel="modulepreload" href="/static/daily.mjs">
+<link rel="modulepreload" href="/static/lobby.mjs">
+<link rel="modulepreload" href="/static/lost.mjs">
+<link rel="modulepreload" href="/static/names.mjs">
 <link rel="modulepreload" href="/static/nav.mjs">
+<link rel="modulepreload" href="/static/pause.mjs">
 <link rel="modulepreload" href="/static/voice.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
 <link rel="modulepreload" href="/core/room.mjs">
@@ -68,9 +74,10 @@
     </div>
     <button class="timer play-only" id="timer" type="button" title="Pause"><svg class="icon pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon play" aria-hidden="true"><use href="#i-play"/></svg><svg class="icon solved-mark" aria-hidden="true"><use href="#i-check"/></svg><span id="clock">0:00</span></button>
     <div class="tools">
-      <div class="menu-wrap play-only">
+      <div class="menu-wrap play-only wide-only">
         <button class="tool" type="button" data-menu="help-menu" title="Check and reveal" aria-label="Check and reveal"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Help</span><svg class="icon caret" aria-hidden="true"><use href="#i-caret"/></svg></button>
         <div class="menu help-menu" id="help-menu" hidden>
+          <div class="help" id="help">
           <div class="scope" role="radiogroup" aria-label="Scope">
             <label><input type="radio" name="scope" value="square">Square</label>
             <label><input type="radio" name="scope" value="word">Word</label>
@@ -80,6 +87,7 @@
             <button type="button" id="check-btn" data-act="check"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check</button>
             <button type="button" id="reveal-btn" data-act="reveal"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Reveal</button>
           </div>
+          </div>
         </div>
       </div>
       <button class="tool clues-btn play-only" type="button" id="clues-btn" title="Clues" aria-label="Clues"><svg class="icon" aria-hidden="true"><use href="#i-clues"/></svg><span class="label">Clues</span></button>
@@ -88,6 +96,9 @@
       <div class="menu-wrap">
         <button class="tool" type="button" data-menu="more-menu" title="More" aria-label="More"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
         <div class="menu" id="more-menu" hidden>
+          <!-- On phones, Help is in here (game.js). -->
+          <div class="narrow-only play-only" id="help-narrow"></div>
+          <div class="sep narrow-only play-only"></div>
           <button type="button" class="narrow-only play-only" data-act="invite">Copy invite link</button>
           <div class="sep narrow-only play-only"></div>
           <button type="button" data-act="rebus">Rebus <kbd>Esc</kbd></button>
@@ -117,6 +128,7 @@
       <div class="cluebar">
         <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
+        <strong class="paused-by" id="paused-title" hidden></strong>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div class="board-wrap">
@@ -126,10 +138,6 @@
         </div>
         <div class="offscreen" id="offscreen"></div>
         <input class="entry" id="entry" aria-label="Answer" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next">
-        <div class="paused" id="paused" hidden>
-          <strong id="paused-title">Paused</strong>
-          <button class="btn primary" type="button" id="resume">Resume</button>
-        </div>
       </div>
     </section>
     <div class="clues" id="clues">
@@ -137,22 +145,17 @@
       <section><h2>Across</h2><ol id="across"></ol></section>
       <section><h2>Down</h2><ol id="down"></ol></section>
     </div>
-    <section class="lobby" id="lobby" aria-labelledby="lobby-title" hidden>
+    <section class="lobby" id="lobby" aria-label="Lobby" hidden>
       <div class="lobby-card">
-        <header class="lobby-head">
-          <h2 id="lobby-title">Get your group together</h2>
-          <p>Send the link to the people you’re solving with. The puzzle stays hidden until someone starts it for everyone.</p>
-        </header>
-        <div class="invite-actions">
+        <span class="seat-count" id="seat-count"></span>
+        <div class="stage" id="stage"></div>
+        <ul class="sr-only" id="seats" aria-label="In the room"></ul>
+        <div class="note" hidden><h3>Note</h3><p></p></div>
+        <div class="lobby-actions">
           <button class="btn" type="button" id="lobby-copy">Copy link</button>
           <button class="btn" type="button" id="lobby-share" hidden>Share</button>
+          <button class="btn primary start" type="button" id="start">Start puzzle</button>
         </div>
-        <div class="room">
-          <h3>In the room <span id="seat-count"></span></h3>
-          <ul class="seats" id="seats"></ul>
-        </div>
-        <div class="note" hidden><h3>Note</h3><p></p></div>
-        <button class="btn primary start" type="button" id="start">Start puzzle</button>
       </div>
     </section>
     <div class="kbd" id="kbd" hidden></div>
@@ -236,10 +239,21 @@
     <p id="done-note-text"></p>
   </section>
   <div class="actions">
+    <button class="btn beside-only" type="button" id="done-again">Replay</button>
     <button class="btn primary" type="button" id="done-close">Close</button>
   </div>
-  <div class="confetti" id="confetti" aria-hidden="true"></div>
 </div>
+<!-- The puzzle's letters, thrown once its score is in. -->
+<div class="thrown" id="thrown" aria-hidden="true"></div>
+
+<!-- A room that's gone, or never was. -->
+<main class="lost" id="lost" hidden>
+  <div class="lost-in">
+    <h1 class="wordmark" aria-label="Not found"><span><i>1</i><b>N</b></span><span><b>O</b></span><span><b>T</b></span><span class="k"></span><span><i>2</i><b>F</b></span><span><b>O</b></span><span><b>U</b></span><span><b>N</b></span><span><b>D</b></span></h1>
+    <p id="lost-text"></p>
+    <a class="btn primary" href="/">Open a puzzle</a>
+  </div>
+</main>
 
 <div class="modal" id="error-modal" hidden role="dialog" aria-labelledby="error-text">
   <h2 id="error-text"></h2>

@@ -114,7 +114,7 @@ async function route(request, env) {
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
   const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
   if (picture) return roomPicture(env, picture[1]);
-  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z]+$/.test(p)) {
+  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z0-9]+$/.test(p)) {
     const res = await asset(request, env, `/client/${p.slice('/static/'.length)}`);
     if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
     return res;
