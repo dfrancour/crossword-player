@@ -81,7 +81,7 @@ const pause = createPause({
 const voice = createVoice({
   send: (msg) => send(msg),
   onChange: () => renderVoice(),
-  askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?'),
+  askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
   notice: (text) => notify(text),
 });
 
@@ -438,7 +438,8 @@ function wireUi() {
     if (b) voice.toggleMuteFor(b.dataset.mutePeer);
   });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? closeChat() : closeSheets()));
-  $('scrim').addEventListener('click', closeSheets);
+  // Under a dialog, the chat stays: the dialog was asked from it.
+  $('scrim').addEventListener('click', () => { if (!$('scrim').classList.contains('over')) closeSheets(); });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('chat-input').value.trim();
@@ -510,7 +511,7 @@ function openSheet(id) {
   } else {
     clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' });
   }
-  $('scrim').hidden = !modalOpen();
+  dim();
 }
 
 // Puts the chat where it belongs for the window and what's on, open or not.
@@ -524,7 +525,7 @@ function placeChat() {
     else $('scrim').before(sheet);
     if (typing) $('chat-input').focus({ preventScroll: true });
     $('chat-log').scrollTop = $('chat-log').scrollHeight;
-    $('scrim').hidden = !modalOpen();
+    dim();
   }
   const open = dock && !sheet.hidden;
   document.body.toggleAttribute('data-chat', open);
@@ -540,7 +541,7 @@ function placeChat() {
 function closeSheets() {
   $('clue-sheet').hidden = true;
   if (!chatDocked()) $('chat-sheet').hidden = true;
-  if (!modalOpen()) $('scrim').hidden = true;
+  dim();
 }
 
 function closeChat() {
@@ -553,6 +554,14 @@ function closeChat() {
 // Whether something over the page has the keys.
 function modalOpen() {
   return [...document.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
+}
+
+// Dims the page behind a sheet or a dialog, and behind a dialog the chat too,
+// which otherwise stands above the dimming.
+function dim() {
+  const asking = [...document.querySelectorAll('.modal')].some((m) => !m.hidden);
+  $('scrim').classList.toggle('over', asking);
+  $('scrim').hidden = !modalOpen();
 }
 
 function closeMenus() {
@@ -786,10 +795,10 @@ function connect() {
       voice.replaced();
       closeSheets();
       $('replaced-modal').hidden = false;
-      $('scrim').hidden = false;
+      dim();
       $('use-here').onclick = () => {
         $('replaced-modal').hidden = true;
-        $('scrim').hidden = true;
+        dim();
         connect();
       };
       return;
@@ -1489,10 +1498,10 @@ function joinVoice() {
   // The first time, say what joining means. Join from that click, so the
   // browser still counts it as the player's own.
   $('voice-modal').hidden = false;
-  $('scrim').hidden = false;
+  dim();
   const done = () => {
     $('voice-modal').hidden = true;
-    $('scrim').hidden = !modalOpen();
+    dim();
     $('voice-ok').onclick = $('voice-cancel').onclick = null;
   };
   $('voice-ok').onclick = () => { store.set('voiceIntro', true); done(); voice.join(); };
@@ -1901,12 +1910,12 @@ function askName(current = '') {
     input.value = current;
     input.setCustomValidity('');
     $('name-modal').hidden = false;
-    $('scrim').hidden = false;
+    dim();
     input.focus();
     input.select();
     const done = (name) => {
       $('name-modal').hidden = true;
-      $('scrim').hidden = true;
+      dim();
       $('name-form').onsubmit = $('name-cancel').onclick = $('name-modal').onkeydown = input.oninput = null;
       resolve(name);
     };
@@ -1936,9 +1945,10 @@ async function changeName() {
   send({ t: 'name', name });
 }
 
-// more: what it would do, under the question. yes: the button's label, if not
-// Yes. danger: there's no going back.
-function confirmBox(text, { more = '', yes = 'Yes', danger = false } = {}) {
+// more: what it would do, under the question. yes: the button's label, which
+// says what it does. danger: there's no going back.
+/** @param {string} text @param {{ more?: string, yes: string, danger?: boolean }} how */
+function confirmBox(text, { more = '', yes, danger = false }) {
   return new Promise((resolve) => {
     $('confirm-text').textContent = text;
     $('confirm-more').textContent = more;
@@ -1946,10 +1956,10 @@ function confirmBox(text, { more = '', yes = 'Yes', danger = false } = {}) {
     $('confirm-yes').textContent = yes;
     $('confirm-yes').classList.toggle('danger', danger);
     $('confirm-modal').hidden = false;
-    $('scrim').hidden = false;
+    dim();
     const done = (v) => {
       $('confirm-modal').hidden = true;
-      $('scrim').hidden = !modalOpen();
+      dim();
       $('confirm-yes').onclick = $('confirm-no').onclick = null;
       resolve(v);
     };
@@ -2362,7 +2372,7 @@ function showError(text) {
   boardDrawn();
   $('error-text').textContent = text;
   $('error-modal').hidden = false;
-  $('scrim').hidden = false;
+  dim();
 }
 
 // No room to be in: it's gone, or never was.

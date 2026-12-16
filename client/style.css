@@ -260,7 +260,8 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   font-size: var(--t-md); font-weight: 500;
 }
 .btn.open#open .icon { width: 16px; height: 16px; color: var(--muted); stroke-width: 2.25; }
-.home .status { grid-column: 1 / -1; min-height: 1.4em; margin: 0; color: var(--wrong); }
+/* What went wrong, under the button that was pressed for it. */
+.home .status { grid-column: 1 / -1; justify-self: end; min-height: 1.4em; margin: 0; color: var(--wrong); text-align: right; text-wrap: balance; }
 .home .status:empty { display: none; }
 .dropzone {
   position: fixed; inset: 12px; z-index: 10;
@@ -1312,6 +1313,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .clue-sheet .clues section + section h2 { margin-top: 6px; }
 
 .scrim { position: fixed; inset: 0; background: var(--overlay); z-index: 35; }
+.scrim.over { z-index: 45; } /* a dialog is up: over the sheets as well */
 .modal {
   position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(420px, calc(100% - 32px));
