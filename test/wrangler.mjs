@@ -1,11 +1,23 @@
 // Runs the Worker and its Durable Objects under `wrangler dev`, for the end-to-end tests.
 import { spawn } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url));
 const wrangler = path.join(rootDir, 'node_modules/.bin/wrangler');
+
+// wrangler dev watches the assets directory, which is the whole repository, and
+// restarts the Worker, dropping every WebSocket, when anything in it changes:
+// a file saved, or .git written by `git status`. So it runs on a copy of what it
+// serves, made once so that a test file sees the same code from start to end.
+const copy = mkdtempSync(path.join(tmpdir(), 'xw-repo-'));
+process.on('exit', () => rmSync(copy, { recursive: true, force: true, maxRetries: 5 }));
+for (const f of ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore']) {
+  cpSync(path.join(rootDir, f), path.join(copy, f), { recursive: true });
+}
 
 export const puzzle = {
   format: 1, title: 'Test', author: 'Me', copyright: '',
@@ -42,7 +54,7 @@ async function tryStart(persistDir, vars) {
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
   for (const [k, v] of Object.entries({ DAILY_SOURCE: 'http://127.0.0.1:9', ...vars })) args.push('--var', `${k}:${v}`);
-  const proc = spawn(wrangler, args, { cwd: rootDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(wrangler, args, { cwd: copy, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });

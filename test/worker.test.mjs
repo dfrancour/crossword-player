@@ -1,11 +1,12 @@
 // End to end: runs the Worker and its Durable Objects under `wrangler dev`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 import { parseIpuz } from '../client/ipuz.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
@@ -41,6 +42,23 @@ function connect(base, room, name, player = `player${++players}xyz`, session = n
   });
   return { ws, inbox, opened, closed, until, send: (m) => ws.send(JSON.stringify(m)) };
 }
+
+test('a file written in the repository leaves the running server alone', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const a = connect(w.base, roomId, 'Ann');
+  await a.until((m) => m.t === 'welcome');
+  // In node_modules, which git ignores and wrangler dev doesn't.
+  const scratch = fileURLToPath(new URL(`../node_modules/.xw-scratch-${process.pid}`, import.meta.url));
+  t.after(() => rm(scratch, { force: true }));
+  await writeFile(scratch, '');
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.doesNotMatch(w.log(), /Reloading/);
+  assert.equal(a.ws.readyState, WebSocket.OPEN);
+});
 
 test('any player can delete the room for everyone', { timeout: 120_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
