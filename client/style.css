@@ -1332,9 +1332,9 @@ body:has(> .scrim:not([hidden])) .notice {
 .plate-clue { display: flex; align-items: center; gap: 8px; font-size: var(--t-lg); font-weight: 500; }
 .plate-clue .num { padding: 0 5px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font: 700 0.8em / 1.55 var(--font-ui); letter-spacing: 0.02em; }
 .plate-word { position: relative; width: 100%; height: 124px; contain: layout style; }
-.plate-word input {
-  position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%;
-  margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; text-align: center; cursor: text;
+.plate-word textarea {
+  position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; resize: none; overflow: hidden;
+  margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; text-align: center; cursor: pointer;
 }
 .plate-acts { display: flex; gap: 10px; }
 .plate-acts .btn { min-width: 132px; padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; }
@@ -1352,16 +1352,15 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 .plate .name-sq.k { background: var(--block); }
 .plate .name-sq::before { content: ""; position: absolute; inset: 0 var(--r0) var(--b0) 0; background: var(--half); opacity: 0; }
-.plate.worn .name-sq:not(.k, .next)::before { opacity: 1; }
+.plate.worn .name-sq:not(.k)::before { opacity: 1; }
 /* The yellow tile, as on the board. */
 .plate .name-sq::after { content: ""; position: absolute; inset: 7%; background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3); opacity: 0; }
-.plate-word input:focus + .plate-squares .name-sq:is(.sel, .next)::after, .plate.empty .next::after { opacity: 1; }
-.plate-word input:focus + .plate-squares .name-sq:is(.sel, .next), .plate.empty .next { color: var(--sel-ink); }
-.plate .name-sq:is(.sel, .next) i { top: 11%; left: 14%; }
-/* The empty square, waiting for a letter. */
-.plate .name-sq.next { z-index: 2; background: none; box-shadow: none; outline: 1.5px dashed color-mix(in oklch, var(--muted) 70%, transparent); outline-offset: -1px; border-radius: 3px; }
-.plate .next.out { visibility: hidden; }
-.plate .next.no { color: var(--sel-wrong); }
+.plate .cur { z-index: 2; }
+.plate-word textarea:focus + .plate-squares .cur::after, .plate.empty .cur::after { opacity: 1; }
+.plate-word textarea:focus + .plate-squares .cur, .plate.empty .cur { color: var(--sel-ink); }
+.plate .cur i { top: 11%; left: 14%; }
+.plate .going b { opacity: 0.3; }
+.plate .cur.no { color: var(--sel-wrong); }
 /* On its way, it's only the letters. */
 .plate:is(.coming, .landing) .name-sq { width: calc(var(--s) - 1px); height: calc(var(--s) - 1px); box-shadow: 0 0 0 1px var(--grid-line); }
 .plate.landing :is(.plate-clue, .plate-acts), .plate.landing::before { opacity: 0; }

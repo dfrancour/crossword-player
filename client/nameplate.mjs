@@ -1,13 +1,15 @@
-// Where a player writes their name: a crossword of one clue. The squares are
-// the letters typed so far, and one more, the yellow one, is where the next
-// goes: it's the cursor too, and stands between two letters when it's moved
-// there. Joining, and changing a name in the lobby or during play, are all
-// this. The letters come from where the name is on the page, and go there:
-// its squares in the lobby, or the player's badge.
+// Where a player writes their name: a crossword of one clue, written in as the
+// board is. One square is yellow: a letter goes in there, over any it had, and
+// the yellow moves on. Backspace empties it, or the one before. The arrows and
+// a press move it. The word is as long as the name and one empty square more,
+// so it grows and shrinks as it's written. Joining, and changing a name in the
+// lobby or during play, are all this. The letters come from where the name is
+// on the page, and go there: its squares in the lobby, or the player's badge.
 //
 // A real field lies over the squares and has all the keys, so phones'
 // keyboards, input methods, paste and screen readers work as in any other.
-// The squares are only drawn from it.
+// The squares are only drawn from it: the yellow one is the letter it has
+// selected, or, on an empty square, its caret.
 
 import { cleanName } from '../core/room.mjs';
 import { tint } from './common.mjs';
@@ -20,6 +22,7 @@ import { tint } from './common.mjs';
  * again if the page changes shape while they fly), or a badge.
  * @typedef {{ squares?: () => Spot[], badge?: HTMLElement | null }} Home
  *
+ * A square, and what's in it: nothing, in an empty one.
  * @typedef {{ el: HTMLElement, ch: string, at: Spot | null }} Tile
  */
 
@@ -107,7 +110,12 @@ export function createNameplate() {
   let tiles = [];
   /** @type {'shut' | 'asking' | 'waiting' | 'landing'} */
   let state = 'shut';
-  let name = '', drawn = '';
+  let name = '', drawn = '', wrote = '';
+  // The yellow square; and where in the text a letter was cleared, its square
+  // kept open until the yellow one leaves it.
+  /** @type {Tile | undefined} */
+  let cur;
+  let hole = -1, composing = false;
   /** @type {(name: string | null) => void} */
   let answer = () => {};
   /** @type {Home | null} */
@@ -126,23 +134,26 @@ export function createNameplate() {
     root.setAttribute('aria-labelledby', 'name-clue');
     const form = make('form', 'plate-in');
     form.autocomplete = 'off';
-    const clue = make('label', 'plate-clue');
+    const clue = make('div', 'plate-clue');
     clue.id = 'name-clue';
-    clue.htmlFor = 'name-input';
     const num = make('span', 'num');
     num.setAttribute('aria-hidden', 'true');
     num.textContent = '1A';
     clue.append(num, 'Your name');
 
     const word = make('div', 'plate-word');
-    const input = make('input', '');
-    input.id = 'name-input';
-    Object.assign(input, { type: 'text', maxLength: MAX, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, dir: 'auto' });
-    input.setAttribute('autocorrect', 'off');
+    // Not an <input>, and not called a name: browsers offer those the name on
+    // a credit card, whatever autocomplete says. The rest is for password
+    // managers and writing helpers.
+    const input = make('textarea', '');
+    input.id = 'plate-text';
+    Object.assign(input, { rows: 1, maxLength: MAX, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, dir: 'auto' });
+    for (const [k, v] of Object.entries({
+      'aria-labelledby': 'name-clue', autocorrect: 'off', writingsuggestions: 'false',
+      'data-1p-ignore': '', 'data-bwignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', 'data-gramm': 'false',
+    })) input.setAttribute(k, v);
     const row = make('div', 'plate-squares');
     row.setAttribute('aria-hidden', 'true');
-    const ghost = { el: square('name-sq next'), ch: '', at: /** @type {Spot | null} */ (null) };
-    row.append(ghost.el);
     word.append(input, row);
 
     const acts = make('div', 'plate-acts');
@@ -162,13 +173,24 @@ export function createNameplate() {
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
     no.addEventListener('click', cancel);
     input.addEventListener('beforeinput', (e) => {
-      // No room for another: the field would only ignore it.
-      if (e.inputType.startsWith('insert') && !e.isComposing && input.value.length >= MAX && input.selectionStart === input.selectionEnd) shake(row);
+      if (e.isComposing || !e.inputType.startsWith('insert')) return;
+      if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) return e.preventDefault(), submit();
+      // What it can't have never takes the place of a letter.
+      const { text, refused } = tidy(e.data ?? '');
+      if (refused && !text) e.preventDefault(), refuse(refused);
+      else if (e.data === ' ' && !input.selectionStart) e.preventDefault(), refuse();
     });
     // A word an input method is still writing can't be touched.
-    input.addEventListener('input', (e) => (/** @type {InputEvent} */ (e).isComposing ? draw() : typed()));
-    input.addEventListener('compositionend', typed);
-    for (const t of ['focus', 'blur', 'select']) input.addEventListener(t, () => draw());
+    input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('compositionend', () => { composing = false; typed(); });
+    input.addEventListener('input', (e) => (composing ? draw() : typed(/** @type {InputEvent} */ (e).inputType)));
+    for (const t of ['focus', 'blur']) input.addEventListener(t, () => draw());
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key === 'Enter') submit();
+      else if (!arrow(e.key)) return;
+      e.preventDefault();
+    });
     // Tab stays inside, but for a page that's only this.
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || no.hidden) return;
@@ -183,20 +205,15 @@ export function createNameplate() {
     // The squares aren't where the field's own letters are, so a press goes
     // by the squares. A finger's press is the field's first, for the keyboard
     // and for holding to paste.
-    let held = -1, fingers = false;
-    input.addEventListener('pointerdown', (e) => { fingers = e.pointerType !== 'mouse'; });
+    let finger = false;
+    input.addEventListener('pointerdown', (e) => { finger = e.pointerType !== 'mouse'; });
     input.addEventListener('mousedown', (e) => {
-      if (fingers || e.button) return;
+      if (finger || e.button) return;
       e.preventDefault();
       input.focus();
-      const at = caretAt(e);
-      if (e.detail > 1) return input.select();
-      held = e.shiftKey ? (input.selectionDirection === 'backward' ? input.selectionEnd : input.selectionStart) ?? at : at;
-      pick(held, at);
+      go(under(e));
     });
-    addEventListener('mousemove', (e) => { if (held >= 0) pick(held, caretAt(e)); });
-    addEventListener('mouseup', () => { held = -1; });
-    input.addEventListener('click', (e) => { if (fingers && e.detail < 2) { const at = caretAt(e); pick(at, at); } });
+    input.addEventListener('click', (e) => { if (finger) go(under(e)); });
 
     // A turned phone, or its keyboard come or gone.
     new ResizeObserver(() => (state === 'landing' ? aim() : draw(true))).observe(word);
@@ -204,62 +221,110 @@ export function createNameplate() {
 
     const css = getComputedStyle(document.documentElement).getPropertyValue('--spring').trim();
     if (css && CSS.supports('transition-timing-function', css)) spring = css;
-    return { root, word, input, row, ghost, no, ok, said };
+    return { root, word, input, row, no, ok, said };
   }
 
-  const onSelection = () => { if (document.activeElement === ui?.input) draw(); };
+  const onSelection = () => { if (document.activeElement === ui?.input) { settle(); draw(); } };
 
-  /** @param {number} a @param {number} b */
-  function pick(a, b) {
-    ui?.input.setSelectionRange(Math.min(a, b), Math.max(a, b), b < a ? 'backward' : 'forward');
+  // Makes a square the yellow one.
+  /** @param {Tile | undefined} t */
+  function go(t) {
+    if (!ui || !t || state !== 'asking') return;
+    const at = tiles.slice(0, tiles.indexOf(t)).reduce((n, o) => n + o.ch.length, 0);
+    if (at !== hole || t.ch) hole = -1;
+    ui.input.setSelectionRange(at, at + t.ch.length, 'backward');
     draw();
   }
 
-  // Where in the text a press on the squares goes: before or after the
-  // nearest, and the empty one leaves it where it is.
+  // The field's caret goes between letters; here it's always on one, or on an
+  // empty square.
+  function settle() {
+    if (!ui || composing || state !== 'asking') return;
+    const { input } = ui, { value, selectionStart: at } = input;
+    if (at !== input.selectionEnd || (at === value.length && at < MAX)) hole = -1;
+    else if (at !== hole) {
+      hole = -1;
+      let from = 0, to = 0;
+      for (const ch of graphemes(value)) if (to <= at) [from, to] = [to, to + ch.length];
+      input.setSelectionRange(from, to, 'backward');
+    }
+  }
+
+  // Moves as the board's arrows do. Says whether the key was one.
+  /** @param {string} key */
+  function arrow(key) {
+    if (!ui) return false;
+    const i = cur ? tiles.indexOf(cur) : 0, back = RTL.test(ui.input.value) ? -1 : 1;
+    const many = ui.input.selectionEnd - ui.input.selectionStart > (cur?.ch.length ?? 0);
+    if (key === 'Home') go(tiles[0]);
+    else if (key === 'End') go(tiles.at(-1));
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const to = i + (key === 'ArrowLeft' ? -back : back);
+      // From several, to the end of them.
+      go(many ? tiles.at(to < i ? 0 : -1) : tiles[to]);
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const at = cur?.at, dy = key === 'ArrowUp' ? -1 : 1;
+      if (at) go(nearest(at.x, at.y + dy * at.s, tiles.filter((t) => t.at && (t.at.y - at.y) * dy > 1)));
+    } else return false;
+    return true;
+  }
+
+  // The square nearest a place, the right row before all.
+  /** @param {number} x @param {number} y */
+  function nearest(x, y, among = tiles) {
+    const off = (/** @type {Tile} */ t) => (t.at ? Math.hypot(x - t.at.x, (y - t.at.y) * 40) : Infinity);
+    return among.reduce((/** @type {Tile | undefined} */ a, b) => (a && off(a) <= off(b) ? a : b), undefined);
+  }
+
   /** @param {MouseEvent} e */
-  function caretAt(e) {
-    if (!ui) return 0;
-    const { input, row, ghost } = ui;
-    const box = row.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-    const all = [...tiles, ...(ghost.at ? [ghost] : [])];
-    const off = (/** @type {Tile} */ t) => (t.at ? Math.hypot(x - t.at.x, (y - t.at.y) * 4) : Infinity);
-    const near = all.reduce((a, b) => (off(b) < off(a) ? b : a), all[0]);
-    if (!near?.at || near === ghost) return input.selectionStart ?? input.value.length;
-    const after = (x > near.at.x) !== RTL.test(input.value);
-    return tiles.slice(0, tiles.indexOf(near) + (after ? 1 : 0)).reduce((n, t) => n + t.ch.length, 0);
+  function under(e) {
+    const box = /** @type {NonNullable<typeof ui>} */ (ui).row.getBoundingClientRect();
+    return nearest(e.clientX - box.left, e.clientY - box.top);
   }
 
   // ---------- typing ----------
 
-  function typed() {
+  // how: what kind of change it was, as the browser calls it.
+  function typed(how = '') {
     if (!ui || state !== 'asking') return;
     const { input } = ui, { text, refused } = tidy(input.value);
     if (text !== input.value) {
-      const at = tidy(input.value.slice(0, input.selectionEnd ?? input.value.length)).text.length;
+      const at = tidy(input.value.slice(0, input.selectionEnd)).text.length;
       input.value = text;
       input.setSelectionRange(at, at);
     }
+    // A square that's been emptied stays. One that's been filled is done with.
+    hole = refused || how.startsWith('delete') ? input.selectionStart : -1;
+    settle();
     draw();
     if (refused) refuse(refused);
   }
 
-  // What a name can't have turns up in the empty square, and it won't have
+  // What a name can't have turns up in the yellow square, and it won't have
   // it. Nothing there at all, and it's just the square.
   function refuse(ch = '') {
-    if (!ui) return;
-    const { ghost, row, said } = ui, b = /** @type {HTMLElement} */ (ghost.el.lastChild);
+    if (!ui || !cur) return;
+    const { said } = ui, t = cur, b = /** @type {HTMLElement} */ (t.el.lastChild);
     said.textContent = '';
     said.textContent = 'Use letters or numbers.';
-    if (!ghost.at) return shake(row);
+    shake(t.el);
+    if (!ch) return;
+    forgive();
     b.textContent = ch;
-    ghost.el.classList.toggle('no', true);
-    shake(ghost.el);
-    clearTimeout(timer);
+    t.el.classList.add('no');
     timer = setTimeout(() => {
-      ghost.el.classList.remove('no');
-      run(b, { opacity: [1, 0], transform: ['none', 'translateY(60%) rotate(14deg)'] }, { duration: 200, easing: 'ease-in' }, () => { b.textContent = ''; });
+      t.el.classList.remove('no');
+      run(b, { opacity: [1, 0], transform: ['none', 'translateY(60%) rotate(14deg)'] }, { duration: 200, easing: 'ease-in' }, () => { b.textContent = capital(t.ch); });
     }, calm.matches ? 700 : 340);
+  }
+
+  // Puts back what was in a square that's refusing something.
+  function forgive() {
+    clearTimeout(timer);
+    for (const t of tiles) {
+      if (t.el.classList.contains('no')) /** @type {HTMLElement} */ (t.el.lastChild).textContent = capital(t.ch);
+      t.el.classList.remove('no');
+    }
   }
 
   function submit() {
@@ -282,13 +347,12 @@ export function createNameplate() {
   /** @param {string | null} got */
   function finish(got) {
     if (!ui) return;
-    clearTimeout(timer);
+    forgive();
     document.removeEventListener('selectionchange', onSelection);
     state = 'waiting';
+    hole = -1;
     ui.input.value = got ?? name;
     ui.input.blur();
-    ui.ghost.el.classList.remove('no');
-    /** @type {HTMLElement} */ (ui.ghost.el.lastChild).textContent = '';
     ui.root.classList.add('waiting');
     draw();
     if (!calm.matches && !name) {
@@ -306,59 +370,78 @@ export function createNameplate() {
   // Draws the squares from the field. still: at once, for a new shape of page.
   function draw(still = false) {
     if (!ui || state === 'shut' || state === 'landing') return;
-    const { input, row, ghost, root, word } = ui;
+    const { input, row, root, word } = ui;
     const W = word.clientWidth, H = word.clientHeight;
-    const text = input.value, chars = graphemes(text), asking = state === 'asking';
-    const index = (/** @type {number | null} */ at) => { let i = 0; for (let n = 0; i < chars.length && n < (at ?? text.length); i++) n += chars[i].length; return i; };
-    const from = index(input.selectionStart), to = index(input.selectionEnd);
+    const text = input.value, asking = state === 'asking';
+    const from = input.selectionStart, to = input.selectionEnd;
     const key = JSON.stringify([W, H, text, from, to, asking]);
     if (key === drawn || !W) return;
     drawn = key;
+    forgive();
 
-    // The ones that stay keep their squares: those after the cursor, then
-    // those before whatever changed.
-    let end = 0, start = 0;
-    while (end < chars.length - to && end < tiles.length && tiles[tiles.length - 1 - end].ch === chars[chars.length - 1 - end]) end++;
-    while (start < Math.min(chars.length, tiles.length) - end && tiles[start].ch === chars[start]) start++;
-    const gone = tiles.slice(start, tiles.length - end);
-    const fresh = chars.slice(start, chars.length - end).map((ch) => ({ el: square('name-sq'), ch, at: null }));
-    tiles = [...tiles.slice(0, start), ...fresh, ...tiles.slice(tiles.length - end)];
-    for (const t of gone) run(t.el, { opacity: [1, 0], scale: [1, 0.5] }, { duration: 130, easing: 'ease-in' }, () => t.el.remove());
-    for (const t of fresh) row.append(t.el);
+    // What goes in the squares, and where in the text each is. The empty ones
+    // are at the end, while there's room for a letter, and where the caret is
+    // between two.
+    const chars = graphemes(text);
+    if (asking && text.length < MAX) chars.push('');
+    let n = 0;
+    if (asking && from === to && from < text.length) {
+      let i = 0;
+      while (n < from) n += chars[i++].length;
+      chars.splice(i, 0, '');
+      n = 0;
+    }
+    const starts = chars.map((ch) => (n += ch.length) - ch.length);
 
-    // No empty square while some are picked, for typing to replace, or when
-    // there's no room for another: there the last one is marked, as at the
-    // end of a word on the board.
-    const full = text.length >= MAX, open = asking && from === to && !full;
-    const [a, b] = from !== to ? [from, to] : full ? [Math.max(0, from - 1), Math.max(1, from)] : [0, 0];
-    const order = /** @type {Tile[]} */ (open ? tiles.toSpliced(from, 0, ghost) : tiles);
-    const { size, cells, rows, cols } = fit(order.map((t) => t.ch), W, H);
-    const back = RTL.test(text), taken = new Set(order.flatMap((t, i) => (t === ghost ? [] : [String(cells[i])])));
-    const was = ghost.at;
-    if (!open) ghost.at = null;
-    order.forEach((t, i) => {
-      const [x, y] = cells[i], old = t.at;
+    // Each stays in its square: those before whatever changed, and those
+    // after. A letter written goes in the empty square that was there, and one
+    // taken out leaves it.
+    const was = tiles, left = cur?.at;
+    let start = 0, end = 0;
+    const most = Math.min(chars.length, was.length);
+    while (start < most && was[start].ch === chars[start]) start++;
+    if (start < most && (text.length > wrote.length ? !was[start].ch : text.length < wrote.length && !chars[start])) start++;
+    while (end < most - start && was[was.length - 1 - end].ch === chars[chars.length - 1 - end]) end++;
+    const spare = was.slice(start, was.length - end);
+    tiles = chars.map((ch, i) => {
+      const t = i < start ? was[i] : i >= chars.length - end ? was[i - chars.length + was.length] : spare.shift();
+      return t ?? { el: square('name-sq'), ch, at: null };
+    });
+    for (const t of spare) t.el.remove();
+    wrote = text;
+
+    const i = asking ? starts.findLastIndex((s, k) => s === from && (from === to ? !chars[k] : chars[k])) : -1;
+    cur = tiles[i < 0 && asking ? tiles.length - 1 : i];
+    const { size, cells, rows, cols } = fit(chars, W, H);
+    const back = RTL.test(text), taken = new Set(cells.map(String));
+    let dx = 0, dy = 0; // how far the square before has to go
+    tiles.forEach((t, i) => {
+      const [x, y] = cells[i], { el, at: old } = t, b = /** @type {HTMLElement} */ (el.lastChild);
       const at = { x: W / 2 + ((back ? cols - 1 - x : x) + 0.5 - cols / 2) * size, y: H / 2 + (y + 0.5 - rows / 2) * size, s: size };
+      if (!el.isConnected) row.append(el);
       put(t, at);
-      /** @type {HTMLElement} */ (t.el.firstChild).textContent = i ? '' : '1';
-      if (t === ghost) return old && !still ? move(t, old, { duration: 360, easing: spring }) : undefined;
-      const n = order === tiles || i < from ? i : i - 1;
-      /** @type {HTMLElement} */ (t.el.lastChild).textContent = capital(t.ch);
-      t.el.classList.toggle('k', t.ch === ' ');
-      t.el.classList.toggle('sel', asking && n >= a && n < b);
+      t.ch = chars[i];
+      /** @type {HTMLElement} */ (el.firstChild).textContent = i ? '' : '1';
+      b.textContent = capital(t.ch);
+      el.classList.toggle('next', !t.ch);
+      el.classList.toggle('k', t.ch === ' ');
+      el.classList.toggle('cur', t === cur);
+      // Several picked, with the keyboard: the next letter takes all their places.
+      el.classList.toggle('going', asking && t !== cur && starts[i] >= from && starts[i] < to);
       // The frame goes wherever there's no square beside it.
       const beside = (/** @type {number} */ dx, /** @type {number} */ dy) => (taken.has(String([x + dx, y + dy])) ? '0' : '1');
       const ahead = back ? -1 : 1;
-      for (const [p, dx, dy] of /** @type {[string, number, number][]} */ ([['--l', -ahead, 0], ['--r', ahead, 0], ['--t', 0, -1], ['--b', 0, 1]])) t.el.style.setProperty(p, beside(dx, dy));
-      if (old && !still) move(t, old, { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-      // A letter lands in the yellow square, which drains.
-      if (!old && !still) {
-        run(/** @type {HTMLElement} */ (t.el.lastChild), { transform: ['translateY(-16%) scale(0.4)', 'none'] }, { duration: 340, easing: spring });
-        if (was) run(t.el, { opacity: [1, 0] }, { duration: 320, easing: 'ease-out', pseudoElement: '::after' });
+      for (const [p, dx, dy] of /** @type {[string, number, number][]} */ ([['--l', -ahead, 0], ['--r', ahead, 0], ['--t', 0, -1], ['--b', 0, 1]])) el.style.setProperty(p, beside(dx, dy));
+      if (still) return;
+      // A new one comes along with the one before it.
+      const at0 = old ?? { x: at.x + dx, y: at.y + dy, s: size };
+      [dx, dy] = [at0.x - at.x, at0.y - at.y];
+      move(t, at0, { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+      // The yellow slides between squares, as on the board.
+      if (t === cur && left && (left.x !== at0.x || left.y !== at0.y)) {
+        run(el, { transform: [`translate(${left.x - at0.x}px, ${left.y - at0.y}px)`, 'none'] }, { duration: 110, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::after' });
       }
     });
-    ghost.el.classList.toggle('out', !open);
-    if (open && !was && !still) run(ghost.el, { transform: ['scale(0)', 'none'] }, { duration: 360, easing: spring, composite: 'add' });
     root.classList.toggle('empty', !text);
   }
 
@@ -406,12 +489,13 @@ export function createNameplate() {
     waves = [];
     state = 'shut';
     goal = null;
-    drawn = '';
+    drawn = wrote = '';
     for (const t of tiles) t.el.remove();
     tiles = [];
-    if (!ui) return;
-    ui.ghost.at = null;
-    ui.root.remove();
+    cur = undefined;
+    hole = -1;
+    composing = false;
+    ui?.root.remove();
   }
 
   return {
@@ -443,7 +527,9 @@ export function createNameplate() {
       this.wear(color);
       document.body.append(root);
       input.focus({ preventScroll: true });
-      input.select();
+      // On the empty square at the end, to go on from there.
+      input.setSelectionRange(current.length, current.length);
+      settle();
       draw();
       document.addEventListener('selectionchange', onSelection);
       // Its letters come from their squares, or out of the badge, and the

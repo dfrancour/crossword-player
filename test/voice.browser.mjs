@@ -107,7 +107,7 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log(`[${name}] pageerror:`, e.message));
     await page.goto(url);
-    await page.fill('#name-input', name);
+    await page.fill('#plate-text', name);
     await page.click('#name-ok');
     await page.waitForSelector('#seats li:not(.open)');
     return { name, ctx, page };
