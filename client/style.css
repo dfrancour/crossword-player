@@ -644,7 +644,6 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-solved] .cluebar { background: var(--me-tint, var(--word)); box-shadow: 0 6px 18px -10px oklch(18% 0.008 220 / 0.3); }
 [data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--player-ink); }
 [data-solved] .clues li.active, [data-solved] .clues li.active:hover { background: var(--me-tint, var(--word)); }
-[data-solved] .clues li.cross { background: var(--hover); }
 [data-solved] .clues li.cross b { color: var(--ink); }
 .cluebar button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
@@ -1128,8 +1127,8 @@ body:has(> .scrim:not([hidden])) .notice {
 @media (hover: hover) { .clues li:hover { background: var(--hover); } }
 .clues li.done { color: var(--muted); }
 [data-solved] .clues li.done { color: inherit; }
-/* The current clue a filled row in the word's color; the crossing one a lighter tint of it. */
-.clues li.cross { background: color-mix(in oklab, var(--word) 40%, var(--surface)); }
+/* The current clue is the only filled row, so it's found at a glance; the
+   crossing one has just its number in the accent. */
 .clues li.cross b { color: var(--accent); }
 .clues li.active, .clues li.active:hover { background: var(--word); color: var(--ink); }
 .clues li.active b { color: var(--ink); }
