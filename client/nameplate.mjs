@@ -12,7 +12,7 @@
 // selected, or, on an empty square, its caret.
 
 import { cleanName } from '../core/room.mjs';
-import { tint } from './common.mjs';
+import { paint } from './common.mjs';
 
 /**
  * Where a square is: its middle and its size, in pixels.
@@ -550,7 +550,7 @@ export function createNameplate() {
     /** @param {string | null} color */
     wear(color) {
       if (!ui || state === 'shut') return;
-      if (color) tint(ui.root, color, 'c');
+      if (color) paint(ui.root, color, 'c');
       ui.root.classList.toggle('worn', !!color);
     },
 

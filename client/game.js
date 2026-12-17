@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores, saveRoom, store, tint } from './common.mjs';
+import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores, saveRoom, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
@@ -1059,7 +1059,7 @@ function washWords(filled) {
   }
   for (const w of full) w.cells.forEach(([x, y], i) => {
     const c = cells[y][x], by = c.o ? null : c.by;
-    glow(cellEls[y][x].el, by, { delay: i * 45, peak: by && by !== myColor ? 0.5 : 0.36 });
+    glow(cellEls[y][x].el, by, { delay: i * 45, peak: by ? 1 : 0.36, ms: 520, hold: 0.25 });
   });
 }
 
@@ -1067,7 +1067,7 @@ function washWords(filled) {
 // board: talking about a clue points at it. Without motion, all at once.
 function glowWord(i, color) {
   if (!litBoard()) return;
-  P.words[i].cells.forEach(([x, y], n) => glow(cellEls[y][x].el, color, { delay: calm.matches ? 0 : n * 45, peak: 0.6, ms: 900 }));
+  P.words[i].cells.forEach(([x, y], n) => glow(cellEls[y][x].el, color, { delay: calm.matches ? 0 : n * 45, ms: 1100 }));
 }
 
 // The grid is full, but not right. The wave that ends a solve sets out from
@@ -1083,7 +1083,7 @@ function nearMiss({ last, color }) {
       const d = Math.hypot(x - last[0], y - last[1]);
       if (d >= 3.6 || !cells[y][x]) return;
       // The last letter itself may still be on its way here.
-      glow(el, d ? cells[y][x].by : color, { delay: d * 85, peak: 0.75 * (1 - d / 5), ms: 520 });
+      glow(el, d ? cells[y][x].by : color, { delay: d * 85, peak: (1 - d / 5) * (d && !cells[y][x].by ? 0.36 : 1), ms: 520 });
     }));
   }
   $('board').closest('.board-wrap').animate(
@@ -1122,7 +1122,7 @@ function faces({ look, color, colors, mix }) {
       n: numAt[y][x], v: c.v, base,
       bg: solved ? (own && !st?.bg ? own : base) : word.has(k) ? look.word : linked.has(k) ? look.linked : base,
       was: solved && curWord()?.cells.some(([u, v]) => u === x && v === y) ? look.word : undefined,
-      own: solved && c.by ? color(c.by) : undefined, given: c.o === 'pre' || undefined,
+      solved: solved || undefined, own: solved && c.by ? color(c.by) : undefined, tint: (solved && c.by && colors.get(c.by)?.t) || undefined, given: c.o === 'pre' || undefined,
       sel: (!solved && x === cur.x && y === cur.y) || undefined, here: (x === cur.x && y === cur.y) || undefined,
       mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
       circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,
@@ -1143,16 +1143,17 @@ function solveWave(s) {
 }
 
 // A wave from the last square solved: each square flares in the color of
-// whoever solved it as its letter lifts off. Given letters stay. Returns how
-// long it takes; the squares are empty then, until the board drops the wave.
-function liftLetters(s) {
+// whoever solved it as its letter lifts off. Given letters stay. again: off a
+// board already in its solvers' colors. Returns how long it takes; the squares
+// are empty then, until the board drops the wave.
+function liftLetters(s, again = false) {
   const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
   const d = P.blocks.flatMap((row, y) => row.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
   // The wave takes the same time on any grid: farther squares, closer together.
   const step = Math.min(62, 900 / Math.max(1, far));
   $('board').classList.remove('turning-up');
   $('board').classList.add('wave', 'covered');
-  fx.play({ k: 'wave', d, step, ms: far * step + 640 });
+  fx.play({ k: 'wave', d, step, again, ms: far * step + 640 });
   return far * step + 640;
 }
 
@@ -1326,8 +1327,7 @@ function render() {
   if (snap?.solved && !document.body.hasAttribute('data-solved')) hideNotice();
   document.body.toggleAttribute('data-solved', !!snap?.solved);
   // Once solved, the player's own word and clue take their color.
-  if (snap?.solved && myColor) paint(document.body, myColor, 'me');
-  else for (const p of ['--me', '--me-ink']) document.body.style.removeProperty(p);
+  paint(document.body, snap?.solved ? myColor : null, 'me');
   setHidden($('lobby'), phase !== 'lobby');
   if (phase === 'lobby') renderSeats();
   renderTitle(phase);
@@ -1354,7 +1354,7 @@ function render() {
     if (sq.own !== own) {
       sq.own = own;
       el.dataset.own = own;
-      tint(el, own);
+      paint(el, own, 'own');
     }
     const was = sq.look ?? 0;
     if (was === look) continue;
@@ -2230,7 +2230,7 @@ function buildResult(s) {
     for (const r of awards) r.hide();
     score.set(0);
     showAt(0);
-    if (again) later(liftLetters(s), fill);
+    if (again) later(liftLetters(s, true), fill);
     else fill();
   };
   const fill = () => {

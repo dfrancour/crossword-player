@@ -3,7 +3,7 @@
 // new places, and Start sends them out for the board to grow from. While they
 // wait, pressing a letter makes them all hop, on everyone's screen.
 
-import { paint, tint } from './common.mjs';
+import { paint } from './common.mjs';
 import { glow } from './glow.mjs';
 import { MAX_LETTERS, gridNames, layout } from './names.mjs';
 
@@ -92,8 +92,8 @@ export function createLobby(stage, onPress) {
         t._at = [x, y];
         t._color = p.color;
         // Where two names cross, half in each color.
-        tint(t, people[s.words[0]].color, 'c');
-        tint(t, people[s.words[1] ?? s.words[0]].color, 'd');
+        paint(t, people[s.words[0]].color, 'c');
+        paint(t, people[s.words[1] ?? s.words[0]].color, 'd');
         t.style.setProperty('--n', n++);
         put(t, x, y);
       });
@@ -101,10 +101,12 @@ export function createLobby(stage, onPress) {
       if (!f) {
         f = document.createElement('div');
         f.className = 'name-frame';
+        f.dataset.peer = p.peer; // for its ring while they talk
         frames.set(p.peer, f);
         stage.append(f);
       }
       around(f, e);
+      paint(f, p.color);
       // Drawn again once the squares have sprung to their places.
       if (!still && !calm.matches) f.animate({ opacity: [0, 0, 1], offset: [0, 0.65, 1] }, 900);
       if (p.peer === me?.peer) {
@@ -169,11 +171,11 @@ export function createLobby(stage, onPress) {
     },
 
     // The letters hop, in a wave from the one pressed. Without motion, that
-    // one lights up in the presser's color.
+    // one is ringed in the presser's color.
     hop(peer, i, color) {
       const from = tiles.get(`${peer}:${i}`);
       if (!from) return;
-      if (calm.matches) return glow(from, color);
+      if (calm.matches) return glow(from, color, { ring: true });
       const size = from.offsetWidth;
       for (const t of tiles.values()) {
         const d = Math.hypot(t._at[0] - from._at[0], t._at[1] - from._at[1]);
@@ -266,7 +268,7 @@ export function deal(layer, board, kinds, cur, fx, done) {
     let wait = Infinity;
     for (const l of lands) {
       const t = l.at + off(s, l) * step;
-      if (t < wait) { wait = t; colors[i] = fx.color(l.color); }
+      if (t < wait) { wait = t; colors[i] = fx.tint(l.color); }
     }
     starts[i] = wait;
     last = Math.max(last, wait);

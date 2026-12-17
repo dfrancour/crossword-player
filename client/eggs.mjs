@@ -224,10 +224,10 @@ async function teammates({ mark, letters, calm }) {
   async function player(p, k) {
     await wait(k * 350);
     const color = `var(--p${p})`;
-    const outline = box({ height: `${h}px`, border: `2px solid color-mix(in srgb, ${color} 80%, var(--word))`, borderRadius: '3px' });
+    const outline = box({ height: `${h}px`, border: `2px solid color-mix(in srgb, ${color} var(--peer-line), var(--word))`, borderRadius: '3px' });
     const flag = box({
       width: `${Math.round(w * 0.42)}px`, height: `${Math.round(w * 0.42)}px`, borderRadius: '50%',
-      display: 'grid', placeItems: 'center', background: color, color: `var(--p${p}-ink, var(--player-ink))`,
+      display: 'grid', placeItems: 'center', background: color, color: 'var(--player-ink)',
       font: `700 ${Math.round(w * 0.42 * 0.44)}px/1 var(--font-ui)`, letterSpacing: '-0.02em',
     });
     flag.textContent = names[k];
@@ -631,10 +631,11 @@ async function tictactoe({ mark, letters, calm }) {
     }
     select(-1);
     if (won) {
-      const color = letters[won[0]].style.color;
+      const tint = letters[won[0]].style.color.replace(')', '-tint)');
       won.forEach((k, j) => {
         squares[k].style.transition = 'background-color 250ms';
-        squares[k].style.backgroundColor = `color-mix(in oklch, ${color} 30%, var(--word))`;
+        squares[k].style.backgroundColor = tint;
+        letters[k].style.color = '';
         if (!calm) letters[k].animate([{ translate: '0 0' }, { translate: '0 -14%', scale: 1.12, offset: 0.3 }, { translate: '0 0' }], { duration: 560, delay: j * 70, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
       });
     } else {

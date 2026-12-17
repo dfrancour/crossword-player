@@ -68,9 +68,11 @@ import { difficultyOf, groupScore } from './score.mjs';
 // Who has played in a room, not who's in it now, so each keeps a color of
 // their own for as long as the room lives.
 export const MAX_PLAYERS = 8;
-// Blue, orange, green, rose, teal, brown, lime, navy. No purple or yellow:
-// those mark a player's own word and square. A color is the player's id on
-// the wire; client/style.css draws it (--p0…--p7), lighter in dark mode.
+// Blue, orange, green, pink, cyan, wine, lime, indigo, the most distinct
+// first. No purple or yellow: those mark a player's own word and square; nor
+// red, which marks a wrong letter. These are only the players' ids, on the
+// wire and in saved rooms, so they stay as they are: client/style.css has the
+// colors that are drawn (--p0…--p7, and their tints).
 export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection

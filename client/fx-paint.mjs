@@ -6,6 +6,9 @@
 //
 // Each square's face is drawn once, ahead of time, into a sheet of them, and
 // again only when it changes, so a frame is a copy or two a square.
+//
+// A square is washed in its player's tint, and is the solid only in the wave
+// that ends a solve (docs/player-colors.md).
 
 const bezier = (x1, y1, x2, y2) => {
   const at = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
@@ -82,11 +85,11 @@ export function createPainter(canvas, surface, frame) {
     const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + 3 * low;
     text(c, q.v, size, 500, color, w / 2, baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
   };
-  const number = (c, q, sel) => {
+  const number = (c, q, sel, color = sel ? look.selInk : q.solved ? look.ink : look.num) => {
     if (!q.n) return;
     const s = g.sq1, size = Math.max(s * 0.25, Math.min(7 * g.dpr, s * 0.32));
     const inset = sel || q.here;
-    text(c, q.n, size, 500, sel ? look.selInk : look.num, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
+    text(c, q.n, size, 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
   };
   // What's drawn on a square besides its letter and number.
   const marks = (c, q, w, h) => {
@@ -299,22 +302,19 @@ export function createPainter(canvas, surface, frame) {
         if (q.void) return;
         const ch = s.said[i] ?? '';
         put(x, y);
-        let color = null, shade = 0;
         const washes = [];
         if (ch !== '▶') for (const r of ripples) {
           const dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy), p = (at - r.at - d * 58) / 620;
           if (d >= r.reach || p <= 0 || p >= 1) continue;
           const f = 1 - d / r.reach;
           if (!r.calm) tip(x, y, d ? -dy / d : 1, d ? dx / d : 0, stops([[0, 0], [0.35, 52], [0.72, -15], [1, 0]], easeInOut(p)) * f);
-          color = r.color;
-          washes.push([color, 0.62 * f * stops([[0, 0], [0.3, 1], [1, 0]], easeOut(p))]);
-          if (!r.calm) shade = Math.max(shade, 0.42 * f * stops([[0, 0], [0.3, 1], [1, 0]], easeOut(Math.min(1, (p * 620) / 400))));
+          // The whole tint till near its reach: part of one is brown over purple.
+          washes.push([r.color, Math.min(1, 2.5 * f) * stops([[0, 0], [0.15, 1], [0.4, 1], [0.75, 0]], p)]);
         }
         if (ch && washes.length) flat(look.pauseLine, look.word);
         else stampBack(ch);
         if (ch === '▶') go(ctx);
         for (const [c, a] of washes) wash(c, a);
-        wash(look.shade, shade);
         if (washes.length && ch) said(ch);
       });
       return ripples.length > 0;
@@ -327,7 +327,7 @@ export function createPainter(canvas, surface, frame) {
         if (q.void || p <= 0) return;
         if (q.block) {
           const k = easeOut(Math.min(1, p));
-          put(x, y, lerp(1.5, 1, k));
+          put(x, y, lerp(1.15, 1, k));
           ctx.globalAlpha = k;
           ctx.fillStyle = look.block;
           ctx.fillRect(0, 0, g.cw, g.ch);
@@ -336,8 +336,9 @@ export function createPainter(canvas, surface, frame) {
         }
         put(x, y, p >= 1 ? 1 : stops([[0, 0], [0.7, 1.08], [1, 1]], easeOut(p)));
         face(ctx, q, { plain: true, letters: false, numbers: false });
-        const gp = (t - s.at[i]) / 700;
-        if (gp < 1) wash(s.colors[i], stops([[0, 0.5], [0.3, 0.42], [1, 0]], easeOut(gp)));
+        // The last to come have less time to drain, or they'd be cut short.
+        const gp = (t - s.at[i]) / Math.min(700, s.ms + 100 - s.at[i]);
+        if (gp < 1) wash(s.colors[i], stops([[0, 1], [0.3, 1], [1, 0]], gp));
         // The player's word comes as it's done.
         if (q.bg !== q.base && t > s.ms) wash(q.bg, Math.min(1, (t - s.ms) / 90));
         number(ctx, q);
@@ -353,7 +354,9 @@ export function createPainter(canvas, surface, frame) {
       }
       return t < s.ms + 100;
     },
-    // Solved: every letter lifts off in a wave from the last one in.
+    // Solved: every letter lifts off in a wave from the last one in, and its
+    // square is a tile in its solver's color as it goes. It comes and goes by
+    // way of the color's tint. s.again: the squares are in their tints already.
     wave(t, s) {
       const line = (q, x, y, i) => (t - s.d[i] * s.step);
       ground(look.block);
@@ -362,25 +365,32 @@ export function createPainter(canvas, surface, frame) {
         if (q.block || q.void) return;
         put(x, y);
         face(ctx, q, { plain: true, letters: false, numbers: false });
-        if (t < 90 && q.was && q.was !== q.base) wash(q.was, 1 - t / 90);
+        if (!s.again && t < 90 && q.was && q.was !== q.base) wash(q.was, 1 - t / 90);
         const p = line(q, x, y, i) / 520;
-        if (p > 0 && p < 1) wash(q.own ?? look.muted, 0.75 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
-        number(ctx, q);
+        if (s.again && p < 0.18 && q.bg !== q.base) wash(q.bg, 1);
+        if (p > 0 && p < 1) {
+          if (q.own) {
+            wash(q.tint ?? q.own, stops([[0, 0], [0.18, 1], [0.7, 1], [1, 0]], p));
+            wash(q.own, stops([[0, 0], [0.18, 1], [0.45, 1], [0.75, 0]], p));
+          } else wash(look.muted, 0.36 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
+        }
+        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : look.ink);
       });
       each((q, x, y, i) => {
         if (q.block || q.void || !q.v) return;
-        const p = q.given ? 0 : line(q, x, y, i) / 420;
+        const e = line(q, x, y, i), p = q.given ? 0 : e / 420;
         if (p >= 1) return;
         const up = p <= 0 ? 0 : p < 0.45 ? lerp(0, 0.26, easeOut(p / 0.45)) : lerp(0.26, 0.8, easeIn((p - 0.45) / 0.55));
         put(x, y);
         ctx.translate(0, -up * g.ch);
         ctx.globalAlpha = p < 0.45 ? 1 : 1 - easeIn((p - 0.45) / 0.55);
-        letter(ctx, q, g.cw, g.ch, ink(q));
+        letter(ctx, q, g.cw, g.ch, q.own && e > 52 && (!q.given || e < 312) ? look.playerInk : ink(q));
         ctx.globalAlpha = 1;
       });
       return t < s.ms;
     },
-    // And is solved again, each square when it was. s.at: when each is, in ms.
+    // And is solved again, each square when it was, its letter landing in its
+    // solver's color as a partner's does. s.at: when each is, in ms.
     replay(t, s) {
       ground(look.block);
       dark();
@@ -391,11 +401,11 @@ export function createPainter(canvas, surface, frame) {
         if (e >= 420) return stampFace(i);
         face(ctx, q, { plain: true, letters: false, numbers: false });
         if (q.bg !== q.base && e > 0) wash(q.bg, Math.min(1, ease(e / 240)));
-        if (e > 0) { wash(q.own ?? look.accent, 0.55 * stops([[0, 0], [0.3, 1], [1, 0]], e / 420, easeOut)); marks(ctx, q, g.cw, g.ch); }
+        if (e > 0) marks(ctx, q, g.cw, g.ch);
         number(ctx, q);
         if (e > 0 || q.given) {
           if (e > 0 && e < 220 && !q.given) put(x, y, lerp(0.3, 1, easeOut(e / 220)));
-          letter(ctx, q, g.cw, g.ch, ink(q));
+          letter(ctx, q, g.cw, g.ch, e < 300 && q.own && !q.given && q.mark !== 'revealed' ? q.own : ink(q));
         }
       });
       // The last square pops as the score starts counting.

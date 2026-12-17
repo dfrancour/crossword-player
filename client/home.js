@@ -149,7 +149,9 @@ $('open').addEventListener('click', () => $('file').click());
     if (EGGS.includes(w)) { if (changed) play(w); return; }
     if (dictionary?.has(w)) {
       if (!changed) return;
-      mark.style.setProperty('--pc', `var(--p${Math.floor(Math.random() * 8)})`);
+      const p = Math.floor(Math.random() * 8);
+      mark.style.setProperty('--pc', `var(--p${p})`);
+      mark.style.setProperty('--pc-tint', `var(--p${p}-tint)`);
       replay('taken', squares.length * 45 + 700);
       return;
     }

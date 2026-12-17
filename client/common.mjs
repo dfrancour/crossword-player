@@ -193,29 +193,16 @@ export function owners(cells) {
   }).join('');
 }
 
-// Colors an element and what's inside it for a player: --pc, and --pc-ink
-// for initials on it (or another name's pair, such as --me and --me-ink).
-/**
- * @param {HTMLElement} el
- * @param {string} color
- */
-export function paint(el, color, name = 'pc') {
-  const i = COLORS.indexOf(color);
-  el.style.setProperty(`--${name}`, playerColor(color));
-  el.style.setProperty(`--${name}-ink`, i < 0 ? 'var(--player-ink)' : `var(--p${i}-ink, var(--player-ink))`);
-}
-
-// Gives an element a player's color and, as --own-t (or another name's), the
-// tint their squares take where the theme has picked one (style.css, --t0 to
-// --t7): elsewhere it's left unset, and the style mixes its own. No color, no
-// tint.
+// Colors an element and what's inside it for a player: --pc, their color, and
+// --pc-tint, what it is behind text (or another name's pair, such as --me and
+// --me-tint). No color takes them off.
 /**
  * @param {HTMLElement} el
  * @param {string | null | undefined} color
  */
-export function tint(el, color, name = 'own') {
+export function paint(el, color, name = 'pc') {
   const i = COLORS.indexOf(color ?? '');
   // An empty value takes the property off.
   el.style.setProperty(`--${name}`, color ? playerColor(color) : '');
-  el.style.setProperty(`--${name}-t`, i < 0 ? '' : `var(--t${i})`);
+  el.style.setProperty(`--${name}-tint`, i < 0 ? '' : `var(--p${i}-tint)`);
 }

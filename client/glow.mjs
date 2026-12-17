@@ -1,6 +1,8 @@
 // A flash of color over a square: in from nothing and out again, over the
-// square's background and under its letter (style.css, .glow). Each is a layer
-// of its own, so two that cross mix, and the square under them never changes.
+// square's background and under its letter (style.css, .glow). It's the color's
+// tint, and all of it: a little of the color itself over a square is mud. Each
+// is a layer of its own, so two that cross mix, and the square under them never
+// changes.
 
 import { paint } from './common.mjs';
 
@@ -10,11 +12,11 @@ const live = new Set();
 /**
  * @param {HTMLElement} el
  * @param {string | null | undefined} color  a player's, or gray for nobody's
- * @param {{ delay?: number, from?: number, peak?: number, ms?: number }} [how]  from: how strong it starts
+ * @param {{ delay?: number, peak?: number, ms?: number, hold?: number, ring?: boolean }} [how]  hold: how far in it starts to go. ring: a line in the color itself, over its own tint
  */
-export function glow(el, color, { delay = 0, from = 0, peak = 0.5, ms = 640 } = {}) {
+export function glow(el, color, { delay = 0, peak = 1, ms = 700, hold = 0.55, ring = false } = {}) {
   const s = document.createElement('s');
-  s.className = 'glow';
+  s.className = ring ? 'glow ring' : color ? 'glow' : 'glow gray';
   s.setAttribute('aria-hidden', 'true');
   paint(s, color ?? 'var(--muted)');
   // A square of the board's goes in a layer over them all: in the square itself,
@@ -25,7 +27,7 @@ export function glow(el, color, { delay = 0, from = 0, peak = 0.5, ms = 640 } = 
     s.style.setProperty('--y', el.dataset.y ?? '');
   }
   (layer || el).append(s);
-  const a = s.animate([{ opacity: from }, { opacity: peak, offset: 0.3 }, { opacity: 0 }], { duration: ms, delay, easing: 'ease-out' });
+  const a = s.animate([{ opacity: 0, easing: 'ease-out' }, { opacity: peak, offset: 0.25 }, { opacity: peak, offset: hold, easing: 'ease-in-out' }, { opacity: 0 }], { duration: ms, delay });
   live.add(a);
   a.onfinish = a.oncancel = () => { live.delete(a); s.remove(); };
 }

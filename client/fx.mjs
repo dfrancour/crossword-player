@@ -10,7 +10,7 @@ import { createPainter } from './fx-paint.mjs';
 const TOKENS = {
   bg: 'bg', line: 'grid-line', block: 'block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
   ink: 'ink', num: 'num', wrong: 'wrong', right: 'right', circle: 'circle', accent: 'accent', muted: 'muted',
-  pauseGround: 'pause-ground', pauseLine: 'pause-line',
+  playerInk: 'player-ink', pauseGround: 'pause-ground', pauseLine: 'pause-line',
 };
 const MAX_SIDE = 4096; // device pixels a side: past it, drawn smaller
 
@@ -67,18 +67,16 @@ export function createFx(board) {
     const s = getComputedStyle(document.documentElement), of = (k) => s.getPropertyValue(`--${k}`).trim();
     look = Object.fromEntries(Object.entries(TOKENS).map(([k, v]) => [k, of(v)]));
     look.pauseShade = of('pause-shade');
-    look.shade = 'oklch(20% 0.06 310)';
     look.shadow = 'oklch(18% 0.008 220 / 0.3)';
     look.backLine = mix(look.accent, '12%', 'transparent');
     look.mark = mix(look.right, '55%', 'transparent');
-    colors = new Map(COLORS.map((c, i) => {
-      const p = of(`p${i}`), t = of(`t${i}`);
-      return [c, { c: p, t: t || mix(p, of('own-mix'), look.cell) }];
-    }));
+    colors = new Map(COLORS.map((c, i) => [c, { c: of(`p${i}`), t: of(`p${i}-tint`) }]));
     resend = true;
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { lookDue = true; due(); });
   const color = (c) => (c ? colors.get(c)?.c ?? c : look.muted);
+  // What a square is washed with: a color's tint.
+  const tint = (c) => { if (!colors) readLook(); return colors.get(c)?.t ?? color(c); };
 
   // On whole device pixels, so it isn't drawn between them.
   let off = [0, 0];
@@ -139,10 +137,10 @@ export function createFx(board) {
     // The squares have changed: at once if they're being drawn, or when there's time.
     changed: () => (board.classList.contains('dealing') ? flush() : due()),
     theme() { lookDue = true; due(); },
-    color: (c) => { if (!colors) readLook(); return color(c); },
+    tint,
     play,
     retime: (t0) => { if (last) last = { ...last, t0 }; send({ t0 }); },
-    ripple: (x, y, c, reach, calm) => send({ ripple: { x, y, color: color(c), reach, calm, at: now() } }),
+    ripple: (x, y, c, reach, calm) => send({ ripple: { x, y, color: tint(c), reach, calm, at: now() } }),
     clear: () => { last = null; send({ clear: true }); },
   };
 }
