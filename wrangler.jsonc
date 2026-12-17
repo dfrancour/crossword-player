@@ -3,6 +3,8 @@
   "name": "crossword",
   "account_id": "93ad5f9a13c9360b43fbca7d573d102a",
   "main": "worker/index.mjs",
+  // Hashes of the client files, for their addresses (docs/versioned-files.md).
+  "build": { "command": "node hashes.mjs", "watch_dir": ["client", "core"] },
   "compatibility_date": "2026-10-01",
   // Served only at the custom domain.
   "routes": [{ "pattern": "crossword.dfrancour.dev", "custom_domain": true }],

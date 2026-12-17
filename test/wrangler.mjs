@@ -15,7 +15,7 @@ const wrangler = path.join(rootDir, 'node_modules/.bin/wrangler');
 // serves, made once so that a test file sees the same code from start to end.
 const copy = mkdtempSync(path.join(tmpdir(), 'xw-repo-'));
 process.on('exit', () => rmSync(copy, { recursive: true, force: true, maxRetries: 5 }));
-for (const f of ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore']) {
+for (const f of ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore', 'hashes.mjs']) {
   cpSync(path.join(rootDir, f), path.join(copy, f), { recursive: true });
 }
 

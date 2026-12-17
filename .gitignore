@@ -3,3 +3,5 @@ node_modules/
 .wrangler/
 # Made by npm run check (wrangler types).
 worker-configuration.d.ts
+# Made by hashes.mjs, which wrangler runs.
+worker/hashes.json

@@ -35,6 +35,7 @@ import { cleanName } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
+import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
 
 /**
  * @import { DailyEntry } from '../core/daily.mjs'
@@ -53,10 +54,15 @@ const PAGES = ['game', 'home', 'puzzles'];
 const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
+// Each client file's hash, by its address.
+/** @type {Record<string, string | undefined>} */
+const HASHES = hashes.files;
+
 const SECURITY_HEADERS = {
   // wasm-unsafe-eval lets voice chat's noise suppression compile its model;
-  // it doesn't allow eval.
-  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  // it doesn't allow eval. The hash is the pages' import map, the one script
+  // written in them.
+  'Content-Security-Policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${hashes.csp}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   // Voice chat may use the microphone, only on this site; nothing else may.
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
@@ -314,6 +320,19 @@ function page(request, file, rewriter = new HTMLRewriter(), status = 200) {
   if (request.headers.get('Sec-Fetch-Site') === 'same-origin') {
     rewriter.on('script[data-trip]', { element(e) { e.setAttribute('blocking', 'render'); } });
   }
+  // The files it asks for get their hashes, so the browser can keep them
+  // (asset, below), and the import map does the same for what they import. The
+  // map has to come before anything that loads a module.
+  const hashed = (/** @type {string} */ attr) => ({
+    element(/** @type {Element} */ e) {
+      const at = e.getAttribute(attr) ?? '';
+      if (HASHES[at]) e.setAttribute(attr, `${at}?v=${HASHES[at]}`);
+    },
+  });
+  rewriter
+    .on('meta[charset]', { element(e) { e.after(`<script type="importmap">${hashes.importMap}</script>`, { html: true }); } })
+    .on('link[rel="stylesheet"], link[rel="modulepreload"]', hashed('href'))
+    .on('script[src], img[src]', hashed('src'));
   const done = rewriter.transform(file);
   const out = new Response(done.body, { status, headers: done.headers });
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
@@ -446,8 +465,11 @@ function randomId() {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// Pages and client files may be kept by the browser, which checks with us
-// before each use (304 when unchanged), so a deploy shows up straight away.
+// A client file asked for by the hash it has now is the browser's to keep: if
+// it changes, the pages ask for another address. So is a font, by its name
+// (test/hashes.test.mjs). Any other the browser checks with us before each use
+// (304 when unchanged), so a deploy shows up straight away. That includes one
+// with a hash it doesn't have, from a page of the deploy before or after this one.
 /**
  * @param {Request} request
  * @param {Env} env
@@ -460,7 +482,10 @@ async function asset(request, env, path) {
   const res = await env.ASSETS.fetch(new Request(new URL(path, request.url), { headers }));
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
-  out.headers.set('Cache-Control', 'no-cache');
+  const url = new URL(request.url);
+  const current = path.endsWith('.woff2') || url.searchParams.get('v') === HASHES[url.pathname];
+  const keep = current && (res.ok || res.status === 304);
+  out.headers.set('Cache-Control', keep ? 'public, max-age=31536000, immutable' : 'no-cache');
   return out;
 }
 

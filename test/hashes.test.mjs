@@ -1,0 +1,80 @@
+// What browsers keep of the client files, and for how long (docs/versioned-files.md).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { start } from './wrangler.mjs';
+
+const sha256 = (data, as) => createHash('sha256').update(data).digest(as);
+
+// Their addresses have no hash: the CSS, the pages' preloads and the effects'
+// worker all have to name the same one.
+test('a font that changes gets a new name, as browsers keep it by its name', async () => {
+  const fonts = {
+    'schibsted-grotesk.woff2': '4c8b93f431d4',
+    'schibsted-grotesk-ext.woff2': 'ee9eeb232cc1',
+  };
+  for (const [name, hash] of Object.entries(fonts)) {
+    const data = await readFile(new URL(`../client/${name}`, import.meta.url));
+    assert.equal(sha256(data, 'hex').slice(0, 12), hash, `${name} changed: give it a new name, and its new hash here`);
+  }
+});
+
+test('pages ask for files by their hashes, and browsers keep those', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const get = (at, headers = {}) => fetch(`${w.base}${at}`, { headers });
+  const kept = (res) => res.headers.get('cache-control') === 'public, max-age=31536000, immutable';
+
+  for (const page of ['/', '/puzzles', `/r/${'A'.repeat(22)}`, '/nope']) {
+    const res = await get(page, { 'Sec-Fetch-Site': 'same-origin' });
+    const html = await res.text();
+    assert.equal(res.headers.get('cache-control'), 'no-cache', page);
+
+    // The import map comes before anything that loads a module, and the policy allows it.
+    const map = html.match(/<script type="importmap">(.*?)<\/script>/s);
+    assert.ok(map.index < html.search(/<script type="module"|rel="modulepreload"/), page);
+    assert.ok(res.headers.get('content-security-policy').includes(`'sha256-${sha256(map[1], 'base64')}'`), page);
+    const { imports } = JSON.parse(map[1]);
+
+    // Every script, style and preloaded module has the hash of what's served
+    // there; a module has the same address from the page as from an import.
+    const asked = [...html.matchAll(/<(?:script type="module" src|link rel="(?:stylesheet|modulepreload)" href)="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(asked.length >= 2, page);
+    for (const at of asked) {
+      const [plain, hash] = at.split('?v=');
+      if (!plain.endsWith('.css')) assert.equal(imports[plain], at);
+      const file = await get(at);
+      assert.equal(file.status, 200, at);
+      assert.ok(kept(file), at);
+      assert.match(file.headers.get('content-security-policy'), /default-src 'self'/);
+      assert.equal(sha256(Buffer.from(await file.arrayBuffer()), 'hex').slice(0, 12), hash, at);
+    }
+    // Scripts are still held for, and what other sites link to has no hash.
+    if (page !== '/nope') assert.match(html, /<script[^>]* data-trip[^>]* blocking="render"/, page);
+    for (const at of html.matchAll(/<(?:link rel="(?:icon|manifest|apple-touch-icon|preload)"|meta)[^>]*>/g)) assert.ok(!at[0].includes('?v='), at[0]);
+  }
+
+  // Asked for with another deploy's hash, or none, it's this one's file, and not kept.
+  const now = await (await get('/static/common.mjs')).text();
+  for (const at of ['/static/common.mjs', '/static/common.mjs?v=000000000000', '/static/common.mjs?v=', '/static/common.mjs?v=undefined']) {
+    const res = await get(at);
+    assert.equal(res.status, 200, at);
+    assert.equal(res.headers.get('cache-control'), 'no-cache', at);
+    assert.equal(await res.text(), now, at);
+  }
+  for (const at of ['/static/nope.js', '/static/nope.js?v=undefined', '/static/nope.woff2']) {
+    const res = await get(at);
+    assert.equal(res.status, 404, at);
+    assert.equal(res.headers.get('cache-control'), 'no-cache', at);
+  }
+  assert.ok(kept(await get('/static/schibsted-grotesk.woff2')));
+  const { etag } = Object.fromEntries((await get('/static/schibsted-grotesk.woff2')).headers);
+  const again = await get('/static/schibsted-grotesk.woff2', { 'If-None-Match': etag });
+  assert.equal(again.status, 304);
+  assert.ok(kept(again));
+});
