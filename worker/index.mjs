@@ -109,8 +109,8 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
-  if (p === '/') return home(request, env);
-  if (p === '/puzzles') return page(request, await pageFile(request, env, '/client/puzzles.html'));
+  if (p === '/') return dailyPage(request, env, '/client/index.html', false);
+  if (p === '/puzzles') return dailyPage(request, env, '/client/puzzles.html', true);
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
   const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
   if (picture) return roomPicture(env, picture[1]);
@@ -222,14 +222,16 @@ async function dailyList(env, all) {
 /** @type {(env: Env, all: boolean) => Promise<Response>} */
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
-// The home page comes with the newest puzzles in it, so client/home.js can
-// draw them as soon as it runs rather than fetch them first.
+// The home page comes with the newest puzzles in it and /puzzles with them all,
+// so their scripts can draw them as soon as they run rather than fetch them first.
 /**
  * @param {Request} request
  * @param {Env} env
+ * @param {string} path
+ * @param {boolean} all
  */
-async function home(request, env) {
-  const [file, list] = await Promise.all([pageFile(request, env, '/client/index.html'), dailyList(env, false)]);
+async function dailyPage(request, env, path, all) {
+  const [file, list] = await Promise.all([pageFile(request, env, path), dailyList(env, all)]);
   const data = JSON.stringify(list).replace(/</g, '\\u003c');
   return page(request, file, new HTMLRewriter().on('body', {
     element(e) { e.append(`<script type="application/json" id="daily-list">${data}</script>`, { html: true }); },

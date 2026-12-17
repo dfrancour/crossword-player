@@ -5,7 +5,7 @@ import { parseIpuz } from './ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
-import { fetchDaily, openDaily, stateFor } from './daily.mjs';
+import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 
@@ -212,10 +212,8 @@ addEventListener('drop', (e) => {
 
 // ---------- the daily puzzle ----------
 
-// The Worker puts the list in the page (worker/index.mjs), so it's drawn
-// without a fetch: { today, puzzles, more }.
-let daily = null;
-try { daily = JSON.parse($('daily-list').textContent); } catch { /* fetched below */ }
+// { today, puzzles, more }; fetched below if it isn't in the page.
+let daily = dailyInPage();
 
 async function loadDaily() {
   try {

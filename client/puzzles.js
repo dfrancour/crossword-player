@@ -2,7 +2,7 @@
 // this browser's room for that day, showing how it's going, or opens a new one.
 
 import { applyTheme } from './common.mjs';
-import { el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
+import { dailyInPage, el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
 import { dailyRow, refreshRooms } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 
@@ -11,18 +11,22 @@ const $ = (id) => document.getElementById(id);
 applyTheme();
 listTrips();
 
-let daily = null;
+let daily = dailyInPage(); // { today, puzzles }; fetched below if it isn't in the page
 let opening = false;
 
 async function load() {
   try {
     daily = await fetchDaily(true);
-    $('status').textContent = daily.puzzles.length ? '' : 'No puzzles yet.';
   } catch (e) {
     $('status').textContent = e.message;
     return;
   }
   await settled();
+  list();
+}
+
+function list() {
+  $('status').textContent = daily.puzzles.length ? '' : 'No puzzles yet.';
   render();
 }
 
@@ -53,13 +57,18 @@ function render() {
   ])));
 }
 
-// The list, and how this browser's rooms are doing now, each drawn as it comes.
-function all() {
-  load();
-  refreshRooms().then(settled).then(render);
-}
+// How this browser's rooms are doing now.
+const refresh = () => refreshRooms().then(settled).then(render);
 
-all();
-addEventListener('pageshow', (e) => { if (e.persisted) { opening = false; all(); } });
+if (daily) list();
+else load();
+refresh();
+// Coming back with the Back button can restore this page without rerunning it.
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  opening = false;
+  load();
+  refresh();
+});
 // Another tab solved or opened something.
 addEventListener('storage', (e) => { if (e.key === 'xw.rooms') settled().then(render); });

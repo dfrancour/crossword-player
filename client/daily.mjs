@@ -17,6 +17,12 @@ export async function fetchDaily(all = false) {
   return res.json();
 }
 
+// The same, as the Worker put it in the page (worker/index.mjs), so it's drawn
+// without a fetch. Null if it isn't there.
+export function dailyInPage() {
+  try { return JSON.parse(document.getElementById('daily-list').textContent); } catch { return null; }
+}
+
 // What this browser has done with a day's puzzle, from its rooms (rooms
 // remember their date, even when joined from someone else's link):
 //   { kind: 'solved', room }   solved in some room; the latest solve
