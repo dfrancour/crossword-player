@@ -11,9 +11,9 @@
     "test:voice": "node --test test/voice.browser.mjs"
   },
   "devDependencies": {
-    "playwright-core": "1.64.1",
-    "typescript": "7.0.2",
-    "wrangler": "4.155.0"
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
   },
   "engines": {
     "node": ">=22"
