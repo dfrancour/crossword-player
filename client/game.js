@@ -237,6 +237,25 @@ function buildClues() {
       clueEls.set(w.i, lis);
     }
   }
+  sizeNums();
+}
+
+// The clue numbers' widths, in their own ems, which size the pill round the
+// crossing clue's (style.css). The page's font has narrow ones, so a 1 takes
+// less than a 0. Measured once its font is in, without laying anything out.
+function sizeNums() {
+  const font = `600 100px ${getComputedStyle(document.documentElement).getPropertyValue('--font-ui')}`;
+  if (document.fonts && !document.fonts.check(font, '0123456789')) {
+    document.fonts.load(font, '0123456789').then(sizeNums, () => {});
+    return;
+  }
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return;
+  ctx.font = font;
+  for (const [i, lis] of clueEls) {
+    const nw = (ctx.measureText(String(P.words[i].num)).width / 100).toFixed(3);
+    for (const li of lis) li.style.setProperty('--nw', nw);
+  }
 }
 
 function buildKeyboard() {
@@ -1412,9 +1431,14 @@ function renderClues(w) {
   for (const word of P.words) {
     const look = (word === w ? 1 : 0) | (word === cross ? 2 : 0) | (word.cells.every(([x, y]) => cells[y][x].v) ? 4 : 0);
     const lis = clueEls.get(word.i);
-    if ((lis.look ?? 0) === look) continue;
+    const was = lis.look ?? 0;
+    if (was === look) continue;
     lis.look = look;
+    // The crossing clue moves with every letter typed: it jumps, and only a
+    // change of the current clue is animated (style.css).
+    const hop = !((was ^ look) & 1);
     for (const li of lis) {
+      li.classList.toggle('hop', hop);
       li.classList.toggle('active', !!(look & 1));
       li.classList.toggle('cross', !!(look & 2));
       li.classList.toggle('done', !!(look & 4));

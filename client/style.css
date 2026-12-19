@@ -643,8 +643,7 @@ body:has(> .scrim:not([hidden])) .notice {
    player's color, as their word on the board is. */
 [data-solved] .cluebar { background: var(--me-tint, var(--word)); box-shadow: 0 6px 18px -10px oklch(18% 0.008 220 / 0.3); }
 [data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--player-ink); }
-[data-solved] .clues li.active, [data-solved] .clues li.active:hover { background: var(--me-tint, var(--word)); }
-[data-solved] .clues li.cross b { color: var(--ink); }
+[data-solved] .clues li::before { background: var(--me-tint, var(--word)); }
 .cluebar button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
   border: 0; border-radius: var(--radius); background: transparent; cursor: pointer;
@@ -997,7 +996,8 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-phase="paused"] .cluebar > :not(.paused-by),
 [data-phase="paused"] .clues :is(li > *, .note p) { visibility: hidden; }
 /* Nor does a row say which clue they're on, under the mouse or not. */
-[data-phase="paused"] .clues li:is(li, .active:hover) { background: none; pointer-events: none; }
+[data-phase="paused"] .clues li { background: none; pointer-events: none; }
+[data-phase="paused"] .clues li::before { visibility: hidden; }
 /* The puzzle fades in as one piece once the first snapshot arrives. The
    space stays reserved while connecting, so nothing moves when it shows. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1116,22 +1116,57 @@ body:has(> .scrim:not([hidden])) .notice {
   mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent);
 }
 .clues li {
+  position: relative; isolation: isolate; /* the fill goes over the hover's, under the text */
   display: grid; grid-template-columns: 2.1em minmax(0, 1fr);
   padding: 5px 28px 5px 4px; border-radius: var(--radius); cursor: pointer;
   font-family: var(--font-clue); font-size: var(--t-md); line-height: 1.38;
 }
 .clues li b {
-  font-family: var(--font-ui); text-align: right; padding-right: 10px;
+  font-family: var(--font-ui); text-align: right; padding-right: 12px;
   font-weight: 600; font-size: 0.86em; line-height: 1.6; color: var(--muted);
 }
 @media (hover: hover) { .clues li:hover { background: var(--hover); } }
 .clues li.done { color: var(--muted); }
 [data-solved] .clues li.done { color: inherit; }
 /* The current clue is the only filled row, so it's found at a glance; the
-   crossing one has just its number in the accent. */
-.clues li.cross b { color: var(--accent); }
-.clues li.active, .clues li.active:hover { background: var(--word); color: var(--ink); }
-.clues li.active b { color: var(--ink); }
+   crossing one has a pill of the same color around just its number. They're
+   one shape, clipped: switching direction grows the pill out of the number
+   into the row, and the row back into its number. A new current clue grows
+   out of its number too, and the last one shrinks back into its own as it
+   fades. The crossing clue alone changing, as it does with every letter
+   typed, isn't animated (.hop, from client/game.js): it would be motion all
+   through typing, and a frame of work for each. The pill is a circle round
+   one digit and hugs longer numbers, whose width (--nw, in the number's ems)
+   client/game.js measures. */
+.clues li::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--word);
+  --ph: 1.24em; /* the pill's height, on the first line */
+  --pw: max(calc(var(--nw, 1.15) * 0.86em + 0.7em), var(--ph));
+  --pc: calc(4px + 2.1em - 12px - var(--nw, 1.15) * 0.43em); /* the number's middle */
+  /* Its insets from the row's edges. */
+  --pt: calc(5px + (1.38em - var(--ph)) / 2);
+  --pr: calc(100% - var(--pc) - var(--pw) / 2);
+  --pb: calc(100% - var(--pt) - var(--ph));
+  --pl: max(0px, var(--pc) - var(--pw) / 2);
+  /* Off: a little inside the pill, so a pill comes out of the number. */
+  clip-path: inset(calc(var(--pt) + 0.2em) calc(var(--pr) + 0.2em) calc(var(--pb) + 0.2em) calc(var(--pl) + 0.2em) round calc(var(--ph) / 2 - 0.2em));
+  opacity: 0;
+}
+.clues li.cross::before { clip-path: inset(var(--pt) var(--pr) var(--pb) var(--pl) round calc(var(--ph) / 2)); opacity: 1; }
+.clues li.active::before { clip-path: inset(0 round var(--radius)); opacity: 1; }
+.clues li.active { color: var(--ink); }
+.clues li:is(.active, .cross) b { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Growing eases out long, so the row seems to unroll from the number;
+     shrinking and fading are quicker, so moving on never trails. */
+  .clues li { --out: cubic-bezier(0.22, 1, 0.36, 1); }
+  .clues li::before { transition: clip-path 200ms var(--out), opacity 140ms ease-out; }
+  .clues li.cross::before { transition: clip-path 280ms var(--out), opacity 120ms ease-out; }
+  .clues li.active::before { transition: clip-path 340ms var(--out), opacity 100ms ease-out; }
+  .clues li b { transition: color 200ms ease-out; }
+  .clues li.hop::before, .clues li.hop b { transition: none; }
+}
 /* A partner's badge by the clue they're on, in the margin the clues leave. */
 .here {
   position: absolute; top: 6px; right: 11px; width: 18px; height: 18px; border-radius: 50%;
