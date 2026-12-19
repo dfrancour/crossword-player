@@ -20,18 +20,16 @@
  * @property {number} crossings
  */
 
-export const MAX_LETTERS = 12;
+export const MAX_LETTERS = 24; // as long as a name can be (core/room.mjs)
 
-// What goes in the grid for each name: its first word, or as much of the
-// whole name as fits where someone else here has the same first word.
+// What goes in the grid for each name: all of its letters, its words run
+// together as a crossword runs an answer's.
 /**
  * @param {string[]} names
  * @returns {string[]}
  */
 export function gridNames(names) {
-  const letters = (/** @type {string} */ s) => [...s.toLocaleUpperCase().normalize('NFC')].filter((ch) => /[\p{L}\p{N}]/u.test(ch)).slice(0, MAX_LETTERS).join('');
-  const firsts = names.map((n) => letters(n.trim().split(/\s+/)[0]) || letters(n) || '?');
-  return firsts.map((f, i) => (firsts.some((g, j) => g === f && j !== i) ? letters(names[i]) || f : f));
+  return names.map((n) => [...n.toLocaleUpperCase().normalize('NFC')].filter((ch) => /[\p{L}\p{N}]/u.test(ch)).slice(0, MAX_LETTERS).join('') || '?');
 }
 
 // The orders to try putting the names down in: every one of them for a few

@@ -55,9 +55,15 @@ test('one name, the same name twice, and none', () => {
   assert.equal(layout([], 1).squares.size, 0);
 });
 
-test('the grid takes first names, and more of them where two are alike', () => {
-  assert.deepEqual(gridNames(['Derek Francour', 'robin']), ['DEREK', 'ROBIN']);
-  assert.deepEqual(gridNames(['Sam B', 'Sam Cole']), ['SAMB', 'SAMCOLE']);
-  assert.deepEqual(gridNames(['José', 'Мария', "D'Arcy", 'Bartholomew-James']), ['JOSÉ', 'МАРИЯ', 'DARCY', 'BARTHOLOMEWJ']);
+test('the grid takes whole names, their words run together', () => {
+  assert.deepEqual(gridNames(['Derek', 'the girl', 'Sam B', 'Sam Cole']), ['DEREK', 'THEGIRL', 'SAMB', 'SAMCOLE']);
+  assert.deepEqual(gridNames(['José', 'Мария', "D'Arcy", 'Bartholomew-James']), ['JOSÉ', 'МАРИЯ', 'DARCY', 'BARTHOLOMEWJAMES']);
   assert.deepEqual(gridNames(['😀', '7']), ['?', '7']);
+});
+
+test('long names fit, quickly', () => {
+  const words = gridNames(['Derek Francour', 'the girl', 'Bartholomew-James', 'Mary Ann Smith', 'Jo', 'Robin Hood', 'Ines', 'Omar Khalil']);
+  const t = performance.now();
+  for (const aspect of [0.6, 1, 2]) check(words, aspect);
+  assert.ok(performance.now() - t < 1500);
 });
