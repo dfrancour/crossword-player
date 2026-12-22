@@ -20,7 +20,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @import { Puzzle, Square } from './format.mjs'
  * @import { Origin } from './grid.mjs'
  * @import { Badge } from './badges.mjs'
- * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Poked, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
+ * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Letter, Poked, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
  */
 
 /**
@@ -212,8 +212,8 @@ export class Room {
     // which letters were wrong, what a check found, what a reveal filled.
     // It's the whole solve or null, never part of one: null in a room that was
     // under way before rooms kept it, or that went past HISTORY_MAX. It gives
-    // answers away (a reveal, a letter left alone after a check), so it isn't
-    // in snapshots.
+    // answers away (a reveal, a letter left alone after a check), so players
+    // get its letters only once it's solved, for the replay (tellHistory).
     /** @type {Change[] | null} */
     this.history = [];
     // identity -> [session, seq] of the last edit taken from that player's
@@ -342,6 +342,7 @@ export class Room {
     this.gather(conn);
     this.updateClock();
     conn.send({ t: 'chatHistory', messages: this.chat });
+    if (this.solved) this.tellHistory([conn]);
     this.changed(true); // the clock may have started
     return null;
   }
@@ -590,6 +591,37 @@ export class Room {
     if (!this.history) return;
     if (this.history.length < HISTORY_MAX) this.history.push(change);
     else this.history = null;
+  }
+
+  /** @param {Iterable<Conn>} to */
+  tellHistory(to) {
+    const letters = this.letters();
+    if (letters) for (const c of to) c.send({ t: 'history', letters });
+  }
+
+  // The history as the letters it put on the board, with each square a reveal
+  // filled as one of its own.
+  /** @returns {Letter[] | null} */
+  letters() {
+    if (!this.history) return null;
+    const { solution, preRevealed } = this.puzzle;
+    const board = new Map(preRevealed.map(([x, y]) => [`${x},${y}`, solution[y][x]]));
+    /** @type {Letter[]} */
+    const out = [];
+    const put = (/** @type {Letter} */ l) => { board.set(`${l[1]},${l[2]}`, l[3]); out.push(l); };
+    for (const change of this.history) {
+      if (change[0] === 'set') {
+        const [, t, , x, y, v] = change;
+        put([t, x, y, v]);
+      } else if (change[0] === 'reveal') {
+        const [, t, , asked] = change;
+        for (const [x, y] of this.scopeCells(/** @type {ScopeAsked} */ (asked))) {
+          const v = /** @type {string} */ (solution[y][x]);
+          if (board.get(`${x},${y}`) !== v) put([t, x, y, v]);
+        }
+      }
+    }
+    return out;
   }
 
   // ---------- the lobby ----------
@@ -845,6 +877,7 @@ export class Room {
       this.solved = { at: this.now(), seconds, last, ...this.result(seconds, last) };
       this.elapsedMs = seconds * 1000;
       this.runningSince = null;
+      this.tellHistory(this.conns);
     } else if (full && !this.wasFullAndWrong) {
       this.tally.stuck = this.allCells().filter(([x, y]) => this.cells[y][x].v !== this.puzzle.solution[y][x]);
       // Where the last letter went and who put it there, never where the

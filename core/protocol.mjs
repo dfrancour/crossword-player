@@ -76,6 +76,7 @@
  *   | { t: 'error', message: string }
  *   | Snapshot
  *   | { t: 'cursor', peer: string | null, x: number, y: number, dir: Dir }
+ *   | { t: 'history', letters: Letter[] }
  *   | { t: 'chatHistory', messages: ChatMessage[] }
  *   | { t: 'chat', message: ChatMessage }
  *   | { t: 'chatRejected', text: string }
@@ -88,6 +89,9 @@
  * )} ServerMessage
  * welcome: voice says whether voice is set up on this site at all.
  * cursor: only another player's cursor moved.
+ * history: every letter of a solve, for its replay. Only once it's solved, as
+ * it gives answers away: ahead of the snapshot that says so, and to anyone who
+ * joins after. Not sent by a room that hasn't the whole of it.
  * chatRejected: a chat message sent too soon after the last, handed back.
  * turn: relay credentials, which last expiresIn ms (null: no end).
  *
@@ -104,6 +108,9 @@
  * notQuite: last is the square filled last, and color whoever filled it. A
  * room on an older version says neither.
  * @typedef {{ kind: 'start' | 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
+ *
+ * A square's new letter, '' when emptied, t ms into the solve. Not whose.
+ * @typedef {[t: number, x: number, y: number, v: string]} Letter
  *
  * An rtc message passed on: from is the sender's peer id.
  * @typedef {{ t: 'rtc', from: string | null, cid: string, rcid: string | null, sdp?: Description, ice?: Required<Candidate>[] }} Relayed

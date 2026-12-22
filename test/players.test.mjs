@@ -92,7 +92,7 @@ function painted(scene, ms) {
   });
   const canvas = (note) => { const c = context(note); return { getContext: () => c }; };
   const painter = createPainter(canvas(true), () => canvas(false), () => {});
-  const look = Object.fromEntries(['bg', 'line', 'block', 'cell', 'word', 'sel', 'selInk', 'ink', 'num', 'muted', 'playerInk', 'pauseGround', 'pauseLine'].map((k) => [k, k]));
+  const look = Object.fromEntries(['bg', 'line', 'block', 'cell', 'word', 'sel', 'selInk', 'ink', 'num', 'wrong', 'muted', 'playerInk', 'pauseGround', 'pauseLine'].map((k) => [k, k]));
   const grid = { w: 3, h: 1, dpr: 1, d: 1, sq1: 40, ws: [40, 40, 40], hs: [40], most: 40, xs: [0, 41, 82], ys: [0], W: 124, H: 42 };
   const cells = [0, 1, 2].map((i) => [i, { v: 'ABC'[i], base: 'cell', bg: `tint${i}`, tint: `tint${i}`, own: `solid${i}`, solved: true }]);
   painter.take({ grid, look, cur: { x: 0, y: 0 }, cells });
@@ -103,11 +103,19 @@ function painted(scene, ms) {
 const solid = (q) => /^solid/.test(q.color);
 
 test('a solved board is replayed in tints, its letters landing in the solid', () => {
-  const at = [0, 0, 0], { fills, letters } = painted({ k: 'replay', at, full: 5000 }, 150);
+  const turns = [0, 1, 2].map(() => [[0, null]]), { fills, letters } = painted({ k: 'replay', turns, full: 5000 }, 150);
   assert.ok(!fills.some(solid), 'a square filled with the solid');
   assert.ok(fills.some((q) => /^tint/.test(q.color)));
   assert.ok(letters.length === 3 && letters.every(solid));
-  assert.ok(painted({ k: 'replay', at, full: 5000 }, 360).letters.every((q) => q.color === 'ink'), 'letters settle to ink');
+  assert.ok(painted({ k: 'replay', turns, full: 5000 }, 360).letters.every((q) => q.color === 'ink'), 'letters settle to ink');
+});
+
+test('a wrong letter is replayed in red on a plain square, till it goes', () => {
+  const turns = [[[0, 'X'], [1000, ''], [2000, null]], null, [[3000, null]]];
+  const at = (ms) => { const { fills, letters } = painted({ k: 'replay', turns, full: 5000 }, ms); return [letters.map((q) => q.text + q.color), fills.some((q) => q.color === 'tint0')]; };
+  assert.deepEqual(at(500), [['Xwrong'], false]);
+  assert.deepEqual(at(1500), [[], false]);
+  assert.deepEqual(at(2280), [['Asolid0'], true]);
 });
 
 test('the wave that ends a solve is the solid at full strength, its letters in the ink for it', () => {

@@ -1297,16 +1297,41 @@ test('the history has every change to the board, with who and when, and makes th
   assert.deepEqual(replay(p, again.history), p.solution, 'up to the last letter');
 });
 
-test('players are never sent the history', async () => {
-  const room = new Room(puzzle());
-  const a = conn('a');
-  room.join(a);
+test('players get every letter once it’s solved, ahead of hearing so, and not before', async () => {
+  let now = 10_000;
+  const room = new Room({ ...puzzle(), preRevealed: [[2, 2]] }, { now: () => now });
+  const a = conn('a'), b = conn('b'), c = conn('c');
+  const told = (p) => p.inbox.filter((m) => m.t === 'history');
+  room.join(a); room.join(b);
   start(room, a);
-  type(room, a, [[0, 0, 'X']], 1);
+  now += 1000;
+  type(room, a, [[0, 0, 'X'], [2, 0, 'T']], 1);
+  now += 1000;
+  room.handle(a, { t: 'check', scope: 'puzzle' });
+  type(room, b, [[0, 0, '']], 1);
+  now += 1000;
+  room.handle(b, { t: 'reveal', scope: 'word', x: 0, y: 0, dir: 'across' });
+  room.join(c);
+  await flush();
+  assert.deepEqual([a, b, c].flatMap(told), []);
   type(room, a, ALL, 2);
   await flush();
   assert.ok(room.solved);
-  assert.ok(!JSON.stringify([a.inbox, room.summary()]).includes('history'));
+  const letters = [
+    [1000, 0, 0, 'X'], [1000, 2, 0, 'T'], [2000, 0, 0, ''], [3000, 0, 0, 'C'], [3000, 1, 0, 'A'],
+    [3000, 0, 1, 'A'], [3000, 2, 1, 'O'], [3000, 0, 2, 'B'], [3000, 1, 2, 'E'],
+  ];
+  for (const p of [a, b, c]) {
+    assert.deepEqual(told(p), [{ t: 'history', letters }]);
+    assert.ok(p.inbox.findIndex((m) => m.t === 'history') < p.inbox.findIndex((m) => m.t === 'state' && m.solved));
+  }
+  const late = conn('d');
+  room.join(late);
+  assert.deepEqual(told(late), [{ t: 'history', letters }]);
+  room.history = null;
+  const later = conn('e');
+  room.join(later);
+  assert.deepEqual(told(later), [], 'none from a room without the whole of it');
 });
 
 test('a history is the whole solve or null', () => {

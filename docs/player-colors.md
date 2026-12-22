@@ -52,7 +52,7 @@ The hex values in `COLORS` (`core/room.mjs`) are only ids, on the wire and in sa
 | A press on a paused board | A band of tint that passes and clears. It stays whole until near the end of its reach: part of a tint over the purple backs is brown. | `scenes.paused` |
 | Full, but wrong | The one wash that weakens, with distance, till it dies out: less than a win, on purpose. | `nearMiss` |
 | **Solved** | Each square becomes a tile in the **solid**, full strength, its letter in `--player-ink` as it lifts off. It comes and goes through the tint. | `scenes.wave` |
-| The replay | Squares fill with their tint, letters landing as a partner's do. Pressing Replay starts from the colored board, not a plain one. | `scenes.replay` |
+| The replay | Squares fill with their tint, letters landing as a partner's do. A wrong letter comes and goes in red on a plain square, so not in its typist's color. Pressing Replay starts from the colored board, not a plain one. | `scenes.replay` |
 | Talking | A solid ring, around a badge or a name. The fill doesn't change. | `.speaking` |
 | A press in the lobby, without motion | A solid ring in the square pressed. | `.glow.ring` |
 

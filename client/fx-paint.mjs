@@ -381,16 +381,27 @@ export function createPainter(canvas, surface, frame) {
       return t < s.ms;
     },
     // And is solved again, each square when it was, its letter landing in its
-    // solver's color as a partner's does. s.at: when each is, in ms.
+    // solver's color as a partner's does. What was wrong on the way there comes
+    // and goes in red, on a plain square. s.turns: when each square changes, and
+    // to what (replay.mjs); none for one that was given.
     replay(t, s) {
       ground(look.block);
       dark();
       each((q, x, y, i) => {
         if (q.block || q.void) return;
         put(x, y);
-        const e = t - s.at[i];
-        if (e >= 420) return stampFace(i);
+        const turns = s.turns[i];
+        let j = turns ? turns.length - 1 : -1;
+        while (j >= 0 && turns[j][0] >= t) j--;
+        const e = j < 0 ? (turns ? -1 : 1e4) : t - turns[j][0], v = j < 0 ? null : turns[j][1];
+        if (e >= 420 && v === null) return stampFace(i);
         face(ctx, q, { plain: true, letters: false, numbers: false });
+        if (v !== null) {
+          number(ctx, q);
+          if (e < 220) put(x, y, lerp(0.3, 1, easeOut(e / 220)));
+          if (v) letter(ctx, { ...q, v }, g.cw, g.ch, look.wrong);
+          return;
+        }
         if (q.bg !== q.base && e > 0) wash(q.bg, Math.min(1, ease(e / 240)));
         if (e > 0) marks(ctx, q, g.cw, g.ch);
         number(ctx, q);

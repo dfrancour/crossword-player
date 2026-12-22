@@ -15,6 +15,7 @@ import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
 import { createPause } from './pause.mjs';
 import { parseRefs } from './refs.mjs';
+import { replayTurns } from './replay.mjs';
 import { createVoice } from './voice.mjs';
 
 // What goes over the socket (core/protocol.mjs). This file isn't
@@ -47,6 +48,7 @@ let tileEl = null;            // the player's own square: the yellow tile
 let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
 let snap = null;              // last server snapshot
+let letters = null;           // every letter of the solve, for its replay, once the room sends them
 let cells = null;             // snapshot + this player's edits still waiting for their ack
 const edits = createEdits();  // those edits (edits.mjs)
 let unsent = [];              // edits made since the last flush()
@@ -967,6 +969,9 @@ function onMessage(msg) {
       remember(msg);
       break;
     }
+    case 'history':
+      letters = msg.letters;
+      break;
     case 'cursor': {
       // Only another player's cursor moved: it goes into the last snapshot,
       // so the next render agrees, and only the flags are drawn again. A
@@ -2120,16 +2125,17 @@ function confirmBox(text, { more = '', yes, danger = false }) {
   });
 }
 
-// The results of a solve, one thing at a time. The letters have lifted off
-// the board; it fills in again square by square, as it was solved and in its
-// solver's color, while the clock runs up to the time and each player's bar
-// grows. The score counts up, the last square throws some of the letters, and
-// once they've landed any badges are stamped onto their players' rows one by
-// one, each lighting its squares on the board. Played once by itself, and
-// again, wave and all, by Replay; the clock opens the results again,
-// finished, and so does coming back to the room. They stand where the clues were, and where there's height for
-// both the clues come back under them at the end; on a phone they're where
-// the clue and the keys were. The board doesn't move for them.
+// The results of a solve, one thing at a time. The letters have lifted off the
+// board; it fills in again square by square, as it was solved and in its
+// solver's color, the wrong letters coming and going in red, while the clock
+// runs up to the time and each player's bar grows. The score counts up, the
+// last square throws some of the letters, and once they've landed any badges
+// are stamped onto their players' rows one by one, each lighting its squares
+// on the board. Played once by itself, and again, wave and all, by Replay; the
+// clock opens the results again, finished, and so does coming back to the
+// room. They stand where the clues were, and where there's height for both the
+// clues come back under them at the end; on a phone they're where the clue and
+// the keys were. The board doesn't move for them.
 let result = null;
 function showDone(s, { again = false } = {}) {
   doneShownFor = s.at;
@@ -2299,12 +2305,9 @@ function buildResult(s) {
     const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
     const scoreMs = 520;
     const t0 = performance.now() + 250;
-    // Given squares are there from the start, and a frame after its time each
-    // of the rest comes.
-    const at = Array(P.w * P.h).fill(-1e4);
-    for (const q of squares) at[q.y * P.w + q.x] = Math.max(0, (q.t / Math.max(1, s.seconds)) * replayMs);
+    const turns = replayTurns(squares.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), letters, { w: P.w, h: P.h, seconds: s.seconds, full: replayMs });
     // The last square pops as the score starts counting: the solve lands.
-    fx.play({ k: 'replay', t0: performance.timeOrigin + t0, at, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + scoreMs });
+    fx.play({ k: 'replay', t0: performance.timeOrigin + t0, turns, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + scoreMs });
     let filled = false;
     const frame = (t) => {
       const e = t - t0;
