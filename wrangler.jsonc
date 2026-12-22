@@ -47,7 +47,7 @@
     // A room deletes itself after this long with nobody connected...
     "ROOM_IDLE_SECONDS": "259200",
     // ...or this long once its puzzle is solved...
-    "SOLVED_ROOM_SECONDS": "86400",
+    "SOLVED_ROOM_SECONDS": "259200",
     // ...or this long after it was made, if nobody ever joined it.
     "UNJOINED_ROOM_SECONDS": "86400",
     // New rooms across the whole site, per UTC day.

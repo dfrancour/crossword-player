@@ -782,7 +782,7 @@ function commitRebus(move) {
 
 // Returns the squares that were empty. Whoever calls it draws.
 function setEntries(list) {
-  const op = edits.add(list);
+  const op = edits.add(list, cur.dir);
   const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
   applyOp(cells, op, myColor);
   unsent.push(op);
@@ -811,7 +811,7 @@ function connect() {
     offline = false;
     drawNotice();
     send({ t: 'cursor', ...cur });
-    for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells });
+    for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir });
     voice.reconnected();
   };
   ws.onmessage = (e) => {
@@ -865,7 +865,7 @@ function flush() {
   const cursor = cursorDue ? { ...cur } : undefined;
   unsent = [];
   cursorDue = false;
-  ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, cursor: i === ops.length - 1 ? cursor : undefined }));
+  ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir, cursor: i === ops.length - 1 ? cursor : undefined }));
   if (cursor && !ops.length) send({ t: 'cursor', ...cursor });
 }
 

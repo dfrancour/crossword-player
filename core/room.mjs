@@ -59,9 +59,11 @@ import { difficultyOf, groupScore } from './score.mjs';
  *
  * One change to the board, in the history the constructor below describes. t
  * is ms into the solve, on its clock, and by a place in ids. set is one
- * square's new letter, '' when emptied; check and reveal are what was asked for.
+ * square's new letter, '' when emptied, and dir which way its player was going,
+ * so which clue it was for (null if their page didn't say); check and reveal
+ * are what was asked for.
  * @typedef {(
- *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string]
+ *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string, dir: Cursor['dir'] | null]
  *   | [kind: 'check' | 'reveal', t: number, by: number, asked: Scope]
  * )} Change
  *
@@ -422,7 +424,7 @@ export class Room {
         // An edit carries the cursor where typing moved it: one message a keystroke.
         if (msg.cursor && typeof msg.cursor === 'object') this.setCursor(conn, msg.cursor);
         if (this.resent(conn, msg.seq)) return;
-        return this.setEntries(conn, msg.cells);
+        return this.setEntries(conn, msg.cells, msg.dir);
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
       case 'ready': return this.setReady(conn);
@@ -518,12 +520,13 @@ export class Room {
   /**
    * @param {Conn} conn
    * @param {[x: number, y: number, v: string][]} entries
+   * @param {Cursor['dir']} [dir]
    */
-  setEntries(conn, entries) {
+  setEntries(conn, entries, dir) {
     if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
     /** @type {Square | null} */
     let last = null;
-    const who = this.placeOf(conn.identity);
+    const who = this.placeOf(conn.identity), way = dir === 'across' || dir === 'down' ? dir : null;
     for (const e of entries) {
       if (!Array.isArray(e)) continue;
       const [x, y, raw] = e;
@@ -533,7 +536,7 @@ export class Room {
       const c = this.cells[y][x];
       if (isLocked(c) || c.v === v) continue;
       Object.assign(c, { v, o: TYPED, by: v ? who : null, chk: null });
-      this.record(['set', this.elapsed(), who, x, y, v]);
+      this.record(['set', this.elapsed(), who, x, y, v, way]);
       if (v && v !== this.puzzle.solution[y][x]) this.tally.wrong++;
       else if (v && c.s == null) Object.assign(c, { s: who, t: this.secondsIn() });
       last = [x, y];
@@ -929,7 +932,8 @@ export class Room {
    */
   badges(seconds, last) {
     const { w, h, words } = this.puzzle;
-    return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck });
+    const changes = this.history?.map(([, t]) => Math.floor(t / 1000));
+    return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck, changes });
   }
 
   // Squares each player solved, most first: each square is theirs who first
@@ -1036,6 +1040,17 @@ export class Room {
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
     return { title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+  }
+
+  // The solve so far, or as it finished, for looking at how the puzzle played:
+  // the puzzle, answers included, and its history. Players are only their
+  // numbers in that: no names, identities or chat. For crossword-player-admin.
+  played() {
+    const { players, ...result } = this.solved ?? {};
+    return {
+      puzzle: this.puzzle, started: this.started, elapsedMs: this.elapsed(),
+      history: this.history, solved: this.solved && result,
+    };
   }
 
   // Everyone who has been in the room, in the order they first came: the name

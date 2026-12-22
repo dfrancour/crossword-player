@@ -60,7 +60,7 @@ test('unstuck: the first square after the longest quiet, if it was long', () => 
   const g = solve(5, 3).give([[0, 0], [1, 0]], 0, 10).give([[2, 0]], 1, 200).give([[3, 0]], 0, 205).give([[4, 0]], 1, 230);
   // Everything else at 0: the longest quiet is 10 -> 200, and the run after
   // it goes to 220.
-  assert.deepEqual(g.badges()[1], { kind: 'unstuck', key: [[2, 0]], on: [[3, 0]] });
+  assert.deepEqual(g.badges()[1], { kind: 'unstuck', key: [[2, 0]], on: [[3, 0]], quiet: 190 });
   g.seconds = 3000;
   assert.equal(g.badges()[1], undefined, 'not long for a 50-minute solve');
   g.seconds = 600;
@@ -69,6 +69,16 @@ test('unstuck: the first square after the longest quiet, if it was long', () => 
   g.give([[2, 0]], 1, 200);
   Object.assign(g.cells[0][2], { s: null, o: REVEALED });
   assert.equal(g.badges()[1], undefined, 'a reveal broke the quiet');
+});
+
+test('unstuck: quiet is nothing done at all, and it ends with a square solved', () => {
+  const g = solve(5, 3).give([[0, 0], [1, 0]], 0, 10).give([[2, 0]], 1, 170);
+  g.changes = [0, 10, 60, 120, 170];
+  assert.equal(g.badges()[1], undefined, 'wrong letters all the while');
+  g.changes = [0, 10, 30, 165, 170];
+  assert.deepEqual(g.badges()[1], { kind: 'unstuck', key: [[2, 0]], on: [], quiet: 135 }, 'a wrong try first, then this');
+  g.changes = [0, 10, 140, 170];
+  assert.equal(g.badges()[1], undefined, 'typing again, but nothing right for half a minute');
 });
 
 test('assist: the last square of a word a partner nearly had, after it sat a good while', () => {
@@ -143,11 +153,11 @@ test('a badge says what it was for', () => {
   g.give([[4, 0]], 1, 400).give([[5, 0], [6, 0]], 1, 405);
   const says = (b) => badgeSays({ key: [], on: [], ...b }, g);
   assert.equal(says({ kind: 'found', key: [[4, 2]] }), 'Fixed the last mistake, in 3-Across');
-  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[5, 0], [6, 0]] }), 'Broke a 7-minute lull at 1-Across');
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[5, 0], [6, 0]], quiet: 400 }), 'Broke a 7-minute lull at 1-Across');
   g.give([[4, 0]], 1, 480);
-  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[4, 1]] }), 'Broke a 70-second lull at 20-Down');
-  g.give([[5, 0], [6, 0]], 1, 0);
-  assert.equal(says({ kind: 'unstuck', key: [[4, 0]] }), 'Broke an 8-minute lull at 1-Across');
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[4, 1]], quiet: 75 }), 'Broke a 70-second lull at 20-Down');
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], quiet: 480 }), 'Broke an 8-minute lull at 1-Across');
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]] }), 'Broke a long lull at 1-Across', 'from before it said how long');
   assert.equal(says({ kind: 'marquee', on: g.words[2].cells }), 'Solved all 15 squares of 3-Across');
   const down = g.words[15 + 4].cells;
   assert.equal(says({ kind: 'assist', key: [[4, 0]], on: down.slice(1) }), 'Finished 20-Down after it sat for 8 minutes');

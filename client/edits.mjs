@@ -11,7 +11,8 @@ import { isLocked } from '../core/grid.mjs';
 
 /**
  * @import { SnapshotCell } from '../core/protocol.mjs'
- * @typedef {{ seq: number, cells: [x: number, y: number, v: string][] }} Op
+ * An edit, and which way its player was going when they made it.
+ * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' }} Op
  * Squares as the page draws them, null for a block.
  * @typedef {(Partial<SnapshotCell> | null)[][]} Cells
  */
@@ -19,14 +20,17 @@ import { isLocked } from '../core/grid.mjs';
 export function createEdits(session = randomId()) {
   let seq = 0;
   /** @type {Op[]} */
-  let pending = []; // [{ seq, cells: [[x, y, v]] }], oldest first
+  let pending = []; // [{ seq, cells: [[x, y, v]], dir }], oldest first
   return {
     session,
     get pending() { return pending; },
     // A new edit, waiting for its ack.
-    /** @param {Op['cells']} cells */
-    add(cells) {
-      const op = { seq: ++seq, cells };
+    /**
+     * @param {Op['cells']} cells
+     * @param {Op['dir']} [dir]
+     */
+    add(cells, dir) {
+      const op = { seq: ++seq, cells, dir };
       pending.push(op);
       return op;
     },

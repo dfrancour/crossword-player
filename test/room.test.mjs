@@ -1267,12 +1267,12 @@ test('the history has every change to the board, with who and when, and makes th
   type(room, a, [[0, 0, 'C']], 1); // in the lobby: nothing
   start(room, a);
   now += 1500;
-  type(room, a, [[0, 0, 'x'], [1, 0, 'A']], 2);
+  room.handle(a, { t: 'set', seq: 2, cells: [[0, 0, 'x'], [1, 0, 'A']], dir: 'across', cursor: { x: 2, y: 0, dir: 'down' } });
   type(room, a, [[0, 0, 'X'], [1, 1, 'Q'], [2, 2, 'Q']], 3); // the same letter, a block, a given square
   now += 500;
   room.handle(b, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
   room.handle(b, { t: 'check', scope: 'square', x: 0, y: 1, dir: 'down' }); // empty
-  type(room, b, [[0, 0, '']], 1);
+  room.handle(b, { t: 'set', seq: 1, cells: [[0, 0, '']], dir: 'sideways' });
   room.handle(a, { t: 'pause' });
   now += 60_000; // off the clock
   type(room, b, [[0, 0, 'C']], 2); // while paused: nothing
@@ -1281,10 +1281,10 @@ test('the history has every change to the board, with who and when, and makes th
   room.handle(a, { t: 'reveal', scope: 'word', x: 0, y: 0, dir: 'down' });
   room.handle(a, { t: 'reveal', scope: 'square', x: 0, y: 0, dir: 'down' }); // already right
   assert.deepEqual(room.history, [
-    ['set', 1500, 0, 0, 0, 'X'],
-    ['set', 1500, 0, 1, 0, 'A'],
+    ['set', 1500, 0, 0, 0, 'X', 'across'],
+    ['set', 1500, 0, 1, 0, 'A', 'across'],
     ['check', 2000, 1, { scope: 'word', x: 0, y: 0, dir: 'across' }],
-    ['set', 2000, 1, 0, 0, ''],
+    ['set', 2000, 1, 0, 0, '', null],
     ['reveal', 3000, 0, { scope: 'word', x: 0, y: 0, dir: 'down' }],
   ]);
   assert.deepEqual(replay(p, room.history), letters(room));
@@ -1353,4 +1353,41 @@ test('a history is the whole solve or null', () => {
   type(room, a, [[0, 0, 'C']], HISTORY_MAX + 1);
   assert.equal(room.history, null, 'too long to keep');
   assert.equal(room.cells[0][0].v, 'C', 'the solve goes on');
+});
+
+test('played says how a solve went, finished or not, without saying who', () => {
+  let now = 10_000;
+  const room = new Room(puzzle(), { now: () => now });
+  const a = conn('p:secret-a'), b = conn('p:secret-b');
+  a.name = 'Ann'; b.name = 'Bo';
+  room.join(a); room.join(b);
+  start(room, a);
+  room.handle(a, { t: 'chat', text: 'hello there' });
+  now += 5000;
+  type(room, b, [[0, 0, 'X']], 1);
+  const half = room.played();
+  assert.deepEqual([half.started, half.elapsedMs, half.solved, half.history], [true, 5000, null, [['set', 5000, 1, 0, 0, 'X', null]]]);
+  assert.deepEqual(half.puzzle.solution, puzzle().solution);
+  type(room, a, ALL, 1);
+  const done = room.played();
+  assert.equal(done.solved.seconds, 5);
+  assert.equal(done.solved.wrong, 1);
+  assert.equal(done.history.length, 9);
+  assert.doesNotMatch(JSON.stringify([half, done]), /secret|Ann|Bo\b|hello|#0267c7/);
+});
+
+test('a group typing wrong letters isn’t quiet', () => {
+  for (const [tries, badge] of [[[], 'unstuck'], [[60, 120, 180], undefined]]) {
+    let now = 10_000;
+    const room = new Room(puzzle(), { now: () => now });
+    const a = conn('a'), b = conn('b');
+    room.join(a); room.join(b);
+    start(room, a);
+    const from = now;
+    type(room, a, ALL.slice(0, 2), 1);
+    tries.forEach((s, i) => { now = from + s * 1000; type(room, a, [[2, 0, i % 2 ? 'X' : 'Y']], 2 + i); });
+    now = from + 200_000;
+    type(room, b, ALL.slice(2), 1);
+    assert.equal(room.solved.players.find((p) => p.name === 'b').badge?.kind, badge);
+  }
 });

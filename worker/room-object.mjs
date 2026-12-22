@@ -4,7 +4,7 @@
 // storage and the sockets' attachments when the next message arrives.
 //
 // A room deletes everything it stored once nobody has been connected for
-// ROOM_IDLE_SECONDS (default 3 days), or SOLVED_ROOM_SECONDS (default 1 day)
+// ROOM_IDLE_SECONDS (default 3 days), or SOLVED_ROOM_SECONDS (default 3 days)
 // once its puzzle is solved. A room nobody ever joined goes
 // UNJOINED_ROOM_SECONDS (default 1 day) after it was made.
 
@@ -29,7 +29,7 @@ const SWEEP_MS = 30_000;
 const MAX_SOCKETS = 16; // MAX_PLAYERS people, one socket each, plus slack
 const SAVE_MS = 2_000;
 const DEFAULT_IDLE_SECONDS = 3 * 24 * 60 * 60;
-const DEFAULT_SOLVED_SECONDS = 24 * 60 * 60;
+const DEFAULT_SOLVED_SECONDS = 3 * 24 * 60 * 60;
 const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 // After an alarm fails. Cloudflare retries a throwing alarm only six times,
 // after which nothing would ever delete the room, so it never throws.
@@ -117,7 +117,7 @@ export class RoomObject extends DurableObject {
   }
 
   // How long the room is kept after its last player leaves, or after it was
-  // made if nobody joined: less once there's little left to come back for.
+  // made if nobody joined.
   /** @param {Stored | null | undefined} state */
   keepMs(state) {
     /** @type {(name: 'UNJOINED_ROOM_SECONDS' | 'SOLVED_ROOM_SECONDS' | 'ROOM_IDLE_SECONDS', fallback: number) => number} */
@@ -185,23 +185,32 @@ export class RoomObject extends DurableObject {
   }
 
   // ---------- RPC from crossword-player-admin ----------
-  // Its rooms explorer calls these through a Durable Object binding. This
-  // Worker never does, so nothing on the site can reach them.
+  // It calls these through a Durable Object binding. This Worker never does, so
+  // nothing on the site can reach them.
 
   // Read-only, like summary(): that plus everyone who has been in the room,
-  // when it was last active, and when it will delete itself (null while
-  // anyone is connected).
+  // and its times.
   async inspect() {
     if (!this.room) return null;
+    const times = await this.times();
+    return { ...this.room.summary(), people: this.room.people(), ...times };
+  }
+
+  // Read-only too: how the solve went, whether or not it's finished, with the
+  // answers and without saying who (Room.played), and the room's times.
+  async played() {
+    if (!this.room) return null;
+    const times = await this.times();
+    return { ...this.room.played(), ...times };
+  }
+
+  // When the room was last active, and when it will delete itself: null while
+  // anyone is connected.
+  async times() {
     /** @type {Stored | undefined} */
     const state = await this.ctx.storage.get('state');
     const lastActive = state?.lastActive ?? null;
-    return {
-      ...this.room.summary(),
-      people: this.room.people(),
-      lastActive,
-      expiresAt: this.liveSockets().length ? null : (lastActive ?? 0) + this.keepMs(state),
-    };
+    return { lastActive, expiresAt: this.liveSockets().length ? null : (lastActive ?? 0) + this.keepMs(state) };
   }
 
   // Deletes the room now, as expiring does. Its players' pages say it was

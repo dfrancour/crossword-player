@@ -50,7 +50,7 @@
  *
  * @typedef {(
  *   | { t: 'cursor', x: number, y: number, dir: Dir }
- *   | { t: 'set', cells: [x: number, y: number, v: string][], cursor?: Cursor }
+ *   | { t: 'set', cells: [x: number, y: number, v: string][], dir?: Dir, cursor?: Cursor }
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
  *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'turn' | 'delete' }
  *   | { t: 'chat', text: string }
@@ -59,7 +59,9 @@
  *   | { t: 'poke' } & Poked
  *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
  * )} ClientIntent
- * set: squares to fill, v '' to empty, and where typing left the cursor.
+ * set: squares to fill, v '' to empty, which way the player was going, and
+ * where typing left the cursor. dir isn't always the cursor's: typing can go on
+ * to a word the other way, and an edit sent again comes long after its cursor.
  * ready: in the lobby, for the others to see.
  * start: at once for someone alone, else after a countdown, once everyone's ready.
  * wait: stops the countdown.

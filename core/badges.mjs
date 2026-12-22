@@ -5,7 +5,8 @@
 //   found    the grid was full but wrong, and they typed the fix: the
 //            square that finished it, one of those that were wrong
 //   unstuck  they solved the first square after the solve's longest quiet,
-//            if it was a long one
+//            if it was a long one and they did it as it ended. Quiet is
+//            nothing typed, right or wrong, nor checked or revealed
 //   marquee  they solved every square of the puzzle's longest answer, if
 //            it's a long one
 //   corner   they solved nearly all of a corner of the grid
@@ -23,7 +24,7 @@ import { PRE_REVEALED, TYPED } from './grid.mjs';
  * @import { Square, Word } from './format.mjs'
  * @import { Cell } from './room.mjs'
  * @typedef {'found' | 'unstuck' | 'marquee' | 'corner' | 'assist'} BadgeKind
- * @typedef {{ kind: BadgeKind, key: Square[], on: Square[], where?: string, zone?: number[] }} Badge
+ * @typedef {{ kind: BadgeKind, key: Square[], on: Square[], where?: string, zone?: number[], quiet?: number }} Badge
  * A badge with its player, p, a place in ids.
  * @typedef {Badge & { p: number }} Earned
  * A square that isn't given: who solved it (s) and when (t).
@@ -33,7 +34,7 @@ import { PRE_REVEALED, TYPED } from './grid.mjs';
 export const KINDS = ['found', 'unstuck', 'marquee', 'corner', 'assist'];
 export const QUIET_MIN = 90; // seconds, and at least
 export const QUIET_SHARE = 0.08; // of the solve
-export const RUN_AFTER = 20; // seconds of solving after the quiet, to light
+export const RUN_AFTER = 20; // seconds after the quiet, to solve a square in, and of solving after that to light
 export const ASSIST_WAIT = 180; // seconds
 export const ASSIST_MIN = 4; // the partner's squares, at least
 export const MARQUEE_MIN = 8; // letters
@@ -43,12 +44,14 @@ export const CORNER_SHARE = 0.85;
 // cells: the room's squares, each with who solved it (s, a place in ids),
 // when (t), who typed the letter standing (by) and where that came from (o).
 // stuck: the squares that were wrong when the grid last went full but wrong.
+// changes: when anything was done to the board, in seconds, in order; without
+// it, when squares were solved stands in.
 // Returns a Map of place in ids -> badge.
 /**
- * @param {{ w: number, h: number, words: Word[], cells: Cell[][], seconds: number, last: Square | null, stuck?: Square[] }} solve
+ * @param {{ w: number, h: number, words: Word[], cells: Cell[][], seconds: number, last: Square | null, stuck?: Square[], changes?: number[] }} solve
  * @returns {Map<number, Badge>}
  */
-export function badges({ w, h, words, cells, seconds, last, stuck = [] }) {
+export function badges({ w, h, words, cells, seconds, last, stuck = [], changes }) {
   const squares = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = cells[y][x];
@@ -58,7 +61,7 @@ export function badges({ w, h, words, cells, seconds, last, stuck = [] }) {
   if (new Set(squares.map((q) => q.s).filter((s) => s != null)).size < 2) return out;
   const found = [
     foundIt(cells, last, stuck),
-    unstuck(squares, seconds),
+    unstuck(squares, seconds, changes),
     marquees(words, cells),
     corners(w, h, squares),
     assists(words, cells),
@@ -106,19 +109,22 @@ function foundIt(cells, last, stuck) {
 /**
  * @param {Credit[]} squares
  * @param {number} seconds
+ * @param {number[]} [changes]
  * @returns {Earned[]}
  */
-function unstuck(squares, seconds) {
+function unstuck(squares, seconds, changes) {
   const times = /** @type {(Credit & { t: number })[]} */ (squares.filter((q) => q.t != null)).sort((a, b) => a.t - b.t);
-  let gap = 0, after = -1;
-  for (let i = 1; i < times.length; i++) {
-    if (times[i].t - times[i - 1].t > gap) { gap = times[i].t - times[i - 1].t; after = i; }
+  const done = changes ?? times.map((q) => q.t);
+  let quiet = 0, end = 0;
+  for (let i = 1; i < done.length; i++) {
+    if (done[i] - done[i - 1] > quiet) { quiet = done[i] - done[i - 1]; end = done[i]; }
   }
-  if (after < 0 || gap < Math.max(QUIET_MIN, QUIET_SHARE * seconds)) return [];
-  const first = times[after];
-  if (first.s == null) return []; // a reveal broke it
+  if (quiet < Math.max(QUIET_MIN, QUIET_SHARE * seconds)) return [];
+  const first = times.find((q) => q.t >= end);
+  // Typing again and getting nowhere isn't unstuck, and nor is a reveal.
+  if (!first || first.t > end + RUN_AFTER || first.s == null) return [];
   const run = times.filter((q) => q !== first && q.t <= first.t + RUN_AFTER && q.t >= first.t);
-  return [{ p: first.s, kind: 'unstuck', key: [at(first)], on: run.map(at) }];
+  return [{ p: first.s, kind: 'unstuck', key: [at(first)], on: run.map(at), quiet }];
 }
 
 /**
@@ -198,7 +204,7 @@ function corners(w, h, squares) {
  * @param {{ words: Word[], cells: ({ o?: string, t?: number | null } | null)[][] }} solve
  * @returns {string}
  */
-export function badgeSays({ kind, key, on, zone }, { words, cells }) {
+export function badgeSays({ kind, key, on, zone, quiet }, { words, cells }) {
   /** @type {(q: Square) => number} */
   const when = ([x, y]) => cells[y][x]?.t ?? 0;
   /** @type {(q: Square) => boolean} */
@@ -213,12 +219,8 @@ export function badgeSays({ kind, key, on, zone }, { words, cells }) {
   const name = word && `${word.num}-${word.dir === 'across' ? 'Across' : 'Down'}`;
   if (kind === 'found') return `Fixed the last mistake${name ? `, in ${name}` : ''}`;
   if (kind === 'unstuck') {
-    const back = when(key[0]);
-    let before = 0;
-    for (const [y, row] of cells.entries()) {
-      for (const x of row.keys()) if (row[x] && !given([x, y]) && when([x, y]) < back) before = Math.max(before, when([x, y]));
-    }
-    const lull = span(back - before);
+    // A room solved before badges said how long doesn't have it.
+    const lull = quiet ? span(quiet) : 'long';
     return `Broke ${/^(8|11-|18-)/.test(lull) ? 'an' : 'a'} ${lull} lull${name ? ` at ${name}` : ''}`;
   }
   if (kind === 'marquee') return `Solved all ${on.length} squares of ${name}`;
