@@ -90,7 +90,7 @@
   /* Type: these sizes, and two that stand alone: the clue (--clue-size) and
      the score beside a solved board. */
   --t-xs: 0.7rem; --t-sm: 0.8rem; --t-md: 0.92rem; --t-base: 1rem; --t-lg: 1.15rem; --t-xl: 1.35rem; --t-2xl: 1.75rem; --t-3xl: 2.9rem;
-  --w: 15; --h: 15; /* the puzzle's shape, set by client/game.js */
+  --w: 15; --h: 15; /* the puzzle's shape, set by client/board.mjs */
   --font-ui: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-grid: var(--font-ui);
   --font-clue: var(--font-ui);
@@ -544,7 +544,7 @@ button.shelf-more:disabled { cursor: default; }
   transition: background-color 150ms;
 }
 .timer:hover { background: var(--hover); }
-/* A clock's digits keep their places as it runs (showTime in game.js). */
+/* A clock's digits keep their places as it runs (showTime in page.mjs). */
 :is(.timer, .done-num) i { display: inline-block; width: 0.63em; font-style: normal; text-align: center; }
 .timer .icon { width: 12px; height: 12px; color: var(--muted); stroke-width: 2.5; }
 .timer .play { fill: currentColor; }
@@ -746,7 +746,7 @@ body:has(> .scrim:not([hidden])) .notice {
   min-height: 0; min-width: 0;
 }
 /* The grid as large as fits, but never with squares under --sq-min: then
-   it scrolls, and follows the player's word (game.js, follow). Auto margins
+   it scrolls, and follows the player's word (view.mjs, follow). Auto margins
    center it while it fits and give way to scrolling when it doesn't. */
 /* (--pad, --pad-x: its padding, for the board.) */
 .board-scroll {
@@ -808,7 +808,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .cell.linked { background: var(--linked); }
 .cell.word { background: var(--word); }
 /* The selected square: a rounded yellow tile set into the word. It's one
-   element that slides from square to square (client/game.js), over the
+   element that slides from square to square (client/board.mjs), over the
    squares' backgrounds and under their letters. */
 .cell.sel {
   background: var(--word); color: var(--sel-ink);
@@ -840,7 +840,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc); }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. Players on the
-   same word each draw their length of the one line (client/game.js). Their
+   same word each draw their length of the one line (client/partners.mjs). Their
    badge marks their square. */
 .pword {
   --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
@@ -1185,10 +1185,10 @@ body:has(> .scrim:not([hidden])) .notice {
    into the row, and the row back into its number. A new current clue grows
    out of its number too, and the last one shrinks back into its own as it
    fades. The crossing clue alone changing, as it does with every letter
-   typed, isn't animated (.hop, from client/game.js): it would be motion all
+   typed, isn't animated (.hop, from client/clues.mjs): it would be motion all
    through typing, and a frame of work for each. The chip is a square round
    one digit and hugs longer numbers, whose width (--nw, in the number's ems)
-   client/game.js measures. */
+   client/clues.mjs measures. */
 .clues li::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--word);
@@ -1373,7 +1373,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .voice-btn.live .icon { color: var(--accent); }
 .voice-btn.off .icon { color: var(--muted); }
 
-/* Chat under the clues, under a line (client/game.js, placeChat): who's
+/* Chat under the clues, under a line (client/chat.mjs, place): who's
    here and Close on one line, so the messages get the height. */
 .sheet.docked {
   position: static; grid-column: 2; grid-row: 2; width: auto; height: clamp(190px, 36cqh, 300px);
@@ -1897,7 +1897,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
 }
 /* Beside the board with height to spare, the clue lists are under the
-   results, the two one panel (client/game.js, placeResults): the score, the
+   results, the two one panel (client/results.mjs, place): the score, the
    time and Replay down the left, the players beside them. */
 [data-below] .main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 [data-below] .results { grid-row: 1; padding: 8px 4px 20px; gap: 18px 36px; }

@@ -1,5 +1,5 @@
 // Clues named in a chat message: "14A", "14 across", "8-Down". The chat draws
-// each as a button that goes there (game.js).
+// each as a button that goes there (chat.mjs).
 
 /**
  * @import { Dir } from '../core/format.mjs'
