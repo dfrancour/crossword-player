@@ -1,21 +1,24 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, fullSize, initials, noteRecords, owners, paint, playerId, recentScores, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
-import { KINDS, badgeSays } from '../core/badges.mjs';
-import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
+import { isLocked as lockedSquare } from '../core/grid.mjs';
+import { createConnection } from './connection.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { fitBoard } from './fit.mjs';
 import { createFx } from './fx.mjs';
 import { clearGlows, glow } from './glow.mjs';
+import { createKeeper } from './keeper.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
 import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
+import { createNotices } from './notices.mjs';
+import { setHidden, setText, showTime } from './page.mjs';
 import { createPause } from './pause.mjs';
 import { parseRefs } from './refs.mjs';
-import { replayTurns } from './replay.mjs';
+import { createResults } from './results.mjs';
 import * as call from './call.mjs';
 import { voice } from './call.mjs';
 import { begin, finder, go } from './visit.mjs';
@@ -50,21 +53,38 @@ export function show(signal) {
   let letters = null;           // every letter of the solve, for its replay, once the room sends them
   let cells = null;             // snapshot + this player's edits still waiting for their ack
   const edits = createEdits();  // those edits (edits.mjs)
-  let unsent = [];              // edits made since the last flush()
-  let cursorDue = false;        // the cursor moved since it was last sent
-  let flushDue = false;
   let myName = store.get('name', '');
   let myColor = null;
   let cur = { x: 0, y: 0, dir: 'across' };
   let rebus = null;             // buffer while entering a multi-letter square
-  let ws = null;
-  let retryMs = 1000;
   let clock = { ms: 0, at: performance.now(), running: false };
   let unread = 0;
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
-  let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
-  let saved = null;             // what was last written to this browser's list of rooms
   let failed = false;           // an error dialog is up, with no room behind it
+
+  let results = null;           // the end of the solve (results.mjs)
+  let keeper = null;            // what this browser keeps of the room (keeper.mjs)
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Room beside the board for the clues, or the results.
+  const beside = matchMedia('(min-width: 900px) and (min-height: 501px)');
+
+  // The room as the page's other parts read it (page.mjs): only this file
+  // changes it.
+  /** @type {import('./page.mjs').Now} */
+  const now = {
+    get snap() { return snap; },
+    get cells() { return cells; },
+    get letters() { return letters; },
+    get cur() { return cur; },
+    get rebus() { return rebus; },
+    get name() { return myName; },
+    get color() { return myColor; },
+    get clock() { return clock; },
+    get lit() { return litBoard(); },
+    get word() { return curWord(); },
+    wordOf: (x, y, dir) => wordOf(x, y, dir),
+  };
 
   const settings = {
     // What Check and Reveal act on. Not remembered: every page starts on Word,
@@ -73,6 +93,13 @@ export function show(signal) {
     theme: store.get('theme', 'system'),
   };
 
+  const notices = createNotices($, { onChat: () => { if (!plate.asking) openSheet('chat-sheet'); }, onGo: go });
+  const { notify } = notices;
+  const connection = createConnection({
+    roomId, edits, signal, name: () => myName, cursor: () => cur,
+    onMessage, onClosed, onDown: notices.offline,
+  });
+  const { send } = connection;
   const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
   const plate = createNameplate();
   const fx = createFx($('board'), signal); // what draws the board's big moments
@@ -111,6 +138,10 @@ export function show(signal) {
     buildBoard();
     buildClues();
     buildKeyboard();
+    results = createResults({
+      $, body, roomId, puzzle: P, squares: cellEls, now, fx, beside, calm,
+      bring: scrollList, onShown: (at) => keeper.show(at), focus: focusEntry,
+    });
     wireUi();
     const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
     cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
@@ -126,8 +157,7 @@ export function show(signal) {
       el.hidden = !P.notes;
       el.querySelector('p').textContent = P.notes ?? '';
     }
-    saved = saveRoom(roomId, { title: P.title, author: P.author, w: P.w, h: P.h, daily: P.daily ?? null, gone: false, seenAt: Date.now() });
-    doneShownFor = saved.doneShown ?? null;
+    keeper = createKeeper(roomId, P, signal);
 
     if (!myName) {
       $('lobby').classList.add('joined');
@@ -135,16 +165,10 @@ export function show(signal) {
       myName = await plate.ask();
       store.set('name', myName);
     }
-    connect();
+    connection.open();
     render();
-    every(250, tickClock);
-    // Keep-alive: the Cloudflare host closes connections that are silent for a minute.
-    every(20_000, () => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); });
-  }
-
-  function every(ms, f) {
-    const timer = setInterval(f, ms);
-    signal.addEventListener('abort', () => clearInterval(timer));
+    const ticking = setInterval(tickClock, 250);
+    signal.addEventListener('abort', () => clearInterval(ticking));
   }
 
   function index() {
@@ -367,7 +391,7 @@ export function show(signal) {
     $('next-clue').addEventListener('click', () => { nextWord(1); focusEntry(); });
     // Once solved, the clock holds the final time and opens the results again.
     $('timer').addEventListener('click', () => {
-      if (snap?.solved) showDone(snap.solved, { again: true });
+      if (snap?.solved) results.show(snap.solved, { again: true });
       else sendAction({ t: snap?.paused ? 'resume' : 'pause' });
     });
 
@@ -403,7 +427,6 @@ export function show(signal) {
         menuAction(b.dataset.act, b.dataset.scope);
       });
     }
-
 
     // Phones have no room for Help in the bar: it's in the More menu there.
     const narrow = matchMedia('(max-width: 559px)');
@@ -444,25 +467,13 @@ export function show(signal) {
       else openSheet('chat-sheet');
     });
     sideChat.addEventListener('change', placeChat, { signal });
-    // A message that's up opens the chat, or goes to the room it names; any
-    // other notice goes. Typing goes on where it was.
-    $('notice').addEventListener('mousedown', (e) => e.preventDefault());
-    $('notice').addEventListener('click', () => {
-      if (!notice) return;
-      const { chat, to, since } = notice;
-      // One that has just come up under the finger isn't what they meant to press.
-      if (to && performance.now() - since < 400) return;
-      if (chat && !plate.asking) openSheet('chat-sheet');
-      hideNotice();
-      if (to) go(`/r/${to.id}`);
-    });
     // A clue named in a message goes there.
     $('chat-log').addEventListener('click', (e) => {
       const b = e.target.closest('[data-word]');
       if (!b || !snap?.started || snap.paused) return;
       closeSheets();
       // Under the board the results stand over the clue, and they've come for it.
-      if (!beside.matches && !$('results').hidden) closeDone();
+      if (!beside.matches && results.open) results.close();
       selectWord(Number(b.dataset.word));
       focusEntry();
     });
@@ -497,14 +508,11 @@ export function show(signal) {
     });
 
     // A badge stays lit until something else is pressed.
-    document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) result?.unlight(); }, { capture: true, signal });
-    $('done-close').addEventListener('click', closeDone);
-    $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(true); });
+    document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) results.unlight(); }, { capture: true, signal });
     // The clue was fitted, and partners' badges placed by theirs, in the
     // device's font if the page's own came late.
     document.fonts?.ready.then(() => { fitClue(); renderHere(true); });
     // Clues that wrap anew, or a list that comes into view, move the badges.
-    new ResizeObserver(placeResults).observe(body.querySelector('.main'));
     const lists = new ResizeObserver(() => renderHere(true));
     for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
 
@@ -539,9 +547,7 @@ export function show(signal) {
     }
   }
 
-  // Room beside the board for the clues, or the results.
-  const beside = matchMedia('(min-width: 900px) and (min-height: 501px)');
-  // There, chat opens under the clues, part of the page: nothing dims and the
+  // Beside the board, chat opens under the clues, part of the page: nothing dims and the
   // grid still takes the keys. Elsewhere, and in the lobby, it's a sheet over
   // the page, as the phone's clues are; on a tablet too, where the keys have
   // that room.
@@ -553,7 +559,7 @@ export function show(signal) {
     $(id).hidden = false;
     if (id === 'chat-sheet') {
       // The messages are right there now.
-      if (notice?.chat) hideNotice();
+      if (notices.up?.chat) notices.hide();
       unread = 0;
       updateUnread();
       placeChat();
@@ -581,7 +587,7 @@ export function show(signal) {
     }
     const open = dock && !sheet.hidden;
     body.toggleAttribute('data-chat', open);
-    placeResults();
+    results.place();
     // Opening under the lists, it takes their lower part.
     const li = open && clueEls.get(curWord()?.i)?.[0];
     if (li) scrollList(li);
@@ -639,8 +645,8 @@ export function show(signal) {
     if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
     if (modalOpen()) return stop(), closeSheets(), focusEntry();
     if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusEntry();
-    if (result?.unlight()) return stop();
-    if (!$('results').hidden) return stop(), closeDone();
+    if (results.unlight()) return stop();
+    if (results.open) return stop(), results.close();
   }
 
   // ---------- keyboard ----------
@@ -666,7 +672,7 @@ export function show(signal) {
     else handled = false;
     if (!handled) return;
     e.preventDefault();
-    result?.unlight();
+    results.unlight();
   }
 
   // Text that arrives without a keydown the player can use: phone keyboards,
@@ -718,9 +724,8 @@ export function show(signal) {
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
     cur = next;
     jumpedFrom = null;
-    cursorDue = true;
     if (!tapped) { followDue = true; browsing = false; }
-    queueFlush();
+    connection.moved();
     render();
   }
 
@@ -801,8 +806,7 @@ export function show(signal) {
     const op = edits.add(list, cur.dir);
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
     applyOp(cells, op, myColor);
-    unsent.push(op);
-    queueFlush();
+    connection.typed(op);
     return filled;
   }
 
@@ -816,85 +820,28 @@ export function show(signal) {
 
   // ---------- networking ----------
 
-  function connect() {
-    if (signal.aborted) return;
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const qs = new URLSearchParams({ room: roomId, player: playerId(), name: myName, session: edits.session });
-    ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
-    ws.onopen = () => {
-      retryMs = 1000;
-      unsent = []; // every edit still waiting is sent below
-      cursorDue = false;
-      offline = false;
-      drawNotice();
-      send({ t: 'cursor', ...cur });
-      for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir });
+  // The room won't have this page back, for now or for good.
+  function onClosed(code) {
+    if (code === 4004) return showLost(GONE);
+    if (code === 4010) {
+      // Deleted, by a player (who said so just before) or by the site, and its
+      // voice with it for whoever was here.
+      call.drop({ left: true });
+      closeSheets();
+      return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
+    }
+    // This player opened the room in another tab, which took over. Don't
+    // reconnect on our own, or the two tabs would take turns kicking each other.
+    // Voice goes with it: the other tab has them now.
+    call.drop();
+    closeSheets();
+    $('replaced-modal').hidden = false;
+    dim();
+    $('use-here').onclick = () => {
+      $('replaced-modal').hidden = true;
+      dim();
+      connection.open();
     };
-    ws.onmessage = (e) => {
-      let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      onMessage(msg);
-    };
-    ws.onclose = (e) => {
-      if (signal.aborted || e.code === 4003) return;
-      if (e.code === 4004) return showLost(GONE);
-      if (e.code === 4010) {
-        // Deleted, by a player (who said so just before) or by the site, and its
-        // voice with it for whoever was here.
-        call.drop({ left: true });
-        closeSheets();
-        return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
-      }
-      if (e.code === 4009) {
-        // This player opened the room in another tab, which took over. Don't
-        // reconnect on our own, or the two tabs would take turns kicking each other.
-        // Voice goes with it: the other tab has them now.
-        call.drop();
-        closeSheets();
-        $('replaced-modal').hidden = false;
-        dim();
-        $('use-here').onclick = () => {
-          $('replaced-modal').hidden = true;
-          dim();
-          connect();
-        };
-        return;
-      }
-      offline = true;
-      drawNotice();
-      setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, 10_000);
-    };
-  }
-
-  // A keystroke usually makes an edit and moves the cursor. Both go out at the
-  // end of the event as one message, which keeps fast typing (or a held key)
-  // well under the server's per-connection message limit.
-  function queueFlush() {
-    if (flushDue) return;
-    flushDue = true;
-    queueMicrotask(flush);
-  }
-
-  function flush() {
-    flushDue = false;
-    const ops = unsent;
-    const cursor = cursorDue ? { ...cur } : undefined;
-    unsent = [];
-    cursorDue = false;
-    ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir, cursor: i === ops.length - 1 ? cursor : undefined }));
-    if (cursor && !ops.length) send({ t: 'cursor', ...cursor });
-  }
-
-  // Returns whether the message went out. Edits don't need to know: they wait
-  // in `edits` and are sent again on reconnect. Anything queued goes first,
-  // so messages keep their order.
-  /** @param {ClientMessage} msg */
-  function send(msg) {
-    if (flushDue) flush();
-    if (ws?.readyState !== WebSocket.OPEN) return false;
-    ws.send(JSON.stringify(msg));
-    return true;
   }
 
   // For things the player asked for: if it can't go out now, say so rather than
@@ -911,9 +858,9 @@ export function show(signal) {
   // little over what the room takes, so what shows here shows there too.
   let pokedAt = -Infinity;
   function poke(at) {
-    const now = performance.now();
-    if (now - pokedAt < 250) return;
-    pokedAt = now;
+    const t = performance.now();
+    if (t - pokedAt < 250) return;
+    pokedAt = t;
     send({ t: 'poke', ...at });
     ripple(at, myColor);
   }
@@ -940,7 +887,7 @@ export function show(signal) {
         const wasPaused = !!snap?.paused, opening = !snap?.started;
         const pauser = snap?.paused ? snap.pausedBy : msg.pausedBy;
         notePlayers(snap, msg);
-        if (msg.paused && !wasPaused && notice?.playing) hideNotice();
+        if (msg.paused && !wasPaused && notices.up?.playing) notices.hide();
         snap = msg;
         edits.ack(msg.ack);
         cells = edits.over(msg.cells, myColor);
@@ -952,21 +899,26 @@ export function show(signal) {
         if (starting && !document.hidden) {
           endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), fx, dealt);
           body.toggleAttribute('data-dealing', !!endDeal);
-          requestAnimationFrame(() => requestAnimationFrame(() => { render(); call.heard(snap); remember(snap); }));
+          requestAnimationFrame(() => requestAnimationFrame(() => { render(); call.heard(snap); keeper.remember(snap); }));
           break;
         }
         // The board's moment goes to whoever draws it first, so it's under way
         // while the page catches up with it.
-        const turning = !!msg.paused !== wasPaused, solving = msg.solved && doneShownFor !== msg.solved.at && !wasSolved && !calm.matches;
+        const turning = !!msg.paused !== wasPaused, solving = msg.solved && keeper.shown !== msg.solved.at && !wasSolved && !calm.matches;
         if (turning && !opening) turnBoard(msg.paused, pauser, false);
-        if (solving) solveWave(msg.solved);
+        if (solving) {
+          keeper.starting(msg.solved.at);
+          endDeal?.();
+          clearGlows();
+          results.wave(msg.solved);
+        }
         // In the middle of play it's drawn with the frame, however many come in
         // before it; anything that changes what's on screen is drawn at once.
         if (prevCells && !msg.solved && msg.paused === wasPaused) {
           arrivals ??= prevCells;
           queueRender();
           call.heard(msg);
-          remember(msg);
+          keeper.remember(msg);
           break;
         }
         render();
@@ -977,13 +929,13 @@ export function show(signal) {
         }
         // A solve seen before opens on its results, all told. Only as the page
         // opens: once they're closed, a reconnection leaves them so.
-        if (first && msg.solved && doneShownFor === msg.solved.at) showDone(msg.solved, { again: true });
+        if (first && msg.solved && keeper.shown === msg.solved.at) results.show(msg.solved, { again: true });
         boardDrawn();
         if (turning && opening) turnBoard(msg.paused, pauser, true);
         call.heard(msg); // redraws the voice parts
         if (!msg.solved) inkArrivals(prevCells);
-        if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
-        remember(msg);
+        if (msg.solved && keeper.shown !== msg.solved.at) results.show(msg.solved);
+        keeper.remember(msg);
         break;
       }
       case 'history':
@@ -1050,7 +1002,6 @@ export function show(signal) {
 
   // ---------- motion ----------
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const arrivedAt = new Map();   // player -> when this browser first saw them, for their entrance
 
   // Restarts a one-shot animation class on an element, and takes it off after.
@@ -1178,32 +1129,6 @@ export function show(signal) {
       });
     }
     return { cur: { x: cur.x, y: cur.y }, cells: out };
-  }
-
-  // The last letter in: the letters lift off in a wave from it, and once the
-  // last have gone the results come, and put them back (buildResult).
-  function solveWave(s) {
-    doneShownFor = s.at;
-    endDeal?.();
-    clearGlows();
-    // Under the board the clue and the keys go now, not for the clue lists first.
-    if (!beside.matches) body.toggleAttribute('data-results', true);
-    setTimeout(() => showDone(s), liftLetters(s));
-  }
-
-  // A wave from the last square solved: each square flares in the color of
-  // whoever solved it as its letter lifts off. Given letters stay. again: off a
-  // board already in its solvers' colors. Returns how long it takes; the squares
-  // are empty then, until the board drops the wave.
-  function liftLetters(s, again = false) {
-    const [lx, ly] = s.last ?? [(P.w - 1) / 2, (P.h - 1) / 2];
-    const d = P.blocks.flatMap((row, y) => row.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
-    // The wave takes the same time on any grid: farther squares, closer together.
-    const step = Math.min(62, 900 / Math.max(1, far));
-    $('board').classList.remove('turning-up');
-    $('board').classList.add('wave', 'covered');
-    fx.play({ k: 'wave', d, step, again, ms: far * step + 640 });
-    return far * step + 640;
   }
 
   // Players who weren't in the last snapshot get an entrance.
@@ -1373,7 +1298,7 @@ export function show(signal) {
       chatRows.forEach(drawSay);
     }
     // The solve says it all: a notice still up goes.
-    if (snap?.solved && !body.hasAttribute('data-solved')) hideNotice();
+    if (snap?.solved && !body.hasAttribute('data-solved')) notices.hide();
     body.toggleAttribute('data-solved', !!snap?.solved);
     // Once solved, the player's own word and clue take their color.
     paint(body, snap?.solved ? myColor : null, 'me');
@@ -1438,9 +1363,6 @@ export function show(signal) {
 
   // A square's classes, by their bit in its look.
   const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
-  // Writing even the same text or attribute again costs a layout.
-  const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-  const setHidden = (el, yes) => { if (el.hidden !== yes) el.hidden = yes; };
 
   // The tab says where the room is at, so it can be watched from another tab:
   // a head count while friends gather, then whether the solve is paused or done.
@@ -1918,38 +1840,6 @@ export function show(signal) {
     if ($('clock').textContent !== text) showTime($('clock'), text);
   }
 
-  // Each digit in a box of its own, all one width: a running clock holds still.
-  function showTime(el, text) {
-    el.replaceChildren(...[...text].map((ch) => /\d/.test(ch) ? Object.assign(document.createElement('i'), { textContent: ch }) : ch));
-  }
-
-  // The home page lists this browser's rooms with their progress. Each write
-  // rewrites the whole list (and redraws an open home page), so: right away
-  // when the solve or the company changes, at most every 10 seconds while the
-  // grid changes, every half minute otherwise, and when the page is hidden.
-  let lastSnap = null;
-  function remember(s, now = false) {
-    lastSnap = s;
-    const grid = progressGrid(s.cells);
-    const others = s.players.filter((p) => !p.you).map((p) => p.name);
-    const company = [...new Set([...(saved.with ?? []), ...others])].slice(-6);
-    const solvedAt = s.solved?.at ?? null;
-    const news = !saved.grid || solvedAt !== (saved.solved?.at ?? null) || company.join('\n') !== (saved.with ?? []).join('\n');
-    const due = Date.now() - saved.seenAt >= (grid === saved.grid ? 30_000 : 10_000);
-    if (!now && !news && !due) return;
-    saved = saveRoom(roomId, {
-      grid, elapsedMs: s.clock.elapsedMs, paused: s.paused, solved: s.solved, with: company, seenAt: Date.now(),
-      ...(s.solved?.players?.some((p) => p.you) && { played: true }),
-      ...(s.solved && { own: owners(s.cells) }),
-    });
-  }
-  // The list this page gives way to shows the board as it was left.
-  addEventListener('pageswap', () => { if (lastSnap) remember(lastSnap, true); }, { signal });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && lastSnap) remember(lastSnap, true);
-  }, { signal });
-  signal.addEventListener('abort', () => ws?.close());
-
   // ---------- chat ----------
 
   let chatRows = [];            // { m, say } for each message shown: the element its text is in
@@ -2017,46 +1907,6 @@ export function show(signal) {
 
   // ---------- dialogs ----------
 
-  // What just happened, over the top bar for a few seconds, with a dot in the
-  // color of the player it's about. It's one at a time: a new one takes the
-  // last one's place. While the connection is down, that stands there instead
-  // whenever there's nothing newer to say.
-  let notice = null;            // { text, color, chat } while one is up
-  let noticeTimer = 0;
-  let offline = false;
-  // playing: only true while the puzzle's on, so pausing takes it down.
-  function notify(text, { color = null, chat = false, playing = false, to = null, ms = 3500 } = {}) {
-    notice = { text, color, chat, playing, to, since: performance.now() };
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(hideNotice, ms);
-    $('announce').textContent = text;
-    drawNotice();
-  }
-
-  function hideNotice() {
-    clearTimeout(noticeTimer);
-    notice = null;
-    drawNotice();
-  }
-
-  function drawNotice() {
-    const el = $('notice'), n = notice ?? (offline ? { text: 'Reconnecting…' } : null);
-    // On its way out it keeps its words (style.css).
-    el.hidden = !n;
-    if (!n) {
-      $('announce').textContent = '';
-      return;
-    }
-    el.classList.toggle('stay', !notice);
-    el.toggleAttribute('data-chat', !!n.chat);
-    el.toggleAttribute('data-who', !!n.color);
-    if (n.color) paint(el, n.color);
-    el.firstElementChild.textContent = n.text;
-    // A press goes there, as from the chat (style.css).
-    if (n.to) el.firstElementChild.replaceChildren(n.text.slice(0, -n.to.title.length), Object.assign(document.createElement('u'), { textContent: n.to.title }));
-    if (!notice) $('announce').textContent = n.text;
-  }
-
   // Where the player's name is on the page, for its letters to come from and go
   // to (nameplate.mjs): its squares in the lobby; after that the badge that was
   // pressed, or else the one in the top bar.
@@ -2117,421 +1967,6 @@ export function show(signal) {
       $('confirm-yes').onclick = () => done(true);
       $('confirm-no').onclick = () => done(false);
     });
-  }
-
-  // The results of a solve, one thing at a time. The letters have lifted off the
-  // board; it fills in again square by square, as it was solved and in its
-  // solver's color, the wrong letters coming and going in red, while the clock
-  // runs up to the time and each player's bar grows. The score counts up, the
-  // last square throws some of the letters, and once they've landed any badges
-  // are stamped onto their players' rows one by one, each lighting its squares
-  // on the board. Played once by itself, and again, wave and all, by Replay; the
-  // clock opens the results again, finished, and so does coming back to the
-  // room. They stand where the clues were, and where there's height for both the
-  // clues come back under them at the end; on a phone they're where the clue and
-  // the keys were. The board doesn't move for them.
-  let result = null;
-  function showDone(s, { again = false } = {}) {
-    doneShownFor = s.at;
-    saved = saveRoom(roomId, { doneShown: s.at });
-    const title = s.revealedSquares ? 'Finished' : 'Solved';
-    $('done-title').textContent = title;
-    // The constructor's note: the room sends it only once the puzzle is solved.
-    $('done-note').hidden = !snap?.explanation;
-    $('done-note-text').textContent = snap?.explanation ?? '';
-    result?.finish();
-    result = buildResult(s);
-    $('results').hidden = false;
-    $('results').scrollTop = 0;
-    body.toggleAttribute('data-results', true);
-    $('announce').textContent = `${title} in ${fmtTime(s.seconds)}`;
-    if (!modalOpen()) focusEntry();
-    $('done-again').disabled = calm.matches;
-    if (again || calm.matches) result.finish();
-    else result.play();
-    // Once it's all in there, for its height.
-    placeResults();
-  }
-
-  // Beside the board, the clue lists go under the results if there's height for
-  // a fair piece of them; else the two take turns, with a button.
-  function placeResults() {
-    const results = $('results'), lists = $('clues');
-    body.toggleAttribute('data-below', beside.matches && !results.hidden);
-    if (!body.hasAttribute('data-below')) return;
-    // Side by side the lists need less of it than one over the other.
-    const least = matchMedia('(min-width: 1200px)').matches ? 190 : 300;
-    if (results.scrollHeight > results.clientHeight + 1 || lists.clientHeight < least) return body.removeAttribute('data-below');
-    for (const li of lists.querySelectorAll('li:is(.active, .cross)')) scrollList(li);
-  }
-
-  function buildResult(s) {
-    // Squares come from the snapshot: once solved, each says who solved it (by)
-    // and when (t), and by their place in players (p); one nobody solved has
-    // none.
-    const board = $('board');
-    const squares = [];
-    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-      const c = cells[y][x], { el } = cellEls[y][x];
-      if (c && c.o !== 'pre') squares.push({ el, x, y, c, t: c.t ?? s.seconds, who: c.p ?? null });
-    }
-    squares.sort((a, b) => a.t - b.t);
-
-    // A row for each player's squares, then any a reveal filled. They add up
-    // to every square there was to solve.
-    // A solve from before squares were credited has no players: no rows.
-    const total = s.squares ?? squares.length;
-    const players = s.players ?? [];
-    const nobody = Math.max(0, total - players.reduce((n, p) => n + p.squares, 0));
-    const rows = players.map((p) => playerRow(p, total));
-    if (nobody && s.players) rows.push(playerRow({ squares: nobody }, total));
-    $('done-players').replaceChildren(...rows.map((r) => r.el));
-
-    // Badges, in the order they're given out. Lighting one dims the grid but
-    // for its squares. A pressed one also says what it was for, where the clue
-    // is, and stays lit; while they're given out they come too fast to read.
-    const awards = rows.filter((r) => r.badge).sort((a, b) => KINDS.indexOf(a.badge.kind) - KINDS.indexOf(b.badge.kind));
-    let zone = null, spotted = null;
-    const spot = (r, pressed = false) => {
-      spotted = r;
-      sayBadge(pressed ? r : null);
-      for (const el of board.querySelectorAll('.on, .key')) el.classList.remove('on', 'key');
-      zone?.remove();
-      zone = null;
-      board.classList.toggle('spot', !!r);
-      for (const a of awards) {
-        a.stamp.classList.toggle('lit', a === r);
-        a.stamp.setAttribute('aria-pressed', String(a === r));
-      }
-      if (!r) return;
-      const at = ([x, y]) => cellEls[y]?.[x]?.el;
-      for (const xy of r.badge.on) at(xy)?.classList.add('on');
-      for (const xy of r.badge.key) at(xy)?.classList.add('key');
-      if (r.badge.zone) {
-        const [x, y, w, h] = r.badge.zone;
-        zone = Object.assign(document.createElement('span'), { className: 'zone' });
-        paint(zone, r.color);
-        Object.assign(zone.style, { left: `${(100 * x) / P.w}%`, top: `${(100 * y) / P.h}%`, width: `${(100 * w) / P.w}%`, height: `${(100 * h) / P.h}%` });
-        board.append(zone);
-      }
-    };
-    let timers = [];
-    const later = (ms, f) => timers.push(setTimeout(f, ms));
-    // The clue lists under the results wait for the end of it.
-    const told = (yes) => body.toggleAttribute('data-told', yes);
-    // after: ms, for the thrown letters to land first.
-    const award = (after) => {
-      awards.forEach((r, i) => later(after + i * 900, () => { r.show(true); spot(r); }));
-      later(after + awards.length * 900, () => { spot(null); told(true); });
-    };
-    for (const r of awards) {
-      r.stamp.addEventListener('click', () => {
-        const again = spotted === r && !$('badgebar').hidden;
-        stop();
-        told(true); // pressed before they were all given out
-        for (const a of awards) a.show(false);
-        spot(again ? null : r, true);
-      });
-    }
-
-    // The checks asked for, which cost the score time; the words are for
-    // screen readers and on hover. Wrong letters cost the group nothing, so
-    // they go uncounted here.
-    const tally = [];
-    if (s.checks) tally.push(mark('checked', s.checks, plural(s.checks, 'check')));
-    $('done-tally').replaceChildren(...tally);
-    $('done-tally').hidden = !tally.length;
-
-    const score = scoreBox(s);
-    const time = $('done-time');
-    let raf = 0;
-    const stop = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      for (const t of timers) clearTimeout(t);
-      timers = [];
-    };
-
-    // k: how far along the solve, 0 to 1.
-    const showAt = (k) => {
-      const now = k * s.seconds;
-      const counts = new Map();
-      for (const q of squares) {
-        const on = q.t <= now && k > 0;
-        if (on) counts.set(q.who, (counts.get(q.who) ?? 0) + 1);
-      }
-      // A player's row counts their place; the row a reveal filled, the rest.
-      rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color ? i : null) ?? 0));
-      showTime(time, fmtTime(Math.floor(now)));
-    };
-    const lastSquare = s.last && cellEls[s.last[1]][s.last[0]].el;
-    const finish = () => {
-      stop();
-      told(true);
-      showAt(1);
-      score.set(1);
-      for (const r of awards) r.show(false);
-      spot(null);
-      uncover();
-    };
-    const uncover = () => {
-      board.classList.remove('replaying', 'wave', 'covered');
-      fx.clear();
-    };
-    // again: from the wave that lifts the letters off, which the first time has
-    // just been.
-    const play = (again = false) => {
-      stop();
-      spot(null);
-      told(false);
-      $('thrown').replaceChildren();
-      for (const r of awards) r.hide();
-      score.set(0);
-      showAt(0);
-      if (again) later(liftLetters(s, true), fill);
-      else fill();
-    };
-    const fill = () => {
-      board.classList.add('replaying', 'covered');
-      board.classList.remove('wave');
-      // The solve in about two and a half seconds, longer for a bigger grid;
-      // then the score counts up.
-      const replayMs = Math.min(3200, Math.max(1600, 1100 + squares.length * 6.5));
-      const scoreMs = 520;
-      const t0 = performance.now() + 250;
-      const turns = replayTurns(squares.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), letters, { w: P.w, h: P.h, seconds: s.seconds, full: replayMs });
-      // The last square pops as the score starts counting: the solve lands.
-      fx.play({ k: 'replay', t0: performance.timeOrigin + t0, turns, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + scoreMs });
-      let filled = false;
-      const frame = (t) => {
-        const e = t - t0;
-        if (e < replayMs) {
-          showAt(Math.max(0, e / replayMs));
-        } else {
-          if (!filled) { filled = true; showAt(1); }
-          const k = Math.min(1, (e - replayMs) / scoreMs);
-          score.set(1 - (1 - k) ** 3);
-          if (k >= 1) {
-            raf = 0;
-            uncover();
-            throwLetters(squares, lastSquare ?? board);
-            award(LAND);
-            return;
-          }
-        }
-        raf = requestAnimationFrame(frame);
-      };
-      raf = requestAnimationFrame(frame);
-    };
-    // Puts out a badge that was pressed. True if one was.
-    const unlight = () => {
-      if ($('badgebar').hidden) return false;
-      spot(null);
-      return true;
-    };
-    return { play, finish, stop, unlight };
-  }
-
-  // What a badge was for, over the clue, or on a phone over the top of the
-  // results, in its player's color. r: its row, or null for none.
-  function sayBadge(r) {
-    const bar = $('badgebar');
-    bar.hidden = !r;
-    if (!r) return;
-    const says = badgeSays(r.badge, { words: P.words, cells });
-    const icon = document.createElement('span');
-    icon.className = 'mark';
-    if (r.badge.where) icon.dataset.where = r.badge.where;
-    icon.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${r.badge.kind}"/></svg>`;
-    bar.replaceChildren(icon, says);
-    paint(bar, r.color);
-    $('announce').textContent = says;
-  }
-
-  // A player's row, or, without a color, the row of squares a reveal filled:
-  // a dot, a name, any badge, the squares, and a bar for their share of all of
-  // them.
-  function playerRow(p, total) {
-    const li = document.createElement('li');
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.setAttribute('aria-hidden', 'true');
-    const name = document.createElement('span');
-    name.className = 'name';
-    const n = document.createElement('span');
-    n.className = 'n';
-    const bar = document.createElement('span');
-    bar.className = 'bar';
-    bar.innerHTML = '<i></i>';
-    if (p.color) {
-      paint(li, p.color);
-      dot.textContent = initials(p.name);
-      name.append(Object.assign(document.createElement('span'), { className: 'pname', textContent: p.name }));
-      if (p.you) name.append(Object.assign(document.createElement('span'), { className: 'you', textContent: 'You' }));
-      li.setAttribute('aria-label', `${p.name}${p.you ? ' (you)' : ''}: ${plural(p.squares, 'square')}`);
-    } else {
-      li.className = 'revealed';
-      dot.innerHTML = '<svg class="icon"><use href="#i-eye"/></svg>';
-      name.textContent = 'Revealed';
-      li.setAttribute('aria-label', `Revealed: ${plural(p.squares, 'square')}`);
-    }
-    li.append(dot, name, n, bar);
-    const stamp = p.color && p.badge ? badgeStamp(p.badge) : null;
-    let grown = -1;
-    if (stamp) name.append(stamp);
-    return {
-      el: li, n: p.squares, color: p.color ?? null, badge: stamp && p.badge, stamp,
-      hide: () => stamp?.classList.add('wait'),
-      // Stamped on: with a thump, or, still, as if it always was.
-      show: (thump) => {
-        stamp.classList.remove('wait', 'in');
-        li.classList.remove('thump');
-        if (!thump) return;
-        void stamp.offsetWidth;
-        stamp.classList.add('in');
-        li.classList.add('thump');
-      },
-      grow: (k) => {
-        if (k === grown) return;
-        grown = k;
-        n.textContent = k;
-        bar.style.setProperty('--share', `${total ? (100 * k) / total : 0}%`);
-      },
-    };
-  }
-
-  // A badge: its mark and its name, stamped on a little crooked.
-  const BADGE = {
-    found: ['Found it', -2.4], unstuck: ['Unstuck', 1.8], assist: ['Assist', -1.2], marquee: ['Marquee', 1.5], corner: [null, -2.1],
-  };
-  function badgeStamp(b) {
-    const [label, tilt] = BADGE[b.kind] ?? [];
-    const name = b.where ?? label;
-    if (!name) return null;
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'stamp';
-    if (b.where) el.dataset.where = b.where;
-    el.style.setProperty('--tilt', `${tilt}deg`);
-    el.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${b.kind}"/></svg>`;
-    el.append(name);
-    return el;
-  }
-
-  function mark(kind, n, words) {
-    const li = document.createElement('li');
-    li.className = kind;
-    li.title = words;
-    li.setAttribute('aria-label', words);
-    const glyph = document.createElement('i');
-    glyph.setAttribute('aria-hidden', 'true');
-    if (kind === 'checked') glyph.innerHTML = '<svg class="icon"><use href="#i-check"/></svg>';
-    li.append(glyph, String(n));
-    return li;
-  }
-
-  // The score, and the records it sets for the players in it: the highest
-  // score on a full-size grid, and the fastest solve without reveals of this
-  // kind of puzzle. Beside a full-size grid's score, the run of recent scores
-  // with the best before this one as a line across.
-  const RUN = 11;
-  function scoreBox(s) {
-    const n = s.score ?? 0;
-    const big = fullSize(P.w, P.h);
-    const rec = noteRecords(roomId, s, { w: P.w, h: P.h, played: !!s.players?.some((p) => p.you) });
-    const high = big && rec.score?.id === roomId && rec.score.beat != null;
-    const fastest = rec.fastest?.id === roomId && rec.fastest.beat != null;
-    const best = big && rec.score ? (rec.score.id === roomId ? rec.score.beat : rec.score.n) : null;
-
-    $('done-num').classList.toggle('high', high);
-    $('done-num').classList.toggle('fastest', fastest);
-    $('done-fastest').textContent = fastest ? `Fastest ${s.difficulty ?? `${P.w}×${P.h}`}` : '';
-    $('done-fastest').classList.toggle('new', fastest);
-    $('done-best').textContent = high ? 'New high score' : best != null ? `Best ${best}` : '';
-    $('done-best').classList.toggle('new', high);
-
-    const run = big ? recentScores(roomId, RUN) : [];
-    const hist = $('done-hist');
-    hist.hidden = !run.length;
-    const top = Math.max(n, best ?? 0, ...run) * 1.08 || 1;
-    const bars = [...run, n].map((v, i, all) => {
-      const b = document.createElement('i');
-      if (i === all.length - 1) b.className = 'today';
-      b.style.setProperty('--h', `${(100 * v) / top}%`);
-      return b;
-    });
-    const line = document.createElement('span');
-    line.className = 'line';
-    line.style.bottom = `${(100 * (best ?? 0)) / top}%`;
-    hist.replaceChildren(...bars, ...(best != null ? [line] : []));
-
-    const box = $('done-scorebox');
-    // A solve from before scores were kept: just its time.
-    box.classList.toggle('bare', !Number.isFinite(s.score));
-    const out = $('done-score');
-    // Its room from the start, so the time beside it doesn't move as it counts.
-    out.style.minWidth = `${String(n).length * 0.55}em`;
-    return {
-      // k: 0 to 1 of the way to the score.
-      set(k) {
-        out.textContent = Math.round(n * k);
-        box.classList.toggle('replaying', k <= 0);
-        box.classList.toggle('scored', k >= 1);
-      },
-    };
-  }
-
-  function closeDone() {
-    result?.finish();
-    $('results').hidden = true;
-    $('thrown').replaceChildren();
-    for (const a of ['data-results', 'data-below', 'data-told']) body.removeAttribute(a);
-    focusEntry();
-  }
-
-  // The last square (or the middle of the board) throws some of the puzzle's
-  // letters, in their solvers' colors, up and over to land spread about the
-  // middle of the board, where they rest a moment and sink away. All of it
-  // stays in view.
-  const LAND = 1450; // ms: until the last have landed
-  function throwLetters(squares, from) {
-    if (calm.matches) return;
-    const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
-    const at = from.getBoundingClientRect(), b = $('board').getBoundingClientRect();
-    const [x0, y0] = mid(at), [cx] = mid(b), cy = b.top + b.height * 0.45;
-    // As large as the board's squares where they come from it, within reason.
-    const size = Math.max(20, Math.min(40, from.matches('.cell') ? at.width * 0.8 : 22));
-    const within = (v, max) => Math.max(size * 0.7, Math.min(max - size * 0.7, v));
-    const lettered = squares.filter((q) => q.c.v);
-    const picked = [];
-    while (picked.length < 24 && lettered.length) picked.push(...lettered.splice(Math.floor(Math.random() * lettered.length), 1));
-    $('thrown').replaceChildren(...picked.map(({ c }) => {
-      const el = document.createElement('i');
-      el.textContent = [...c.v][0];
-      if (c.by) paint(el, c.by);
-      el.style.setProperty('--s', `${size}px`);
-      return el;
-    }));
-    [...$('thrown').children].forEach((el, i, all) => {
-      // Each lands on a turn of a spiral, so no two land together.
-      const angle = i * 2.4, r = (0.25 + (0.75 * ((i * 7) % all.length)) / all.length) * b.width * 0.46;
-      const tx = within(cx + Math.cos(angle) * r, innerWidth), ty = within(cy + Math.sin(angle) * r * 0.8, innerHeight);
-      const up = 90 + ((i * 37) % 70), turn = (i % 2 ? 1 : -1) * (140 + i * 9);
-      const pose = (x, y, deg, k) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${deg}deg) scale(${k})`;
-      el.animate([
-        ...Array.from({ length: 13 }, (_, j) => {
-          const p = j / 12;
-          const y = Math.max(size * 0.7, y0 + (ty - y0) * p - up * 4 * p * (1 - p));
-          return { transform: pose(x0 + (tx - x0) * p, y, turn * p, 0.4 + 0.6 * Math.min(1, p * 3)), opacity: 1, offset: p * 0.62 };
-        }),
-        { transform: pose(tx, ty, turn, 1), opacity: 1, offset: 0.82 },
-        { transform: pose(tx, ty + 14, turn, 0.8), opacity: 0 },
-      ], { duration: 1500, delay: i * 9, fill: 'both' }).onfinish = () => el.remove();
-    });
-  }
-
-  function plural(n, word) {
-    return `${n} ${word}${n === 1 ? '' : 's'}`;
   }
 
   async function invite() {

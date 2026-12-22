@@ -97,12 +97,13 @@ export function rooms() {
 
 /**
  * @param {string} id
- * @param {Partial<RoomRecord>} fields
+ * @param {Partial<RoomRecord>} fields  w and h too, the first time
+ * @returns {RoomRecord}
  */
 export function saveRoom(id, fields) {
   const list = rooms();
   const old = list.find((r) => r.id === id);
-  const room = { openedAt: Date.now(), seenAt: Date.now(), ...old, ...fields, id };
+  const room = /** @type {RoomRecord} */ ({ openedAt: Date.now(), seenAt: Date.now(), ...old, ...fields, id });
   const all = [room, ...list.filter((r) => r !== old)].sort((a, b) => b.seenAt - a.seenAt);
   store.set('rooms', all.slice(0, MAX_ROOMS));
   return room;
