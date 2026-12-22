@@ -17,35 +17,34 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 ## What changes for a visitor
 
 ```
- [C R O S S W O R D]                     [ Upload a puzzle ]
- ┌──────────────────────────────────────────────────────────┐
- │ ▦▦▦  TODAY                                               │
- │ ▦▦▦  Working Titles                           [ Resume ] │
- │ ▦▦▦  Wed, Dec 2 · By Crossbot · 15×15                    │
- │      ━━━━━━━━━━━━━━━━━━━━  30%  4:12                     │
- │      ● Ann is solving now                                │
- └──────────────────────────────────────────────────────────┘
- RECENT PUZZLES
- ┌──────────────────────────────────────────────────────────┐
- │ ▦ Round Trips                             Solved in 7:56 │
- │ ▦ Tue, Dec 1 · By Crossbot · 15×15                       │
- │ ▦ …                                         Resume · 30% │
- └──────────────────────────────────────────────────────────┘
- All puzzles →
- YOUR PUZZLES   (uploads, and daily rooms not shown above)
+ [C R O S S W O R D]
+ ▦▦▦  Working Titles
+ ▦▦▦  ━━━━━━━━━━━━━━━━━━━━  30%  4:12            [ Resume ]
+ ▦▦▦  ● Ann is solving now
+
+ Recent puzzles
+ ────────────────────────────────────────────────────────────
+ ▦ Round Trips                                    Tue, Dec 1
+ ▦ …                                              Mon, Nov 30
+ All puzzles                                                ›
+
+ Your puzzles                                ↑ Upload a puzzle
+ ────────────────────────────────────────────────────────────
+ ▦ An upload, or a daily room not shown above
+ All your puzzles                                           ›
 ```
 
 One column, every section on the same edges, and each puzzle on the page once.
 
-- **The lead puzzle** is the newest one. The title is the puzzle's name; its date starts the line under it (the weekday sets the difficulty), so a narrow screen cuts the author and size first. Above the title, Today or Yesterday when that's true in San Francisco, and nothing otherwise, so a late or missed day is never mislabeled. The card is that puzzle's row (`client/rows.mjs`), larger, and the whole card presses: unplayed, it offers Play; once this browser has a room for it, it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
+- **The lead puzzle** is the newest one. It's that puzzle's row (`client/rows.mjs`), larger, on a tile that presses as a whole, and it always has a button: *Play today's puzzle* when it's today's in San Francisco and unplayed, then *Resume*, then *Results*. Today's has no date on it, since its button says so. An older one (a late or missed day) keeps its date under its title, as Yesterday when that's so, and its button says only *Play*, so it's never mislabeled. Once this browser has a room for it, it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
 - **Every puzzle is the same row** (`client/rows.mjs`), in the recent list, the archive and Your puzzles: its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`), title and byline, then the room: progress, clock and who's there while it's unfinished, the time once it's solved. A daily puzzle without a room says Play.
-- **Recent puzzles** is the six before it, and **All puzzles** (`/puzzles`) is every one, newest first, grouped by month. The home page never lists more than seven.
-- **Each puzzle's button** follows this browser's rooms for that date: *Play* (none), *Resume* with the percentage (unfinished, the latest one), or *Solved in 7:56*, which opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
+- **Recent puzzles** is the six before it, and **All puzzles**, a last row under them, goes to `/puzzles`: every one, newest first, grouped by month. The home page never lists more than seven. A puzzle's date stays on the right of its row whatever its room is doing.
+- **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its progress and clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
 - **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no row above stands for. A daily room shown above isn't listed again. Uploading a puzzle is in its heading, or is its one row when it has none. **All your puzzles** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved.
-- **Uploading** is a button in the header, and the whole page still takes a dropped file.
-- **No puzzles** (empty index, or nothing fetched yet): the page is today's page, with Open a puzzle as the main button. So this can ship before the first puzzle is published.
+- **Uploading** is in Your puzzles, as above, and the whole page still takes a dropped file. Forgetting a room is on `/my-puzzles` only.
+- **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark and Your puzzles, so uploading still works. So this can ship before the first puzzle is published.
 
 ## How it works
 
@@ -134,7 +133,8 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 | `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
 | `client/ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
 | `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
-| `client/index.html`, `home.js`, `style.css` | the lead puzzle, recent puzzles, your puzzles, the upload button in the header |
+| `client/index.html`, `home.js`, `style.css` | the lead puzzle, recent puzzles, your puzzles and uploading one |
+| `client/mine.html`, `mine.js` | every room this browser has played |
 | `client/puzzles.html`, `puzzles.js` | new: the archive |
 | `client/game.html`, `game.js` | save `daily`, the date in the byline, the note on the solved screen |
 | `test/wrangler.mjs` | point `DAILY_SOURCE` at a dead local address by default, so tests never reach GitHub |

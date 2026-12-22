@@ -43,7 +43,7 @@ Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangle
 
 ## Daily puzzles
 
-The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzles)'s puzzle of the day, then the six before it; `/puzzles` lists them all, by month. Opening a file is still there, below the day's puzzle. See `docs/daily-puzzles.md`.
+The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzles)'s puzzle of the day, then the six before it; `/puzzles` lists them all, by month. Opening a file is still there, below the day's puzzle. See `docs/daily-puzzles.md`. What corners, lines and fills mean across the site is in `docs/visual-system.md`.
 
 - The puzzles are a public repository, `crossbot-puzzles`: an `index.json` and one `.ipuz` per day. `DAILY_SOURCE` is the address of its raw files; empty turns daily puzzles off, and so does an empty repository: the home page then offers only uploading.
 - One Durable Object, `Daily`, is all that talks to the repository. It keeps the last good copy of the index and of each puzzle it has opened, and checks a copy that's more than `DAILY_FRESH_SECONDS` (300) old before using it, waiting up to 3 seconds; an index that already lists today's puzzle is served at once and checked after. The home page comes with the newest puzzles in it, and `/puzzles` with them all, so they draw them without fetching them first. If the repository fails, it serves the saved copy and asks again after a minute. A new or corrected puzzle can take about 10 minutes to show: GitHub's cache, then this one.

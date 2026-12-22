@@ -81,7 +81,8 @@
   /* Corners. Square is the puzzle's: the board, its pictures, the wordmark,
      and the lines that rule the page. Soft is anything pressed (--soft), its
      small marks (--chip), and what floats (--float). Round is people, and
-     the puzzle's own circles. The yellow tile keeps its own corner. */
+     the puzzle's own circles. The yellow tile keeps its own corner.
+     docs/visual-system.md has the rest: fills, lines and edges. */
   --chip: 3px; --soft: 4px; --float: 6px;
   /* Type: these sizes, and two that stand alone: the clue (--clue-size) and
      the score beside a solved board. */
