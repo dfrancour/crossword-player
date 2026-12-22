@@ -916,7 +916,7 @@ function onMessage(msg) {
       break;
     case 'state': {
       const prevCells = snap?.started && !snap.solved ? cells : null;
-      const wasSolved = !snap || !!snap.solved;
+      const first = !snap, wasSolved = !snap || !!snap.solved;
       const starting = !!snap && !snap.started && msg.started && !calm.matches;
       const wasPaused = !!snap?.paused, opening = !snap?.started;
       const pauser = snap?.paused ? snap.pausedBy : msg.pausedBy;
@@ -956,6 +956,9 @@ function onMessage(msg) {
         document.body.removeAttribute('data-joining');
         nameLands();
       }
+      // A solve seen before opens on its results, all told. Only as the page
+      // opens: once they're closed, a reconnection leaves them so.
+      if (first && msg.solved && doneShownFor === msg.solved.at) showDone(msg.solved, { again: true });
       boardDrawn();
       if (turning && opening) turnBoard(msg.paused, pauser, true);
       voice.update(msg); // redraws the voice parts
@@ -2124,7 +2127,7 @@ function confirmBox(text, { more = '', yes, danger = false }) {
 // once they've landed any badges are stamped onto their players' rows one by
 // one, each lighting its squares on the board. Played once by itself, and
 // again, wave and all, by Replay; the clock opens the results again,
-// finished. They stand where the clues were, and where there's height for
+// finished, and so does coming back to the room. They stand where the clues were, and where there's height for
 // both the clues come back under them at the end; on a phone they're where
 // the clue and the keys were. The board doesn't move for them.
 let result = null;

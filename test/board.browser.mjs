@@ -204,6 +204,28 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await me.locator('#down li').nth(2).click();
     assert.match(await me.locator('#cluebar').textContent(), /Column 2/);
     await pal.locator('#results').waitFor();
+    await me.addInitScript(() => {
+      window.sockets = [];
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args);
+          window.sockets.push(this);
+          this.addEventListener('message', (e) => { if (JSON.parse(e.data).t === 'state') setTimeout(() => { this.heard = true; }); });
+        }
+      };
+    });
+    // Back later, on a wide screen or a phone: the results, all told.
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await me.setViewportSize(viewport);
+      await me.reload();
+      await me.locator('#results').waitFor();
+      assert.ok(await me.evaluate(() => document.body.hasAttribute('data-told') && !document.querySelector('.board.replaying, .board.wave')));
+    }
+    // Closed, they stay closed when the connection drops and returns.
+    await me.keyboard.press('Escape');
+    await me.evaluate(() => window.sockets[0].close());
+    await me.waitForFunction(() => window.sockets[1]?.heard);
+    assert.equal(await me.locator('#results').isVisible(), false);
   });
 
   await t.test('a pressed badge says what it was for, until something else is pressed', async () => {
