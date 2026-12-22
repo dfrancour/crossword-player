@@ -21,7 +21,7 @@ export function glow(el, color, { delay = 0, peak = 1, ms = 700, hold = 0.55, ri
   paint(s, color ?? 'var(--muted)');
   // A square of the board's goes in a layer over them all: in the square itself,
   // each one coming and going would lay the whole page out again.
-  const layer = el.matches('.cell') && el.parentElement?.querySelector(':scope > .glows');
+  const layer = el.matches('.cell') && el.closest('.board')?.querySelector(':scope > .glows');
   if (layer) {
     s.style.setProperty('--x', el.dataset.x ?? '');
     s.style.setProperty('--y', el.dataset.y ?? '');

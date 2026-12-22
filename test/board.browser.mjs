@@ -35,6 +35,10 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
 
   await t.test('a grid that shows whole never scrolls', async () => {
     const [me, pal] = await pair(15, { viewport: { width: 1440, height: 800 } });
+    // To a screen reader it's a grid of rows of squares.
+    const rows = me.getByRole('grid').getByRole('row');
+    assert.equal(await rows.count(), 15);
+    assert.equal(await rows.nth(14).getByRole('gridcell').count(), 15);
     for (const [x, y] of [[7, 14], [14, 7], [14, 14]]) {
       await square(pal, x, y).click();
       await me.waitForFunction(([x, y]) => {

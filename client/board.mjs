@@ -61,24 +61,30 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
   for (const { cells: [[x, y]], num } of P.words) numAt[y][x] = num;
 
   /** @type {Drawn[][]} */
-  const squares = P.blocks.map((row, y) => row.map((block, x) => {
-    const el = make('div', 'cell');
-    el.setAttribute('role', 'gridcell');
-    const st = styleAt(x, y) ?? {};
-    if (block) el.classList.add('block');
-    if (st.void) el.classList.add('void');
-    if (st.circle) el.classList.add('circle');
-    if (st.wallRight) el.classList.add('wall-r');
-    if (st.wallBottom) el.classList.add('wall-b');
-    if (st.bg) { el.classList.add('shaded'); el.style.setProperty('--cbg', st.bg); }
-    const n = make('span', 'n'), v = make('span', 'v');
-    n.textContent = numAt[y][x];
-    el.append(n, v);
-    el.dataset.x = String(x);
-    el.dataset.y = String(y);
-    board.append(el);
-    return { el, v, look: 0 };
-  }));
+  const squares = P.blocks.map((blocks, y) => {
+    // For screen readers: the squares lie in the board's own grid (style.css).
+    const row = make('div', 'board-row');
+    row.setAttribute('role', 'row');
+    board.append(row);
+    return blocks.map((block, x) => {
+      const el = make('div', 'cell');
+      el.setAttribute('role', 'gridcell');
+      const st = styleAt(x, y) ?? {};
+      if (block) el.classList.add('block');
+      if (st.void) el.classList.add('void');
+      if (st.circle) el.classList.add('circle');
+      if (st.wallRight) el.classList.add('wall-r');
+      if (st.wallBottom) el.classList.add('wall-b');
+      if (st.bg) { el.classList.add('shaded'); el.style.setProperty('--cbg', st.bg); }
+      const n = make('span', 'n'), v = make('span', 'v');
+      n.textContent = numAt[y][x];
+      el.append(n, v);
+      el.dataset.x = String(x);
+      el.dataset.y = String(y);
+      row.append(el);
+      return { el, v, look: 0 };
+    });
+  });
   // What flashes over the squares (glow.mjs), under the tile and their letters.
   board.append(make('div', 'glows'));
   // The player's own square: a tile that slides between them, over the

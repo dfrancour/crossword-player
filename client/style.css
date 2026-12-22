@@ -533,7 +533,7 @@ button.shelf-more:disabled { cursor: default; }
 .topbar .back { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -4px; border-radius: var(--soft); color: var(--muted); }
 .topbar .back:hover { background: var(--hover); color: var(--ink); }
 .topbar .titles { min-width: 0; flex: 1; }
-.topbar .title { font-size: var(--t-base); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .title { margin: 0; font-size: var(--t-base); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .byline { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The timer pauses and resumes: a mark and the time, with no outline. */
 .timer {
@@ -789,6 +789,7 @@ body:has(> .scrim:not([hidden])) .notice {
   content: ""; position: absolute; inset: -2px; pointer-events: none;
   border: 2px solid var(--frame);
 }
+.board-row { display: contents; }
 .cell {
   --sq1: calc(var(--in) / var(--w));
   position: relative;
