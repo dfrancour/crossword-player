@@ -15,8 +15,8 @@ import { LIMITS, redact } from '../core/redact.mjs';
 
 const MAX_REPORTS = 5;
 
-const path = location.pathname;
-const page = path.startsWith('/r/') ? 'game' : path === '/puzzles' ? 'puzzles' : path === '/my-puzzles' ? 'mine' : 'home';
+// Which it is can change (visit.mjs).
+const page = (path = location.pathname) => (path.startsWith('/r/') ? 'game' : path === '/puzzles' ? 'puzzles' : path === '/my-puzzles' ? 'mine' : 'home');
 const seen = new Set();
 
 // Reporting must never throw, and a report that fails isn't reported:
@@ -27,7 +27,7 @@ const report = (read) => {
     if (seen.size >= MAX_REPORTS) return;
     const { message, stack, source } = read();
     const body = {
-      page,
+      page: page(),
       message: redact(message, LIMITS.message),
       stack: redact(stack, LIMITS.stack),
       source: redact(source, LIMITS.source),

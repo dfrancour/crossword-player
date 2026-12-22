@@ -6,7 +6,8 @@
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const REST = 2400; // ms between its moves
 
-export function lose(page) {
+// signal: aborts once the page is left.
+export function lose(page, signal) {
   const tile = document.createElement('span');
   tile.className = 'stray';
   tile.setAttribute('aria-hidden', 'true');
@@ -28,6 +29,7 @@ export function lose(page) {
   const word = page.querySelector('.wordmark').getBoundingClientRect(), p = page.getBoundingClientRect();
   to(word.right - p.left + 14, word.bottom - p.top + 26);
   let timer = calm.matches ? 0 : setInterval(wander, REST);
+  signal?.addEventListener('abort', () => { clearInterval(timer); timer = 0; });
   page.addEventListener('pointerdown', (e) => {
     if (e.target.closest('a, button')) return;
     to(e.clientX - p.left - tile.offsetWidth / 2, e.clientY - p.top - tile.offsetHeight / 2);

@@ -49,12 +49,14 @@ export function roomHref(state) {
   return state.room && !state.room.gone ? `/r/${state.room.id}` : null;
 }
 
-// Opens a new room for the day's puzzle and goes there. Throws an Error to show.
-export async function openDaily(date) {
-  const res = await fetch(`/api/daily/${encodeURIComponent(date)}`, { method: 'POST' });
+// Opens a new room for the day's puzzle. Returns its address, to go to, or
+// throws an Error to show.
+// call: the voice call this browser is in, if any, which goes on there.
+export async function openDaily(date, call = null) {
+  const res = await fetch(`/api/daily/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.roomId) throw new Error(body.error || 'Couldn’t open that puzzle.');
-  location.href = `/r/${body.roomId}`;
+  return `/r/${body.roomId}`;
 }
 
 // A YYYY-MM-DD date for people. Dates are days, not instants, so format them

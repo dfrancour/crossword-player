@@ -2,13 +2,14 @@
 // board, and going back the board shrinks into its place in the list. It's
 // the browser's own transition between pages (style.css, @view-transition):
 // each page only says which of its elements is the board, as it's left and as
-// it's arrived at (for a room, arrive.mjs). A browser without them, or anyone
+// it's arrived at (for a room, arrive.mjs). During a voice call, visit.mjs puts
+// the pages up and says the same things at the same times. A browser without them, or anyone
 // who'd rather things didn't move, just gets the page.
 
 import { rooms } from './common.mjs';
 
 // The room a page's address is for, or undefined.
-const roomIn = (url) => (url ? /^\/r\/([\w-]+)$/.exec(new URL(url, location.href).pathname)?.[1] : undefined);
+export const roomIn = (url) => (url ? /^\/r\/([\w-]+)$/.exec(new URL(url, location.href).pathname)?.[1] : undefined);
 
 // The room this tab has just come from, left in a note for the next page: the
 // browser won't say, as the site sends no referrers.
@@ -44,8 +45,8 @@ export function carry(el, transition) {
 let landed = Promise.resolve();
 export const settled = () => landed;
 
-// For a page with a list of rooms.
-export function listTrips() {
+// For a page with a list of rooms, for as long as it's up.
+export function listTrips(signal) {
   const go = (e, id) => {
     const link = e.viewTransition && id && document.querySelector(`a[href="/r/${id}"] .thumb`);
     if (!link || !showing(rooms().find((r) => r.id === id))) return;
@@ -53,11 +54,11 @@ export function listTrips() {
     // Not into a row that's out of sight.
     if (top >= 0 && bottom <= innerHeight) carry(link, e.viewTransition);
   };
-  addEventListener('pageswap', (e) => go(e, roomIn(e.activation?.entry?.url)));
+  addEventListener('pageswap', (e) => go(e, roomIn(e.activation?.entry?.url)), { signal });
   addEventListener('pagereveal', (e) => {
     const id = left();
     if (!e.viewTransition) return;
     landed = e.viewTransition.finished.catch(() => {});
     go(e, id);
-  });
+  }, { signal });
 }

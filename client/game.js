@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores, saveRoom, store } from './common.mjs';
+import { applyTheme, fmtTime, fullSize, initials, noteRecords, owners, paint, playerId, recentScores, saveRoom, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { KINDS, badgeSays } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
@@ -16,21 +16,20 @@ import * as nav from './nav.mjs';
 import { createPause } from './pause.mjs';
 import { parseRefs } from './refs.mjs';
 import { replayTurns } from './replay.mjs';
-import { createVoice } from './voice.mjs';
+import * as call from './call.mjs';
+import { voice } from './call.mjs';
+import { begin, finder, go } from './visit.mjs';
 
+// The room's page, while it's up (visit.mjs).
+export function show(signal) {
   // What goes over the socket (core/protocol.mjs). This file isn't
   // type-checked yet, so the types are for reading.
   /** @import { ClientMessage, ServerMessage } from '../core/protocol.mjs' */
 
-  const $ = (id) => document.getElementById(id);
+  const { body } = document;     // this page's: another takes its place (visit.mjs)
+  const $ = finder(signal);
 
   const roomId = location.pathname.split('/').pop();
-  // Random per-browser id, so two people with the same name are still two players.
-  const playerId = store.get('player', null) ?? (() => {
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-    store.set('player', id);
-    return id;
-  })();
   const MAX_PLAYERS = 8;        // as in core/room.mjs
   const inviteUrl = `${location.origin}/r/${roomId}`;
 
@@ -76,34 +75,38 @@ import { createVoice } from './voice.mjs';
 
   const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
   const plate = createNameplate();
-  const fx = createFx($('board')); // what draws the board's big moments
+  const fx = createFx($('board'), signal); // what draws the board's big moments
   const pause = createPause({
     board: $('board'), scroller: $('board-scroll'), fx,
     onResume: () => { sendAction({ t: 'resume' }); focusEntry(); },
     onPress: (x, y) => poke({ x, y }),
   });
 
-  const voice = createVoice({
+  call.enter({
+    id: roomId,
+    title: () => P?.title ?? '',
+    name: () => myName,
     send: (msg) => send(msg),
     onChange: () => renderVoice(),
     askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
-    notice: (text) => notify(text),
-  });
+    notice: (text, about) => notify(text, { color: about && colorOf(about) }),
+  }, signal);
 
   // ---------- boot ----------
 
   const GONE = 'This room doesn’t exist or has expired.';
 
   applyTheme(settings.theme);
-  init().catch((e) => showError(e.message || 'Something went wrong loading this puzzle.'));
+  init().catch((e) => signal.aborted || showError(e.message || 'Something went wrong loading this puzzle.'));
 
   async function init() {
     // Nothing of the room but its title, until they have a name to be in it with.
-    document.body.toggleAttribute('data-joining', !myName);
-    const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`);
+    body.toggleAttribute('data-joining', !myName);
+    const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`, { signal });
     if (res.status === 404) return showLost(GONE);
     if (!res.ok) throw new Error('Something went wrong loading this puzzle.');
     P = await res.json();
+    if (signal.aborted) return;
     index();
     buildBoard();
     buildClues();
@@ -119,7 +122,7 @@ import { createVoice } from './voice.mjs';
     // day everywhere). It comes first, so a narrow top bar cuts the rest instead.
     const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
     $('byline').textContent = [day, P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
-    for (const el of document.querySelectorAll('.note')) {
+    for (const el of body.querySelectorAll('.note')) {
       el.hidden = !P.notes;
       el.querySelector('p').textContent = P.notes ?? '';
     }
@@ -134,9 +137,14 @@ import { createVoice } from './voice.mjs';
     }
     connect();
     render();
-    setInterval(tickClock, 250);
+    every(250, tickClock);
     // Keep-alive: the Cloudflare host closes connections that are silent for a minute.
-    setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 20_000);
+    every(20_000, () => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); });
+  }
+
+  function every(ms, f) {
+    const timer = setInterval(f, ms);
+    signal.addEventListener('abort', () => clearInterval(timer));
   }
 
   function index() {
@@ -161,8 +169,8 @@ import { createVoice } from './voice.mjs';
     const fit = () => fitBoard(board, P);
     fit();
     new ResizeObserver(fit).observe($('board-scroll'));
-    new MutationObserver(fit).observe(document.body, { attributeFilter: ['data-results'] });
-    matchMedia('(pointer: coarse)').addEventListener('change', fit);
+    new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });
+    matchMedia('(pointer: coarse)').addEventListener('change', fit, { signal });
     cellEls = [];
     for (let y = 0; y < P.h; y++) {
       const row = [];
@@ -315,7 +323,7 @@ import { createVoice } from './voice.mjs';
     // A scroll while a finger or the mouse is down is the player looking
     // around. Touch events, since a pointer is cancelled once the page pans.
     for (const t of ['pointerdown', 'touchstart']) scroller.addEventListener(t, () => { held = true; }, { passive: true });
-    for (const t of ['pointerup', 'touchend', 'touchcancel']) addEventListener(t, () => { held = false; }, { passive: true });
+    for (const t of ['pointerup', 'touchend', 'touchcancel']) addEventListener(t, () => { held = false; }, { passive: true, signal });
     scroller.addEventListener('wheel', () => { browsing = true; }, { passive: true });
     scroller.addEventListener('scroll', () => {
       if (held) browsing = true;
@@ -378,15 +386,15 @@ import { createVoice } from './voice.mjs';
     // menus
     document.addEventListener('click', (e) => {
       const opener = e.target.closest('[data-menu]');
-      for (const m of document.querySelectorAll('.menu')) {
+      for (const m of body.querySelectorAll('.menu')) {
         if (opener && m.id === opener.dataset.menu) m.hidden = !m.hidden;
         else if (!m.contains(e.target)) m.hidden = true;
-        document.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', !m.hidden);
+        body.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', !m.hidden);
       }
-    });
+    }, { signal });
     $('download').href = `/api/room/${encodeURIComponent(roomId)}/ipuz`;
     $('download').addEventListener('click', () => { $('more-menu').hidden = true; });
-    for (const b of document.querySelectorAll('.menu [data-act]')) {
+    for (const b of body.querySelectorAll('.menu [data-act]')) {
       b.addEventListener('click', async () => {
         b.closest('.menu').hidden = true;
         if (b.dataset.act === 'check' && canEdit() && !checkable(b.dataset.scope)) return notify('There’s nothing to check.');
@@ -400,13 +408,13 @@ import { createVoice } from './voice.mjs';
     // Phones have no room for Help in the bar: it's in the More menu there.
     const narrow = matchMedia('(max-width: 559px)');
     const placeHelp = () => $(narrow.matches ? 'help-narrow' : 'help-menu').append($('help'));
-    narrow.addEventListener('change', placeHelp);
+    narrow.addEventListener('change', placeHelp, { signal });
     placeHelp();
 
     // Check and Reveal share one Square / Word / Puzzle picker.
     const setScope = (scope) => {
       settings.scope = scope;
-      document.querySelector(`[name="scope"][value="${scope}"]`).checked = true;
+      body.querySelector(`[name="scope"][value="${scope}"]`).checked = true;
       for (const b of [$('check-btn'), $('reveal-btn')]) {
         b.dataset.scope = scope;
         b.setAttribute('aria-label', `${b.textContent} ${scope}`);
@@ -422,7 +430,7 @@ import { createVoice } from './voice.mjs';
         delete $('reveal-btn').dataset.confirm;
       }
     };
-    for (const r of document.querySelectorAll('[name="scope"]')) {
+    for (const r of body.querySelectorAll('[name="scope"]')) {
       r.addEventListener('change', () => setScope(r.value));
     }
     setScope(settings.scope);
@@ -435,14 +443,18 @@ import { createVoice } from './voice.mjs';
       if (chatDocked() && !$('chat-sheet').hidden) closeChat();
       else openSheet('chat-sheet');
     });
-    sideChat.addEventListener('change', placeChat);
-    // A message that's up opens the chat; any other notice goes. Typing goes on
-    // where it was.
+    sideChat.addEventListener('change', placeChat, { signal });
+    // A message that's up opens the chat, or goes to the room it names; any
+    // other notice goes. Typing goes on where it was.
     $('notice').addEventListener('mousedown', (e) => e.preventDefault());
     $('notice').addEventListener('click', () => {
       if (!notice) return;
-      if (notice.chat && !plate.asking) openSheet('chat-sheet');
+      const { chat, to, since } = notice;
+      // One that has just come up under the finger isn't what they meant to press.
+      if (to && performance.now() - since < 400) return;
+      if (chat && !plate.asking) openSheet('chat-sheet');
       hideNotice();
+      if (to) go(`/r/${to.id}`);
     });
     // A clue named in a message goes there.
     $('chat-log').addEventListener('click', (e) => {
@@ -457,20 +469,24 @@ import { createVoice } from './voice.mjs';
 
     // voice: the toolbar button joins, then is the mute button
     $('voice-btn').addEventListener('click', () => {
-      if (!voice.on) voice.join();
+      if (!voice.on) call.join();
       else if (voice.listenOnly) openSheet('chat-sheet');
       else voice.setMuted(!voice.muted);
     });
     $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
-    $('voice-leave').addEventListener('click', () => { forgetVoice(); voice.leave(); });
-    $('rejoin-btn').addEventListener('click', () => { $('rejoin').hidden = true; voice.join(); });
-    $('rejoin-no').addEventListener('click', () => { $('rejoin').hidden = true; forgetVoice(); });
+    $('voice-leave').addEventListener('click', () => call.leave());
+    $('rejoin-btn').addEventListener('click', () => { call.join(); });
+    $('rejoin-no').addEventListener('click', () => {
+      if (call.offer() === 'lost') call.decline();
+      rejoinDeclined = true;
+      offerRejoin();
+    });
     // Another player's name in the roster mutes them for you.
     $('who').addEventListener('click', (e) => {
       const b = e.target.closest('[data-mute-peer]');
       if (b) voice.toggleMuteFor(b.dataset.mutePeer);
     });
-    for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? closeChat() : closeSheets()));
+    for (const b of body.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? closeChat() : closeSheets()));
     // Under a dialog, the chat stays: the dialog was asked from it.
     $('scrim').addEventListener('click', () => { if (!$('scrim').classList.contains('over')) closeSheets(); });
     $('chat-form').addEventListener('submit', (e) => {
@@ -481,21 +497,21 @@ import { createVoice } from './voice.mjs';
     });
 
     // A badge stays lit until something else is pressed.
-    document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) result?.unlight(); }, true);
+    document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) result?.unlight(); }, { capture: true, signal });
     $('done-close').addEventListener('click', closeDone);
     $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(true); });
     // The clue was fitted, and partners' badges placed by theirs, in the
     // device's font if the page's own came late.
     document.fonts?.ready.then(() => { fitClue(); renderHere(true); });
     // Clues that wrap anew, or a list that comes into view, move the badges.
-    new ResizeObserver(placeResults).observe(document.querySelector('.main'));
+    new ResizeObserver(placeResults).observe(body.querySelector('.main'));
     const lists = new ResizeObserver(() => renderHere(true));
     for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
 
     // Keys go to the entry input when it has focus. From anywhere else they
     // still reach the grid, except Tab, Enter and Space on a button or link,
     // which keep their usual jobs so the page can be used from the keyboard.
-    window.addEventListener('keydown', onEscape, true);
+    window.addEventListener('keydown', onEscape, { capture: true, signal });
     $('entry').addEventListener('keydown', onKey);
     $('entry').addEventListener('beforeinput', onBeforeInput);
     $('entry').addEventListener('input', onInput);
@@ -505,7 +521,7 @@ import { createVoice } from './voice.mjs';
       if (['Tab', 'Enter', ' '].includes(e.key) && e.target.closest?.('button, a, summary, [tabindex]')) return;
       onKey(e);
       if (e.defaultPrevented) focusEntry();
-    });
+    }, { signal });
   }
 
   function menuAction(act, scope) {
@@ -564,7 +580,7 @@ import { createVoice } from './voice.mjs';
       dim();
     }
     const open = dock && !sheet.hidden;
-    document.body.toggleAttribute('data-chat', open);
+    body.toggleAttribute('data-chat', open);
     placeResults();
     // Opening under the lists, it takes their lower part.
     const li = open && clueEls.get(curWord()?.i)?.[0];
@@ -588,22 +604,22 @@ import { createVoice } from './voice.mjs';
   }
 
   // Whether something over the page has the keys.
-  const overPage = () => [...document.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
+  const overPage = () => [...body.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
   const modalOpen = () => plate.asking || overPage();
 
   // Dims the page behind a sheet or a dialog, and behind a dialog the chat too,
   // which otherwise stands above the dimming.
   function dim() {
-    const asking = [...document.querySelectorAll('.modal')].some((m) => !m.hidden);
+    const asking = [...body.querySelectorAll('.modal')].some((m) => !m.hidden);
     $('scrim').classList.toggle('over', asking);
     $('scrim').hidden = !overPage();
   }
 
   function closeMenus() {
-    for (const m of document.querySelectorAll('.menu')) {
+    for (const m of body.querySelectorAll('.menu')) {
       if (m.hidden) continue;
       m.hidden = true;
-      const opener = document.querySelector(`[data-menu="${m.id}"]`);
+      const opener = body.querySelector(`[data-menu="${m.id}"]`);
       opener.setAttribute('aria-expanded', false);
       if (m.contains(document.activeElement)) opener.focus();
     }
@@ -617,7 +633,7 @@ import { createVoice } from './voice.mjs';
   function onEscape(e) {
     if (e.key !== 'Escape' || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if ([...document.querySelectorAll('.menu')].some((m) => !m.hidden)) return stop(), closeMenus();
+    if ([...body.querySelectorAll('.menu')].some((m) => !m.hidden)) return stop(), closeMenus();
     if (!$('error-modal').hidden || !$('replaced-modal').hidden) return;
     if (plate.asking) return stop(), plate.cancel();
     if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
@@ -801,8 +817,9 @@ import { createVoice } from './voice.mjs';
   // ---------- networking ----------
 
   function connect() {
+    if (signal.aborted) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const qs = new URLSearchParams({ room: roomId, player: playerId, name: myName, session: edits.session });
+    const qs = new URLSearchParams({ room: roomId, player: playerId(), name: myName, session: edits.session });
     ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
     ws.onopen = () => {
       retryMs = 1000;
@@ -812,7 +829,6 @@ import { createVoice } from './voice.mjs';
       drawNotice();
       send({ t: 'cursor', ...cur });
       for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir });
-      voice.reconnected();
     };
     ws.onmessage = (e) => {
       let msg;
@@ -820,19 +836,20 @@ import { createVoice } from './voice.mjs';
       onMessage(msg);
     };
     ws.onclose = (e) => {
-      if (e.code === 4003) return;
+      if (signal.aborted || e.code === 4003) return;
       if (e.code === 4004) return showLost(GONE);
       if (e.code === 4010) {
-        // Deleted, by a player (who said so just before) or by the site.
-        voice.replaced();
+        // Deleted, by a player (who said so just before) or by the site, and its
+        // voice with it for whoever was here.
+        call.drop({ left: true });
         closeSheets();
         return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
       }
       if (e.code === 4009) {
         // This player opened the room in another tab, which took over. Don't
         // reconnect on our own, or the two tabs would take turns kicking each other.
-        // Voice goes with it: the other tab has the room now.
-        voice.replaced();
+        // Voice goes with it: the other tab has them now.
+        call.drop();
         closeSheets();
         $('replaced-modal').hidden = false;
         dim();
@@ -934,8 +951,8 @@ import { createVoice } from './voice.mjs';
         // A page in the background has no frames, and just changes.
         if (starting && !document.hidden) {
           endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), fx, dealt);
-          document.body.toggleAttribute('data-dealing', !!endDeal);
-          requestAnimationFrame(() => requestAnimationFrame(() => { render(); voice.update(snap); remember(snap); }));
+          body.toggleAttribute('data-dealing', !!endDeal);
+          requestAnimationFrame(() => requestAnimationFrame(() => { render(); call.heard(snap); remember(snap); }));
           break;
         }
         // The board's moment goes to whoever draws it first, so it's under way
@@ -948,14 +965,14 @@ import { createVoice } from './voice.mjs';
         if (prevCells && !msg.solved && msg.paused === wasPaused) {
           arrivals ??= prevCells;
           queueRender();
-          voice.update(msg);
+          call.heard(msg);
           remember(msg);
           break;
         }
         render();
         // In: the name they typed goes to its place.
-        if (document.body.hasAttribute('data-joining')) {
-          document.body.removeAttribute('data-joining');
+        if (body.hasAttribute('data-joining')) {
+          body.removeAttribute('data-joining');
           nameLands();
         }
         // A solve seen before opens on its results, all told. Only as the page
@@ -963,7 +980,7 @@ import { createVoice } from './voice.mjs';
         if (first && msg.solved && doneShownFor === msg.solved.at) showDone(msg.solved, { again: true });
         boardDrawn();
         if (turning && opening) turnBoard(msg.paused, pauser, true);
-        voice.update(msg); // redraws the voice parts
+        call.heard(msg); // redraws the voice parts
         if (!msg.solved) inkArrivals(prevCells);
         if (msg.solved && doneShownFor !== msg.solved.at) showDone(msg.solved);
         remember(msg);
@@ -982,12 +999,6 @@ import { createVoice } from './voice.mjs';
         queueRender();
         break;
       }
-      case 'rtc':
-        voice.onRtc(msg);
-        break;
-      case 'turn':
-        voice.onTurn(msg);
-        break;
       case 'chatHistory':
         $('chat-log').replaceChildren();
         chatRows = [];
@@ -1128,7 +1139,7 @@ import { createVoice } from './voice.mjs';
   // The board is in: the clues, the player's square and the keys, all at once.
   function dealt() {
     endDeal = null;
-    document.body.removeAttribute('data-dealing');
+    body.removeAttribute('data-dealing');
     tileEl.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
     queueRender();
   }
@@ -1176,7 +1187,7 @@ import { createVoice } from './voice.mjs';
     endDeal?.();
     clearGlows();
     // Under the board the clue and the keys go now, not for the clue lists first.
-    if (!beside.matches) document.body.toggleAttribute('data-results', true);
+    if (!beside.matches) body.toggleAttribute('data-results', true);
     setTimeout(() => showDone(s), liftLetters(s));
   }
 
@@ -1348,7 +1359,7 @@ import { createVoice } from './voice.mjs';
   }
 
   function render() {
-    if (!P || !cells) return;
+    if (!P || !cells || signal.aborted) return;
     cancelAnimationFrame(renderFrame);
     clearTimeout(renderTimer);
     renderFrame = 0;
@@ -1356,16 +1367,16 @@ import { createVoice } from './voice.mjs';
     arrivals = null;
     // The phase decides what's on screen; while paused or in the lobby the clues are hidden too.
     const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
-    if (document.body.dataset.phase !== phase) {
-      document.body.dataset.phase = phase;
+    if (body.dataset.phase !== phase) {
+      body.dataset.phase = phase;
       placeChat();
       chatRows.forEach(drawSay);
     }
     // The solve says it all: a notice still up goes.
-    if (snap?.solved && !document.body.hasAttribute('data-solved')) hideNotice();
-    document.body.toggleAttribute('data-solved', !!snap?.solved);
+    if (snap?.solved && !body.hasAttribute('data-solved')) hideNotice();
+    body.toggleAttribute('data-solved', !!snap?.solved);
     // Once solved, the player's own word and clue take their color.
-    paint(document.body, snap?.solved ? myColor : null, 'me');
+    paint(body, snap?.solved ? myColor : null, 'me');
     setHidden($('lobby'), phase !== 'lobby');
     if (phase === 'lobby') renderSeats();
     renderTitle(phase);
@@ -1517,11 +1528,11 @@ import { createVoice } from './voice.mjs';
   let playersDrawn = null;
   let seatsDrawn = null;
   const playersKey = (people) => JSON.stringify(people.map((p) => [
-    p.name, p.color, p.you, p.peer, p.voice ? p.voice.muted : null, voice.mutedForMe(p.peer), connecting(p),
+    p.name, p.color, p.you, p.peer, p.voice, voice.mutedForMe(p.voice?.peer), connecting(p),
   ]));
 
   // Another voice player this browser should hear but has no audio from yet.
-  const connecting = (p) => voice.on && !p.you && !!p.voice && !voice.linked(p.peer);
+  const connecting = (p) => voice.on && !p.you && !!p.voice && !voice.linked(p.voice.peer);
 
   // A headset on the badge of someone in voice, a slashed mic if they're muted.
   function voiceMark(p) {
@@ -1550,33 +1561,38 @@ import { createVoice } from './voice.mjs';
 
   function renderPlayers() {
     const people = snap?.players ?? [];
-    const away = snap?.away ?? [];
-    const key = playersKey(people) + JSON.stringify(away);
+    // Those in voice who are in another room, or on the home page.
+    const far = call.elsewhere();
+    const away = (snap?.away ?? []).filter((a) => !far.some((p) => p.name === a.name));
+    const key = [people, far].map(playersKey) + JSON.stringify([away, far.map((p) => p.room?.id)]);
     if (key === playersDrawn) return;
     playersDrawn = key;
     const dots = $('players');
     const who = $('who');
     dots.replaceChildren();
     who.replaceChildren();
-    for (const p of people) {
-      const d = badge('span', p);
-      d.className = 'dot';
-      arrival(d, p);
+    for (const p of [...people, ...far.map((p) => ({ ...p, far: true }))]) {
+      const d = badge(p.far && p.room ? 'a' : 'span', p);
+      d.className = p.far ? 'dot away' : 'dot';
+      if (!p.far) arrival(d, p);
       d.dataset.peer = p.peer;
       paint(d, p.color);
       d.textContent = initials(p.name);
-      if (p.voice) { d.append(voiceMark(p)); d.title += voiceLabel(p); }
-      if (p.you) d.setAttribute('aria-label', d.title);
+      const where = !p.far ? voiceLabel(p) : p.room ? ` (in voice, in ${p.room.title})` : ' (in voice, not here)';
+      if (p.far && p.room) d.href = `/r/${p.room.id}`; // a press goes there
+      if (p.voice) { d.append(voiceMark(p)); d.title += where; }
+      if (p.you || d.href) d.setAttribute('aria-label', d.title);
       dots.append(d);
       // Another player in voice: their name mutes them for you.
       let s;
       if (!p.you && p.voice) {
         s = document.createElement('button');
         s.type = 'button';
-        s.dataset.mutePeer = p.peer;
-        const off = voice.mutedForMe(p.peer);
+        s.dataset.mutePeer = p.voice.peer;
+        const off = voice.mutedForMe(p.voice.peer);
         s.title = off ? `Unmute ${p.name} for you` : `Mute ${p.name} for you`;
-        if (off) s.className = 'for-me-muted';
+        s.classList.toggle('for-me-muted', off);
+        s.classList.toggle('away', !!p.far);
       } else {
         s = badge('span', p);
       }
@@ -1668,48 +1684,17 @@ import { createVoice } from './voice.mjs';
 
   // ---------- voice ----------
 
-  // ---------- leaving while in voice ----------
-  //
-  // Voice lives in this page, so leaving it (the Home link, back, reload,
-  // closing the tab) ends it. While in voice the browser asks first, where it
-  // will: phones mostly don't. And this browser notes the room it was last in
-  // voice in and when, so coming back soon offers to rejoin with one press. It
-  // never rejoins by itself: joining is always the player's own choice.
-
-  const REJOIN_MS = 10 * 60_000;
-  let wasInVoice = false;
-  let rejoinOffered = false;
-
-  function warnLeaving(e) {
-    e.preventDefault();
-    e.returnValue = ''; // older browsers ask only when this is set
+  // Back in a room this browser was in voice in until its page went, or here
+  // while another of its tabs is: one press brings voice here. It never comes by
+  // itself: joining is always the player's own choice.
+  let rejoinDeclined = false;
+  function offerRejoin() {
+    const offer = rejoinDeclined || !voice.available || !snap ? null : call.offer();
+    if (offer) {
+      $('rejoin').firstElementChild.textContent = offer === 'tab' ? 'You’re in voice in another tab.' : 'You were in voice.';
+      $('rejoin-btn').lastElementChild.textContent = offer === 'tab' ? 'Use here' : 'Rejoin voice';
     }
-
-  function markVoice() {
-    store.set('voiceAt', { room: roomId, at: Date.now() });
-  }
-
-  // The player left voice on purpose: don't offer it back.
-  function forgetVoice() {
-    if (store.get('voiceAt', null)?.room === roomId) store.set('voiceAt', null);
-  }
-
-  function noteVoice() {
-    const on = voice.on;
-    if (on) $('rejoin').hidden = true;
-    if (!rejoinOffered && voice.available) {
-      rejoinOffered = true;
-      const last = store.get('voiceAt', null);
-      if (!on && last?.room === roomId && Date.now() - last.at < REJOIN_MS) $('rejoin').hidden = false;
-    }
-    if (on === wasInVoice) return;
-    wasInVoice = on;
-    if (on) {
-      markVoice();
-      addEventListener('beforeunload', warnLeaving);
-    } else {
-      removeEventListener('beforeunload', warnLeaving);
-    }
+    $('rejoin').hidden = !offer;
   }
 
   // Called whenever voice changes; speaking lights change often, so they're
@@ -1720,7 +1705,7 @@ import { createVoice } from './voice.mjs';
   function renderVoice() {
     const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
     // Every snapshot comes through here, and most leave the controls as they were.
-    const key = [on, muted, listen, voice.available, voice.joining].join();
+    const key = [on, muted, listen, voice.available, voice.joining, !!snap, !on && call.offer()].join();
     if (key === voiceDrawn) {
       if (snap) renderPlayers();
       if (snap && !snap.started) renderSeats();
@@ -1751,16 +1736,17 @@ import { createVoice } from './voice.mjs';
 
     // The mute-for-you marks live in the roster, so it may need redrawing.
     if (snap) renderPlayers();
-    noteVoice();
+    offerRejoin();
     if (snap && !snap.started) renderSeats();
     renderSpeaking();
   }
 
   function renderSpeaking() {
-    const mine = (snap?.players ?? []).find((p) => p.you)?.peer;
-    for (const el of document.querySelectorAll('[data-peer]')) {
+    // Where each player here is in the call. Anyone else marked is only in that.
+    const heard = new Map((snap?.players ?? []).map((p) => [p.peer, () => (p.you ? voice.speaking() : !!p.voice && voice.speaking(p.voice.peer))]));
+    for (const el of body.querySelectorAll('[data-peer]')) {
       const id = el.dataset.peer;
-      el.classList.toggle('speaking', voice.on && (id === mine ? voice.speaking() : voice.speaking(id)));
+      el.classList.toggle('speaking', voice.on && (heard.get(id)?.() ?? voice.speaking(id)));
     }
     $('voice-btn').classList.toggle('live', voice.on && voice.speaking());
   }
@@ -1926,10 +1912,6 @@ import { createVoice } from './voice.mjs';
     box.classList.toggle('hint-up', cur.y === P.h - 1 || (!!hint && hint.bottom > view.bottom));
   }
 
-  function initials(name) {
-    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('') || '?';
-  }
-
   function tickClock() {
     const ms = clock.ms + (clock.running ? performance.now() - clock.at : 0);
     const text = fmtTime(Math.floor(ms / 1000));
@@ -1962,12 +1944,11 @@ import { createVoice } from './voice.mjs';
     });
   }
   // The list this page gives way to shows the board as it was left.
-  addEventListener('pageswap', () => { if (lastSnap) remember(lastSnap, true); });
+  addEventListener('pageswap', () => { if (lastSnap) remember(lastSnap, true); }, { signal });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') return;
-    if (lastSnap) remember(lastSnap, true);
-    if (voice.on) markVoice(); // the rejoin window runs from when the player was last here
-  });
+    if (document.visibilityState === 'hidden' && lastSnap) remember(lastSnap, true);
+  }, { signal });
+  signal.addEventListener('abort', () => ws?.close());
 
   // ---------- chat ----------
 
@@ -1993,17 +1974,26 @@ import { createVoice } from './voice.mjs';
     if (!live) return;
     // A message naming half the puzzle doesn't light half the board.
     for (const i of [...named].slice(0, 4)) glowWord(i, m.color);
+    const line = `${m.name}${m.to ? '' : ':'} ${m.text}`;
     if ($('chat-sheet').hidden) {
       unread++;
       updateUnread();
-      notify(`${m.name}: ${m.text}`, { color: m.color, chat: true });
-    } else if (m.name !== myName || m.color !== myColor) $('announce').textContent = `${m.name}: ${m.text}`;
+      notify(line, { color: m.color, chat: !m.to, ...(m.to && { to: m.to, ms: 8000 }) });
+    } else if (m.name !== myName || m.color !== myColor) $('announce').textContent = line;
   }
 
   // A message's text, with the clues it names as buttons. Those are only words
   // while the clues are hidden: that the puzzle has a 14A is for later. Returns
   // the words named.
   function drawSay({ m, say }) {
+    // From the room: they've opened another, and here's the way.
+    if (m.to) {
+      const a = document.createElement('a');
+      a.href = `/r/${m.to.id}`;
+      a.textContent = m.to.title;
+      say.replaceChildren('opened ', a);
+      return new Set();
+    }
     const parts = litBoard() ? parseRefs(m.text, (num, dir) => refs.get(`${num} ${dir}`)) : [m.text];
     const named = new Set();
     say.replaceChildren(...parts.map((part) => {
@@ -2035,8 +2025,8 @@ import { createVoice } from './voice.mjs';
   let noticeTimer = 0;
   let offline = false;
   // playing: only true while the puzzle's on, so pausing takes it down.
-  function notify(text, { color = null, chat = false, playing = false, ms = 3500 } = {}) {
-    notice = { text, color, chat, playing };
+  function notify(text, { color = null, chat = false, playing = false, to = null, ms = 3500 } = {}) {
+    notice = { text, color, chat, playing, to, since: performance.now() };
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(hideNotice, ms);
     $('announce').textContent = text;
@@ -2062,6 +2052,8 @@ import { createVoice } from './voice.mjs';
     el.toggleAttribute('data-who', !!n.color);
     if (n.color) paint(el, n.color);
     el.firstElementChild.textContent = n.text;
+    // A press goes there, as from the chat (style.css).
+    if (n.to) el.firstElementChild.replaceChildren(n.text.slice(0, -n.to.title.length), Object.assign(document.createElement('u'), { textContent: n.to.title }));
     if (!notice) $('announce').textContent = n.text;
   }
 
@@ -2092,6 +2084,7 @@ import { createVoice } from './voice.mjs';
       myName = name;
       store.set('name', name);
       send({ t: 'name', name });
+      call.rename(name);
       // Here at once, for the letters to go to.
       const me = snap.players.find((p) => p.you);
       if (me) me.name = name;
@@ -2120,6 +2113,7 @@ import { createVoice } from './voice.mjs';
         $('confirm-yes').onclick = $('confirm-no').onclick = null;
         resolve(v);
       };
+      signal.addEventListener('abort', () => resolve(false), { once: true }); // left with the question up
       $('confirm-yes').onclick = () => done(true);
       $('confirm-no').onclick = () => done(false);
     });
@@ -2149,7 +2143,7 @@ import { createVoice } from './voice.mjs';
     result = buildResult(s);
     $('results').hidden = false;
     $('results').scrollTop = 0;
-    document.body.toggleAttribute('data-results', true);
+    body.toggleAttribute('data-results', true);
     $('announce').textContent = `${title} in ${fmtTime(s.seconds)}`;
     if (!modalOpen()) focusEntry();
     $('done-again').disabled = calm.matches;
@@ -2162,7 +2156,7 @@ import { createVoice } from './voice.mjs';
   // Beside the board, the clue lists go under the results if there's height for
   // a fair piece of them; else the two take turns, with a button.
   function placeResults() {
-    const body = document.body, results = $('results'), lists = $('clues');
+    const results = $('results'), lists = $('clues');
     body.toggleAttribute('data-below', beside.matches && !results.hidden);
     if (!body.hasAttribute('data-below')) return;
     // Side by side the lists need less of it than one over the other.
@@ -2224,7 +2218,7 @@ import { createVoice } from './voice.mjs';
     let timers = [];
     const later = (ms, f) => timers.push(setTimeout(f, ms));
     // The clue lists under the results wait for the end of it.
-    const told = (yes) => document.body.toggleAttribute('data-told', yes);
+    const told = (yes) => body.toggleAttribute('data-told', yes);
     // after: ms, for the thrown letters to land first.
     const award = (after) => {
       awards.forEach((r, i) => later(after + i * 900, () => { r.show(true); spot(r); }));
@@ -2491,7 +2485,7 @@ import { createVoice } from './voice.mjs';
     result?.finish();
     $('results').hidden = true;
     $('thrown').replaceChildren();
-    for (const a of ['data-results', 'data-below', 'data-told']) document.body.removeAttribute(a);
+    for (const a of ['data-results', 'data-below', 'data-told']) body.removeAttribute(a);
     focusEntry();
   }
 
@@ -2553,24 +2547,29 @@ import { createVoice } from './voice.mjs';
     // Nothing of the game behind it: there's no game to go back to.
     failed = true;
     plate.shut();
-    document.body.dataset.phase = 'error';
+    body.dataset.phase = 'error';
     boardDrawn();
     $('error-text').textContent = text;
     $('error-modal').hidden = false;
     dim();
+    call.out({ lost: true });
   }
 
   // No room to be in: it's gone, or never was.
   function showLost(text) {
     failed = true;
     plate.shut();
-    document.body.dataset.phase = 'error';
+    body.dataset.phase = 'error';
     boardDrawn();
     closeMenus();
     $('lost-text').textContent = text;
     if (!$('lost').hidden) return;
     $('lost').hidden = false;
-    lose($('lost'));
+    lose($('lost'), signal);
+    call.out({ lost: true });
   }
 
   function cap(s) { return s[0].toUpperCase() + s.slice(1); }
+}
+
+begin(show);

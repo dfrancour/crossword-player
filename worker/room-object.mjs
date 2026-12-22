@@ -11,12 +11,12 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Room } from '../core/room.mjs';
 import { publicPuzzle } from '../core/format.mjs';
+import { voiceConfigured } from './turn.mjs';
 
 /**
  * @import { Puzzle } from '../core/format.mjs'
- * @import { Conn, SavedRoom, TurnServers } from '../core/room.mjs'
- * The voice secrets (README), which wrangler.jsonc doesn't list.
- * @typedef {Env & { TURN_KEY_ID?: string, TURN_KEY_API_TOKEN?: string, VOICE_DEV_DIRECT?: string }} RoomEnv
+ * @import { Conn, SavedRoom } from '../core/room.mjs'
+ * @import { VoiceEnv } from './turn.mjs'
  * What the room stores under 'state'.
  * @typedef {SavedRoom & { lastActive: number }} Stored
  * A connection, with what the object keeps for itself.
@@ -36,11 +36,6 @@ const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 const ALARM_RETRY_MS = 10 * 60_000;
 /** @type {(keyof HostConn)[]} */
 const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice', 'ready'];
-// Voice relay credentials last this long, and a room hands out the same ones
-// while more than half of that is left.
-const TURN_TTL_SECONDS = 4 * 60 * 60;
-const TURN_API = 'https://rtc.live.cloudflare.com/v1/turn/keys';
-const TURN_RETRY_MS = 30_000; // after the API fails, voice stays unavailable this long before asking again
 
 // Opens a socket and closes it at once with a reason. A plain HTTP error
 // reaches the browser's WebSocket only as a failed connection, which it would
@@ -56,11 +51,11 @@ function refuse(code, reason) {
   return new Response(null, { status: 101, webSocket: client });
 }
 
-/** @extends {DurableObject<RoomEnv>} */
+/** @extends {DurableObject<VoiceEnv>} */
 export class RoomObject extends DurableObject {
   /**
    * @param {DurableObjectState} ctx
-   * @param {RoomEnv} env
+   * @param {VoiceEnv} env
    */
   constructor(ctx, env) {
     super(ctx, env);
@@ -70,26 +65,27 @@ export class RoomObject extends DurableObject {
     this.conns = new Map(); // WebSocket -> conn
     /** @type {number | null} */
     this.saveTimer = null;
-    /** @type {TurnServers | null} */
-    this.turnServers = null;  // { iceServers, expiresAt } shared by the room's players
-    /** @type {Promise<TurnServers | null> | null} */
-    this.turnFetch = null;
-    this.turnFailedAt = -Infinity;
     // Answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
       /** @type {Puzzle | undefined} */
       const puzzle = await ctx.storage.get('puzzle');
-      if (puzzle) this.start(puzzle, (await ctx.storage.get('state')) ?? null);
+      if (!puzzle) return;
+      /** @type {Stored | null} */
+      const saved = (await ctx.storage.get('state')) ?? null;
+      this.start(puzzle, saved);
+      // One from before rooms had a call has just been given it, to keep.
+      if (saved && this.room && !saved.call) await ctx.storage.put('state', { ...saved, call: this.room.call });
     });
   }
 
   /**
    * @param {Puzzle} puzzle
    * @param {Stored | null} saved
+   * @param {string | null} [call]
    */
-  start(puzzle, saved) {
-    this.room = new Room(puzzle, { saved, onChange: () => this.save(), turn: () => this.turn(), destroy: () => this.destroy() });
+  start(puzzle, saved, call = null) {
+    this.room = new Room(puzzle, { saved, call, onChange: () => this.save(), destroy: () => this.destroy() });
     const live = this.liveSockets();
     if (live.length) {
       // Woke from hibernation with players still connected.
@@ -128,40 +124,19 @@ export class RoomObject extends DurableObject {
     return seconds('ROOM_IDLE_SECONDS', DEFAULT_IDLE_SECONDS);
   }
 
-  // Whether voice is set up here at all: the TURN secrets, or local development.
-  // The page shows no voice controls otherwise.
-  voiceConfigured() {
-    return this.env.VOICE_DEV_DIRECT === '1' || !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN);
-  }
-
-  // Cloudflare TURN credentials for voice (docs/voice-chat.md). Without the
-  // secrets voice is unavailable, except that VOICE_DEV_DIRECT=1 (local
-  // development only) lets browsers connect without a relay.
-  /** @returns {Promise<TurnServers | null>} */
-  async turn() {
-    if (this.env.VOICE_DEV_DIRECT === '1') return { iceServers: [], expiresAt: null, policy: 'all' };
-    if (!this.voiceConfigured()) return null;
-    const left = (this.turnServers?.expiresAt ?? 0) - Date.now();
-    if (left > TURN_TTL_SECONDS * 1000 / 2) return this.turnServers;
-    // The API is down or the key revoked: don't ask it again for every player.
-    if (Date.now() - this.turnFailedAt < TURN_RETRY_MS) return null;
-    // voiceConfigured() has checked that both secrets are there.
-    this.turnFetch ??= generateIceServers(/** @type {string} */ (this.env.TURN_KEY_ID), /** @type {string} */ (this.env.TURN_KEY_API_TOKEN))
-      .then((servers) => { this.turnServers = servers; return servers; })
-      .catch((e) => { console.error('TURN credentials:', e); this.turnFailedAt = Date.now(); return null; })
-      .finally(() => { this.turnFetch = null; });
-    return this.turnFetch;
-  }
-
   // ---------- RPC from the Worker ----------
 
   // The Worker validated the puzzle and picked a fresh random id. The writes
   // go out together, with no await between them, so they land as one: a
   // stored room always has the alarm that will delete it.
-  /** @param {Puzzle} puzzle */
-  async create(puzzle) {
+  // call: the voice call it carries on, when it's opened from another room.
+  /**
+   * @param {Puzzle} puzzle
+   * @param {string | null} [call]
+   */
+  async create(puzzle, call = null) {
     if (this.room) throw new Error('room already exists');
-    this.start(puzzle, null);
+    this.start(puzzle, null, call);
     const writes = [
       this.ctx.storage.put('puzzle', puzzle),
       this.ctx.storage.setAlarm(Date.now() + this.keepMs(null)),
@@ -177,6 +152,18 @@ export class RoomObject extends DurableObject {
   // With the answers, for downloading as .ipuz.
   puzzle() {
     return this.room?.puzzle ?? null;
+  }
+
+  // From a call: whether this room is news to it (Room.news), and that one of
+  // its people has opened another (Room.opened).
+  /** @param {Parameters<Room['news']>} from */
+  news(...from) {
+    return this.room?.news(...from) ?? null;
+  }
+
+  /** @param {Parameters<Room['opened']>} what */
+  opened(...what) {
+    this.room?.opened(...what);
   }
 
   // Read-only, so checking on a room from the home page doesn't keep it alive.
@@ -249,7 +236,7 @@ export class RoomObject extends DurableObject {
       this.conns.delete(server);
       server.close(4003, 'room full');
     } else {
-      conn.send({ t: 'welcome', name: conn.name, color: conn.color, voice: this.voiceConfigured() });
+      conn.send({ t: 'welcome', name: conn.name, color: conn.color, voice: voiceConfigured(this.env) });
       this.remember(server, conn);
       await this.armSweep();
     }
@@ -278,7 +265,7 @@ export class RoomObject extends DurableObject {
     conn.lastSeen = now;
     const done = this.room.handle(conn, msg);
     if (this.room) this.remember(ws, conn); // no room: the message deleted it
-    return done; // a promise while asking for TURN credentials, so the object waits for it
+    return done; // a promise while deleting it, so the object waits for it
   }
 
   // Closes our end too, or the browser's socket waits in CLOSING.
@@ -392,29 +379,4 @@ export class RoomObject extends DurableObject {
     this.room?.leave(conn);
     if (!this.liveSockets().length) this.flush();
   }
-}
-
-// Only TURN URLs: relay-only connections don't use STUN, and browsers block port 53.
-/**
- * @param {string} keyId
- * @param {string} token
- * @returns {Promise<TurnServers>}
- */
-async function generateIceServers(keyId, token) {
-  const expiresAt = Date.now() + TURN_TTL_SECONDS * 1000;
-  const res = await fetch(`${TURN_API}/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) throw new Error(`TURN API ${res.status}`);
-  const body = await res.json();
-  const iceServers = [];
-  for (const s of [body.iceServers ?? []].flat()) {
-    const urls = [s.urls ?? []].flat().filter((u) => /^turns?:/.test(u) && !/:53(\?|$)/.test(u));
-    if (urls.length && s.username && s.credential) iceServers.push({ urls, username: s.username, credential: s.credential });
-  }
-  if (!iceServers.length) throw new Error('TURN API returned no relay servers');
-  return { iceServers, expiresAt };
 }

@@ -10,16 +10,18 @@
 import { rooms } from './common.mjs';
 import { fitBoard } from './fit.mjs';
 import { thumb } from './thumb.mjs';
-import { carry, leaving, showing } from './trip.mjs';
+import { carry, leaving, roomIn, showing } from './trip.mjs';
 
 const $ = (id) => document.getElementById(id);
-const id = location.pathname.split('/').pop();
+let id = roomIn(location.href); // the room that's up, if the page is one: they can change (visit.mjs)
 let standin = null, landed = Promise.resolve();
 
 addEventListener('pagereveal', (e) => {
+  id = roomIn(location.href);
+  standin = null;
   const r = rooms().find((r) => r.id === id);
   // Come back to with its board already drawn, it needs nothing.
-  if (!e.viewTransition || !showing(r) || !r.w || !r.h || document.body.dataset.phase !== 'connecting') return;
+  if (!id || !e.viewTransition || !showing(r) || !r.w || !r.h || document.body.dataset.phase !== 'connecting') return;
   document.documentElement.style.setProperty('--w', r.w);
   document.documentElement.style.setProperty('--h', r.h);
   $('title').textContent = r.title;
@@ -36,6 +38,7 @@ addEventListener('pagereveal', (e) => {
 });
 
 addEventListener('pageswap', (e) => {
+  if (!id) return;
   leaving(id);
   if (e.viewTransition && document.body.dataset.phase === 'playing') carry(inView($('board')), e.viewTransition);
 });

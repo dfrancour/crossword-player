@@ -14,7 +14,8 @@ const TOKENS = {
 };
 const MAX_SIDE = 4096; // device pixels a side: past it, drawn smaller
 
-export function createFx(board) {
+// signal: aborts once the page is left.
+export function createFx(board, signal) {
   const sheet = () => {
     const c = Object.assign(document.createElement('canvas'), { className: 'fx' });
     c.setAttribute('aria-hidden', 'true');
@@ -73,7 +74,8 @@ export function createFx(board) {
     colors = new Map(COLORS.map((c, i) => [c, { c: of(`p${i}`), t: of(`p${i}-tint`) }]));
     resend = true;
   }
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { lookDue = true; due(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { lookDue = true; due(); }, { signal });
+  signal.addEventListener('abort', () => worker?.terminate());
   const color = (c) => (c ? colors.get(c)?.c ?? c : look.muted);
   // What a square is washed with: a color's tint.
   const tint = (c) => { if (!colors) readLook(); return colors.get(c)?.t ?? color(c); };

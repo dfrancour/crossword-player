@@ -20,6 +20,20 @@ export const store = {
   set(k, v) { try { localStorage.setItem(`xw.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
 
+// This browser's player: a random id, so two people with the same name are still
+// two players. It opens a socket as them, so only the server ever gets it.
+/** @returns {string} */
+export function playerId() {
+  player ??= store.get('player', null);
+  if (!player) {
+    player = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    store.set('player', player);
+  }
+  return player;
+}
+/** @type {string | null} */
+let player = null; // where nothing can be stored, the page's
+
 export function applyTheme(theme = store.get('theme', 'system')) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
@@ -191,6 +205,12 @@ export function owners(cells) {
     const i = c?.by ? COLORS.indexOf(c.by) : -1;
     return i < 0 ? '-' : String(i);
   }).join('');
+}
+
+// What a player's badge says.
+/** @param {string} name */
+export function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('') || '?';
 }
 
 // Colors an element and what's inside it for a player: --pc, their color, and

@@ -2,7 +2,8 @@
 // its type in t. Types only, for the checker (npm run check); there's nothing
 // here to run. The room (core/room.mjs) is what reads and writes them, the
 // room's Durable Object (worker/room-object.mjs) sends welcome and error, and
-// the player reads them (client/game.js, voice.mjs).
+// the player reads them (client/game.js). A voice call has a WebSocket of its
+// own (at the end).
 //
 // The page also sends the text "ping" every 20 seconds, which the host
 // answers "pong" without waking the room.
@@ -33,7 +34,9 @@
  * the i-th letter of peer's name.
  * @typedef {{ x: number, y: number } | { peer: string, i: number }} Poked
  *
- * @typedef {{ at: number, name: string, color: string | null, text: string }} ChatMessage
+ * to: a room to go to, in a message from the room itself, that this player has
+ * opened that one; text says so too.
+ * @typedef {{ at: number, name: string, color: string | null, text: string, to?: { id: string, title: string } }} ChatMessage
  *
  * WebRTC connection setup, in the shape the browser's own objects take.
  * @typedef {{ type: 'offer' | 'answer', sdp: string }} Description
@@ -52,12 +55,11 @@
  *   | { t: 'cursor', x: number, y: number, dir: Dir }
  *   | { t: 'set', cells: [x: number, y: number, v: string][], dir?: Dir, cursor?: Cursor }
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
- *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'turn' | 'delete' }
+ *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'delete' }
  *   | { t: 'chat', text: string }
  *   | { t: 'name', name: string }
- *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
+ *   | { t: 'voice', on: boolean, muted?: boolean, call?: string, peer?: string, say?: boolean }
  *   | { t: 'poke' } & Poked
- *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
  * )} ClientIntent
  * set: squares to fill, v '' to empty, which way the player was going, and
  * where typing left the cursor. dir isn't always the cursor's: typing can go on
@@ -65,9 +67,10 @@
  * ready: in the lobby, for the others to see.
  * start: at once for someone alone, else after a countdown, once everyone's ready.
  * wait: stops the countdown.
- * voice: resume rejoins quietly after the socket dropped.
+ * voice: the call this player is in, for the room to show, which takes only the
+ * one the others here are in, if they're in one. peer is where they
+ * are in it; say, that they've just pressed Join or Leave.
  * poke: a press while waiting, for the others to see ripple.
- * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
  */
 
 // ---------- from the room ----------
@@ -85,9 +88,6 @@
  *   | { t: 'event' } & RoomEvent
  *   | { t: 'poke', color: string | null } & Poked
  *   | { t: 'deleted', by: string, you: boolean }
- *   | Relayed
- *   | { t: 'turn', error: string }
- *   | { t: 'turn', iceServers: IceServer[], expiresIn: number | null, policy: 'all' | 'relay' }
  * )} ServerMessage
  * welcome: voice says whether voice is set up on this site at all.
  * cursor: only another player's cursor moved.
@@ -95,7 +95,6 @@
  * it gives answers away: ahead of the snapshot that says so, and to anyone who
  * joins after. Not sent by a room that hasn't the whole of it.
  * chatRejected: a chat message sent too soon after the last, handed back.
- * turn: relay credentials, which last expiresIn ms (null: no end).
  *
  * poke: another player pressed something while waiting, in their color.
  *
@@ -113,9 +112,6 @@
  *
  * A square's new letter, '' when emptied, t ms into the solve. Not whose.
  * @typedef {[t: number, x: number, y: number, v: string]} Letter
- *
- * An rtc message passed on: from is the sender's peer id.
- * @typedef {{ t: 'rtc', from: string | null, cid: string, rcid: string | null, sdp?: Description, ice?: Required<Candidate>[] }} Relayed
  */
 
 /**
@@ -133,6 +129,7 @@
  * @property {string | null} pausedBy  who paused, unless it was you
  * @property {Solved | null} solved
  * @property {string | null} explanation  the constructor's note, once solved
+ * @property {string} call        the voice call everyone in voice here is in, or that joining joins
  *
  * A square. by is a color: who typed the letter, or once solved, who solved
  * the square. Once solved, t is when, in seconds into the solve, and p the
@@ -144,8 +141,9 @@
  * @property {string | null} color
  * @property {Cursor | null} cursor
  * @property {boolean} you
- * @property {string | null} peer   where voice setup for them goes (rtc's to)
- * @property {{ muted: boolean } | null} voice  null: not in voice
+ * @property {string | null} peer   what the pages here know them by
+ * @property {{ muted: boolean, peer: string } | null} voice  null: not in
+ *   voice; else peer is where they are in the call
  * @property {boolean} ready  in the lobby, ready to start
  *
  * A finished solve (core/room.mjs result). A room solved before a field
@@ -164,6 +162,50 @@
  * @property {number} [checks]
  *
  * @typedef {{ name: string, color: string | null, squares: number, badge?: Badge, you?: boolean }} SolvedPlayer
+ */
+
+// ---------- a voice call ----------
+//
+// /call's WebSocket, between a page (client/call.mjs, voice.mjs) and the call
+// (core/call.mjs), open for as long as the page is joining or in it. ping and
+// the closing codes are as a room's, but for:
+//   4001  from the page: they pressed Leave voice
+//   4003  the call has its eight people
+//   4009  the player is in this call in another tab, which has it now
+
+/**
+ * @typedef {(
+ *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
+ *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
+ *   | { t: 'turn' }
+ *   | { t: 'name', name: string }
+ *   | { t: 'at', room: CallRoom }
+ * )} CallClientMessage
+ * at: the room they're in now. On the home page it's still the last one.
+ * voice: resume rejoins quietly after the socket dropped.
+ * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
+ *
+ * @typedef {(
+ *   | { t: 'call', players: CallPlayer[] }
+ *   | { t: 'event', kind: 'voice', name: string, on: boolean }
+ *   | { t: 'opened', name: string, peer: string, room: CallRoom }
+ *   | Relayed
+ *   | { t: 'turn', error: string }
+ *   | { t: 'turn', iceServers: IceServer[], expiresIn: number | null, policy: 'all' | 'relay' }
+ * )} CallServerMessage
+ * call: everyone in it, sent whenever that changes.
+ * event: someone else joined or left.
+ * opened: someone else has opened a room for another puzzle, and is in it.
+ * turn: relay credentials, which last expiresIn ms (null: no end).
+ *
+ * voice is null only for you, before you're in; until then there's nobody else.
+ * @typedef {{ name: string, you: boolean, peer: string, voice: { muted: boolean } | null, room: CallRoom | null }} CallPlayer
+ *
+ * color is theirs in that room.
+ * @typedef {{ id: string, title: string, color: string }} CallRoom
+ *
+ * An rtc message passed on: from is the sender's peer id.
+ * @typedef {{ t: 'rtc', from: string, cid: string, rcid: string | null, sdp?: Description, ice?: Required<Candidate>[] }} Relayed
  */
 
 export {};

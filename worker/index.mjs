@@ -1,5 +1,5 @@
 // Cloudflare Worker: serves the player, creates rooms from uploaded puzzles,
-// and hands each room's WebSockets to that room's Durable Object.
+// and hands each room's and voice call's WebSockets to its Durable Object.
 //
 // There are no accounts. A room's link is the only way into it, so room ids
 // are 128-bit random values.
@@ -13,13 +13,16 @@
 //   GET  /static/<file>    client files (client/)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
+//                          ?call=, the voice call whoever opens it is in
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /api/daily        { today, puzzles: the newest RECENT, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
+//                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
+//   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
 //   GET  /robots.txt, /sitemap.xml   for search engines: the home page and /puzzles
@@ -32,7 +35,7 @@ import { parseIpuz } from '../client/ipuz.mjs';
 import { RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
-import { cleanName } from '../core/room.mjs';
+import { CALL_RE, cleanName, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
@@ -44,6 +47,7 @@ import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
  */
 
 export { RoomObject } from './room-object.mjs';
+export { CallObject } from './call-object.mjs';
 export { Quota } from './quota.mjs';
 export { Daily } from './daily.mjs';
 
@@ -108,9 +112,9 @@ async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
 
-  if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
+  if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
   const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
-  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1]);
+  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1], callId(url.searchParams.get('call')));
   if (p === '/api/log' && request.method === 'POST') return clientError(request, env, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
@@ -149,6 +153,7 @@ async function route(request, env) {
   }
 
   if (p === '/ws') return socket(request, env, url);
+  if (p === '/call') return callSocket(request, env, url);
 
   if (p.startsWith('/api/')) return json(404, { error: 'Not found.' });
   return notFound(request, env);
@@ -171,8 +176,9 @@ async function rateLimit(request, env) {
 /**
  * @param {Request} request
  * @param {Env} env
+ * @param {string | null} call
  */
-async function createRoom(request, env) {
+async function createRoom(request, env, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
   if (Number(request.headers.get('Content-Length')) > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
@@ -186,7 +192,7 @@ async function createRoom(request, env) {
     // else, such as JSON that doesn't parse, isn't for the player to read.
     return json(400, { error: e instanceof Error && e.message.startsWith('invalid puzzle: ') ? e.message : 'Expected a puzzle.' });
   }
-  return openRoom(env, key, puzzle);
+  return openRoom(env, key, puzzle, call);
 }
 
 // A room for a daily puzzle. The Worker reads it, so the opener's browser
@@ -195,8 +201,9 @@ async function createRoom(request, env) {
  * @param {Env} env
  * @param {Request} request
  * @param {string} date
+ * @param {string | null} call
  */
-async function createDailyRoom(env, request, date) {
+async function createDailyRoom(env, request, date, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
   const got = await daily(env).puzzle(date);
@@ -209,8 +216,11 @@ async function createDailyRoom(env, request, date) {
     console.error(`daily ${date}: ${e.message}`);
     return json(503, { error: 'That puzzle can’t be opened right now.' });
   }
-  return openRoom(env, key, { ...puzzle, daily: date });
+  return openRoom(env, key, { ...puzzle, daily: date }, call);
 }
+
+/** @param {unknown} id */
+const callId = (id) => (typeof id === 'string' && CALL_RE.test(id) ? id : null);
 
 // The newest puzzles for the home page, or all of them for the archive. No
 // puzzles, or none to be had, is an empty list: the site works without them.
@@ -377,16 +387,17 @@ function text(body, type) {
  * @param {Env} env
  * @param {string} key
  * @param {Puzzle} puzzle
+ * @param {string | null} [call]  the voice call it carries on
  */
-async function openRoom(env, key, puzzle) {
+async function openRoom(env, key, puzzle, call) {
   const quota = await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(key, {
     perDay: Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY,
     perAddress: Number(env.ROOMS_PER_ADDRESS_PER_DAY) || DEFAULT_ROOMS_PER_ADDRESS_PER_DAY,
   });
   if (quota === 'site') return json(429, { error: 'Too many new rooms today. Try again tomorrow.' });
   if (quota === 'address') return json(429, { error: 'You’ve opened a lot of puzzles today. Try again tomorrow.' });
-  const roomId = randomId();
-  await room(env, roomId).create(puzzle);
+  const roomId = randomId(16);
+  await room(env, roomId).create(puzzle, call);
   return json(201, { roomId });
 }
 
@@ -396,24 +407,53 @@ async function openRoom(env, key, puzzle) {
  * @param {URL} url
  */
 async function socket(request, env, url) {
-  if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
-  // Block cross-site WebSocket hijacking: the page must come from this host.
-  if (originHost(request.headers.get('Origin')) !== url.host) return json(403, { error: 'Forbidden.' });
   const roomId = url.searchParams.get('room') ?? '';
-  const player = url.searchParams.get('player') ?? '';
-  const name = cleanName(url.searchParams.get('name'));
+  const headers = socketHeaders(request, url);
+  if (headers instanceof Response) return headers;
   if (!ROOM_RE.test(roomId)) return json(404, { error: 'No such room.' });
-  if (!PLAYER_RE.test(player) || !name) return json(400, { error: 'Missing player or name.' });
-  const headers = new Headers(request.headers);
-  // Names can be any letters; header values can't, so encode.
-  headers.set('X-Player', player);
-  headers.set('X-Name', encodeURIComponent(name));
   // The page load the socket is from, which tells an edit sent again after a
   // reconnect from a new one (Room.resent). Pages from before it send none.
   const session = url.searchParams.get('session') ?? '';
   if (PLAYER_RE.test(session)) headers.set('X-Session', session);
   else headers.delete('X-Session');
   return room(env, roomId).fetch(new Request(request, { headers }));
+}
+
+// A page that's joining a voice call, or in it.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {URL} url
+ */
+async function callSocket(request, env, url) {
+  const id = url.searchParams.get('call') ?? '';
+  const headers = socketHeaders(request, url);
+  if (headers instanceof Response) return headers;
+  if (!CALL_RE.test(id)) return json(404, { error: 'No such call.' });
+  headers.set('X-Call', id);
+  // Any id is a call, and a call hands out relay credentials.
+  const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
+  if (env.CALL_LIMIT && !(await env.CALL_LIMIT.limit({ key })).success) return json(429, { error: 'Too many connections.' });
+  return env.CALLS.get(env.CALLS.idFromName(id)).fetch(new Request(request, { headers }));
+}
+
+// What a Durable Object is told of who a socket is for, or why it can't open.
+/**
+ * @param {Request} request
+ * @param {URL} url
+ */
+function socketHeaders(request, url) {
+  if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
+  // Block cross-site WebSocket hijacking: the page must come from this host.
+  if (originHost(request.headers.get('Origin')) !== url.host) return json(403, { error: 'Forbidden.' });
+  const player = url.searchParams.get('player') ?? '';
+  const name = cleanName(url.searchParams.get('name'));
+  if (!PLAYER_RE.test(player) || !name) return json(400, { error: 'Missing player or name.' });
+  const headers = new Headers(request.headers);
+  // Names can be any letters; header values can't, so encode.
+  headers.set('X-Player', player);
+  headers.set('X-Name', encodeURIComponent(name));
+  return headers;
 }
 
 // An error a page didn't catch, from client/report.mjs, written to the
@@ -464,12 +504,6 @@ function originHost(origin) {
   } catch {
     return null;
   }
-}
-
-// 128 random bits as 22 base64url characters.
-function randomId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 // A client file asked for by the hash it has now is the browser's to keep: if

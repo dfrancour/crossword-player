@@ -101,5 +101,9 @@
 [data-egg="blueprint"] .shelf h2 { color: var(--ink); letter-spacing: 0.14em; }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
 
+/* What floats covers what's under it. */
+[data-egg="blueprint"] .call-bar { background: var(--bg); }
+[data-egg="blueprint"] .call-who { --surface: var(--bg); }
+
 /* SHATTERED's shards: copies of the page, held still as it was. */
 .shard, .shard * { animation: none !important; transition: none !important; }

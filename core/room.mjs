@@ -20,7 +20,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @import { Puzzle, Square } from './format.mjs'
  * @import { Origin } from './grid.mjs'
  * @import { Badge } from './badges.mjs'
- * @import { Announced, ChatMessage, ClientMessage, Cursor, IceServer, Letter, Poked, Relayed, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
+ * @import { Announced, ChatMessage, ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
  */
 
 /**
@@ -44,11 +44,10 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @property {Cursor | null} [cursor]
  * @property {number} lastSeq
  * @property {string} peer   the same
- * @property {{ muted: boolean } | null} [voice]
+ * @property {{ muted: boolean, peer: string, call: string } | null} [voice]  the
+ *   call they're in, as their page says, and where they are in it (core/call.mjs)
  * @property {boolean} [ready]  in the lobby, said they're ready to start
  * @property {number} [lastChatAt]
- * @property {number} [lastVoiceAt]
- * @property {number} [lastTurnAt]
  * @property {number} [lastPokeAt]
  * @property {(msg: ServerMessage) => void} send
  * @property {() => void} close
@@ -66,9 +65,6 @@ import { difficultyOf, groupScore } from './score.mjs';
  *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string, dir: Cursor['dir'] | null]
  *   | [kind: 'check' | 'reveal', t: number, by: number, asked: Scope]
  * )} Change
- *
- * Voice relay servers, from the host: expiresAt is ms on its clock.
- * @typedef {{ iceServers: IceServer[], expiresAt: number | null, policy?: 'all' | 'relay' }} TurnServers
  *
  * A check or reveal as asked for: the scope, and the cursor it's around.
  * @typedef {Cursor & { scope: Scope['scope'] }} ScopeAsked
@@ -93,21 +89,18 @@ export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#
 export const HISTORY_MAX = 10_000;
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
-const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh
-const TURN_GAP_MS = 1000;
 const POKE_GAP_MS = 200; // presses while waiting, per connection; client/game.js sends at most one each 250 ms
 const NAME_MAX = 24;
 const COUNTDOWN_MS = 3000; // from someone pressing Start to the grid opening
 // A player who was ready and drops out of the lobby is still ready if they're
 // back within this long.
 const READY_RESUME_MS = 60_000;
-// A player whose socket went while they were in voice and comes back within
-// this long rejoins without an announcement.
-const VOICE_RESUME_MS = 60_000;
-const RTC_MAX = 16 * 1024;
-const RTC_ICE_MAX = 20;
-const RTC_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
-const VOICE_UNAVAILABLE = 'Voice isn’t available right now.';
+// With nobody in voice here for this long, whoever comes next starts afresh:
+// the room's call may be that of rooms other people have by now.
+const CALL_KEEP_MS = 3 * 60 * 60_000;
+// A call's id, like a room's, is all it takes to get into it.
+export const CALL_RE = /^[A-Za-z0-9_-]{22}$/;
+const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
@@ -115,8 +108,7 @@ export class Room {
   // now:      clock in ms (default Date.now)
   // defer:    runs a callback soon, after the current burst of messages
   // after:    runs a callback in so many ms, and returns what calls it off
-  // turn:     resolves to voice relay servers { iceServers, expiresAt (ms on
-  //           the host's clock), policy? }, or null if voice isn't available
+  // call:     the call a fresh room starts with; one of its own without it
   // destroy:  deletes the room for everyone: what the host stored, and its
   //           connections
   /**
@@ -127,17 +119,16 @@ export class Room {
    * @param {() => number} [host.now]
    * @param {(fn: () => void) => void} [host.defer]
    * @param {(fn: () => void, ms: number) => () => void} [host.after]
-   * @param {() => Promise<TurnServers | null>} [host.turn]
+   * @param {string | null} [host.call]
    * @param {() => Promise<void>} [host.destroy]
    */
-  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, after = defaultAfter, turn = async () => null, destroy = async () => {} } = {}) {
+  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, after = defaultAfter, call = null, destroy = async () => {} } = {}) {
     this.puzzle = puzzle;
     this.destroy = destroy;
     this.onChange = onChange;
     this.now = now;
     this.defer = defer;
     this.after = after;
-    this.turn = turn;
     /** @type {Set<Conn>} */
     this.conns = new Set();
     // What the next send carries (sendDue): a snapshot for everyone, a
@@ -151,12 +142,10 @@ export class Room {
     this.sendQueued = false;
     /** @type {Map<string, number>} */
     this.colorOf = new Map(); // identity -> color index: the room's players, each their own
-    // identity -> peer id, the address other browsers send voice setup to. Not
-    // the player id, which opens a socket as that player and so stays private.
+    // identity -> peer id, what the players' pages know each other by. Not the
+    // player id, which opens a socket as that player and so stays private.
     /** @type {Map<string, string>} */
     this.peerOf = new Map();
-    /** @type {Map<string, number>} */
-    this.voiceGoneAt = new Map(); // identity -> when their socket went while in voice
     // identity -> last name seen, so a solve can credit players who have left
     // and the board can show who has been here.
     /** @type {Map<string, string>} */
@@ -201,6 +190,12 @@ export class Room {
     this.pausedBy = null; // the identity of whoever paused, while paused
     /** @type {RoomSolved | null} */
     this.solved = null;
+    // The voice call (core/call.mjs) that Join voice joins here while nobody
+    // here is in one: see voiceCall.
+    this.call = call ?? randomId(16);
+    this.voiceAt = now(); // when someone was last in voice here, or it was opened
+    // Whether it was opened by someone in a call that hasn't heard of it: see news.
+    this.unannounced = call !== null;
     /** @type {ChatMessage[]} */
     this.chat = [];
     this.wasFullAndWrong = false;
@@ -250,6 +245,9 @@ export class Room {
     this.paused = !!s.paused;
     this.pausedBy = (this.paused && s.pausedBy) || null;
     this.solved = s.solved ?? null;
+    if (CALL_RE.test(s.call ?? '')) this.call = s.call;
+    this.voiceAt = Number(s.voiceAt) || 0;
+    this.unannounced = !!s.unannounced;
     this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
     for (const [identity, idx] of Object.entries(s.colors ?? {})) {
       if (isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
@@ -283,6 +281,9 @@ export class Room {
       paused: this.paused,
       pausedBy: this.pausedBy,
       solved: this.solved,
+      call: this.call,
+      voiceAt: this.voiceAt,
+      unannounced: this.unannounced,
       chat: this.chat,
       colors: Object.fromEntries(this.colorOf),
       names: Object.fromEntries(this.nameOf),
@@ -325,8 +326,12 @@ export class Room {
       if (old.identity !== conn.identity) continue;
       this.conns.delete(old);
       this.noteLeft(old);
-      if (old.voice) this.voiceGoneAt.set(conn.identity, this.now());
       old.close();
+    }
+    const now = this.now();
+    if (now - this.voiceAt > CALL_KEEP_MS && ![...this.conns].some((c) => c.voice)) {
+      this.call = randomId(16);
+      this.voiceAt = now;
     }
     let idx = this.colorOf.get(conn.identity);
     if (idx === undefined) {
@@ -339,7 +344,7 @@ export class Room {
     this.placeOf(conn.identity);
     conn.peer = this.peerOf.get(conn.identity) ?? randomId();
     this.peerOf.set(conn.identity, conn.peer);
-    conn.voice = null; // a new connection isn't in voice until it asks
+    conn.voice = null; // a new connection isn't in voice until its page says so
     this.conns.add(conn);
     this.gather(conn);
     this.updateClock();
@@ -359,7 +364,7 @@ export class Room {
     const here = this.identities();
     for (const [id, idx] of this.colorOf) {
       if (here.has(id) || this.leftAMark(id)) continue;
-      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.voiceGoneAt, this.leftLobby, this.lastEdit]) m.delete(id);
+      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.leftLobby, this.lastEdit]) m.delete(id);
       return idx;
     }
     return -1;
@@ -392,7 +397,6 @@ export class Room {
   /** @param {Conn} conn */
   leave(conn) {
     if (this.conns.delete(conn)) {
-      if (conn.voice) this.voiceGoneAt.set(conn.identity, this.now());
       this.noteLeft(conn);
       if (!this.conns.size) this.callOff();
     }
@@ -435,8 +439,6 @@ export class Room {
       case 'chat': return this.say(conn, msg.text);
       case 'name': return this.rename(conn, msg.name);
       case 'voice': return this.setVoice(conn, msg);
-      case 'rtc': return this.relay(conn, msg);
-      case 'turn': return this.giveTurn(conn);
       case 'poke': return this.poke(conn, msg);
       case 'delete': return this.remove(conn);
       default:
@@ -669,6 +671,7 @@ export class Room {
 
   /** @param {Conn} conn */
   noteLeft(conn) {
+    if (conn.voice) this.voiceAt = this.now();
     if (!this.started) this.leftLobby.set(conn.identity, { at: this.now(), ready: !!conn.ready });
   }
 
@@ -718,7 +721,38 @@ export class Room {
     const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
     if (!clean) return;
     conn.lastChatAt = now;
-    const msg = { at: now, name: conn.name, color: conn.color, text: clean };
+    this.addChat({ at: now, name: conn.name, color: conn.color, text: clean });
+  }
+
+  // The title of a room someone has just opened from a call, for the others in
+  // it to hear of: once, and only for that call and whoever opened it, who is
+  // the first to come in.
+  /**
+   * @param {string} call
+   * @param {string} identity
+   */
+  news(call, identity) {
+    if (!this.unannounced || call !== this.call || identity !== this.ids[0]) return null;
+    this.unannounced = false;
+    this.onChange();
+    return this.puzzle.title;
+  }
+
+  // Someone has opened another puzzle: a message says so, for people here to
+  // follow. member is whoever in the same call is here, or was last, which may
+  // be the one who opened it; it's nobody else's place to say it here.
+  /**
+   * @param {string} member
+   * @param {{ identity: string, name: string }} by
+   * @param {{ id: string, title: string }} to
+   */
+  opened(member, by, to) {
+    if (!this.nameOf.has(member)) return;
+    this.addChat({ at: this.now(), name: by.name, color: this.colorFor(by.identity), text: `opened ${to.title}`, to });
+  }
+
+  /** @param {ChatMessage} msg */
+  addChat(msg) {
     this.chat.push(msg);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', message: msg });
@@ -742,88 +776,44 @@ export class Room {
   }
 
   // ---------- voice ----------
-  // Audio goes between the players' browsers; the room only says who's in
-  // voice and passes their connection setup along (docs/voice-chat.md).
+  // A call (core/call.mjs) outlasts a room, so a group can go from puzzle to
+  // puzzle in one. But everyone in voice in a room is in the same call: whoever
+  // you see in voice here, you hear.
 
-  // A refused join or leave answers with a snapshot, which shows the sender
-  // its real state, so its client can try again.
+  // The room's call: the one people here are in, which they may have come with.
+  // While nobody is, it's the room's own, the one it was opened with.
+  voiceCall() {
+    for (const c of this.conns) if (c.voice) return c.voice.call;
+    return this.call;
+  }
+
+  // What a player's page says of them. Someone who comes in from another call
+  // while people here are in theirs isn't in voice here: they get a snapshot,
+  // which shows their page the call to move to (client/call.mjs).
+  // say: they've just pressed Join or Leave, which those the call itself
+  // doesn't tell hear from here.
   /**
    * @param {Conn} conn
-   * @param {{ on: boolean, muted?: boolean, resume?: boolean }} msg
+   * @param {Extract<ClientMessage, { t: 'voice' }>} msg
    */
   setVoice(conn, msg) {
-    if (typeof msg.on !== 'boolean') return;
-    if (msg.on !== !!conn.voice) {
-      const now = this.now();
-      if (now - (conn.lastVoiceAt ?? -Infinity) < VOICE_GAP_MS) return conn.send(this.snapshotFor(conn));
-      conn.lastVoiceAt = now;
-      // A socket coming back after a drop rejoins quietly; it never left for
-      // the others' ears. Only one the room saw go, so nobody joins unannounced.
-      const goneAt = this.voiceGoneAt.get(conn.identity) ?? -Infinity;
-      this.voiceGoneAt.delete(conn.identity);
-      const resumed = msg.on && msg.resume === true && now - goneAt < VOICE_RESUME_MS;
-      if (!resumed) {
-        for (const c of this.conns) if (c !== conn) c.send({ t: 'event', kind: 'voice', name: conn.name, on: msg.on });
-      }
+    if (!this.conns.has(conn) || typeof msg.on !== 'boolean') return;
+    const was = conn.voice;
+    if (msg.on) {
+      const { call = '', peer = '', muted } = msg;
+      if (!CALL_RE.test(call) || !PEER_RE.test(peer)) return;
+      conn.voice = null;
+      const here = [...this.conns].some((c) => c.voice);
+      if (!here || call === this.voiceCall()) conn.voice = { muted: !!muted, peer, call };
+      else if (!was) return conn.send(this.snapshotFor(conn));
+    } else {
+      conn.voice = null;
     }
-    conn.voice = msg.on ? { muted: !!msg.muted } : null;
+    if (was || conn.voice) this.voiceAt = this.now();
+    if (msg.say === true && !!was !== !!conn.voice) {
+      for (const c of this.conns) if (c !== conn && !c.voice) c.send({ t: 'event', kind: 'voice', name: conn.name, on: !!conn.voice });
+    }
     this.changed(false);
-  }
-
-  // Offers, answers and candidates, only between two players in voice. The
-  // room sets who it's from and copies only the fields it knows.
-  /**
-   * @param {Conn} conn
-   * @param {Extract<ClientMessage, { t: 'rtc' }>} msg
-   */
-  relay(conn, msg) {
-    if (!conn.voice || typeof msg.to !== 'string') return;
-    if (!RTC_ID_RE.test(msg.cid ?? '') || (msg.rcid != null && !RTC_ID_RE.test(msg.rcid))) return;
-    let target = null;
-    for (const c of this.conns) if (c.peer === msg.to && c !== conn) target = c;
-    if (!target?.voice) return;
-    /** @type {Relayed} */
-    const out = { t: 'rtc', from: conn.peer, cid: msg.cid, rcid: msg.rcid ?? null };
-    if (msg.sdp !== undefined) {
-      const { type, sdp } = msg.sdp ?? {};
-      if ((type !== 'offer' && type !== 'answer') || typeof sdp !== 'string') return;
-      out.sdp = { type, sdp };
-    }
-    if (msg.ice !== undefined) {
-      if (!Array.isArray(msg.ice) || msg.ice.length > RTC_ICE_MAX) return;
-      out.ice = [];
-      for (const c of msg.ice) {
-        if (typeof c?.candidate !== 'string' || c.candidate.length > 512) return;
-        const mid = c.sdpMid ?? null, line = c.sdpMLineIndex ?? null, frag = c.usernameFragment ?? null;
-        if (mid !== null && (typeof mid !== 'string' || mid.length > 32)) return;
-        if (line !== null && !(isInteger(line) && line >= 0 && line < 64)) return;
-        if (frag !== null && (typeof frag !== 'string' || frag.length > 256)) return;
-        out.ice.push({ candidate: c.candidate, sdpMid: mid, sdpMLineIndex: line, usernameFragment: frag });
-      }
-    }
-    if (JSON.stringify(out).length > RTC_MAX) return;
-    target.send(out);
-  }
-
-  // Relay credentials, from the host. Anyone in the room may ask: anyone with
-  // the link could join voice anyway.
-  /** @param {Conn} conn */
-  async giveTurn(conn) {
-    const now = this.now();
-    if (now - (conn.lastTurnAt ?? -Infinity) < TURN_GAP_MS) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
-    conn.lastTurnAt = now;
-    let servers = null;
-    try {
-      servers = await this.turn();
-    } catch {
-      // The host logs it; the player only needs to know voice is out.
-    }
-    if (!servers) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
-    // How long they last rather than when they end, so a browser whose clock
-    // is off still renews them in time.
-    const { iceServers, expiresAt, policy } = servers;
-    const expiresIn = expiresAt == null ? null : Math.max(0, expiresAt - this.now());
-    conn.send({ t: 'turn', iceServers, expiresIn, policy: policy === 'all' ? 'all' : 'relay' });
   }
 
   // ---------- grid helpers ----------
@@ -1011,7 +1001,7 @@ export class Room {
     for (const p of this.conns) {
       players.push({
         name: p.name, color: p.color, cursor: p.cursor ?? null, you: p === conn,
-        peer: p.peer, voice: p.voice ? { muted: !!p.voice.muted } : null,
+        peer: p.peer, voice: p.voice ? { muted: p.voice.muted, peer: p.voice.peer } : null,
         ready: !!p.ready,
       });
     }
@@ -1029,6 +1019,7 @@ export class Room {
       solved: this.solvedFor(conn),
       // The constructor's note, which may give the theme away: only once solved.
       explanation: (this.solved && this.puzzle.explanation) || null,
+      call: this.voiceCall(),
     };
   }
 
@@ -1161,9 +1152,10 @@ export function cleanName(s) {
   return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, NAME_MAX);
 }
 
-// 64 random bits as 11 base64url characters.
-function randomId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
+// That many random bytes as base64url: 64 bits is 11 characters, and the 128 of
+// a room or a call, whose id is all it takes to get in, is 22.
+export function randomId(size = 8) {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 

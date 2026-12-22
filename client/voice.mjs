@@ -1,21 +1,22 @@
-// Voice chat: a mesh of WebRTC connections between the players in voice, all
-// through the TURN relay so nobody's address reaches anyone else. The room
-// only passes connection setup along (docs/voice-chat.md).
+// Voice chat: a mesh of WebRTC connections between the people in a call, all
+// through the TURN relay so nobody's address reaches anyone else. The call
+// only passes connection setup along (core/call.mjs, docs/voice-chat.md).
 //
-// game.js hands this each snapshot and each `rtc` and `turn` message and gives
+// call.mjs hands this each snapshot and each `rtc` and `turn` message and gives
 // it a way to send; this owns the microphone, the connections and the audio
 // elements, and calls onChange when something on screen should change.
 
 const GRACE_MS = 30_000;        // keep a connection this long after its peer drops out of voice
-const VOICE_GAP_MS = 600;       // the room takes a join or leave at most every 500 ms
+const VOICE_GAP_MS = 600;       // the call takes a join or leave at most every 500 ms
 const ICE_GAP_MS = 250;         // candidates on their own go at most this often, per peer
 const CONNECT_MS = 20_000;      // an offerer starts over if a connection hasn't come up by then
 const TURN_WAIT_MS = 8000;
+const LOAD_WAIT_MS = 10_000;    // for the noise suppression, before going without
 const RENEW_BEFORE_MS = 30 * 60_000;
 const LEVEL_MS = 200;
 const SPEAKING_RMS = 0.02;      // audio level, 0..1, averaged over LEVEL_MS
 const SPEAKING_HOLD_MS = 450;
-const MAX_ICE = 20;             // per message, as the room allows
+const MAX_ICE = 20;             // per message, as the call allows
 const UNAVAILABLE = 'Voice isn’t available right now.';
 // Before it's sent, the microphone goes through a high-pass filter for rumble
 // and bass through the floor; GTCRN, a small speech-enhancement network that
@@ -33,18 +34,21 @@ const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.1
 
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('');
 
-// send(msg) -> whether it went out; onChange() redraws; askListenOnly() -> Promise<bool>;
-// notice(text) says it in the top bar. The messages are in core/protocol.mjs.
+// send(msg) -> whether it went out; ready() -> Promise<bool>, whether it now
+// can; onChange() redraws; askListenOnly() -> Promise<bool>;
+// notice(text) says it on the page. The messages are in core/protocol.mjs.
 /**
- * @import { ClientMessage, ServerMessage, Snapshot } from '../core/protocol.mjs'
- * @param {{ send: (msg: ClientMessage) => boolean, onChange: () => void, askListenOnly: () => Promise<boolean>, notice: (text: string) => void }} host
+ * @import { CallClientMessage, CallServerMessage } from '../core/protocol.mjs'
+ * @param {{ send: (msg: CallClientMessage) => boolean, ready: () => Promise<boolean>, onChange: () => void, askListenOnly: () => Promise<boolean>, notice: (text: string) => void }} host
  */
-export function createVoice({ send, onChange, askListenOnly, notice }) {
-  let available = false;          // the room says voice is set up (welcome)
+export function createVoice({ send, ready, onChange, askListenOnly, notice }) {
+  let available = false;          // a room says voice is set up here (welcome)
   let on = false;                 // in voice, as this browser wants
-  let confirmed = false;          // the room's latest snapshot shows this player in voice
+  let confirmed = false;          // the call's latest snapshot shows this player in voice
   let joining = false;
+  let attempt = 0;                // counts joins, so one that's called off knows
   let wantMuted = false;          // the player's own mute
+  let arriveMuted = false;        // a join under way ends muted: see move
   let micMuted = false;           // the browser muted the microphone (e.g. iOS in the background)
   let stream = null;              // microphone, or null listening only
   let micChain = null;            // { nodes, out, track }: the microphone denoised and leveled, or null
@@ -79,13 +83,20 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   async function join() {
     if (on || joining) return;
     if (!available) { notice(UNAVAILABLE); return; }
+    const n = ++attempt, off = () => n !== attempt;
     joining = true;
+    arriveMuted = false;
     onChange();
     unlockAudio();
+    let got = null;
     const mic = navigator.mediaDevices?.getUserMedia
-      ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => null)
-      : Promise.resolve(null);
-    const [got, relay, loaded] = await Promise.all([mic, requestTurn(), loadWorklets()]);
+      ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+        // Called off while the browser was asking: never on, not for a moment.
+        .then((s) => { got = s; if (off()) stop(s); }, () => {})
+      : null;
+    callOff = () => { stop(got); for (const w of [...turnWaiters]) w(null); };
+    const [, relay, loaded] = await Promise.all([mic, ready().then((open) => (open ? requestTurn() : null)), loadWorklets(LOAD_WAIT_MS)]);
+    if (off()) return;
     try {
       if (!relay) {
         stop(got);
@@ -93,10 +104,11 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
         return;
       }
       if (!got && !(await askListenOnly())) return;
+      if (off()) return;
       servers = relay;
       stream = got;
       micChain = buildChain(stream, loaded);
-      wantMuted = false;
+      wantMuted = arriveMuted;
       micMuted = false;
       watchMic();
       on = true;
@@ -105,12 +117,25 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       levelTimer ??= setInterval(levels, LEVEL_MS);
       renewTimer ??= setInterval(renew, 60_000);
     } finally {
-      joining = false;
-      onChange();
+      if (!off()) {
+        joining = false;
+        onChange();
+      }
     }
   }
 
+  // A join that hasn't finished never will, and the microphone goes off.
+  let callOff = () => {};
+  function cancel() {
+    if (!joining) return;
+    attempt++;
+    joining = false;
+    callOff();
+    onChange();
+  }
+
   function leave() {
+    cancel();
     if (!on) return;
     on = false;
     teardown();
@@ -170,8 +195,9 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
 
   // The denoiser and its model, and the gate, loaded once per page while the
   // join waits for the microphone. Each can fail on its own; without the
-  // denoiser the microphone is still filtered, gated and leveled.
-  function loadWorklets() {
+  // denoiser the microphone is still filtered, gated and leveled. Not there
+  // within ms, they're for the next join.
+  function loadWorklets(ms) {
     worklets ??= (async () => {
       if (audioCtx?.sampleRate !== DENOISE_RATE || !audioCtx.audioWorklet) return { wasm: null, gate: false };
       const [wasm, gate] = await Promise.all([loadDenoiser(), audioCtx.audioWorklet.addModule(new URL('gate-worklet.js', import.meta.url)).then(() => true, (e) => {
@@ -181,7 +207,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
       if (!wasm || !gate) worklets = null; // try again on the next join
       return { wasm, gate };
     })();
-    return worklets;
+    return Promise.race([worklets, new Promise((r) => { setTimeout(r, ms, { wasm: null, gate: false }); })]);
   }
 
   async function loadDenoiser() {
@@ -258,10 +284,10 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     } catch { /* no Web Audio: no speaking light for yourself */ }
   }
 
-  // ---------- the room ----------
+  // ---------- the call ----------
 
   // At most one join or leave per VOICE_GAP_MS, and again whenever a snapshot
-  // shows the room has something else.
+  // shows the call has something else.
   function sendVoice() {
     clearTimeout(voiceTimer);
     const wait = lastVoiceSent + VOICE_GAP_MS - Date.now();
@@ -282,9 +308,9 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     });
   }
 
-  // The room says how long the credentials last; the deadline goes on this
+  // The call says how long the credentials last; the deadline goes on this
   // browser's clock, which may not agree with the server's.
-  /** @param {Extract<ServerMessage, { t: 'turn' }>} msg */
+  /** @param {Extract<CallServerMessage, { t: 'turn' }>} msg */
   function onTurn(msg) {
     const v = msg.error || !Array.isArray(msg.iceServers) ? null : {
       iceServers: msg.iceServers,
@@ -312,15 +338,15 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
 
   const canConnect = () => on && me && servers && (!servers.expiresAt || servers.expiresAt > Date.now());
 
-  /** @param {Snapshot} s */
+  /** @param {Extract<CallServerMessage, { t: 'call' }>} s */
   function update(s) {
     snap = s;
     if (!s) return;
     me = s.players.find((p) => p.you)?.peer ?? me;
     const mine = s.players.find((p) => p.you)?.voice ?? null;
-    // The room disagrees (a refused join, a lost message): say it again.
+    // The call disagrees (a refused join, a lost message): say it again.
     if (!joining && (on !== !!mine || (on && mine.muted !== muted()))) sendVoice();
-    // Setup held back until now can go: the room relays it only from a player in voice.
+    // Setup held back until now can go: the call relays it only from someone in it.
     const was = confirmed;
     confirmed = on && !!mine;
     if (confirmed && !was) for (const p of peers.values()) flush(p);
@@ -341,18 +367,34 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     for (const p of peers.values()) if (p.goneAt && now - p.goneAt > GRACE_MS) closePeer(p);
   }
 
-  // The socket came back: the connections never noticed, so just tell the room again.
+  // The socket came back: the connections never noticed, so just tell the call again.
   function reconnected() {
+    if (turnWaiters.length) send({ t: 'turn' }); // asked on the last socket
     if (!on) return;
-    confirmed = false; // a new socket isn't in voice until the room says so
+    confirmed = false; // a new socket isn't in voice until the call says so
     resumeNext = true;
     lastVoiceSent = -Infinity;
     sendVoice();
   }
 
-  // The room opened in another tab, which took over, or was deleted: voice
-  // ends here and doesn't come back on its own.
+  // To another call, whose socket opens next: the microphone stays, muted until
+  // the player says otherwise, since these are other people. A join under way
+  // finishes there, muted too unless it's for the room it was pressed in.
+  function move({ asked = false } = {}) {
+    for (const p of peers.values()) closePeer(p);
+    snap = me = null;
+    confirmed = false;
+    lastVoiceSent = -Infinity;
+    speaking.clear();
+    heardAt.clear();
+    if (on) wantMuted = true;
+    else arriveMuted = !asked;
+  }
+
+  // Another tab took over, or the room was deleted: voice ends here and doesn't
+  // come back on its own.
   function replaced() {
+    cancel();
     if (!on) return;
     on = false;
     teardown();
@@ -371,7 +413,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     const audio = document.createElement('audio');
     audio.autoplay = true;
     audio.muted = mutedForMe.has(id);
-    document.body.append(audio);
+    document.documentElement.append(audio); // out of the body, which can change (visit.mjs)
     const p = {
       id, pc, offerer, audio, cid: randomId(), rcid,
       tx: null, described: false, hello: false, desc: null, ice: [], flushTimer: null, lastFlush: -Infinity,
@@ -453,9 +495,9 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     }, Math.max(0, p.lastFlush + ICE_GAP_MS - Date.now()));
   }
 
-  // Sends what's waiting for this peer. Nothing goes until the room shows this
-  // player in voice, since it would drop it, and nothing is lost while the
-  // socket is down: it all goes once the room has this player back.
+  // Sends what's waiting for this peer. Nothing goes until the call shows this
+  // player in it, since it would drop it, and nothing is lost while the socket
+  // is down: it all goes once the call has this player back.
   function flush(p) {
     if (p.closed || !confirmed) return;
     const msg = { t: 'rtc', to: p.id, cid: p.cid, rcid: p.rcid };
@@ -471,7 +513,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
     if (p.ice.length) scheduleFlush(p);
   }
 
-  /** @param {Extract<ServerMessage, { t: 'rtc' }>} msg */
+  /** @param {Extract<CallServerMessage, { t: 'rtc' }>} msg */
   function onRtc(msg) {
     if (!on || typeof msg.from !== 'string' || typeof msg.cid !== 'string') return;
     let p = peers.get(msg.from);
@@ -589,7 +631,7 @@ export function createVoice({ send, onChange, askListenOnly, notice }) {
   }
 
   return {
-    join, leave, setMuted, toggleMuteFor, update, reconnected, replaced, onRtc, onTurn, setAvailable,
+    join, leave, setMuted, toggleMuteFor, update, reconnected, move, replaced, onRtc, onTurn, setAvailable,
     get available() { return available; },
     get on() { return on; },
     get joining() { return joining; },

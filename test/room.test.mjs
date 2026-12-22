@@ -862,11 +862,12 @@ test('players can change their name, in the lobby or mid-solve', async () => {
 });
 
 // ---------- voice ----------
+// The call itself is in call.test.mjs; here, what a room shows of it.
 
 const lastState = (c) => c.inbox.findLast((m) => m.t === 'state');
-const voice = (room, c, on, more = {}) => room.handle(c, { t: 'voice', on, muted: false, ...more });
-const rtc = (room, c, to, more = {}) => room.handle(c, { t: 'rtc', to, cid: 'c1', ...more });
-const rtcIn = (c) => c.inbox.filter((m) => m.t === 'rtc');
+// In the room's own call unless more says another.
+const voice = (room, c, on, more = {}) => room.handle(c, on ? { t: 'voice', on, muted: false, call: room.call, peer: `peer-${c.name}`, ...more } : { t: 'voice', on, ...more });
+const OTHER = 'o'.repeat(22);
 
 test('every player has a peer id, stable per person and never their player id', async () => {
   const p = puzzle();
@@ -893,186 +894,141 @@ test('every player has a peer id, stable per person and never their player id', 
   assert.equal(a3.peer, a.peer);
 });
 
-test('joining, muting and leaving voice show in snapshots, and joins and leaves are announced', async () => {
-  let t = 1000;
-  const room = new Room(puzzle(), { now: () => t });
-  const a = conn('a'), b = conn('b');
-  room.join(a); room.join(b);
-  voice(room, a, true);
-  await flush();
-  assert.deepEqual(lastState(b).players[0].voice, { muted: false });
-  assert.ok(b.inbox.some((m) => m.t === 'event' && m.kind === 'voice' && m.name === 'a' && m.on === true));
-  assert.ok(!a.inbox.some((m) => m.kind === 'voice'), 'the player who joined isn’t told');
-
-  const events = b.inbox.length;
-  voice(room, a, true, { muted: true });
-  await flush();
-  assert.deepEqual(lastState(b).players[0].voice, { muted: true });
-  assert.ok(!b.inbox.slice(events).some((m) => m.kind === 'voice'), 'muting isn’t announced');
-
-  t += 1000;
-  voice(room, a, false);
-  await flush();
-  assert.equal(lastState(b).players[0].voice, null);
-  assert.ok(b.inbox.some((m) => m.kind === 'voice' && m.on === false));
-
-  room.handle(a, { t: 'voice', on: 'yes' });
-  await flush();
-  assert.equal(lastState(b).players[0].voice, null, 'on must be a boolean');
-});
-
-test('joining or leaving voice too quickly is refused with a snapshot of the real state', async () => {
-  let t = 1000;
-  const room = new Room(puzzle(), { now: () => t });
-  const a = conn('a'), b = conn('b');
-  room.join(a); room.join(b);
-  voice(room, a, true);
-  t += 100;
-  const before = a.inbox.length;
-  voice(room, a, false);
-  assert.deepEqual(a.voice, { muted: false }, 'still in voice');
-  const reply = a.inbox.slice(before).find((m) => m.t === 'state');
-  assert.deepEqual(reply.players.find((p) => p.you).voice, { muted: false });
-  voice(room, a, true, { muted: true });
-  assert.deepEqual(a.voice, { muted: true }, 'muting isn’t limited');
-  t += 500;
-  voice(room, a, false);
-  assert.equal(a.voice, null);
-});
-
-test('a socket that comes back rejoins voice without an announcement', () => {
-  let t = 1000;
-  const room = new Room(puzzle(), { now: () => t });
-  const a = conn('a'), b = conn('b');
-  room.join(a); room.join(b);
-  const announced = () => b.inbox.filter((m) => m.kind === 'voice').length;
-
-  // Claiming to resume without having been in voice is a join like any other.
-  voice(room, a, true, { resume: true });
-  assert.deepEqual(a.voice, { muted: false });
-  assert.equal(announced(), 1);
-
-  // The socket drops and a new one comes back: quiet.
-  room.leave(a);
-  t += 5000;
-  const a2 = conn('a');
-  room.join(a2);
-  voice(room, a2, true, { resume: true });
-  assert.deepEqual(a2.voice, { muted: false });
-  assert.equal(announced(), 1);
-
-  // Replaced by a reconnect before the room noticed the old socket go: quiet too.
-  const a3 = conn('a');
-  room.join(a3);
-  voice(room, a3, true, { resume: true });
-  assert.equal(announced(), 1);
-
-  // Gone too long, and it's news again.
-  room.leave(a3);
-  t += 61_000;
-  const a4 = conn('a');
-  room.join(a4);
-  voice(room, a4, true, { resume: true });
-  assert.equal(announced(), 2);
-});
-
-test('leaving the room or being replaced by another tab takes a player out of voice', async () => {
-  const room = new Room(puzzle());
-  const a = conn('a'), b = conn('b');
-  room.join(a); room.join(b);
-  voice(room, a, true); voice(room, b, true);
-  const a2 = conn('a');
-  room.join(a2);
-  assert.ok(a.closed);
-  await flush();
-  assert.deepEqual(lastState(b).players.map((p) => [p.name, p.voice]), [['b', { muted: false }], ['a', null]], 'the new tab isn’t in voice');
-  room.leave(b);
-  await flush();
-  assert.deepEqual(lastState(a2).players.map((p) => p.name), ['a']);
-});
-
-test('rtc goes only between players in voice, from the peer the room says', () => {
+test('a room shows who is in voice, and tells those who aren’t of a press on Join or Leave', async () => {
   const room = new Room(puzzle());
   const a = conn('a'), b = conn('b'), c = conn('c');
-  room.join(a); room.join(b); room.join(c);
-  voice(room, a, true);
+  for (const x of [a, b, c]) room.join(x);
+  voice(room, c, true);
+  voice(room, a, true, { say: true });
+  await flush();
+  assert.match(lastState(b).call, /^[A-Za-z0-9_-]{22}$/);
+  assert.deepEqual(lastState(b).players.map((p) => p.voice), [{ muted: false, peer: 'peer-a' }, null, { muted: false, peer: 'peer-c' }]);
+  const told = (x) => x.inbox.filter((m) => m.kind === 'voice').map((m) => [m.name, m.on]);
+  assert.deepEqual(told(b), [['a', true]], 'not of c, who came in already talking');
+  assert.deepEqual([told(a), told(c)], [[], []], 'the call tells those in it');
 
-  rtc(room, a, b.peer, { sdp: { type: 'offer', sdp: 'v=0' } });
-  assert.equal(rtcIn(b).length, 0, 'not to someone out of voice');
-  rtc(room, c, a.peer, { sdp: { type: 'offer', sdp: 'v=0' } });
-  assert.equal(rtcIn(a).length, 0, 'not from someone out of voice');
+  voice(room, a, true, { muted: true, say: true });
+  await flush();
+  assert.deepEqual(lastState(b).players[0].voice, { muted: true, peer: 'peer-a' });
+  voice(room, a, false, { say: true });
+  await flush();
+  assert.equal(lastState(b).players[0].voice, null);
+  assert.deepEqual(told(b), [['a', true], ['a', false]]);
 
-  voice(room, b, true);
-  rtc(room, a, b.peer, { from: c.peer, rcid: 'r1', sdp: { type: 'offer', sdp: 'v=0', extra: 1 }, junk: 1 });
-  assert.deepEqual(rtcIn(b), [{ t: 'rtc', from: a.peer, cid: 'c1', rcid: 'r1', sdp: { type: 'offer', sdp: 'v=0' } }]);
-  rtc(room, b, a.peer); // a bare hello
-  assert.deepEqual(rtcIn(a), [{ t: 'rtc', from: b.peer, cid: 'c1', rcid: null }]);
-  rtc(room, a, a.peer);
-  assert.equal(rtcIn(a).length, 1, 'not to yourself');
-  rtc(room, a, 'nobody');
-  assert.equal(rtcIn(c).length, 0);
+  for (const bad of [{ on: 'yes' }, { call: 'short' }, { peer: 'has space' }, { peer: undefined }]) voice(room, a, true, bad);
+  await flush();
+  assert.equal(lastState(b).players[0].voice, null);
+
+  // Another tab, or a reconnect, isn't in it until its page says so.
+  const c2 = conn('c');
+  room.join(c2);
+  await flush();
+  assert.ok(lastState(b).players.every((p) => !p.voice));
 });
 
-test('rtc messages are checked for shape and size', () => {
+test('everyone in voice in a room is in one call: the one the first of them is in', async () => {
+  const room = new Room(puzzle());
+  const own = room.call;
+  const a = conn('a'), b = conn('b'), c = conn('c');
+  for (const x of [a, b, c]) room.join(x);
+  voice(room, a, true);
+  await flush();
+  voice(room, b, true, { call: OTHER, say: true });
+  await flush();
+  assert.equal(lastState(b).call, own, 'told which to move to');
+  assert.deepEqual(lastState(c).players.map((p) => !!p.voice), [true, false, false], 'b can’t be heard here');
+  assert.ok(!c.inbox.some((m) => m.kind === 'voice'), 'nor said to be in voice');
+  voice(room, b, true, { call: own });
+  await flush();
+  assert.deepEqual(lastState(c).players.map((p) => !!p.voice), [true, true, false]);
+
+  // With nobody in voice, someone brings the call they're in...
+  voice(room, a, false); voice(room, b, false);
+  voice(room, b, true, { call: OTHER });
+  await flush();
+  assert.equal(lastState(c).call, OTHER);
+  // ...and takes it with them: it doesn't stay behind for whoever's next.
+  room.leave(b);
+  await flush();
+  assert.equal(lastState(c).call, own);
+  assert.equal(new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())) }).call, own);
+  assert.equal(new Room(puzzle(), { call: OTHER }).voiceCall(), OTHER, 'a room can be opened with a call to carry on');
+});
+
+test('however people come, go and join, those in voice in a room are in one call', () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const calls = ['x', 'y', 'z'].map((s) => s.repeat(22));
+  const room = new Room(puzzle());
+  const all = ['a', 'b', 'c', 'd'].map(conn);
+  for (let i = 0; i < 3000; i++) {
+    const p = all[rnd(4)];
+    if (!room.conns.has(p)) room.join(p);
+    else if (rnd(5) === 0) room.leave(p);
+    else voice(room, p, rnd(3) > 0, { call: calls[rnd(3)] });
+    const inVoice = [...room.conns].filter((c) => c.voice);
+    assert.ok(new Set(inVoice.map((c) => c.voice.call)).size <= 1);
+    assert.equal(room.voiceCall(), inVoice[0]?.voice.call ?? room.call);
+  }
+});
+
+test('a room nobody has talked in for hours has a new call', async () => {
+  let t = 1e9;
+  const hours = (n) => { t += n * 3600_000; };
+  const room = new Room(puzzle(), { call: OTHER, now: () => t });
+  const a = conn('a'), b = conn('b');
+  room.join(a);
+  voice(room, a, true);
+  hours(5);
+  room.join(b);
+  assert.equal(room.voiceCall(), OTHER, 'a is talking');
+  room.leave(a);
+  hours(2);
+  const later = new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())), now: () => t });
+  later.join(conn('a'));
+  assert.equal(later.call, OTHER, 'the same evening');
+  hours(2);
+  const c = conn('c');
+  later.join(c);
+  await flush();
+  assert.notEqual(later.call, OTHER);
+  assert.match(lastState(c).call, /^[A-Za-z0-9_-]{22}$/);
+  const { call } = later;
+  later.join(conn('d'));
+  assert.equal(later.call, call, 'and keeps it');
+});
+
+test('someone opening another room is said in the chat', () => {
   const room = new Room(puzzle());
   const a = conn('a'), b = conn('b');
   room.join(a); room.join(b);
-  voice(room, a, true); voice(room, b, true);
-  const cand = (candidate, more = {}) => ({ candidate, sdpMid: '0', sdpMLineIndex: 0, ...more });
-  const bad = [
-    { cid: undefined },
-    { cid: 'x'.repeat(17) },
-    { cid: 'has space' },
-    { rcid: 'bad/id' },
-    { sdp: { type: 'pranswer', sdp: 'v=0' } },
-    { sdp: { type: 'offer' } },
-    { sdp: null },
-    { sdp: { type: 'offer', sdp: 'x'.repeat(17 * 1024) } },
-    { ice: cand('c') },
-    { ice: Array.from({ length: 21 }, () => cand('c')) },
-    { ice: [cand('x'.repeat(513))] },
-    { ice: [cand('c', { sdpMLineIndex: -1 })] },
-    { ice: [cand('c', { sdpMid: 7 })] },
-    { ice: [{ sdpMid: '0' }] },
-  ];
-  for (const more of bad) rtc(room, a, b.peer, more);
-  assert.equal(rtcIn(b).length, 0);
-
-  rtc(room, a, b.peer, { ice: [cand('candidate:1 1 udp 1 203.0.113.1 3478 typ relay', { foo: 1 }), { candidate: '' }] });
-  assert.deepEqual(rtcIn(b)[0].ice, [
-    { candidate: 'candidate:1 1 udp 1 203.0.113.1 3478 typ relay', sdpMid: '0', sdpMLineIndex: 0, usernameFragment: null },
-    { candidate: '', sdpMid: null, sdpMLineIndex: null, usernameFragment: null },
-  ]);
+  room.leave(a);
+  const to = { id: 'x'.repeat(22), title: 'Saturday' };
+  room.opened('a', { identity: 'a', name: 'Ann' }, to);
+  const said = b.inbox.findLast((m) => m.t === 'chat').message;
+  assert.deepEqual({ ...said, at: 0 }, { at: 0, name: 'Ann', color: a.color, text: 'opened Saturday', to });
+  room.opened('b', { identity: 'c', name: 'Cy' }, to);
+  assert.deepEqual({ ...room.chat[1], at: 0 }, { at: 0, name: 'Cy', color: null, text: 'opened Saturday', to }, 'b’s friend, who hasn’t been here');
+  room.opened('stranger', { identity: 'a', name: 'Ann' }, to);
+  assert.equal(room.chat.length, 2, 'not where nobody in the call has been');
+  assert.deepEqual(new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())) }).chat[0].to, to);
 });
 
-test('turn hands out the host’s relay servers, or says voice is unavailable', async () => {
-  let t = 1000;
-  const iceServers = [{ urls: ['turn:turn.example:3478'], username: 'u', credential: 'p' }];
-  const servers = { iceServers, expiresAt: t + 5000 };
-  let calls = 0;
-  const room = new Room(puzzle(), { now: () => t, turn: async () => { calls++; return servers; } });
-  const a = conn('a');
-  room.join(a);
-  await room.handle(a, { t: 'turn' });
-  // How long they last, not when they end: the browser's clock may be off.
-  assert.deepEqual(a.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', iceServers, expiresIn: 5000, policy: 'relay' });
-  await room.handle(a, { t: 'turn' });
-  assert.ok(a.inbox.findLast((m) => m.t === 'turn').error, 'at most one a second');
-  assert.equal(calls, 1);
+test('a room is news once, of whoever opened it, to the call they opened it from', () => {
+  const again = (r) => new Room(puzzle(), { saved: JSON.parse(JSON.stringify(r.serialize())) });
+  const own = new Room(puzzle());
+  own.join(conn('a'));
+  assert.equal(own.news(own.call, 'a'), null, 'opened by someone in no call');
 
-  for (const turn of [async () => null, async () => { throw new Error('down'); }, undefined]) {
-    const r = new Room(puzzle(), { turn });
-    const b = conn('b');
-    r.join(b);
-    await r.handle(b, { t: 'turn' });
-    assert.deepEqual(b.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', error: 'Voice isn’t available right now.' });
-  }
-
-  const dev = new Room(puzzle(), { turn: async () => ({ iceServers: [], expiresAt: null, policy: 'all' }) });
-  const d = conn('d');
-  dev.join(d);
-  await dev.handle(d, { t: 'turn' });
-  assert.deepEqual(d.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', iceServers: [], expiresIn: null, policy: 'all' });
+  const room = new Room(puzzle(), { call: OTHER });
+  assert.equal(room.news(OTHER, 'a'), null, 'nobody has come in');
+  room.join(conn('a')); room.join(conn('b'));
+  assert.equal(room.news(OTHER, 'b'), null, 'b only came along');
+  assert.equal(room.news('z'.repeat(22), 'a'), null, 'other people’s call');
+  const next = again(room);
+  assert.equal(next.news(OTHER, 'a'), puzzle().title);
+  assert.equal(next.news(OTHER, 'a'), null);
+  assert.equal(again(next).news(OTHER, 'a'), null);
 });
 
 test('players who have left are listed as away, by name and color', () => {

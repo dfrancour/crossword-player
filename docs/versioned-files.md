@@ -22,6 +22,7 @@ A browser without import maps (Safari before 16.4) loads imports by their plain 
 |---|---|
 | The hash matches | Kept, no check |
 | A page of the deploy before loads a file late, or a new page reaches a location still on the deploy before | That Worker's own file, `no-cache`: a possible mix for that load, as without hashes |
+| During a voice call, which stays in one document from page to page | Joining the call loads every page and its modules, so they're all of the version that's open (`client/visit.mjs`) |
 | A revert to before there were hashes | The same: that Worker ignores `?v=` |
 | No such file | 404, `no-cache` |
 
