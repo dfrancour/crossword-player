@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
     "check": "node hashes.mjs && wrangler types >/dev/null && tsc -p tsconfig.json && tsc -p tsconfig.client.json",
-    "test:board": "node --test test/board.browser.mjs",
+    "test:board": "node --test test/board.browser.mjs test/names.browser.mjs",
     "test:voice": "node --test test/voice.browser.mjs && node --test test/call.browser.mjs test/call-edges.browser.mjs"
   },
   "devDependencies": {
