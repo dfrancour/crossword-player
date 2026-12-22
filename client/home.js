@@ -1,7 +1,7 @@
 // Home page: play the daily puzzle, open a .puz or .ipuz file to start a
 // room, or go back to one of the rooms this browser has played.
 
-import { parseIpuz } from './ipuz.mjs';
+import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';

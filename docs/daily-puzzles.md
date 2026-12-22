@@ -112,7 +112,7 @@ Crossbot's puzzles carry an `explanation` that gives away the theme. `parseIpuz`
 - makes the date trustworthy, for anything built on it later;
 - is one request, and needs no route that hands out answer files.
 
-The reader already runs outside a browser (the tests and crossbot use it), parses a full-size Crossbot puzzle in under 2 ms, and a Worker importing it builds. It stays at `client/ipuz.mjs`, because crossbot imports it from there.
+The reader already runs outside a browser (the tests and crossbot use it), parses a full-size Crossbot puzzle in under 2 ms, and a Worker importing it builds. It's `core/read-ipuz.mjs`; `client/ipuz.mjs` only passes it on, because crossbot imports it from there.
 
 **A Durable Object, not the edge cache.** The cache is separate in each Cloudflare location and may drop a file at any time, so an outage or a refusal from GitHub would show. GitHub limits unauthenticated requests, and Workers share outgoing addresses with other sites, so refusals are likely enough to plan for. One object makes at most one check per file per 5 minutes worldwide and always has the last good copy. It costs one extra hop per home page view.
 
@@ -131,7 +131,7 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 | `worker/index.mjs` | the routes, and `/puzzles`; `createRoom` split so both ways share the limits and `openRoom` |
 | `wrangler.jsonc` | `DAILY` binding, `DAILY_SOURCE`, migration `v4` (`new_sqlite_classes: ["Daily"]`) |
 | `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
-| `client/ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
+| `core/read-ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
 | `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
 | `client/index.html`, `home.js`, `style.css` | the lead puzzle, recent puzzles, your puzzles and uploading one |
 | `client/mine.html`, `mine.js` | every room this browser has played |

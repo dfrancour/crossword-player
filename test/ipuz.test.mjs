@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIpuz } from '../client/ipuz.mjs';
+import { parseIpuz } from '../core/read-ipuz.mjs';
 import { validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 

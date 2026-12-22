@@ -31,10 +31,10 @@
 // Search engines get the home page and /puzzles only: rooms, the API and
 // client/'s pages as files are noindex (a room's link is what lets you in).
 
-import { parseIpuz } from '../client/ipuz.mjs';
 import { RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
+import { parseIpuz } from '../core/read-ipuz.mjs';
 import { CALL_RE, cleanName, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';

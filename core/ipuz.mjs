@@ -1,7 +1,7 @@
 // Writes a room's puzzle (core/format.mjs) as an .ipuz crossword (ipuz.org,
 // version 2), answers included, for players to download. The room keeps only
 // this format, not the file it was opened from, so a room opened from a .puz
-// downloads as .ipuz too. client/ipuz.mjs reads the result back unchanged.
+// downloads as .ipuz too. read-ipuz.mjs reads the result back unchanged.
 
 /** @import { Puzzle, Style } from './format.mjs' */
 

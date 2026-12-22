@@ -8,7 +8,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseIpuz } from '../client/ipuz.mjs';
+import { parseIpuz } from '../core/read-ipuz.mjs';
 import { connect, dial } from './sockets.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 
