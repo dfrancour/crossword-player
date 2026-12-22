@@ -691,12 +691,12 @@ function focusEntry() {
 const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
 const curWord = () => wordOf(cur.x, cur.y, cur.dir);
 const isLocked = (c) => !c || lockedSquare(c);
-const canEdit = () => snap?.started && !snap.solved && !snap.paused;
+const canEdit = () => snap?.started && !snap.solved && !snap.paused && !endDeal;
 
 // Moves the cursor (entering a rebus being typed, if it leaves the square).
-// Null stays put.
+// Null stays put, and so does everything till the board is in.
 function moveTo(next) {
-  if (!next) return;
+  if (!next || endDeal) return;
   if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
   cur = next;
   jumpedFrom = null;
@@ -931,7 +931,8 @@ function onMessage(msg) {
       // the page changes behind them a frame or two later, however long it takes.
       // A page in the background has no frames, and just changes.
       if (starting && !document.hidden) {
-        endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), cur, fx, () => { endDeal = null; });
+        endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), fx, dealt);
+        document.body.toggleAttribute('data-dealing', !!endDeal);
         requestAnimationFrame(() => requestAnimationFrame(() => { render(); voice.update(snap); remember(snap); }));
         break;
       }
@@ -1111,8 +1112,18 @@ function nearMiss({ last, color }) {
   );
 }
 
-// Ends the board's arrival after Start, if it's still on its way.
+// Ends the board's arrival after Start, if it's still on its way. Till then the
+// clues are hidden (style.css, data-dealing) and the cursor can't be moved or
+// typed with, so nobody reads ahead of a board they can't use yet.
 let endDeal = null;
+
+// The board is in: the clues, the player's square and the keys, all at once.
+function dealt() {
+  endDeal = null;
+  document.body.removeAttribute('data-dealing');
+  tileEl.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+  queueRender();
+}
 
 // Pausing turns the board face down and resuming turns it up, from the square
 // of whoever paused. The room says who only when it's someone else.
@@ -1465,7 +1476,7 @@ function renderClues(w) {
     // What a screen reader says for the entry input: no clue while they're hidden.
     const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
     const here = cells[cur.y][cur.x]?.v || 'empty';
-    const label = litBoard() ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
+    const label = litBoard() && !endDeal ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
     if ($('entry').getAttribute('aria-label') !== label) $('entry').setAttribute('aria-label', label);
   }
   return [w, cross].filter(Boolean).map((x) => clueEls.get(x.i)[0]);

@@ -1,6 +1,7 @@
 // The board's scrolling in a real browser: a grid that shows whole stays put
 // whatever is drawn over its edges, and one that doesn't follows the player.
-// Also that Start deals the names in without the board blinking after, that
+// Also that Start deals the names in without the board blinking after, with
+// the clues and the cursor coming together once it's done, that
 // nothing of the puzzle shows in the lobby or while it's paused, that a press
 // on a notice stays on it and the icons beside it can still be pressed, that a
 // solve ends with its letters back and the clues under the results,
@@ -73,6 +74,7 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     for (const page of pages) await square(page, 0, 0).waitFor();
     return pages;
   }
+  const dealt = (page) => page.waitForFunction(() => document.body.dataset.phase === 'playing' && !document.body.hasAttribute('data-dealing'));
   const phase = (page, p) => page.waitForFunction((p) => document.body.dataset.phase === p, p);
 
   await t.test('a grid that shows whole never scrolls', async () => {
@@ -151,9 +153,35 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await phase(me, 'paused');
   });
 
+  await t.test('the clues and the cursor come together, once the board is in', async () => {
+    const [me, pal] = await pair(15, { viewport: { width: 1440, height: 800 }, reducedMotion: 'no-preference' });
+    await phase(me, 'playing');
+    const now = () => me.evaluate(() => ({
+      dealing: document.body.hasAttribute('data-dealing'),
+      clues: [...document.querySelectorAll('#cluebar .clue, .main > .clues li')].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length,
+      label: document.getElementById('entry').getAttribute('aria-label'),
+      at: ['x', 'y'].map((k) => document.querySelector('.cell.sel').dataset[k]).join(),
+    }));
+    await me.keyboard.type('B');
+    await me.keyboard.press('ArrowDown');
+    await square(me, 5, 5).click({ force: true });
+    // A partner's letter still comes through.
+    await pal.keyboard.type('C');
+    await square(me, 0, 0).locator('.v', { hasText: 'C' }).waitFor({ state: 'attached' });
+    assert.deepEqual(await now(), { dealing: true, clues: 0, label: 'Answer', at: '0,0' });
+    await dealt(me);
+    await me.waitForTimeout(300);
+    const { clues, label } = await now();
+    assert.equal(clues, 31);
+    assert.match(label, /Row 0/);
+    await me.keyboard.press('ArrowRight');
+    await me.keyboard.type('D');
+    assert.equal(await square(me, 1, 0).locator('.v').textContent(), 'D');
+  });
+
   await t.test('a solve ends with the letters back and the clues under the results', async () => {
     const [me, pal] = await pair(5, { viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
-    await me.waitForTimeout(1800); // dealt
+    await dealt(me);
     for (let y = 0; y < 5; y++) {
       await square(me, 0, y).click();
       if (!(await me.locator(`.cell.word[data-x="1"][data-y="${y}"]`).count())) await me.keyboard.press('Space');
@@ -302,7 +330,7 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
       assert.equal(await page.evaluate(() => [...document.querySelectorAll('.stage .name-sq')].filter((el) => el.checkVisibility({ visibilityProperty: true })).length), 6);
     });
     await pal.waitForFunction(() => document.querySelector('#players').textContent.includes('R'));
-    await me.waitForTimeout(1500); // dealt
+    await dealt(me);
     await me.click('#players [data-rename]');
     await spells(me, 'ROB[_]');
     await me.keyboard.press('Control+a');

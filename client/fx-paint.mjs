@@ -319,7 +319,8 @@ export function createPainter(canvas, surface, frame) {
       });
       return ripples.length > 0;
     },
-    // The squares grow from where the names land.
+    // The squares grow from where the names land. The player's own square and
+    // word come after, on the page, with the clues (game.js, dealt).
     deal(t, s) {
       ground(look.bg);
       each((q, x, y, i) => {
@@ -339,19 +340,9 @@ export function createPainter(canvas, surface, frame) {
         // The last to come have less time to drain, or they'd be cut short.
         const gp = (t - s.at[i]) / Math.min(700, s.ms + 100 - s.at[i]);
         if (gp < 1) wash(s.colors[i], stops([[0, 1], [0.3, 1], [1, 0]], gp));
-        // The player's word comes as it's done.
-        if (q.bg !== q.base && t > s.ms) wash(q.bg, Math.min(1, (t - s.ms) / 90));
         number(ctx, q);
         letter(ctx, q, g.cw, g.ch, ink(q));
       });
-      const k = (t - s.tile) / 420;
-      if (k > 0) {
-        tile(g.cur.x, g.cur.y, 1, spring(k));
-        const q = cells[g.cur.y * g.w + g.cur.x];
-        put(g.cur.x, g.cur.y);
-        number(ctx, q, true);
-        letter(ctx, q, g.cw, g.ch, ink(q));
-      }
       return t < s.ms + 100;
     },
     // Solved: every letter lifts off in a wave from the last one in, and its

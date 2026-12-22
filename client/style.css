@@ -1037,10 +1037,13 @@ body:has(> .scrim:not([hidden])) .notice {
 /* Nor does a row say which clue they're on, under the mouse or not. */
 [data-phase="paused"] .clues li { background: none; pointer-events: none; }
 [data-phase="paused"] .clues li::before { visibility: hidden; }
+/* Nor is there a clue to read while the board is dealt in after Start: they
+   come with the player's square and the keys (client/game.js, dealt). */
+[data-dealing] :is(.cluebar, .main > .clues, .main > .kbd, .clues-btn) { visibility: hidden; opacity: 0; }
 /* The puzzle fades in as one piece once the first snapshot arrives. The
    space stays reserved while connecting, so nothing moves when it shows. */
 @media (prefers-reduced-motion: no-preference) {
-  .cluebar, .board-wrap:not(.stood-in), .main > .clues { transition: opacity 200ms ease-out; }
+  .cluebar, .board-wrap:not(.stood-in), .main > .clues, .kbd, .clues-btn { transition: opacity 200ms ease-out; }
 }
 /* Laid out under the lobby but not shown, so Start finds it ready. */
 [data-phase="lobby"] .main > :not(.lobby) { visibility: hidden; }
@@ -1934,6 +1937,8 @@ body:has(> .scrim:not([hidden])) .notice {
   .board.dealing::after { opacity: 0; transition: none; }
   .board::after { transition: opacity 250ms; }
   .board.dealing > .flag { display: none; }
+  /* Its word fades in from here once they are. */
+  .board.dealing .cell:is(.word, .linked) { background: var(--cell); }
   .board.turning-up > :is(.flag, .pword) { opacity: 0; }
   .stray { transition: translate 900ms var(--spring), rotate 900ms var(--spring); }
   .tile { transition: translate 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 100ms; }

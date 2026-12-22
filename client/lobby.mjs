@@ -220,20 +220,19 @@ const BLACK = 920;           // ms: the black squares, after the white
 
 // Start: each lifted letter flies to an open square, and the board grows from
 // every landing at once, each square in the color of whoever's letter is
-// nearest before it drains to white. The black squares come last. It only
-// draws (fx.mjs): the board takes letters from the first moment. kinds: rows
-// of what each square is: 'open', 'block' or 'void'. cur: the player's own.
-// done runs once it's all in. Returns a function that ends it at once, for
-// when the board has something else to show.
-export function deal(layer, board, kinds, cur, fx, done) {
+// nearest before it drains to white. The black squares come last. Partners'
+// letters show as they come; the player's own square waits for done, which runs
+// once it's all in. kinds: rows of what each square is: 'open', 'block' or
+// 'void'. Returns a function that ends it at once, for when the board has
+// something else to show, or null if there's nothing to deal.
+export function deal(layer, board, kinds, fx, done) {
   const squares = kinds.flatMap((row, y) => row.map((kind, x) => ({ kind, x, y })));
   const open = squares.filter((s) => s.kind === 'open');
   const letters = [...layer.querySelectorAll('.name-sq')];
   if (calm.matches || !open.length || !letters.length) {
     layer.remove();
     fx.clear();
-    done();
-    return () => {};
+    return null;
   }
   board.classList.add('laid');
   const view = board.parentElement.getBoundingClientRect(), b = board.getBoundingClientRect(), pitch = (b.width - 3) / kinds[0].length, side = pitch - 1;
@@ -262,7 +261,7 @@ export function deal(layer, board, kinds, cur, fx, done) {
   const off = (s, l) => Math.hypot(s.x - l.x, s.y - l.y);
   const step = Math.min(STEP, LONG / Math.max(1, ...open.map((s) => Math.min(...lands.map((l) => off(s, l))))));
   const starts = [], colors = [];
-  let last = 0, tile = 0;
+  let last = 0;
   squares.forEach((s, i) => {
     if (s.kind !== 'open') return;
     let wait = Infinity;
@@ -272,8 +271,6 @@ export function deal(layer, board, kinds, cur, fx, done) {
     }
     starts[i] = wait;
     last = Math.max(last, wait);
-    // The player's own square brings the yellow tile with it.
-    if (s.x === cur.x && s.y === cur.y) tile = wait + 120;
   });
   const mid = { x: (kinds[0].length - 1) / 2, y: (kinds.length - 1) / 2 };
   const black = Math.max(BLACK, last - 60), slow = Math.min(14, 200 / Math.max(1, off(mid, { x: 0, y: 0 })));
@@ -285,7 +282,7 @@ export function deal(layer, board, kinds, cur, fx, done) {
   });
 
   board.classList.add('dealing');
-  fx.play({ k: 'deal', t0: Infinity, at: starts, colors, tile, ms: end });
+  fx.play({ k: 'deal', t0: Infinity, at: starts, colors, ms: end });
   // Once the letters are on their way, the squares keep their time.
   let timer = 0;
   anims[anims.length - 1].ready.then((a) => {
