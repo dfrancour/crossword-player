@@ -218,7 +218,7 @@ export function initials(name) {
 // --pc-tint, what it is behind text (or another name's pair, such as --me and
 // --me-tint). No color takes them off.
 /**
- * @param {HTMLElement} el
+ * @param {HTMLElement | SVGElement} el
  * @param {string | null | undefined} color
  */
 export function paint(el, color, name = 'pc') {

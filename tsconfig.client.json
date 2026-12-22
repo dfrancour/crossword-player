@@ -13,5 +13,5 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["client/chat.mjs", "client/common.mjs", "client/connection.mjs", "client/edits.mjs", "client/fit.mjs", "client/glow.mjs", "client/ipuz.mjs", "client/keeper.mjs", "client/keys.mjs", "client/menus.mjs", "client/nameplate.mjs", "client/names.mjs", "client/nav.mjs", "client/notices.mjs", "client/page.mjs", "client/puz.mjs", "client/refs.mjs", "client/replay.mjs", "client/report.mjs", "client/results.mjs", "client/sheets.mjs", "core/*.mjs"]
+  "include": ["client/chat.mjs", "client/common.mjs", "client/connection.mjs", "client/edits.mjs", "client/fit.mjs", "client/glow.mjs", "client/ipuz.mjs", "client/keeper.mjs", "client/keys.mjs", "client/menus.mjs", "client/nameplate.mjs", "client/names.mjs", "client/nav.mjs", "client/notices.mjs", "client/page.mjs", "client/partners.mjs", "client/puz.mjs", "client/refs.mjs", "client/replay.mjs", "client/report.mjs", "client/results.mjs", "client/roster.mjs", "client/sheets.mjs", "client/voice-controls.mjs", "core/*.mjs"]
 }

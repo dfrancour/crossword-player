@@ -19,11 +19,14 @@ import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
 import { createNotices } from './notices.mjs';
 import { setHidden, setText, showTime } from './page.mjs';
+import { createPartners } from './partners.mjs';
 import { createPause } from './pause.mjs';
 import { createResults } from './results.mjs';
+import { createRoster } from './roster.mjs';
 import { createSheets } from './sheets.mjs';
 import * as call from './call.mjs';
 import { voice } from './call.mjs';
+import { createVoiceControls } from './voice-controls.mjs';
 import { begin, finder, go } from './visit.mjs';
 
 // The room's page, while it's up (visit.mjs).
@@ -36,7 +39,6 @@ export function show(signal) {
   const $ = finder(signal);
 
   const roomId = location.pathname.split('/').pop();
-  const MAX_PLAYERS = 8;        // as in core/room.mjs
   const inviteUrl = `${location.origin}/r/${roomId}`;
 
   let P = null;                 // puzzle (no answers)
@@ -46,9 +48,6 @@ export function show(signal) {
   let cellEls = [];             // cellEls[y][x] -> { el, n, v }
   let refs = new Map();         // "14 across" -> word index, for clues named in chat
   let clueEls = new Map();      // word index -> [li in main list, li in sheet]
-  let flagEls = new Map();      // player -> badge riding on their cursor
-  let wordEls = new Map();      // player -> outline around the word they're in
-  let hereEls = new Map();      // player -> badges by the clue they're on, in the main list and the sheet
   let tileEl = null;            // the player's own square: the yellow tile
   let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
@@ -68,6 +67,8 @@ export function show(signal) {
   let chat = null;              // chat.mjs
   let keys = null;              // what the player types with (keys.mjs)
   let menus = null;             // menus.mjs
+  let partners = null;          // where everyone else is (partners.mjs)
+  let roster = null;            // who's here (roster.mjs)
   let results = null;           // the end of the solve (results.mjs)
   let keeper = null;            // what this browser keeps of the room (keeper.mjs)
 
@@ -112,12 +113,14 @@ export function show(signal) {
   // Gives the grid the keys.
   const focusGrid = () => keys?.focus();
 
+  const voiceControls = createVoiceControls({ $, now, voice, call, onChat: () => chat?.open() });
+
   call.enter({
     id: roomId,
     title: () => P?.title ?? '',
     name: () => myName,
     send: (msg) => send(msg),
-    onChange: () => renderVoice(),
+    onChange: drawVoice,
     askListenOnly: () => sheets.confirm('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
     notice: (text, about) => notify(text, { color: about && colorOf(about) }),
   }, signal);
@@ -144,6 +147,8 @@ export function show(signal) {
       $, body, roomId, puzzle: P, squares: cellEls, now, fx, beside, calm,
       bring: scrollList, onShown: (at) => keeper.show(at), focus: focusGrid,
     });
+    roster = createRoster({ $, body, now, voice, elsewhere: call.elsewhere, lobby, onStart: sendAction });
+    partners = createPartners({ board: $('board'), lists: ['across', 'down', 'sheet-across', 'sheet-down'].map($), clueEls, now });
     chat = createChat({
       $, body, signal, now, sheets, notices, focus: focusGrid,
       find: (num, dir) => refs.get(`${num} ${dir}`),
@@ -404,10 +409,6 @@ export function show(signal) {
 
     // lobby
     $('lobby-copy').addEventListener('click', invite);
-    $('start').addEventListener('click', () => {
-      // One that has just changed under the finger isn't what they meant to press.
-      if (lobbyAct.msg && performance.now() - lobbyAct.at > 400) sendAction(lobbyAct.msg);
-    });
 
     // The player's own badge, in the top bar, the lobby or the chat, changes their name.
     for (const id of ['players', 'stage', 'who']) {
@@ -420,35 +421,10 @@ export function show(signal) {
     });
     $('invite-btn').addEventListener('click', invite);
 
-    // voice: the toolbar button joins, then is the mute button
-    $('voice-btn').addEventListener('click', () => {
-      if (!voice.on) call.join();
-      else if (voice.listenOnly) chat.open();
-      else voice.setMuted(!voice.muted);
-    });
-    $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
-    $('voice-leave').addEventListener('click', () => call.leave());
-    $('rejoin-btn').addEventListener('click', () => { call.join(); });
-    $('rejoin-no').addEventListener('click', () => {
-      if (call.offer() === 'lost') call.decline();
-      rejoinDeclined = true;
-      offerRejoin();
-    });
-    // Another player's name in the roster mutes them for you.
-    $('who').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-mute-peer]');
-      if (b) voice.toggleMuteFor(b.dataset.mutePeer);
-    });
-
     // A badge stays lit until something else is pressed.
     document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) results.unlight(); }, { capture: true, signal });
-    // The clue was fitted, and partners' badges placed by theirs, in the
-    // device's font if the page's own came late.
-    document.fonts?.ready.then(() => { fitClue(); renderHere(true); });
-    // Clues that wrap anew, or a list that comes into view, move the badges.
-    const lists = new ResizeObserver(() => renderHere(true));
-    for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
-
+    // The clue was fitted in the device's font if the page's own came late.
+    document.fonts?.ready.then(fitClue);
     window.addEventListener('keydown', onEscape, { capture: true, signal });
   }
 
@@ -646,7 +622,7 @@ export function show(signal) {
         const starting = !!snap && !snap.started && msg.started && !calm.matches;
         const wasPaused = !!snap?.paused, opening = !snap?.started;
         const pauser = snap?.paused ? snap.pausedBy : msg.pausedBy;
-        notePlayers(snap, msg);
+        roster.note(snap?.players, msg.players);
         if (msg.paused && !wasPaused && notices.up?.playing) notices.hide();
         snap = msg;
         edits.ack(msg.ack);
@@ -758,8 +734,6 @@ export function show(signal) {
   }
 
   // ---------- motion ----------
-
-  const arrivedAt = new Map();   // player -> when this browser first saw them, for their entrance
 
   // Restarts a one-shot animation class on an element, and takes it off after.
   function flash(el, cls, ms) {
@@ -886,22 +860,6 @@ export function show(signal) {
       });
     }
     return { cur: { x: cur.x, y: cur.y }, cells: out };
-  }
-
-  // Players who weren't in the last snapshot get an entrance.
-  function notePlayers(prev, next) {
-    if (!prev) return;
-    const had = new Set((prev.players ?? []).map((p) => p.peer));
-    for (const p of next.players ?? []) if (!had.has(p.peer)) arrivedAt.set(p.peer, performance.now());
-  }
-  // Marks a badge of a player who has just come in. The lists are redrawn on
-  // every update, so a redrawn badge picks its entrance up where it was rather
-  // than starting it again.
-  function arrival(el, p) {
-    const t = performance.now() - (arrivedAt.get(p.peer) ?? -1e9);
-    if (t >= 900) return;
-    el.classList.add('arrive');
-    el.style.setProperty('--since', `${-Math.round(t)}ms`);
   }
 
   // ---------- the grid's view ----------
@@ -1060,7 +1018,7 @@ export function show(signal) {
     // Once solved, the player's own word and clue take their color.
     paint(body, snap?.solved ? myColor : null, 'me');
     setHidden($('lobby'), phase !== 'lobby');
-    if (phase === 'lobby') renderSeats();
+    if (phase === 'lobby') roster.seats();
     renderTitle(phase);
     const w = curWord();
     const linked = new Set(w?.linked ?? []);
@@ -1099,11 +1057,11 @@ export function show(signal) {
     }
 
     // Everything that only writes comes before what measures the page.
-    renderFlags();
-    renderPlayers();
+    partners.flags();
+    roster.draw();
     const scrollTo = renderClues(w);
     if (prev && !snap.solved && litBoard()) inkArrivals(prev);
-    renderHere();
+    partners.here();
     renderRebus();
     if (followDue) follow(true);
     renderOffscreen();
@@ -1202,376 +1160,13 @@ export function show(signal) {
     }
   }
 
-  // Redrawn only when someone comes, goes or changes their name, so the
-  // player's own badge isn't swapped out from under a click or keyboard focus.
-  let playersDrawn = null;
-  let seatsDrawn = null;
-  const playersKey = (people) => JSON.stringify(people.map((p) => [
-    p.name, p.color, p.you, p.peer, p.voice, voice.mutedForMe(p.voice?.peer), connecting(p),
-  ]));
-
-  // Another voice player this browser should hear but has no audio from yet.
-  const connecting = (p) => voice.on && !p.you && !!p.voice && !voice.linked(p.voice.peer);
-
-  // A headset on the badge of someone in voice, a slashed mic if they're muted.
-  function voiceMark(p) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', `icon vmark${p.voice.muted ? ' off' : ''}`);
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', p.voice.muted ? '#i-mic-off' : '#i-headset');
-    svg.append(use);
-    return svg;
-  }
-  const voiceLabel = (p) => (!p.voice ? '' : p.voice.muted ? ' (in voice, muted)' : ' (in voice)');
-
-  // The player's own badge is a button that changes their name.
-  function badge(tag, p) {
-    const el = document.createElement(p.you ? 'button' : tag);
-    if (p.you) {
-      el.type = 'button';
-      el.dataset.rename = '';
-      el.title = `${p.name} (you): change your name`;
-    } else {
-      el.title = p.name;
-    }
-    return el;
-  }
-
-  function renderPlayers() {
-    const people = snap?.players ?? [];
-    // Those in voice who are in another room, or on the home page.
-    const far = call.elsewhere();
-    const away = (snap?.away ?? []).filter((a) => !far.some((p) => p.name === a.name));
-    const key = [people, far].map(playersKey) + JSON.stringify([away, far.map((p) => p.room?.id)]);
-    if (key === playersDrawn) return;
-    playersDrawn = key;
-    const dots = $('players');
-    const who = $('who');
-    dots.replaceChildren();
-    who.replaceChildren();
-    for (const p of [...people, ...far.map((p) => ({ ...p, far: true }))]) {
-      const d = badge(p.far && p.room ? 'a' : 'span', p);
-      d.className = p.far ? 'dot away' : 'dot';
-      if (!p.far) arrival(d, p);
-      d.dataset.peer = p.peer;
-      paint(d, p.color);
-      d.textContent = initials(p.name);
-      const where = !p.far ? voiceLabel(p) : p.room ? ` (in voice, in ${p.room.title})` : ' (in voice, not here)';
-      if (p.far && p.room) d.href = `/r/${p.room.id}`; // a press goes there
-      if (p.voice) { d.append(voiceMark(p)); d.title += where; }
-      if (p.you || d.href) d.setAttribute('aria-label', d.title);
-      dots.append(d);
-      // Another player in voice: their name mutes them for you.
-      let s;
-      if (!p.you && p.voice) {
-        s = document.createElement('button');
-        s.type = 'button';
-        s.dataset.mutePeer = p.voice.peer;
-        const off = voice.mutedForMe(p.voice.peer);
-        s.title = off ? `Unmute ${p.name} for you` : `Mute ${p.name} for you`;
-        s.classList.toggle('for-me-muted', off);
-        s.classList.toggle('away', !!p.far);
-      } else {
-        s = badge('span', p);
-      }
-      const i = document.createElement('i');
-      i.dataset.peer = p.peer;
-      paint(i, p.color);
-      s.append(i, document.createTextNode(p.you ? `${p.name} (you)` : p.name));
-      if (p.voice) {
-        const m = voiceMark(p);
-        m.setAttribute('class', `icon${p.voice.muted ? ' off' : ''}`);
-        s.append(m);
-      }
-      if (connecting(p)) {
-        s.classList.add('connecting');
-        s.title += ' (connecting…)';
-      }
-      who.append(s);
-    }
-    // Everyone who has been here and isn't now, faded, after those who are.
-    for (const p of away) {
-      const d = document.createElement('span');
-      d.className = 'dot away';
-      paint(d, p.color);
-      d.textContent = initials(p.name);
-      d.title = `${p.name} (not here)`;
-      dots.append(d);
-      const s = document.createElement('span');
-      s.className = 'away';
-      s.title = d.title;
-      const i = document.createElement('i');
-      paint(i, p.color);
-      s.append(i, document.createTextNode(p.name));
-      who.append(s);
-    }
-    renderSpeaking();
-  }
-
-  // The lobby's crossword of who's here, and, for screen readers, the list.
-  function renderSeats() {
-    const people = snap.players ?? [];
-    lobby.update(people);
-    renderStart(people);
-    const key = playersKey(people) + JSON.stringify(people.map((p) => p.ready));
-    if (key === seatsDrawn) return;
-    seatsDrawn = key;
-    $('seats').replaceChildren(...people.map((p) => {
-      const li = document.createElement('li');
-      li.textContent = `${p.name}${p.you ? ' (you)' : ''}${people.length > 1 && p.ready ? ', ready' : ''}${voiceLabel(p)}`;
-      return li;
-    }));
-    renderSpeaking();
-  }
-
-  // How many are ready, or how long till it starts, and the button: this player
-  // is ready, then, once everyone is, start the puzzle. That's a press of its
-  // own as there may be someone still to come. While it counts down, it stops it.
-  const lobbyAct = { label: '', msg: null, at: -Infinity }; // what the button sends, if anything, and when that last changed
-  let startsAt = null, startTick = 0;
-  function renderStart(people) {
-    const alone = people.length < 2, mine = !!people.find((p) => p.you)?.ready;
-    const count = $('seat-count');
-    const say = (text) => { if (count.textContent !== text) count.textContent = text; };
-    startsAt = snap.startsIn == null ? null : clock.at + snap.startsIn;
-    clearTimeout(startTick);
-    count.classList.toggle('counting', startsAt !== null);
-    const tick = () => {
-      const left = Math.max(1, startsAt - performance.now()), n = Math.ceil(left / 1000);
-      say(`Starting in ${n}`);
-      if (n > 1) startTick = setTimeout(tick, left - (n - 1) * 1000 + 5);
-    };
-    if (startsAt !== null) tick();
-    else say(alone ? `${people.length} of ${MAX_PLAYERS}` : `${people.filter((p) => p.ready).length} of ${people.length} ready`);
-
-    const [label, msg] = startsAt !== null ? ['Wait', { t: 'wait' }]
-      : alone || people.every((p) => p.ready) ? ['Start puzzle', { t: 'start' }]
-      : mine ? ['Ready', null]
-      : ['I’m ready', { t: 'ready' }];
-    if (label === lobbyAct.label) return;
-    if (lobbyAct.label) lobbyAct.at = performance.now();
-    Object.assign(lobbyAct, { label, msg });
-    const btn = $('start');
-    btn.textContent = label;
-    btn.classList.toggle('primary', !!msg && startsAt === null);
-    btn.classList.toggle('done', !msg);
-    // Not disabled, which would lose the keyboard's place on it.
-    if (msg) btn.removeAttribute('aria-disabled');
-    else btn.setAttribute('aria-disabled', 'true');
-  }
-
-  // ---------- voice ----------
-
-  // Back in a room this browser was in voice in until its page went, or here
-  // while another of its tabs is: one press brings voice here. It never comes by
-  // itself: joining is always the player's own choice.
-  let rejoinDeclined = false;
-  function offerRejoin() {
-    const offer = rejoinDeclined || !voice.available || !snap ? null : call.offer();
-    if (offer) {
-      $('rejoin').firstElementChild.textContent = offer === 'tab' ? 'You’re in voice in another tab.' : 'You were in voice.';
-      $('rejoin-btn').lastElementChild.textContent = offer === 'tab' ? 'Use here' : 'Rejoin voice';
-    }
-    $('rejoin').hidden = !offer;
-  }
-
-  // Called whenever voice changes; speaking lights change often, so they're
-  // toggled in place rather than redrawn.
-  // Mute buttons show the microphone as it is (slashed while muted) and say what
-  // a press does; to a screen reader each is one Mute toggle, pressed while muted.
-  let voiceDrawn = null;
-  function renderVoice() {
-    const on = voice.on, muted = voice.muted, listen = voice.listenOnly;
-    // Every snapshot comes through here, and most leave the controls as they were.
-    const key = [on, muted, listen, voice.available, voice.joining, !!snap, !on && call.offer()].join();
-    if (key === voiceDrawn) {
-      if (snap) renderPlayers();
-      if (snap && !snap.started) renderSeats();
-      if (on) renderSpeaking();
-      return;
-    }
-    voiceDrawn = key;
-    // Without a TURN key (or local development) there's no voice to offer.
-    // Someone already in voice keeps its controls, so they can still leave.
-    const btn = $('voice-btn'), join = voice.joining ? 'Joining…' : 'Join voice';
-    btn.hidden = !voice.available && !on;
-    btn.disabled = voice.joining;
-    btn.querySelector('use').setAttribute('href', !on || listen ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic');
-    btn.title = !on ? join : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
-    btn.querySelector('.label').textContent = !on ? join : listen ? 'Voice' : muted ? 'Unmute' : 'Mute';
-    btn.setAttribute('aria-label', !on || listen ? btn.title : 'Mute');
-    if (!on || listen) btn.removeAttribute('aria-pressed');
-    else btn.setAttribute('aria-pressed', String(muted));
-    btn.classList.toggle('off', on && muted);
-
-    $('voice-bar').hidden = !on;
-    const mute = $('voice-mute');
-    mute.hidden = listen;
-    mute.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
-    mute.querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
-    mute.setAttribute('aria-label', 'Mute');
-    mute.setAttribute('aria-pressed', String(muted));
-
-    // The mute-for-you marks live in the roster, so it may need redrawing.
-    if (snap) renderPlayers();
-    offerRejoin();
-    if (snap && !snap.started) renderSeats();
-    renderSpeaking();
-  }
-
-  function renderSpeaking() {
-    // Where each player here is in the call. Anyone else marked is only in that.
-    const heard = new Map((snap?.players ?? []).map((p) => [p.peer, () => (p.you ? voice.speaking() : !!p.voice && voice.speaking(p.voice.peer))]));
-    for (const el of body.querySelectorAll('[data-peer]')) {
-      const id = el.dataset.peer;
-      el.classList.toggle('speaking', voice.on && (heard.get(id)?.() ?? voice.speaking(id)));
-    }
-    $('voice-btn').classList.toggle('live', voice.on && voice.speaking());
-  }
-
-  // Each other player's initials ride along with their cursor, and an outline
-  // in their color goes around their word: fill is kept for the player's own
-  // word, so another's never reads as theirs, and shows on top of it. Everyone
-  // on the same word shares one outline, in equal lengths of their colors, and
-  // more than four on a square are three and a count. Both are kept per player,
-  // so they glide instead of being redrawn, and the lengths slide to make room.
-  // Colors alone aren't unique: a returning player keeps theirs even if it's
-  // been handed out since. Once solved, the board shows who filled each square,
-  // so the player's own word drops its fill for an outline like everyone else's.
-  function renderFlags() {
-    const live = new Set();
-    const onSquare = new Map();   // square -> { el, p } of the badges on it
-    const onWord = new Map();     // word -> the outlines around it
-    for (const p of snap?.players ?? []) {
-      const cursor = p.you ? snap.solved && cur : p.cursor;
-      if (!cursor) continue;
-      const id = `${p.color} ${p.name}`;
-      live.add(id);
-      if (!p.you) {
-        const key = `${cursor.x},${cursor.y}`;
-        const el = riding(flagEls, id, () => document.createElement('span'), 'flag');
-        paint(el, p.color);
-        el.style.setProperty('--x', cursor.x);
-        el.style.setProperty('--y', cursor.y);
-        onSquare.set(key, [...(onSquare.get(key) ?? []), { el, p }]);
-      }
-
-      const w = wordOf(cursor.x, cursor.y, cursor.dir);
-      const box = riding(wordEls, id, outline, 'pword');
-      box.toggleAttribute('hidden', !w);
-      if (!w) continue;
-      const [x0, y0] = w.cells[0];
-      const [x1, y1] = w.cells[w.cells.length - 1];
-      onWord.set(w, [...(onWord.get(w) ?? []), box]);
-      paint(box, p.color);
-      box.style.setProperty('--x', x0);
-      box.style.setProperty('--y', y0);
-      box.style.setProperty('--cols', x1 - x0 + 1);
-      box.style.setProperty('--rows', y1 - y0 + 1);
-    }
-    for (const on of onSquare.values()) on.forEach(({ el, p }, k) => {
-      const rest = on.length > 4 && k === 3 ? on.length - 3 : 0;
-      const text = rest ? `+${rest}` : initials(p.name);
-      if (el.textContent !== text) el.textContent = text;
-      el.classList.toggle('rest', !!rest);
-      el.hidden = on.length > 4 && k > 3;
-      el.style.setProperty('--k', Math.min(k, 3));
-      el.style.setProperty('--n', Math.min(on.length, 4));
-    });
-    for (const on of onWord.values()) on.forEach((box, i) => {
-      box.classList.toggle('shared', on.length > 1);
-      // Laid out as it starts, so it's seen to grow from there.
-      if (box._new) box.getBoundingClientRect();
-      box._new = false;
-      share(box, 100 / on.length, (100 * i) / on.length);
-    });
-    for (const [id, el] of flagEls) if (!live.has(id)) { el.remove(); flagEls.delete(id); }
-    for (const [id, el] of wordEls) if (!live.has(id)) {
-      // The others close up over the length they had.
-      share(el, 0, 100);
-      el.classList.add('gone');
-      setTimeout(() => el.remove(), 260);
-      wordEls.delete(id);
-    }
-  }
-
-  function riding(els, id, make, className) {
-    let el = els.get(id);
-    if (!el) {
-      el = make();
-      el.setAttribute('class', className);
-      el.setAttribute('aria-hidden', 'true');
-      $('board').append(el);
-      els.set(id, el);
-    }
-    return el;
-  }
-
-  // The line around a word, a hundred long whatever the word, to be shared out.
-  // A new one starts with no length, at the end.
-  function outline() {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    line.setAttribute('pathLength', 100);
-    svg.append(line);
-    share(svg, 0, 100);
-    svg._new = true;
-    return svg;
-  }
-
-  function share(box, length, from) {
-    box.firstChild.style.strokeDasharray = `${length} ${100 - length}`;
-    box.firstChild.style.strokeDashoffset = -from;
-  }
-
-  // Partners' initials by the clues they're on, in the main lists and the
-  // phone's sheet. Like the flags they're kept, and slide when someone moves.
-  // Nothing scrolls for them. Past three on a clue the third counts the rest.
-  // None while the clues are hidden: where someone is would say something about
-  // the grid. again: the clues have moved under them.
-  const HERE_MAX = 3;
-  function renderHere(again = false) {
-    const on = new Map();      // word -> partners on it
-    if (snap?.started && !snap.paused) for (const p of snap.players ?? []) {
-      const w = !p.you && p.cursor && wordOf(p.cursor.x, p.cursor.y, p.cursor.dir);
-      if (w) on.set(w, [...(on.get(w) ?? []), p]);
-    }
-    const live = new Set();
-    for (const [w, people] of on) people.forEach((p, k) => {
-      // One for each list, so someone who turns a corner leaves one and joins the other.
-      const id = `${p.color} ${p.name} ${w.dir}`;
-      live.add(id);
-      let here = hereEls.get(id);
-      if (!here) {
-        here = { key: '', els: clueEls.get(w.i).map((li) => {
-          const el = document.createElement('span');
-          el.className = 'here';
-          el.setAttribute('aria-hidden', 'true');
-          li.parentElement.append(el);
-          return el;
-        }) };
-        hereEls.set(id, here);
-      }
-      const rest = people.length > HERE_MAX && k === HERE_MAX - 1 ? people.length - k : 0;
-      const key = [w.i, k, rest, k < HERE_MAX, initials(p.name)].join();
-      if (key === here.key && !again) return;
-      const first = !here.key;
-      here.key = key;
-      here.els.forEach((el, n) => {
-        paint(el, p.color);
-        el.textContent = rest ? `+${rest}` : initials(p.name);
-        el.classList.toggle('rest', !!rest);
-        el.hidden = k >= HERE_MAX;
-        el.style.transition = again || first ? 'none' : '';
-        el.style.translate = `${-13 * k}px ${clueEls.get(w.i)[n].offsetTop}px`;
-      });
-    });
-    for (const [id, here] of hereEls) {
-      if (live.has(id)) continue;
-      for (const el of here.els) el.remove();
-      hereEls.delete(id);
-    }
+  // Whenever voice changes, and with every snapshot: who's in it shows in the
+  // lists of who's here.
+  function drawVoice() {
+    const changed = voiceControls.draw();
+    if (snap) roster.draw();
+    if (snap && !snap.started) roster.seats();
+    if (changed || voice.on) roster?.speaking();
   }
 
   // The box grows away from the nearer edge of the grid's view, and its hint
