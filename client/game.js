@@ -363,12 +363,6 @@ function wireUi() {
 
   // lobby
   $('lobby-copy').addEventListener('click', invite);
-  if (navigator.share) {
-    $('lobby-share').hidden = false;
-    $('lobby-share').addEventListener('click', () => {
-      navigator.share({ title: P.title, text: 'Solve this crossword with me', url: inviteUrl }).catch(() => {});
-    });
-  }
   $('start').addEventListener('click', () => {
     // One that has just changed under the finger isn't what they meant to press.
     if (lobbyAct.msg && performance.now() - lobbyAct.at > 400) sendAction(lobbyAct.msg);
