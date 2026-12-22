@@ -4,21 +4,24 @@
 import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { isLocked as lockedSquare } from '../core/grid.mjs';
+import { createChat } from './chat.mjs';
 import { createConnection } from './connection.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { fitBoard } from './fit.mjs';
 import { createFx } from './fx.mjs';
 import { clearGlows, glow } from './glow.mjs';
 import { createKeeper } from './keeper.mjs';
+import { createKeys } from './keys.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
+import { createMenus } from './menus.mjs';
 import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
 import { createNotices } from './notices.mjs';
 import { setHidden, setText, showTime } from './page.mjs';
 import { createPause } from './pause.mjs';
-import { parseRefs } from './refs.mjs';
 import { createResults } from './results.mjs';
+import { createSheets } from './sheets.mjs';
 import * as call from './call.mjs';
 import { voice } from './call.mjs';
 import { begin, finder, go } from './visit.mjs';
@@ -58,10 +61,13 @@ export function show(signal) {
   let cur = { x: 0, y: 0, dir: 'across' };
   let rebus = null;             // buffer while entering a multi-letter square
   let clock = { ms: 0, at: performance.now(), running: false };
-  let unread = 0;
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
   let failed = false;           // an error dialog is up, with no room behind it
 
+  // Made once the puzzle is here (init).
+  let chat = null;              // chat.mjs
+  let keys = null;              // what the player types with (keys.mjs)
+  let menus = null;             // menus.mjs
   let results = null;           // the end of the solve (results.mjs)
   let keeper = null;            // what this browser keeps of the room (keeper.mjs)
 
@@ -86,14 +92,7 @@ export function show(signal) {
     wordOf: (x, y, dir) => wordOf(x, y, dir),
   };
 
-  const settings = {
-    // What Check and Reveal act on. Not remembered: every page starts on Word,
-    // so a whole-puzzle choice from another day can't check everyone's grid.
-    scope: 'word',
-    theme: store.get('theme', 'system'),
-  };
-
-  const notices = createNotices($, { onChat: () => { if (!plate.asking) openSheet('chat-sheet'); }, onGo: go });
+  const notices = createNotices($, { onChat: () => { if (!plate.asking) chat.open(); }, onGo: go });
   const { notify } = notices;
   const connection = createConnection({
     roomId, edits, signal, name: () => myName, cursor: () => cur,
@@ -102,12 +101,16 @@ export function show(signal) {
   const { send } = connection;
   const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
   const plate = createNameplate();
+  const sheets = createSheets({ $, body, signal, naming: () => plate.asking });
   const fx = createFx($('board'), signal); // what draws the board's big moments
   const pause = createPause({
     board: $('board'), scroller: $('board-scroll'), fx,
-    onResume: () => { sendAction({ t: 'resume' }); focusEntry(); },
+    onResume: () => { sendAction({ t: 'resume' }); focusGrid(); },
     onPress: (x, y) => poke({ x, y }),
   });
+
+  // Gives the grid the keys.
+  const focusGrid = () => keys?.focus();
 
   call.enter({
     id: roomId,
@@ -115,7 +118,7 @@ export function show(signal) {
     name: () => myName,
     send: (msg) => send(msg),
     onChange: () => renderVoice(),
-    askListenOnly: () => confirmBox('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
+    askListenOnly: () => sheets.confirm('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
     notice: (text, about) => notify(text, { color: about && colorOf(about) }),
   }, signal);
 
@@ -123,7 +126,7 @@ export function show(signal) {
 
   const GONE = 'This room doesn’t exist or has expired.';
 
-  applyTheme(settings.theme);
+  applyTheme(store.get('theme', 'system'));
   init().catch((e) => signal.aborted || showError(e.message || 'Something went wrong loading this puzzle.'));
 
   async function init() {
@@ -137,10 +140,47 @@ export function show(signal) {
     index();
     buildBoard();
     buildClues();
-    buildKeyboard();
     results = createResults({
       $, body, roomId, puzzle: P, squares: cellEls, now, fx, beside, calm,
-      bring: scrollList, onShown: (at) => keeper.show(at), focus: focusEntry,
+      bring: scrollList, onShown: (at) => keeper.show(at), focus: focusGrid,
+    });
+    chat = createChat({
+      $, body, signal, now, sheets, notices, focus: focusGrid,
+      find: (num, dir) => refs.get(`${num} ${dir}`),
+      say: (text) => sendAction({ t: 'chat', text }),
+      onNamed: glowWord,
+      onPick(word) {
+        sheets.close();
+        // Under the board the results stand over the clue, and they've come for it.
+        if (!beside.matches && results.open) results.close();
+        selectWord(word);
+        focusGrid();
+      },
+      onPlaced(open) {
+        results.place();
+        // Opening under the lists, it takes their lower part.
+        const li = open && clueEls.get(curWord()?.i)?.[0];
+        if (li) scrollList(li);
+      },
+    });
+    menus = createMenus({
+      $, body, signal, roomId, sheets,
+      pointless: (scope) => canEdit() && !checkable(scope),
+      onPointless: () => notify('There’s nothing to check.'),
+      onTheme: () => fx.theme(),
+      acts: {
+        check: (scope) => sendAction({ t: 'check', scope, ...cur }),
+        reveal: (scope) => sendAction({ t: 'reveal', scope, ...cur }),
+        rebus: toggleRebus,
+        invite,
+        delete: () => sendAction({ t: 'delete' }),
+      },
+    });
+    keys = createKeys({
+      $, signal,
+      playing: () => !!snap?.started, busy: () => sheets.busy, inRebus: () => rebus !== null,
+      on: { letter: typeLetter, back: backspace, clear: clearCurrent, arrow, next: nextWord, turn: toggleDir, rebus: toggleRebus },
+      onKey: () => results.unlight(),
     });
     wireUi();
     const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
@@ -291,44 +331,11 @@ export function show(signal) {
     }
   }
 
-  function buildKeyboard() {
-    const rows = ['QWERTYUIOP', 'ASDFGHJKL', '*ZXCVBNM<'];
-    const kbd = $('kbd');
-    for (const r of rows) {
-      const row = document.createElement('div');
-      row.className = 'kbd-row';
-      for (const ch of r) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        if (ch === '*') { b.textContent = 'Rebus'; b.className = 'wide'; b.dataset.key = 'rebus'; b.id = 'rebus-key'; }
-        else if (ch === '<') { b.textContent = '⌫'; b.className = 'wide'; b.dataset.key = 'back'; b.setAttribute('aria-label', 'Backspace'); }
-        else { b.textContent = ch; b.dataset.key = ch; }
-        row.append(b);
-      }
-      kbd.append(row);
-    }
-    // pointerdown keeps focus where it is and avoids the 300ms tap delay.
-    kbd.addEventListener('pointerdown', (e) => {
-      const k = e.target.closest('button')?.dataset.key;
-      if (!k) return;
-      e.preventDefault();
-      if (k === 'back') backspace();
-      else if (k === 'rebus') toggleRebus();
-      else typeLetter(k);
-    });
-    updateKeyboardVisibility();
-  }
-
-  // The on-screen keyboard is for touch screens, and only those.
-  function updateKeyboardVisibility() {
-    $('kbd').hidden = !matchMedia('(pointer: coarse)').matches;
-  }
-
   // ---------- UI wiring ----------
 
   function wireUi() {
     $('board').addEventListener('click', (e) => {
-      focusEntry();
+      focusGrid();
       const el = e.target.closest('.cell');
       if (!el || el.classList.contains('block')) return;
       // The square is in view already, and the grid staying put means a
@@ -371,15 +378,15 @@ export function show(signal) {
         browsing = true;
         showSquare(Number(b.dataset.x), Number(b.dataset.y));
       }
-      focusEntry();
+      focusGrid();
     });
     for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) {
       $(id).addEventListener('click', (e) => {
         const li = e.target.closest('li');
         if (!li) return;
         selectWord(Number(li.dataset.i));
-        focusEntry();
-        if (id.startsWith('sheet')) closeSheets();
+        focusGrid();
+        if (id.startsWith('sheet')) sheets.close();
       });
     }
     $('cluebar').addEventListener('click', toggleDir);
@@ -387,8 +394,8 @@ export function show(signal) {
     new ResizeObserver(fitClue).observe($('cluebar'));
     // The arrows hand the keys back to the grid, so Space after one switches
     // direction rather than pressing it again.
-    $('prev-clue').addEventListener('click', () => { nextWord(-1); focusEntry(); });
-    $('next-clue').addEventListener('click', () => { nextWord(1); focusEntry(); });
+    $('prev-clue').addEventListener('click', () => { nextWord(-1); focusGrid(); });
+    $('next-clue').addEventListener('click', () => { nextWord(1); focusGrid(); });
     // Once solved, the clock holds the final time and opens the results again.
     $('timer').addEventListener('click', () => {
       if (snap?.solved) results.show(snap.solved, { again: true });
@@ -407,81 +414,16 @@ export function show(signal) {
       $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(id, !e.detail); });
     }
 
-    // menus
-    document.addEventListener('click', (e) => {
-      const opener = e.target.closest('[data-menu]');
-      for (const m of body.querySelectorAll('.menu')) {
-        if (opener && m.id === opener.dataset.menu) m.hidden = !m.hidden;
-        else if (!m.contains(e.target)) m.hidden = true;
-        body.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', !m.hidden);
-      }
-    }, { signal });
-    $('download').href = `/api/room/${encodeURIComponent(roomId)}/ipuz`;
-    $('download').addEventListener('click', () => { $('more-menu').hidden = true; });
-    for (const b of body.querySelectorAll('.menu [data-act]')) {
-      b.addEventListener('click', async () => {
-        b.closest('.menu').hidden = true;
-        if (b.dataset.act === 'check' && canEdit() && !checkable(b.dataset.scope)) return notify('There’s nothing to check.');
-        const { confirm, confirmMore, confirmYes } = b.dataset;
-        if (confirm && !(await confirmBox(confirm, { more: confirmMore, yes: confirmYes, danger: b.classList.contains('danger') }))) return;
-        menuAction(b.dataset.act, b.dataset.scope);
-      });
-    }
-
-    // Phones have no room for Help in the bar: it's in the More menu there.
-    const narrow = matchMedia('(max-width: 559px)');
-    const placeHelp = () => $(narrow.matches ? 'help-narrow' : 'help-menu').append($('help'));
-    narrow.addEventListener('change', placeHelp, { signal });
-    placeHelp();
-
-    // Check and Reveal share one Square / Word / Puzzle picker.
-    const setScope = (scope) => {
-      settings.scope = scope;
-      body.querySelector(`[name="scope"][value="${scope}"]`).checked = true;
-      for (const b of [$('check-btn'), $('reveal-btn')]) {
-        b.dataset.scope = scope;
-        b.setAttribute('aria-label', `${b.textContent} ${scope}`);
-      }
-      // The whole puzzle changes everyone's grid, so both ask first.
-      const all = scope === 'puzzle';
-      $('reveal-btn').classList.toggle('danger', all);
-      if (all) {
-        $('check-btn').dataset.confirm = 'Check the whole puzzle for everyone?';
-        $('reveal-btn').dataset.confirm = 'Reveal the whole puzzle for everyone?';
-      } else {
-        delete $('check-btn').dataset.confirm;
-        delete $('reveal-btn').dataset.confirm;
-      }
-    };
-    for (const r of body.querySelectorAll('[name="scope"]')) {
-      r.addEventListener('change', () => setScope(r.value));
-    }
-    setScope(settings.scope);
-    $('theme-name').textContent = cap(settings.theme);
-
     // sheets
-    $('clues-btn').addEventListener('click', () => openSheet('clue-sheet'));
+    $('clues-btn').addEventListener('click', () => {
+      sheets.open('clue-sheet', () => clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' }));
+    });
     $('invite-btn').addEventListener('click', invite);
-    $('chat-btn').addEventListener('click', () => {
-      if (chatDocked() && !$('chat-sheet').hidden) closeChat();
-      else openSheet('chat-sheet');
-    });
-    sideChat.addEventListener('change', placeChat, { signal });
-    // A clue named in a message goes there.
-    $('chat-log').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-word]');
-      if (!b || !snap?.started || snap.paused) return;
-      closeSheets();
-      // Under the board the results stand over the clue, and they've come for it.
-      if (!beside.matches && results.open) results.close();
-      selectWord(Number(b.dataset.word));
-      focusEntry();
-    });
 
     // voice: the toolbar button joins, then is the mute button
     $('voice-btn').addEventListener('click', () => {
       if (!voice.on) call.join();
-      else if (voice.listenOnly) openSheet('chat-sheet');
+      else if (voice.listenOnly) chat.open();
       else voice.setMuted(!voice.muted);
     });
     $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
@@ -497,15 +439,6 @@ export function show(signal) {
       const b = e.target.closest('[data-mute-peer]');
       if (b) voice.toggleMuteFor(b.dataset.mutePeer);
     });
-    for (const b of body.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? closeChat() : closeSheets()));
-    // Under a dialog, the chat stays: the dialog was asked from it.
-    $('scrim').addEventListener('click', () => { if (!$('scrim').classList.contains('over')) closeSheets(); });
-    $('chat-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = $('chat-input').value.trim();
-      if (!text || !sendAction({ t: 'chat', text })) return;
-      $('chat-input').value = '';
-    });
 
     // A badge stays lit until something else is pressed.
     document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) results.unlight(); }, { capture: true, signal });
@@ -516,119 +449,7 @@ export function show(signal) {
     const lists = new ResizeObserver(() => renderHere(true));
     for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) lists.observe($(id));
 
-    // Keys go to the entry input when it has focus. From anywhere else they
-    // still reach the grid, except Tab, Enter and Space on a button or link,
-    // which keep their usual jobs so the page can be used from the keyboard.
     window.addEventListener('keydown', onEscape, { capture: true, signal });
-    $('entry').addEventListener('keydown', onKey);
-    $('entry').addEventListener('beforeinput', onBeforeInput);
-    $('entry').addEventListener('input', onInput);
-    $('entry').addEventListener('compositionend', onInput);
-    window.addEventListener('keydown', (e) => {
-      if (e.target === $('entry')) return;
-      if (['Tab', 'Enter', ' '].includes(e.key) && e.target.closest?.('button, a, summary, [tabindex]')) return;
-      onKey(e);
-      if (e.defaultPrevented) focusEntry();
-    }, { signal });
-  }
-
-  function menuAction(act, scope) {
-    if (act === 'check' || act === 'reveal') sendAction({ t: act, scope, ...cur });
-    else if (act === 'rebus') toggleRebus();
-    else if (act === 'invite') invite();
-    else if (act === 'delete') sendAction({ t: 'delete' });
-    else if (act === 'theme') {
-      const next = { system: 'light', light: 'dark', dark: 'system' }[settings.theme];
-      settings.theme = next;
-      store.set('theme', next);
-      $('theme-name').textContent = cap(next);
-      applyTheme(next);
-      fx.theme();
-    }
-  }
-
-  // Beside the board, chat opens under the clues, part of the page: nothing dims and the
-  // grid still takes the keys. Elsewhere, and in the lobby, it's a sheet over
-  // the page, as the phone's clues are; on a tablet too, where the keys have
-  // that room.
-  const sideChat = matchMedia('(min-width: 900px) and (min-height: 501px) and (pointer: fine)');
-  const chatDocked = () => $('chat-sheet').classList.contains('docked');
-
-  function openSheet(id) {
-    closeSheets();
-    $(id).hidden = false;
-    if (id === 'chat-sheet') {
-      // The messages are right there now.
-      if (notices.up?.chat) notices.hide();
-      unread = 0;
-      updateUnread();
-      placeChat();
-      const log = $('chat-log');
-      log.scrollTop = log.scrollHeight;
-      if (!matchMedia('(pointer: coarse)').matches) $('chat-input').focus();
-    } else {
-      clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' });
-    }
-    dim();
-  }
-
-  // Puts the chat where it belongs for the window and what's on, open or not.
-  // Moving it keeps what was being typed, and the cursor in it.
-  function placeChat() {
-    const sheet = $('chat-sheet'), dock = sideChat.matches && !!snap?.started;
-    if (dock !== chatDocked()) {
-      const typing = document.activeElement === $('chat-input');
-      sheet.classList.toggle('docked', dock);
-      if (dock) $('kbd').before(sheet);
-      else $('scrim').before(sheet);
-      if (typing) $('chat-input').focus({ preventScroll: true });
-      $('chat-log').scrollTop = $('chat-log').scrollHeight;
-      dim();
-    }
-    const open = dock && !sheet.hidden;
-    body.toggleAttribute('data-chat', open);
-    results.place();
-    // Opening under the lists, it takes their lower part.
-    const li = open && clueEls.get(curWord()?.i)?.[0];
-    if (li) scrollList(li);
-    if (dock) $('chat-btn').setAttribute('aria-expanded', String(open));
-    else $('chat-btn').removeAttribute('aria-expanded');
-  }
-
-  // Those over the page: chat under the clues stays until it's closed itself.
-  function closeSheets() {
-    $('clue-sheet').hidden = true;
-    if (!chatDocked()) $('chat-sheet').hidden = true;
-    dim();
-  }
-
-  function closeChat() {
-    $('chat-sheet').hidden = true;
-    placeChat();
-    closeSheets();
-    focusEntry();
-  }
-
-  // Whether something over the page has the keys.
-  const overPage = () => [...body.querySelectorAll('.modal, .sheet:not(.docked)')].some((m) => !m.hidden);
-  const modalOpen = () => plate.asking || overPage();
-
-  // Dims the page behind a sheet or a dialog, and behind a dialog the chat too,
-  // which otherwise stands above the dimming.
-  function dim() {
-    const asking = [...body.querySelectorAll('.modal')].some((m) => !m.hidden);
-    $('scrim').classList.toggle('over', asking);
-    $('scrim').hidden = !overPage();
-  }
-
-  function closeMenus() {
-    for (const m of body.querySelectorAll('.menu')) {
-      if (m.hidden) continue;
-      m.hidden = true;
-      const opener = body.querySelector(`[data-menu="${m.id}"]`);
-      opener.setAttribute('aria-expanded', false);
-      if (m.contains(document.activeElement)) opener.focus();
-    }
   }
 
   // Esc closes what's on top: an open menu, then a dialog that can be
@@ -639,75 +460,14 @@ export function show(signal) {
   function onEscape(e) {
     if (e.key !== 'Escape' || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if ([...body.querySelectorAll('.menu')].some((m) => !m.hidden)) return stop(), closeMenus();
+    if (menus?.open) return stop(), menus.close();
     if (!$('error-modal').hidden || !$('replaced-modal').hidden) return;
     if (plate.asking) return stop(), plate.cancel();
     if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
-    if (modalOpen()) return stop(), closeSheets(), focusEntry();
-    if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusEntry();
+    if (sheets.busy) return stop(), sheets.close(), focusGrid();
+    if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusGrid();
     if (results.unlight()) return stop();
     if (results.open) return stop(), results.close();
-  }
-
-  // ---------- keyboard ----------
-
-  function onKey(e) {
-    if (e.target !== $('entry') && e.target.closest?.('input, textarea')) return;
-    if (modalOpen()) return;
-    if (!snap?.started) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key;
-    let handled = true;
-    if (/^[a-zA-Z0-9]$/.test(k)) typeLetter(k.toUpperCase());
-    else if (k === 'Backspace') backspace();
-    else if (k === 'Delete') clearCurrent();
-    else if (k === 'ArrowLeft') arrow(-1, 0);
-    else if (k === 'ArrowRight') arrow(1, 0);
-    else if (k === 'ArrowUp') arrow(0, -1);
-    else if (k === 'ArrowDown') arrow(0, 1);
-    else if (k === 'Tab') nextWord(e.shiftKey ? -1 : 1);
-    else if (k === 'Enter') { if (rebus !== null) toggleRebus(); else nextWord(1); }
-    else if (k === ' ') toggleDir();
-    else if (k === 'Escape' || k === 'Insert') toggleRebus();
-    else handled = false;
-    if (!handled) return;
-    e.preventDefault();
-    results.unlight();
-  }
-
-  // Text that arrives without a keydown the player can use: phone keyboards,
-  // input methods, dictation, paste.
-  function onBeforeInput(e) {
-    if (e.inputType.startsWith('delete')) {
-      e.preventDefault();
-      backspace();
-    } else if (['insertText', 'insertReplacementText', 'insertFromPaste'].includes(e.inputType)) {
-      e.preventDefault();
-      typeText(e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
-    }
-  }
-
-  // Composition (input methods, some phone keyboards) can't be cancelled, so
-  // it lands in the input; take it out once it's finished.
-  function onInput(e) {
-    if (e.isComposing) return;
-    typeText($('entry').value);
-    $('entry').value = '';
-  }
-
-  // Letters and digits type, with accents dropped; a space switches direction.
-  function typeText(text) {
-    if (modalOpen() || !snap?.started) return;
-    for (const ch of text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) {
-      if (/^[A-Z0-9]$/.test(ch)) typeLetter(ch);
-      else if (ch === ' ') toggleDir();
-    }
-  }
-
-  // Not while the on-screen keyboard is up: the phone's own would open too.
-  function focusEntry() {
-    if (!$('kbd').hidden || modalOpen()) return;
-    $('entry').focus({ preventScroll: true });
   }
 
   // ---------- grid model ----------
@@ -827,19 +587,19 @@ export function show(signal) {
       // Deleted, by a player (who said so just before) or by the site, and its
       // voice with it for whoever was here.
       call.drop({ left: true });
-      closeSheets();
+      sheets.close();
       return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
     }
     // This player opened the room in another tab, which took over. Don't
     // reconnect on our own, or the two tabs would take turns kicking each other.
     // Voice goes with it: the other tab has them now.
     call.drop();
-    closeSheets();
+    sheets.close();
     $('replaced-modal').hidden = false;
-    dim();
+    sheets.dim();
     $('use-here').onclick = () => {
       $('replaced-modal').hidden = true;
-      dim();
+      sheets.dim();
       connection.open();
     };
   }
@@ -952,16 +712,13 @@ export function show(signal) {
         break;
       }
       case 'chatHistory':
-        $('chat-log').replaceChildren();
-        chatRows = [];
-        for (const m of msg.messages) addChat(m, false);
+        chat.history(msg.messages);
         break;
       case 'chat':
-        addChat(msg.message, true);
+        chat.add(msg.message);
         break;
       case 'chatRejected':
-        if (!$('chat-input').value) $('chat-input').value = msg.text;
-        notify('Not sent: wait a moment between messages.');
+        chat.handBack(msg.text);
         break;
       case 'event':
         if (msg.kind === 'notQuite') nearMiss(msg);
@@ -1294,8 +1051,8 @@ export function show(signal) {
     const phase = failed ? 'error' : !snap ? 'connecting' : !snap.started ? 'lobby' : snap.paused ? 'paused' : 'playing';
     if (body.dataset.phase !== phase) {
       body.dataset.phase = phase;
-      placeChat();
-      chatRows.forEach(drawSay);
+      chat.place();
+      chat.redraw();
     }
     // The solve says it all: a notice still up goes.
     if (snap?.solved && !body.hasAttribute('data-solved')) notices.hide();
@@ -1840,71 +1597,6 @@ export function show(signal) {
     if ($('clock').textContent !== text) showTime($('clock'), text);
   }
 
-  // ---------- chat ----------
-
-  let chatRows = [];            // { m, say } for each message shown: the element its text is in
-
-  // live: said just now. What was said before this page came in is only listed.
-  function addChat(m, live) {
-    const div = document.createElement('div');
-    div.className = 'm';
-    const b = document.createElement('b');
-    paint(b, m.color || 'inherit');
-    b.textContent = m.name;
-    const say = document.createElement('span');
-    const t = document.createElement('time');
-    t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    div.append(b, say, t);
-    const named = drawSay({ m, say });
-    chatRows.push({ m, say });
-    const log = $('chat-log');
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.append(div);
-    if (atBottom) log.scrollTop = log.scrollHeight;
-    if (!live) return;
-    // A message naming half the puzzle doesn't light half the board.
-    for (const i of [...named].slice(0, 4)) glowWord(i, m.color);
-    const line = `${m.name}${m.to ? '' : ':'} ${m.text}`;
-    if ($('chat-sheet').hidden) {
-      unread++;
-      updateUnread();
-      notify(line, { color: m.color, chat: !m.to, ...(m.to && { to: m.to, ms: 8000 }) });
-    } else if (m.name !== myName || m.color !== myColor) $('announce').textContent = line;
-  }
-
-  // A message's text, with the clues it names as buttons. Those are only words
-  // while the clues are hidden: that the puzzle has a 14A is for later. Returns
-  // the words named.
-  function drawSay({ m, say }) {
-    // From the room: they've opened another, and here's the way.
-    if (m.to) {
-      const a = document.createElement('a');
-      a.href = `/r/${m.to.id}`;
-      a.textContent = m.to.title;
-      say.replaceChildren('opened ', a);
-      return new Set();
-    }
-    const parts = litBoard() ? parseRefs(m.text, (num, dir) => refs.get(`${num} ${dir}`)) : [m.text];
-    const named = new Set();
-    say.replaceChildren(...parts.map((part) => {
-      if (typeof part === 'string') return document.createTextNode(part);
-      named.add(part.word);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ref';
-      b.dataset.word = part.word;
-      b.textContent = part.text;
-      return b;
-    }));
-    return named;
-  }
-
-  // A dot on the chat button; the count is for screen readers.
-  function updateUnread() {
-    $('unread').hidden = unread === 0;
-    $('chat-btn').setAttribute('aria-label', unread ? `Chat, ${unread} unread` : 'Chat');
-  }
-
   // ---------- dialogs ----------
 
   // Where the player's name is on the page, for its letters to come from and go
@@ -1926,7 +1618,7 @@ export function show(signal) {
   // then stays on it.
   async function changeName(id, byKey) {
     if (plate.asking) return;
-    closeSheets();
+    sheets.close();
     const asked = plate.ask({ name: myName, color: myColor, from: nameHome(id) });
     lobby.hold(true);
     const name = await asked;
@@ -1940,33 +1632,9 @@ export function show(signal) {
       if (me) me.name = name;
       render();
     }
-    if (snap.started) focusEntry();
+    if (snap.started) focusGrid();
     await nameLands(id);
-    if (byKey && !snap.started && !modalOpen()) $('stage').querySelector('[data-rename]')?.focus();
-  }
-
-  // more: what it would do, under the question. yes: the button's label, which
-  // says what it does. danger: there's no going back.
-  /** @param {string} text @param {{ more?: string, yes: string, danger?: boolean }} how */
-  function confirmBox(text, { more = '', yes, danger = false }) {
-    return new Promise((resolve) => {
-      $('confirm-text').textContent = text;
-      $('confirm-more').textContent = more;
-      $('confirm-more').hidden = !more;
-      $('confirm-yes').textContent = yes;
-      $('confirm-yes').classList.toggle('danger', danger);
-      $('confirm-modal').hidden = false;
-      dim();
-      const done = (v) => {
-        $('confirm-modal').hidden = true;
-        dim();
-        $('confirm-yes').onclick = $('confirm-no').onclick = null;
-        resolve(v);
-      };
-      signal.addEventListener('abort', () => resolve(false), { once: true }); // left with the question up
-      $('confirm-yes').onclick = () => done(true);
-      $('confirm-no').onclick = () => done(false);
-    });
+    if (byKey && !snap.started && !sheets.busy) $('stage').querySelector('[data-rename]')?.focus();
   }
 
   async function invite() {
@@ -1986,7 +1654,7 @@ export function show(signal) {
     boardDrawn();
     $('error-text').textContent = text;
     $('error-modal').hidden = false;
-    dim();
+    sheets.dim();
     call.out({ lost: true });
   }
 
@@ -1996,7 +1664,7 @@ export function show(signal) {
     plate.shut();
     body.dataset.phase = 'error';
     boardDrawn();
-    closeMenus();
+    menus?.close();
     $('lost-text').textContent = text;
     if (!$('lost').hidden) return;
     $('lost').hidden = false;
@@ -2004,7 +1672,6 @@ export function show(signal) {
     call.out({ lost: true });
   }
 
-  function cap(s) { return s[0].toUpperCase() + s.slice(1); }
 }
 
 begin(show);
