@@ -43,7 +43,7 @@ One column, every section on the same edges, and each puzzle on the page once.
 - **Each puzzle's button** follows this browser's rooms for that date: *Play* (none), *Resume* with the percentage (unfinished, the latest one), or *Solved in 7:56*, which opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
-- **Your puzzles** lists this browser's other rooms: uploads, and daily rooms that no row above stands for. A daily room shown above isn't listed again.
+- **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no row above stands for. A daily room shown above isn't listed again. Uploading a puzzle is in its heading, or is its one row when it has none. **All your puzzles** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved.
 - **Uploading** is a button in the header, and the whole page still takes a dropped file.
 - **No puzzles** (empty index, or nothing fetched yet): the page is today's page, with Open a puzzle as the main button. So this can ship before the first puzzle is published.
 

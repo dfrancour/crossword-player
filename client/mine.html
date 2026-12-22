@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your puzzles · Crossword</title>
+<link rel="icon" href="/static/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1214" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/report.mjs"></script>
+<script type="module" src="/static/mine.js" data-trip></script>
+<link rel="modulepreload" href="/static/common.mjs">
+<link rel="modulepreload" href="/static/daily.mjs">
+<link rel="modulepreload" href="/static/rows.mjs">
+<link rel="modulepreload" href="/static/thumb.mjs">
+<link rel="modulepreload" href="/static/trip.mjs">
+<link rel="modulepreload" href="/core/daily.mjs">
+<link rel="modulepreload" href="/core/grid.mjs">
+<link rel="modulepreload" href="/core/room.mjs">
+<link rel="modulepreload" href="/core/format.mjs">
+<link rel="modulepreload" href="/core/score.mjs">
+<link rel="modulepreload" href="/core/badges.mjs">
+<link rel="modulepreload" href="/core/redact.mjs">
+</head>
+<body>
+<header class="topbar archive-bar">
+  <a class="back" href="/" aria-label="Home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <div class="titles"><h1 class="title">Your puzzles</h1></div>
+</header>
+<main class="archive">
+  <p class="status" id="status" role="status"></p>
+  <div class="months" id="months"></div>
+</main>
+</body>
+</html>

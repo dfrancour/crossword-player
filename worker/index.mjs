@@ -7,6 +7,7 @@
 // Routes:
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
 //   GET  /puzzles          every daily puzzle
+//   GET  /my-puzzles       every room this browser has played
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
 //   GET  /static/<file>    client files (client/)
@@ -50,7 +51,7 @@ const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
 const MAX_REPORT = 4 * 1024;
-const PAGES = ['game', 'home', 'puzzles'];
+const PAGES = ['game', 'home', 'puzzles', 'mine'];
 const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
@@ -117,6 +118,12 @@ async function route(request, env) {
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return dailyPage(request, env, '/client/index.html', false);
   if (p === '/puzzles') return dailyPage(request, env, '/client/puzzles.html', true);
+  // Its list is the browser's own, so there's nothing in it for a search engine.
+  if (p === '/my-puzzles') {
+    const res = page(request, await pageFile(request, env, '/client/mine.html'));
+    res.headers.set('X-Robots-Tag', 'noindex');
+    return res;
+  }
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
   const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
   if (picture) return roomPicture(env, picture[1]);

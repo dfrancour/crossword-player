@@ -102,12 +102,24 @@ export function dailyRow(p, today, open) {
 }
 
 // The newest puzzle, at the top of the home page: the same as its row, larger,
-// with Today or Yesterday for its date when that's so.
+// and always with a button that says what pressing it does. Today's says so
+// on that button, in place of its date; an older one keeps its date, as
+// Yesterday when that's so.
 export function dailyLead(p, today, open) {
-  const main = dailyLink(p, today, open, 'Play');
+  const isToday = p.date === today;
+  const main = dailyLink(p, today, open, isToday ? 'Play today’s puzzle' : 'Play');
   main.classList.add('lead-link');
+  if (!main.querySelector('.row-state')) {
+    main.append(el('span', 'row-state', stateFor(p.date).kind === 'solved' ? 'Results' : 'Resume'));
+  }
   const line = main.querySelector('.row-detail');
-  line.textContent = line.textContent.replace(shortDate(p.date, today), dayLabel(p.date, today));
+  const date = shortDate(p.date, today);
+  if (isToday) {
+    line.textContent = line.textContent.split(' · ').filter((part) => part !== date).join(' · ');
+    if (!line.textContent) line.remove();
+  } else {
+    line.textContent = line.textContent.replace(date, dayLabel(p.date, today));
+  }
   return main;
 }
 
@@ -127,7 +139,8 @@ function dailyLink(p, today, open, say = '') {
   return main;
 }
 
-// One of this browser's rooms, with a button to forget it; forgot() follows.
+// One of this browser's rooms and, given forgot, a button to forget it, which
+// forgot() follows.
 export function roomRow(r, today, forgot) {
   const li = el('li', 'row', [link({
     title: r.title,
@@ -135,7 +148,9 @@ export function roomRow(r, today, forgot) {
     room: r,
     picture: thumb(r),
     href: r.gone ? null : `/r/${r.id}`,
+    stacked: !r.daily,
   })]);
+  if (!forgot) return li;
   const b = el('button', 'forget', icon('M18 6 6 18M6 6l12 12'));
   b.type = 'button';
   b.title = 'Remove from this list';
@@ -146,10 +161,12 @@ export function roomRow(r, today, forgot) {
 }
 
 // A link to the room; else, given open, a button that opens a new one (saying
-// say); else (an expired room) just what it was.
-function link({ title, line, room, picture, href, open, say }) {
+// say); else (an expired room) just what it was. stacked: its line goes under
+// its title rather than beside it.
+function link({ title, line, room, picture, href, open, say, stacked }) {
   const main = el(href ? 'a' : open ? 'button' : 'div', 'row-link');
   const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
+  if (stacked) body.classList.add('stacked');
   if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
   else if (room && !room.gone) body.append(...roomStatus(room));
   main.append(picture ?? el('div', 'thumb-box'), body);

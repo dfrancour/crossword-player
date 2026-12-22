@@ -17,11 +17,11 @@ listTrips();
 // ---------- opening a puzzle ----------
 
 // While a puzzle is opening, every way to open one waits; label, the
-// upload button's or a row's, says so.
+// upload button's (whichever of the two is showing) or a row's, says so.
 let opening = false;
-function busy(on, label = $('open-label')) {
+function busy(on, label = $('open').hidden ? $('open-first-label') : $('open-label')) {
   opening = on;
-  $('open').disabled = on;
+  for (const b of document.querySelectorAll('.opener')) b.disabled = on;
   for (const b of document.querySelectorAll('button.row-link')) b.toggleAttribute('aria-disabled', on);
   if (on) {
     label.dataset.label = label.textContent;
@@ -61,7 +61,7 @@ function isIpuz(file, bytes) {
   return /^\s*(\{|ipuz\()/.test(new TextDecoder().decode(bytes.slice(0, 64)));
 }
 
-$('open').addEventListener('click', () => $('file').click());
+for (const b of document.querySelectorAll('.opener')) b.addEventListener('click', () => $('file').click());
 
 // ---------- the wordmark ----------
 
@@ -276,15 +276,21 @@ async function refresh() {
   render();
 }
 
-// Unfinished rooms, latest first, then solved ones.
+// Unfinished rooms, latest first. The solved ones are on /my-puzzles, with these.
 function render() {
   // A daily puzzle shown above stands for its room, so that room isn't listed again.
   const shown = new Set((daily?.puzzles ?? []).map((p) => stateFor(p.date).room?.id).filter(Boolean));
   const list = rooms().filter((r) => !shown.has(r.id));
   const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
-  const done = list.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at);
   const day = daily?.today ?? today();
-  $('mine').replaceChildren(...[...active, ...done].map((r) => roomRow(r, day, render)));
-  $('games-shelf').hidden = !active.length && !done.length;
+  // Forgetting one is on /my-puzzles.
+  $('mine').replaceChildren(...active.map((r) => roomRow(r, day)));
+  // With none, the way to upload one is the whole of the shelf; with some,
+  // it's beside the shelf's name.
+  const none = !active.length;
+  $('all-mine').hidden = rooms().length <= active.length;
+  $('mine').hidden = none;
+  $('open').hidden = none;
+  $('open-first').hidden = !none;
   renderDaily();
 }

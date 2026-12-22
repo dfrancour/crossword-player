@@ -112,7 +112,7 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   }
   // A page holds off drawing for its script only when it's come to from another
   // of the site's, which is still up meanwhile.
-  for (const p of ['/', '/puzzles', `/r/${roomId}`]) {
+  for (const p of ['/', '/puzzles', '/my-puzzles', `/r/${roomId}`]) {
     for (const [from, waits] of [['same-origin', true], ['cross-site', false], ['none', false]]) {
       const body = await (await fetch(`${w.base}${p}`, { headers: { 'Sec-Fetch-Site': from } })).text();
       assert.equal(/<script[^>]* blocking="render"/.test(body), waits, `${p} from ${from}`);
@@ -721,6 +721,8 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
     assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png', p);
   }
   assert.equal((await get('/static/index.html')).res.headers.get('x-robots-tag'), 'noindex');
+  // Nor is the list of a browser's own rooms.
+  assert.equal((await get('/my-puzzles')).res.headers.get('x-robots-tag'), 'noindex');
   ({ body } = await get('/robots.txt'));
   assert.match(body, /^Disallow: \/api\/$/m);
   assert.ok(body.includes('Sitemap: https://crossword.dfrancour.dev/sitemap.xml'));

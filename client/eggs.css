@@ -15,8 +15,8 @@
   --sel-ink: oklch(19% 0.01 70); --num: oklch(19% 0.01 70);
   --accent: oklch(19% 0.01 70); --accent-hover: oklch(32% 0.01 70); --accent-ink: oklch(95.5% 0.018 88);
   --wrong: oklch(45% 0.15 28);
-  --shadow: none; --elev-1: none; --elev-2: none; --glow: none;
-  --radius: 0; --radius-md: 0; --radius-lg: 0; --radius-sm: 0; --pill: 0;
+  --shadow: none; --quiet: oklch(90.5% 0.024 88);
+  --chip: 0; --soft: 0; --float: 0;
   --font-ui: Georgia, "Times New Roman", Times, serif;
   --font-grid: Georgia, "Times New Roman", Times, serif;
   color-scheme: light;
@@ -26,11 +26,17 @@
   background-size: 3px 3px;
 }
 [data-egg="newspaper"] .hero { padding-bottom: 14px; border-bottom: 3px double var(--ink); }
-[data-egg="newspaper"] .wordmark { border-radius: 0; font-weight: 700; }
+[data-egg="newspaper"] .wordmark { font-weight: 700; }
 [data-egg="newspaper"] .wordmark span.sel::before { inset: 0; border-radius: 0; box-shadow: none; }
-[data-egg="newspaper"] :is(.lead, .rows, .btn, .lead .row-state) { border-radius: 0; box-shadow: none; }
-[data-egg="newspaper"] .thumb { border-radius: 0; }
-[data-egg="newspaper"] .lead { border: 1px solid var(--ink); }
+[data-egg="newspaper"] .lead { padding: 16px; border: 1px solid var(--ink); }
+/* The lists' rules end where the headings' do. */
+[data-egg="newspaper"] :is(.rows, .shelf-all, .empty) { margin-inline: 0; }
+[data-egg="newspaper"] .empty { width: 100%; }
+/* A heading's rule is over it here, and the box around a list there. */
+:is([data-egg="newspaper"], [data-egg="blueprint"]) :is(.shelf > h2, .shelf-head) { margin-inline: 0; padding-inline: 0; padding-bottom: 0; border-bottom: 0; }
+:is([data-egg="newspaper"], [data-egg="blueprint"]) .shelf { gap: 12px; }
+:is([data-egg="newspaper"], [data-egg="blueprint"]) .shelf-all { margin-top: -12px; }
+[data-egg="newspaper"] .lead .row-link, [data-egg="blueprint"] .lead .row-link { width: 100%; margin: 0; padding: 0; background: none; }
 [data-egg="newspaper"] .shelf h2 {
   padding-top: 6px; border-top: 1px solid var(--ink);
   font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.12em; color: var(--ink);
@@ -69,8 +75,8 @@
   --sel-ink: oklch(40% 0.13 256); --num: oklch(97% 0.015 240);
   --accent: oklch(97% 0.015 240); --accent-hover: oklch(90% 0.03 240); --accent-ink: oklch(40% 0.13 256);
   --wrong: oklch(85% 0.12 60);
-  --shadow: none; --elev-1: none; --elev-2: none; --glow: none;
-  --radius: 2px; --radius-md: 2px; --radius-lg: 2px; --radius-sm: 2px; --pill: 2px;
+  --shadow: none; --quiet: oklch(97% 0.015 240 / 0.08);
+  --chip: 2px; --soft: 2px; --float: 2px;
   --font-ui: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-grid: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
@@ -86,8 +92,12 @@
   background-position: -1px -1px;
 }
 [data-egg="blueprint"] :is(.lead, .rows) { border: 1px dashed var(--border); }
+[data-egg="blueprint"] .lead { padding: 8px; }
+[data-egg="blueprint"] button.shelf-more { margin-right: 1px; }
+[data-egg="blueprint"] .rows { margin-inline: 0; }
 [data-egg="blueprint"] .btn.primary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
-[data-egg="blueprint"] .btn.open#open { box-shadow: inset 0 0 0 1px var(--ink); }
+[data-egg="blueprint"] .empty { width: 100%; margin-inline: 0; border: 1px dashed var(--border); }
+[data-egg="blueprint"] .shelf-all { margin-inline: 0; border: 1px dashed var(--border); border-top: 0; }
 [data-egg="blueprint"] .shelf h2 { color: var(--ink); letter-spacing: 0.14em; }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
 

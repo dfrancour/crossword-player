@@ -30,7 +30,7 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
   const get = (at, headers = {}) => fetch(`${w.base}${at}`, { headers });
   const kept = (res) => res.headers.get('cache-control') === 'public, max-age=31536000, immutable';
 
-  for (const page of ['/', '/puzzles', `/r/${'A'.repeat(22)}`, '/nope']) {
+  for (const page of ['/', '/puzzles', '/my-puzzles', `/r/${'A'.repeat(22)}`, '/nope']) {
     const res = await get(page, { 'Sec-Fetch-Site': 'same-origin' });
     const html = await res.text();
     assert.equal(res.headers.get('cache-control'), 'no-cache', page);
