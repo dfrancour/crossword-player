@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Draws the board's big moments on one canvas over it: the squares growing in
 // after Start, turning face down and up again, the ripples between, the wave
 // that ends a solve and its replay. It runs in a worker (fx-worker.mjs) where

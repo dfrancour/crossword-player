@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // The page's side of the canvas over the board (fx-paint.mjs): what its
 // squares look like now, sent as they change so their faces are drawn before
 // they're wanted, and which moment to play. It plays in a worker, so nothing

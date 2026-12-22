@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Voice chat: a mesh of WebRTC connections between the people in a call, all
 // through the TURN relay so nobody's address reaches anyone else. The call
 // only passes connection setup along (core/call.mjs, docs/voice-chat.md).

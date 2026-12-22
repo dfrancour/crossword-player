@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Going from page to page. The browser does that by itself, a new document
 // each time, but a voice call lives in the document it was joined in and would
 // end with it. So while there's a call on (call.mjs), and only then, the next
@@ -22,6 +23,7 @@ function start(show) {
 }
 
 // For a page's script: starts it, unless it was only loaded to be ready.
+/** @param {(signal: AbortSignal) => void} show */
 export function begin(show) {
   if (!up) start(show);
 }
@@ -29,9 +31,10 @@ export function begin(show) {
 // Finds a page's elements by id. Once the page has been left it finds them
 // where they are, out of the document, so what it was still doing goes on out
 // of sight rather than on the page that took its place.
+/** @param {AbortSignal} signal @returns {(id: string) => HTMLElement}  one that's in the page's HTML, so it's there */
 export function finder(signal) {
   const { body } = document;
-  return (id) => (signal.aborted ? body.querySelector(`#${id}`) : document.getElementById(id));
+  return (id) => /** @type {HTMLElement} */ (signal.aborted ? body.querySelector(`#${id}`) : document.getElementById(id));
 }
 
 // ---------- while there's a call ----------

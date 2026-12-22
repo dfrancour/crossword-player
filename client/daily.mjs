@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Crossbot's daily puzzles in the browser, for the home page and the archive
 // (/puzzles): the list, what this browser has done with each day's puzzle, and
 // opening one. The Worker reads the puzzles and opens the rooms

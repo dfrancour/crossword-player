@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 import { BLOCK, EMPTY, FILLED } from '../core/grid.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';

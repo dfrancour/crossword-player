@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Where there's nothing to open: NOT FOUND on the wordmark's nine squares, and
 // the yellow tile off its grid, wandering. It goes where you point it.
 // On the page for paths that aren't anything (404.html) and, in the player,

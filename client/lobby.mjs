@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // The lobby: everyone in the room as a crossword of their names (names.mjs),
 // in their colors once they're ready to start and blank till then. Someone new rearranges it, the squares springing to their
 // new places, and Start sends them out for the board to grow from. While they

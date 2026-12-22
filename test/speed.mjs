@@ -1,0 +1,113 @@
+// How hard the player works a phone, next to an earlier version of itself:
+//
+//   npm run speed            what's here against the last commit
+//   npm run speed <commit>   or against another
+//
+// Both are played at once, by the same script, on a phone whose processor is
+// slowed four times. busy is how long the page's main thread worked over the
+// moment, slow how many frames took longer than two should, and longest the
+// longest anyone waited for one: each the middle of three rounds, before and
+// after. A few percent either way is noise. It isn't one of the tests, as a busy
+// computer would fail it.
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { dealt, open, phase, square } from './boards.mjs';
+import { SERVED, createRoom, start, tempDir } from './wrangler.mjs';
+
+const ref = process.argv[2] ?? 'HEAD';
+const ROUNDS = 3, SIZE = 15, SLOWED = 4, TAP_MS = 80;
+const SLOW_FRAME_MS = 34;
+
+const old = tempDir('xw-old-');
+execFileSync('tar', ['-x', '-C', old], { input: execFileSync('git', ['archive', ref, ...SERVED], { maxBuffer: 1 << 28 }) });
+
+// Five rows to fill: two for each player, then the last by the one measured.
+const puzzle = open(SIZE);
+puzzle.preRevealed = [];
+for (let y = 5; y < SIZE; y++) for (let x = 0; x < SIZE; x++) puzzle.preRevealed.push([x, y]);
+
+// Presses from inside the page, at an even pace.
+const tapKeys = (page, n) => page.evaluate(async ([n, ms]) => {
+  for (let i = 0; i < n; i++) {
+    document.querySelector('#kbd [data-key="A"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, ms));
+  }
+}, [n, TAP_MS]);
+
+async function round(browser, base) {
+  const { roomId } = await (await createRoom(base, puzzle)).json();
+  const player = async (name, options) => {
+    const page = await (await browser.newContext(options)).newPage();
+    await page.addInitScript((n) => localStorage.setItem('xw.name', JSON.stringify(n)), name);
+    return page;
+  };
+  const me = await player('Me', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const pal = await player('Pal', { viewport: { width: 1280, height: 800 } });
+  await me.addInitScript(() => {
+    window.frames_ = [];
+    const tick = (t) => { window.frames_.push(t); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  const cdp = await me.context().newCDPSession(me);
+  await cdp.send('Performance.enable');
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWED });
+  const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000;
+
+  const moments = {};
+  // settle: how long what it starts goes on for.
+  async function moment(name, act, settle = 0) {
+    const from = await busy();
+    await me.evaluate(() => { window.frames_ = []; });
+    await act();
+    await me.waitForTimeout(settle);
+    const gaps = await me.evaluate(() => window.frames_.slice(1).map((t, i) => t - window.frames_[i]));
+    moments[name] = { busy: await busy() - from, slow: gaps.filter((g) => g > SLOW_FRAME_MS).length, longest: Math.max(0, ...gaps) };
+  }
+
+  await moment('open', async () => { await me.goto(`${base}/r/${roomId}`); await phase(me, 'lobby'); }, 500);
+  await pal.goto(`${base}/r/${roomId}`);
+  await phase(pal, 'lobby');
+  for (const page of [me, pal]) {
+    await page.locator('#start', { hasText: 'I’m ready' }).waitFor();
+    await page.waitForTimeout(450); // a button that has just changed isn't pressed
+    await page.click('#start');
+  }
+  await pal.locator('#start', { hasText: 'Start puzzle' }).waitFor();
+  await pal.waitForTimeout(450);
+  await pal.click('#start');
+  await me.waitForTimeout(1500); // most of the countdown
+  await moment('start', async () => { await phase(me, 'playing'); await dealt(me); }, 300);
+  await dealt(pal);
+  await moment('typing', () => tapKeys(me, 2 * SIZE), 600);
+  await square(pal, 0, 2).click();
+  await moment('partner', async () => { for (let i = 0; i < 2 * SIZE; i++) { await pal.keyboard.press('a'); await pal.waitForTimeout(TAP_MS); } }, 600);
+  await moment('pause', () => pal.click('#timer'), 1500);
+  await moment('resume', () => pal.click('#timer'), 1500);
+  await square(me, 0, 4).click();
+  await tapKeys(me, SIZE - 1);
+  await me.waitForTimeout(500);
+  await moment('finish', async () => { await tapKeys(me, 1); await me.waitForFunction(() => document.body.hasAttribute('data-solved')); }, 3000);
+  for (const page of [me, pal]) await page.context().close();
+  return moments;
+}
+
+async function play(tree) {
+  const server = await start(tempDir('xw-speed-'), {}, tree);
+  const browser = await chromium.launch({ channel: 'chromium' });
+  try {
+    const rounds = [];
+    for (let i = 0; i < ROUNDS; i++) rounds.push(await round(browser, server.base));
+    return rounds;
+  } finally {
+    await browser.close();
+    await server.stop();
+  }
+}
+
+const [before, after] = await Promise.all([play(old), play()]);
+const middle = (rounds, name, what) => rounds.map((r) => r[name][what]).sort((a, b) => a - b)[Math.floor(ROUNDS / 2)];
+console.log(`${ref} -> ${path.basename(process.cwd())}, ${SLOWED}x slowed\n${''.padEnd(9)}${'busy ms'.padStart(16)}${'slow frames'.padStart(16)}${'longest ms'.padStart(16)}`);
+for (const name of Object.keys(before[0])) {
+  console.log(name.padEnd(9) + ['busy', 'slow', 'longest'].map((what) => [before, after].map((r) => Math.round(middle(r, name, what))).join(' -> ').padStart(16)).join(''));
+}

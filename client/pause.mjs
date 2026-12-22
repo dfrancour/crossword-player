@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Pausing turns the board's squares face down, in a wave from the square of
 // whoever paused, and the backs spell it out: PAUSED, and a yellow square
 // that resumes. Resuming turns them up again. The squares under the backs

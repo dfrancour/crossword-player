@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // The voice call this browser is in: its connection to it, and what the pages
 // need of it. Voice is the room's: in a room, a player in voice is in the call
 // of the people there, and coming into a room takes them to it. The connection

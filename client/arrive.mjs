@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // The room's side of the trip from a list and back (trip.mjs). The board
 // isn't there yet as the page comes in: its squares come with the room's
 // first message. So the same picture the list had stands in for it, the size

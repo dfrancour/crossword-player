@@ -41,7 +41,7 @@ export function createEdits(session = randomId()) {
     },
     // A snapshot's squares with the edits still waiting drawn over them.
     /**
-     * @param {Cells} cells
+     * @param {(SnapshotCell | null)[][]} cells
      * @param {string | null} color
      */
     over(cells, color) {

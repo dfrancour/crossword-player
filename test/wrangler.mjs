@@ -13,11 +13,14 @@ const wrangler = path.join(rootDir, 'node_modules/.bin/wrangler');
 // restarts the Worker, dropping every WebSocket, when anything in it changes:
 // a file saved, or .git written by `git status`. So it runs on a copy of what it
 // serves, made once so that a test file sees the same code from start to end.
-const copy = mkdtempSync(path.join(tmpdir(), 'xw-repo-'));
-process.on('exit', () => rmSync(copy, { recursive: true, force: true, maxRetries: 5 }));
-for (const f of ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore', 'hashes.mjs']) {
-  cpSync(path.join(rootDir, f), path.join(copy, f), { recursive: true });
+export const SERVED = ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore', 'hashes.mjs'];
+export function tempDir(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  return dir;
 }
+const copy = tempDir('xw-repo-');
+for (const f of SERVED) cpSync(path.join(rootDir, f), path.join(copy, f), { recursive: true });
 
 export const puzzle = {
   format: 1, title: 'Test', author: 'Me', copyright: '',
@@ -39,22 +42,22 @@ async function freePort() {
 // Daily puzzles come from a dead local address unless vars say otherwise, so
 // tests never reach GitHub.
 // Something else can take a port between freePort and wrangler binding it, so
-// a clash tries again on new ports.
-export async function start(persistDir, vars = {}) {
+// a clash tries again on new ports. tree: a copy of another version to run.
+export async function start(persistDir, vars = {}, tree = copy) {
   for (let attempt = 1; ; attempt++) {
-    const { server, log } = await tryStart(persistDir, vars);
+    const { server, log } = await tryStart(persistDir, vars, tree);
     if (server) return server;
     if (attempt === 4 || !log.includes('Address already in use')) throw new Error(`wrangler dev didn't start:\n${log}`);
   }
 }
 
 // { server } once it answers, or { log } if it exits first or never does.
-async function tryStart(persistDir, vars) {
+async function tryStart(persistDir, vars, tree) {
   const port = await freePort();
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
   for (const [k, v] of Object.entries({ DAILY_SOURCE: 'http://127.0.0.1:9', ...vars })) args.push('--var', `${k}:${v}`);
-  const proc = spawn(wrangler, args, { cwd: copy, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(wrangler, args, { cwd: tree, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });

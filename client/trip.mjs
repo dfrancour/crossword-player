@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Between a list of puzzles and a room, the puzzle's picture grows into the
 // board, and going back the board shrinks into its place in the list. It's
 // the browser's own transition between pages (style.css, @view-transition):

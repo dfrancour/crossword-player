@@ -1,7 +1,7 @@
 // Type checking only (npm run check), from the JSDoc in the code: nothing is
 // built, and the browser runs these files as they are. This is the browser's
-// side: the player's small modules, and core/, which the browser loads too.
-// client/game.js and the other pages aren't checked yet.
+// side: the player (game.js and its modules), and core/, which the browser loads too.
+// The other pages aren't checked yet, nor are the files marked @ts-nocheck.
 {
   "compilerOptions": {
     "allowJs": true,
@@ -13,5 +13,5 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["client/board.mjs", "client/chat.mjs", "client/clues.mjs", "client/common.mjs", "client/connection.mjs", "client/edits.mjs", "client/fit.mjs", "client/glow.mjs", "client/ipuz.mjs", "client/keeper.mjs", "client/keys.mjs", "client/menus.mjs", "client/nameplate.mjs", "client/names.mjs", "client/nav.mjs", "client/notices.mjs", "client/page.mjs", "client/partners.mjs", "client/puz.mjs", "client/refs.mjs", "client/replay.mjs", "client/report.mjs", "client/results.mjs", "client/roster.mjs", "client/sheets.mjs", "client/view.mjs", "client/voice-controls.mjs", "core/*.mjs"]
+  "include": ["client/board.mjs", "client/chat.mjs", "client/clues.mjs", "client/common.mjs", "client/connection.mjs", "client/edits.mjs", "client/fit.mjs", "client/game.js", "client/glow.mjs", "client/ipuz.mjs", "client/keeper.mjs", "client/keys.mjs", "client/menus.mjs", "client/nameplate.mjs", "client/names.mjs", "client/nav.mjs", "client/notices.mjs", "client/page.mjs", "client/partners.mjs", "client/puz.mjs", "client/refs.mjs", "client/replay.mjs", "client/report.mjs", "client/results.mjs", "client/roster.mjs", "client/sheets.mjs", "client/view.mjs", "client/voice-controls.mjs", "core/*.mjs"]
 }

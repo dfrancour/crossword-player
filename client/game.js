@@ -4,7 +4,7 @@
 import { applyTheme, fmtTime, paint, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
-import { isLocked as lockedSquare } from '../core/grid.mjs';
+import { isLocked } from '../core/grid.mjs';
 import { createChat } from './chat.mjs';
 import { bring, createClues } from './clues.mjs';
 import { createConnection } from './connection.mjs';
@@ -31,46 +31,72 @@ import { createView } from './view.mjs';
 import { createVoiceControls } from './voice-controls.mjs';
 import { begin, finder, go } from './visit.mjs';
 
-// The room's page, while it's up (visit.mjs).
-export function show(signal) {
-  // What goes over the socket (core/protocol.mjs). This file isn't
-  // type-checked yet, so the types are for reading.
-  /** @import { ClientMessage, ServerMessage } from '../core/protocol.mjs' */
+/**
+ * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
+ * @import { ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
+ * @import { Board, Cells as OpenCells, Edit, Typed } from './nav.mjs'
+ * @import { Home } from './nameplate.mjs'
+ * @import { Cells, Now } from './page.mjs'
+ */
 
+// The room's page, while it's up (visit.mjs).
+/** @param {AbortSignal} signal */
+export function show(signal) {
   const { body } = document;     // this page's: another takes its place (visit.mjs)
   const $ = finder(signal);
 
-  const roomId = location.pathname.split('/').pop();
+  const roomId = location.pathname.split('/').pop() ?? '';
   const inviteUrl = `${location.origin}/r/${roomId}`;
 
-  let P = null;                 // puzzle (no answers)
-  let B = null;                 // P indexed for moving around (nav.mjs)
-  let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
-  let refs = new Map();         // "14 across" -> word index, for clues named in chat
+  // Here from init on, before anything reads them.
+  /** @type {PublicPuzzle} */
+  let P;                        // the puzzle, without its answers
+  /** @type {Board} */
+  let B;                        // P indexed for moving around (nav.mjs)
+  /** @type {Cells} */
+  let cells;                    // snapshot + this player's edits still waiting for their ack
+  /** @type {Map<string, number>} */
+  const refs = new Map();       // "14 across" -> word index, for clues named in chat
 
+  /** @type {Snapshot | null} */
   let snap = null;              // last server snapshot
+  /** @type {Letter[] | null} */
   let letters = null;           // every letter of the solve, for its replay, once the room sends them
-  let cells = null;             // snapshot + this player's edits still waiting for their ack
-  const edits = createEdits();  // those edits (edits.mjs)
+  const edits = createEdits();  // the player's own, waiting for their ack (edits.mjs)
+  /** @type {string} */
   let myName = store.get('name', '');
+  /** @type {string | null} */
   let myColor = null;
+  /** @type {Cursor} */
   let cur = { x: 0, y: 0, dir: 'across' };
+  /** @type {string | null} */
   let rebus = null;             // buffer while entering a multi-letter square
   let clock = { ms: 0, at: performance.now(), running: false };
+  /** @type {string | true | null} */
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
   let failed = false;           // an error dialog is up, with no room behind it
 
   // Made once the puzzle is here (init).
-  let board = null;             // the squares (board.mjs)
-  let chat = null;              // chat.mjs
-  let clues = null;             // clues.mjs
-  let keys = null;              // what the player types with (keys.mjs)
-  let menus = null;             // menus.mjs
-  let partners = null;          // where everyone else is (partners.mjs)
-  let roster = null;            // who's here (roster.mjs)
-  let view = null;              // how far the grid is scrolled (view.mjs)
-  let results = null;           // the end of the solve (results.mjs)
-  let keeper = null;            // what this browser keeps of the room (keeper.mjs)
+  /** @type {ReturnType<typeof createBoard>} */
+  let board;                    // the squares
+  /** @type {ReturnType<typeof createChat>} */
+  let chat;
+  /** @type {ReturnType<typeof createClues>} */
+  let clues;
+  /** @type {ReturnType<typeof createKeys>} */
+  let keys;                     // what the player types with
+  /** @type {ReturnType<typeof createMenus>} */
+  let menus;
+  /** @type {ReturnType<typeof createPartners>} */
+  let partners;                 // where everyone else is
+  /** @type {ReturnType<typeof createRoster>} */
+  let roster;                   // who's here
+  /** @type {ReturnType<typeof createView>} */
+  let view;                     // how far the grid is scrolled
+  /** @type {ReturnType<typeof createResults>} */
+  let results;                  // the end of the solve
+  /** @type {ReturnType<typeof createKeeper>} */
+  let keeper;                   // what this browser keeps of the room
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // Room beside the board for the clues, or the results.
@@ -78,7 +104,7 @@ export function show(signal) {
 
   // The room as the page's other parts read it (page.mjs): only this file
   // changes it.
-  /** @type {import('./page.mjs').Now} */
+  /** @type {Now} */
   const now = {
     get snap() { return snap; },
     get cells() { return cells; },
@@ -100,14 +126,14 @@ export function show(signal) {
     onMessage, onClosed, onDown: notices.offline,
   });
   const { send } = connection;
-  const lobby = createLobby($('stage'), (peer, i) => poke({ peer, i }));
+  const lobby = createLobby($('stage'), (/** @type {string} */ peer, /** @type {number} */ i) => poke({ peer, i }));
   const plate = createNameplate();
   const sheets = createSheets({ $, body, signal, naming: () => plate.asking });
   const fx = createFx($('board'), signal); // what draws the board's big moments
   const pause = createPause({
     board: $('board'), scroller: $('board-scroll'), fx,
     onResume: () => { sendAction({ t: 'resume' }); focusGrid(); },
-    onPress: (x, y) => poke({ x, y }),
+    onPress: (/** @type {number} */ x, /** @type {number} */ y) => poke({ x, y }),
   });
 
   // Gives the grid the keys.
@@ -119,10 +145,10 @@ export function show(signal) {
     id: roomId,
     title: () => P?.title ?? '',
     name: () => myName,
-    send: (msg) => send(msg),
+    send,
     onChange: drawVoice,
     askListenOnly: () => sheets.confirm('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
-    notice: (text, about) => notify(text, { color: about && colorOf(about) }),
+    notice: (/** @type {string} */ text, /** @type {string | undefined} */ about) => notify(text, { color: about ? colorOf(about) : null }),
   }, signal);
 
   // ---------- boot ----------
@@ -141,7 +167,7 @@ export function show(signal) {
     P = await res.json();
     if (signal.aborted) return;
     index();
-    board = createBoard({ $, body, puzzle: P, wordAt, now, calm, signal });
+    board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, now, calm, signal });
     clues = createClues({
       $, puzzle: P, now, onTurn: toggleDir,
       onPick(word, inSheet) {
@@ -208,16 +234,16 @@ export function show(signal) {
     // day everywhere). It comes first, so a narrow top bar cuts the rest instead.
     const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
     $('byline').textContent = [day, P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
-    for (const el of body.querySelectorAll('.note')) {
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.note'))) {
       el.hidden = !P.notes;
-      el.querySelector('p').textContent = P.notes ?? '';
+      /** @type {HTMLElement} */ (el.querySelector('p')).textContent = P.notes ?? '';
     }
     keeper = createKeeper(roomId, P, signal);
 
     if (!myName) {
       $('lobby').classList.add('joined');
       lobby.hold(true);
-      myName = await plate.ask();
+      myName = await plate.ask() ?? '';
       store.set('name', myName);
     }
     connection.open();
@@ -228,17 +254,20 @@ export function show(signal) {
 
   function index() {
     B = nav.makeBoard(P);
-    wordAt = B.wordAt;
     for (const w of P.words) refs.set(`${w.num} ${w.dir}`, w.i);
     cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
   }
 
   // ---------- UI wiring ----------
 
+  // The element pressed, or the one like q it's in.
+  /** @param {Event} e @param {string} q */
+  const pressed = (e, q) => /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest?.(q));
+
   function wireUi() {
     $('board').addEventListener('click', (e) => {
       focusGrid();
-      const el = e.target.closest('.cell');
+      const el = pressed(e, '.cell');
       if (!el || el.classList.contains('block')) return;
       view.tap(() => clickCell(Number(el.dataset.x), Number(el.dataset.y)));
     });
@@ -253,7 +282,7 @@ export function show(signal) {
 
     // The player's own badge, in the top bar, the lobby or the chat, changes their name.
     for (const id of ['players', 'stage', 'who']) {
-      $(id).addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) changeName(id, !e.detail); });
+      $(id).addEventListener('click', (e) => { if (pressed(e, '[data-rename]')) changeName(id, !e.detail); });
     }
 
     // sheets
@@ -261,7 +290,7 @@ export function show(signal) {
     $('invite-btn').addEventListener('click', invite);
 
     // A badge stays lit until something else is pressed.
-    document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) results.unlight(); }, { capture: true, signal });
+    document.addEventListener('click', (e) => { if (!pressed(e, '.stamp')) results.unlight(); }, { capture: true, signal });
     window.addEventListener('keydown', onEscape, { capture: true, signal });
   }
 
@@ -270,6 +299,7 @@ export function show(signal) {
   // the chat under the clues it goes back to the grid and leaves the chat open.
   // Only with nothing open does it reach the grid, where it starts or ends a
   // rebus. The error dialogs have nothing to go back to.
+  /** @param {KeyboardEvent} e */
   function onEscape(e) {
     if (e.key !== 'Escape' || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
@@ -278,20 +308,23 @@ export function show(signal) {
     if (plate.asking) return stop(), plate.cancel();
     if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
     if (sheets.busy) return stop(), sheets.close(), focusGrid();
-    if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusGrid();
+    if (pressed(e, '.docked')) return stop(), /** @type {HTMLElement} */ (document.activeElement).blur(), focusGrid();
     if (results.unlight()) return stop();
     if (results.open) return stop(), results.close();
   }
 
   // ---------- grid model ----------
 
-  const wordOf = (x, y, dir) => P.words[wordAt[dir][y][x]];
+  /** @type {(x: number, y: number, dir: Dir) => Word | undefined} */
+  const wordOf = (x, y, dir) => P.words[B.wordAt[dir][y][x]];
   const curWord = () => wordOf(cur.x, cur.y, cur.dir);
-  const isLocked = (c) => !c || lockedSquare(c);
-  const canEdit = () => snap?.started && !snap.solved && !snap.paused && !endDeal;
+  // The squares for nav.mjs, which only reaches open ones.
+  const open = () => /** @type {OpenCells} */ (cells);
+  const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
 
   // Moves the cursor (entering a rebus being typed, if it leaves the square).
   // Null stays put, and so does everything till the board is in.
+  /** @param {Cursor | null} next */
   function moveTo(next) {
     if (!next || endDeal) return;
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
@@ -302,41 +335,44 @@ export function show(signal) {
     render();
   }
 
-  function select(x, y, dir = cur.dir) {
-    moveTo(nav.place(B, x, y, dir));
-  }
-
+  /** @param {number} x @param {number} y */
   function clickCell(x, y) {
     if (x === cur.x && y === cur.y) toggleDir();
-    else select(x, y);
+    else moveTo(nav.place(B, x, y, cur.dir));
   }
 
   function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
-  function selectWord(i) { moveTo(nav.enterWord(B, cells, i)); }
+  /** @param {number} i */
+  function selectWord(i) { moveTo(nav.enterWord(B, open(), i)); }
   // Which way the last move went through the clues, so the clue card can
   // slide in from that side: 1 for next, -1 for previous.
   let clueStep = 0;
-  function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, cells, cur, delta)); clueStep = 0; }
+  /** @param {number} delta */
+  function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
+  /** @param {number} dx @param {number} dy */
   function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
   // What a key did (from nav.mjs): its edits, then its move, drawn once for both.
-  function apply({ edits, cur: next }) {
-    const filled = edits.length ? setEntries(edits) : [];
+  /** @param {Typed} typed */
+  function apply({ edits: typed, cur: next }) {
+    const filled = typed.length ? setEntries(typed) : [];
     if (next) moveTo(next);
-    else if (edits.length) render();
+    else if (typed.length) render();
     board.wash(filled);
   }
 
   // Where typing last jumped from into another word, until the cursor moves.
+  /** @type {Cursor | null} */
   let jumpedFrom = null;
 
+  /** @param {string} ch */
   function typeLetter(ch) {
     if (!canEdit()) return;
     if (rebus !== null) {
       if (rebus.length < 8) rebus += ch;
       return render();
     }
-    const was = cur, typed = nav.enter(B, cells, cur, ch);
+    const was = cur, typed = nav.enter(B, open(), cur, ch);
     apply(typed);
     // Typing that went on to another word: backspace from its start comes back.
     if (typed.cur && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
@@ -348,18 +384,18 @@ export function show(signal) {
       rebus = rebus.slice(0, -1);
       return render();
     }
-    apply(nav.backspace(B, cells, cur, jumpedFrom));
+    apply(nav.backspace(B, open(), cur, jumpedFrom));
   }
 
   function clearCurrent() {
-    if (canEdit()) apply(nav.clearSquare(cells, cur));
+    if (canEdit()) apply(nav.clearSquare(open(), cur));
   }
 
   function toggleRebus() {
     if (!canEdit()) return;
     if (rebus === null) {
       const c = cells[cur.y][cur.x];
-      if (isLocked(c)) return;
+      if (!c || isLocked(c)) return;
       rebus = c.v || '';
       render();
     } else {
@@ -367,25 +403,28 @@ export function show(signal) {
     }
   }
 
+  /** @param {boolean} move */
   function commitRebus(move) {
-    const value = rebus;
+    const value = rebus ?? '';
     rebus = null;
-    apply(nav.enter(B, cells, cur, value, move));
+    apply(nav.enter(B, open(), cur, value, move));
     render();
   }
 
   // Returns the squares that were empty. Whoever calls it draws.
+  /** @param {Edit[]} list @returns {Square[]} */
   function setEntries(list) {
     const op = edits.add(list, cur.dir);
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
     applyOp(cells, op, myColor);
     connection.typed(op);
-    return filled;
+    return filled.map(([x, y]) => [x, y]);
   }
 
   // Whether a check would look at anything: a letter typed in what it covers.
+  /** @param {Scope['scope']} scope */
   function checkable(scope) {
-    const typed = (c) => !!c?.v && !c.o;
+    const typed = (/** @type {Cells[number][number]} */ c) => !!c?.v && !c.o;
     if (scope === 'puzzle') return cells.some((row) => row.some(typed));
     const over = (scope === 'word' && curWord()?.cells) || [[cur.x, cur.y]];
     return over.some(([x, y]) => typed(cells[y][x]));
@@ -394,6 +433,7 @@ export function show(signal) {
   // ---------- networking ----------
 
   // The room won't have this page back, for now or for good.
+  /** @param {number} code */
   function onClosed(code) {
     if (code === 4004) return showLost(GONE);
     if (code === 4010) {
@@ -430,6 +470,7 @@ export function show(signal) {
   // shows here at once, and the others hear of it. At most one each 250 ms, a
   // little over what the room takes, so what shows here shows there too.
   let pokedAt = -Infinity;
+  /** @param {Poked} at */
   function poke(at) {
     const t = performance.now();
     if (t - pokedAt < 250) return;
@@ -440,9 +481,10 @@ export function show(signal) {
 
   // A press, theirs or someone else's. One that comes as the wait ends finds
   // nothing to run over.
+  /** @param {Poked} at @param {string | null} color */
   function ripple(at, color) {
-    if (!snap?.started) lobby.hop(at.peer, at.i, color);
-    else if (snap.paused) pause.ripple(at.x, at.y, color);
+    if (!snap?.started) { if ('peer' in at) lobby.hop(at.peer, at.i, color); }
+    else if (snap.paused && 'x' in at) pause.ripple(at.x, at.y, color);
   }
 
   /** @param {ServerMessage} msg */
@@ -472,14 +514,19 @@ export function show(signal) {
         if (starting && !document.hidden) {
           endDeal = deal(lobby.lift(), $('board'), board.kinds, fx, dealt);
           body.toggleAttribute('data-dealing', !!endDeal);
-          requestAnimationFrame(() => requestAnimationFrame(() => { render(); call.heard(snap); keeper.remember(snap); }));
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            render();
+            if (!snap) return;
+            call.heard(snap);
+            keeper.remember(snap);
+          }));
           break;
         }
         // The board's moment goes to whoever draws it first, so it's under way
         // while the page catches up with it.
-        const turning = !!msg.paused !== wasPaused, solving = msg.solved && keeper.shown !== msg.solved.at && !wasSolved && !calm.matches;
+        const turning = !!msg.paused !== wasPaused, solving = !wasSolved && !calm.matches && keeper.shown !== msg.solved?.at;
         if (turning && !opening) turnBoard(msg.paused, pauser, false);
-        if (solving) {
+        if (msg.solved && solving) {
           keeper.starting(msg.solved.at);
           endDeal?.();
           clearGlows();
@@ -560,6 +607,7 @@ export function show(signal) {
 
   // A player's color, for the dot by a notice about them. Events say only a
   // name, so none if two here share it.
+  /** @param {string} name */
   function colorOf(name) {
     const named = (snap?.players ?? []).filter((p) => p.name === name);
     return named.length === 1 ? named[0].color : null;
@@ -567,10 +615,11 @@ export function show(signal) {
 
   // What a check or reveal covered, as the others hear it: "a square", "24D",
   // "the puzzle".
-  function scopeName({ scope, x, y, dir }) {
-    if (scope === 'puzzle') return 'the puzzle';
-    const w = scope === 'word' && wordOf(x, y, dir);
-    return w ? `${w.num}${dir === 'down' ? 'D' : 'A'}` : 'a square';
+  /** @param {Scope} at */
+  function scopeName(at) {
+    if (at.scope === 'puzzle') return 'the puzzle';
+    const w = at.scope === 'word' ? wordOf(at.x, at.y, at.dir) : undefined;
+    return w ? `${w.num}${w.dir === 'down' ? 'D' : 'A'}` : 'a square';
   }
 
   // ---------- motion ----------
@@ -581,6 +630,7 @@ export function show(signal) {
   // Ends the board's arrival after Start, if it's still on its way. Till then the
   // clues are hidden (style.css, data-dealing) and the cursor can't be moved or
   // typed with, so nobody reads ahead of a board they can't use yet.
+  /** @type {(() => void) | null} */
   let endDeal = null;
 
   // The board is in: the clues, the player's square and the keys, all at once.
@@ -593,8 +643,9 @@ export function show(signal) {
 
   // Pausing turns the board face down and resuming turns it up, from the square
   // of whoever paused. The room says who only when it's someone else.
+  /** @param {boolean} down @param {string | null} by @param {boolean} still */
   function turnBoard(down, by, still) {
-    const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
+    const at = (by && snap?.players.find((p) => p.name === by && !p.you)?.cursor) || cur;
     endDeal?.();
     clearGlows();
     if (down) pause.down(board.kinds.map((row) => row.map((kind) => kind === 'void')), at, still);
@@ -605,7 +656,10 @@ export function show(signal) {
 
   // What came over the socket is drawn once a frame. A page in the background
   // has no frames, so there a timer does it.
-  let renderFrame = 0, renderTimer = 0;
+  let renderFrame = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let renderTimer;
+  /** @type {Cells | null} */
   let arrivals = null;          // the squares as last drawn, while a snapshot waits to be
   function queueRender() {
     if (renderFrame) return;
@@ -640,7 +694,7 @@ export function show(signal) {
     partners.flags();
     roster.draw();
     const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal });
-    if (prev && !snap.solved && litBoard()) board.ink(prev);
+    if (prev && !snap?.solved && litBoard()) board.ink(prev);
     partners.here();
     board.drawRebus();
     view.follow();
@@ -658,6 +712,7 @@ export function show(signal) {
 
   // The tab says where the room is at, so it can be watched from another tab:
   // a head count while friends gather, then whether the solve is paused or done.
+  /** @param {string} phase */
   function renderTitle(phase) {
     const n = snap?.players?.length ?? 0;
     const status = phase === 'lobby' ? `${n} in lobby`
@@ -688,12 +743,14 @@ export function show(signal) {
   // Where the player's name is on the page, for its letters to come from and go
   // to (nameplate.mjs): its squares in the lobby; after that the badge that was
   // pressed, or else the one in the top bar.
+  /** @returns {Home} */
   function nameHome(id = 'players') {
     if (snap && !snap.started) return { squares: lobby.spots };
-    return { badge: [id, 'players'].map((b) => $(b).querySelector('[data-rename]')).find((el) => el?.offsetParent) };
+    return { badge: [id, 'players'].map((b) => /** @type {HTMLElement | null} */ ($(b).querySelector('[data-rename]'))).find((el) => el?.offsetParent) };
   }
 
   // Sends the letters there. In the lobby they take the place of its own.
+  /** @param {string} [id] */
   async function nameLands(id) {
     await plate.land(nameHome(id));
     if (!plate.asking) lobby.hold(false);
@@ -702,6 +759,7 @@ export function show(signal) {
   // The new name goes out now, or with the next reconnect if the connection is
   // down. id: what their badge is in. byKey: pressed from the keyboard, which
   // then stays on it.
+  /** @param {string} id @param {boolean} byKey */
   async function changeName(id, byKey) {
     if (plate.asking) return;
     sheets.close();
@@ -714,13 +772,13 @@ export function show(signal) {
       send({ t: 'name', name });
       call.rename(name);
       // Here at once, for the letters to go to.
-      const me = snap.players.find((p) => p.you);
+      const me = snap?.players.find((p) => p.you);
       if (me) me.name = name;
       render();
     }
-    if (snap.started) focusGrid();
+    if (snap?.started) focusGrid();
     await nameLands(id);
-    if (byKey && !snap.started && !sheets.busy) $('stage').querySelector('[data-rename]')?.focus();
+    if (byKey && !snap?.started && !sheets.busy) /** @type {HTMLElement | null} */ ($('stage').querySelector('[data-rename]'))?.focus();
   }
 
   async function invite() {
@@ -732,6 +790,7 @@ export function show(signal) {
     }
   }
 
+  /** @param {string} text */
   function showError(text) {
     // Nothing of the game behind it: there's no game to go back to.
     failed = true;
@@ -745,6 +804,7 @@ export function show(signal) {
   }
 
   // No room to be in: it's gone, or never was.
+  /** @param {string} text */
   function showLost(text) {
     failed = true;
     plate.shut();
