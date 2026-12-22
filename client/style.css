@@ -1662,6 +1662,9 @@ body:has(> .scrim:not([hidden])) .notice {
   .tool { padding: 0; width: 40px; height: 40px; justify-content: center; }
   .unread { top: 8px; left: 25px; box-shadow: 0 0 0 2px var(--bg); }
   .tool .label, .tool .caret { display: none; }
+  /* Fewer tools in the lobby, so there voice says what it is. */
+  [data-phase="lobby"] .voice-btn { width: auto; padding: 0 10px; }
+  [data-phase="lobby"] .voice-btn .label { display: inline; }
 }
 
 /* Stacked: the board hangs from the top bar, as large at full width as the

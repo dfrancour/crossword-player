@@ -114,10 +114,10 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
   }
 
   async function joinVoice(p) {
-    if (await p.page.isHidden('#chat-sheet')) await p.page.click('#chat-btn');
-    await p.page.click('#voice-join');
-    if (await p.page.isVisible('#voice-modal')) await p.page.click('#voice-ok');
-    await p.page.waitForSelector('#voice-leave:not([hidden])', { timeout: 15_000 });
+    await p.page.click('#voice-btn');
+    await p.page.waitForSelector('#voice-btn[aria-pressed]', { timeout: 15_000 });
+    await p.page.click('#chat-btn'); // Mute and Leave voice are in there
+    await p.page.waitForSelector('#voice-leave');
   }
 
   const state = (p) => p.page.evaluate(() => ({
@@ -145,14 +145,13 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
   let a2; // Ann in a new tab, from 'opening the room in another tab'
 
   await t.test('voice controls show when the room has voice', async () => {
-    assert.equal(await a.page.getAttribute('#voice-bar', 'hidden'), null);
-    assert.ok(await a.page.$('#chat-sheet header #voice-join'), 'Join voice sits in the chat sheet\'s header');
-    assert.ok(await a.page.isHidden('#voice-btn'), 'the toolbar button waits until you join');
+    assert.equal((await a.page.innerText('#voice-btn')).trim(), 'Join voice');
+    assert.ok(await a.page.$('#voice-bar[hidden]'), 'Mute and Leave voice wait until you join');
   });
 
   await t.test('three players join and each hears the other two', async () => {
     await joinVoice(a); await joinVoice(b); await joinVoice(c);
-    assert.equal(await a.page.getAttribute('#voice-btn', 'hidden'), null);
+    assert.equal((await a.page.innerText('#voice-btn')).trim(), 'Mute');
     await meshUp([a, b, c]);
   });
 
@@ -178,8 +177,8 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     // Clear of the last unmute, so the leave goes out at once and the join is the one held.
     await new Promise((r) => setTimeout(r, 1000));
     await b.page.click('#voice-leave');
-    await b.page.click('#voice-join');
-    await b.page.waitForSelector('#voice-leave:not([hidden])');
+    await b.page.evaluate(() => document.getElementById('voice-btn').click()); // under the open sheet
+    await b.page.waitForSelector('#voice-leave');
     const took = Math.max(...await meshUp([a, b, c]));
     assert.ok(took < CONNECT_MS / 2, `took ${took} ms`);
   });
@@ -203,7 +202,7 @@ test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
     assert.equal(await asked, 'beforeunload');
     await c.page.waitForSelector('#rejoin:not([hidden])');
     await c.page.click('#rejoin-btn');
-    await c.page.waitForFunction(() => !document.getElementById('voice-leave').hidden, null, { timeout: 15_000 });
+    await c.page.waitForFunction(() => !document.getElementById('voice-bar').hidden, null, { timeout: 15_000 });
     assert.ok(await c.page.isHidden('#rejoin'));
     await meshUp([a, b, c], 30_000);
   });

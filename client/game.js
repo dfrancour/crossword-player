@@ -453,15 +453,15 @@ function wireUi() {
     focusEntry();
   });
 
-  // voice: the toolbar button is there only in voice, as the mute button
+  // voice: the toolbar button joins, then is the mute button
   $('voice-btn').addEventListener('click', () => {
-    if (voice.listenOnly) openSheet('chat-sheet');
+    if (!voice.on) voice.join();
+    else if (voice.listenOnly) openSheet('chat-sheet');
     else voice.setMuted(!voice.muted);
   });
-  $('voice-join').addEventListener('click', joinVoice);
   $('voice-mute').addEventListener('click', () => voice.setMuted(!voice.muted));
   $('voice-leave').addEventListener('click', () => { forgetVoice(); voice.leave(); });
-  $('rejoin-btn').addEventListener('click', () => { $('rejoin').hidden = true; joinVoice(); });
+  $('rejoin-btn').addEventListener('click', () => { $('rejoin').hidden = true; voice.join(); });
   $('rejoin-no').addEventListener('click', () => { $('rejoin').hidden = true; forgetVoice(); });
   // Another player's name in the roster mutes them for you.
   $('who').addEventListener('click', (e) => {
@@ -617,7 +617,6 @@ function onEscape(e) {
   if (!$('error-modal').hidden || !$('replaced-modal').hidden) return;
   if (plate.asking) return stop(), plate.cancel();
   if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
-  if (!$('voice-modal').hidden) return stop(), $('voice-cancel').click();
   if (modalOpen()) return stop(), closeSheets(), focusEntry();
   if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusEntry();
   if (!$('results').hidden) return stop(), closeDone();
@@ -1656,21 +1655,6 @@ function renderStart(people) {
 
 // ---------- voice ----------
 
-function joinVoice() {
-  if (store.get('voiceIntro', false)) return voice.join();
-  // The first time, say what joining means. Join from that click, so the
-  // browser still counts it as the player's own.
-  $('voice-modal').hidden = false;
-  dim();
-  const done = () => {
-    $('voice-modal').hidden = true;
-    dim();
-    $('voice-ok').onclick = $('voice-cancel').onclick = null;
-  };
-  $('voice-ok').onclick = () => { store.set('voiceIntro', true); done(); voice.join(); };
-  $('voice-cancel').onclick = done;
-}
-
 // ---------- leaving while in voice ----------
 //
 // Voice lives in this page, so leaving it (the Home link, back, reload,
@@ -1733,28 +1717,24 @@ function renderVoice() {
   voiceDrawn = key;
   // Without a TURN key (or local development) there's no voice to offer.
   // Someone already in voice keeps its controls, so they can still leave.
-  $('voice-bar').hidden = !voice.available && !on;
-  // Voice is joined from the chat sheet; the toolbar button is there only in voice.
-  const btn = $('voice-btn');
-  btn.hidden = !on;
-  btn.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
-  btn.title = listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
-  btn.querySelector('.label').textContent = listen ? 'Voice' : muted ? 'Unmute' : 'Mute';
-  btn.setAttribute('aria-label', listen ? btn.title : 'Mute');
-  if (listen) btn.removeAttribute('aria-pressed');
+  const btn = $('voice-btn'), join = voice.joining ? 'Joining…' : 'Join voice';
+  btn.hidden = !voice.available && !on;
+  btn.disabled = voice.joining;
+  btn.querySelector('use').setAttribute('href', !on || listen ? '#i-headset' : muted ? '#i-mic-off' : '#i-mic');
+  btn.title = !on ? join : listen ? 'Voice chat (listening only)' : muted ? 'Unmute' : 'Mute';
+  btn.querySelector('.label').textContent = !on ? join : listen ? 'Voice' : muted ? 'Unmute' : 'Mute';
+  btn.setAttribute('aria-label', !on || listen ? btn.title : 'Mute');
+  if (!on || listen) btn.removeAttribute('aria-pressed');
   else btn.setAttribute('aria-pressed', String(muted));
-  btn.classList.toggle('off', muted);
+  btn.classList.toggle('off', on && muted);
 
-  $('voice-join').hidden = on;
-  $('voice-join').disabled = voice.joining;
-  $('voice-join').querySelector('span').textContent = voice.joining ? 'Joining…' : 'Join voice';
+  $('voice-bar').hidden = !on;
   const mute = $('voice-mute');
-  mute.hidden = !on || listen;
+  mute.hidden = listen;
   mute.querySelector('use').setAttribute('href', muted ? '#i-mic-off' : '#i-mic');
   mute.querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
   mute.setAttribute('aria-label', 'Mute');
   mute.setAttribute('aria-pressed', String(muted));
-  $('voice-leave').hidden = !on;
 
   // The mute-for-you marks live in the roster, so it may need redrawing.
   if (snap) renderPlayers();

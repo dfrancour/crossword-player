@@ -149,7 +149,7 @@ A new `client/voice.mjs`, kept apart from `game.js` the way `nav.mjs` is. `game.
 
 ### Joining
 
-1. Press Join voice. The first time per browser, a short dialog says what joining means (see [Security and privacy](#security-and-privacy)).
+1. Press Join voice, in the top bar.
 2. In the same click: call `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`, unlock audio playback (resume an `AudioContext` and start a silent `<audio>`), send `{ t: 'turn' }`, and start loading the noise suppression (below). Doing these straight from the click, rather than after waiting for the server, keeps Safari treating them as the player's own action.
 3. If the browser refuses the microphone, offer Listen only: join with `muted: true` and no microphone track. A listener still connects to the other voice players through the relay.
 4. Wait for the credentials. If they don't come, or come with an error, say voice is unavailable right now, stop the microphone, and stay out of voice.
@@ -191,14 +191,14 @@ Credentials last 4 hours, and the room hands out the same ones while more than h
 - Mute replaces the microphone track on every sender with none (`replaceTrack(null)`): no renegotiation, and nothing is sent, which saves relay bandwidth. Unmute puts the track back. Leave stops the track, so the browser's microphone indicator goes off.
 - Speaking indicators for other players come from each receiver's stats, polled five times a second: the change in `inbound-rtp` `totalAudioEnergy` over `totalSamplesDuration` gives the level since the last look. (`getSynchronizationSources()` would be simpler, but its `audioLevel` reads 0 in Chrome.) Your own comes from an `AnalyserNode` on your microphone. Both use a level threshold and a short hold so they don't flicker, and nothing goes over the network.
 - A muted microphone (the track's `mute` event, e.g. iOS while the page is in the background) shows as muted until it comes back.
-- Two players in the same physical room will hear echo: echo cancellation only removes a browser's own output. The join dialog suggests headphones.
+- Two players in the same physical room will hear echo: echo cancellation only removes a browser's own output.
 
 ## Alongside text chat
 
 Text chat stays the room's shared record and the one channel everyone is in. Voice adds who's talking and how to join, in the places people already look for who's in the room:
 
-- **Toolbar.** Voice is joined from the chat sheet. While you're in voice, a mute button sits beside Chat and lights up while you're speaking, so muting is one tap away while solving; listening only, it opens the chat sheet. Below 760 px it's icon-only, like the other tools. Both mute buttons show the microphone as it is (slashed while muted), say what a press does, and to a screen reader are a Mute toggle pressed while muted.
-- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. While you're in voice, a faded mark means your connection to that player hasn't come up yet. The sheet's header, beside its title, has Join voice, or Mute and Leave voice while in voice; the sheet covers the toolbar, so its own mute button is still needed. On a desktop, once the puzzle has started, the same chat stands under the clues instead of over the page, with all of this on one line. Clicking another voice player's name mutes them for you only.
+- **Toolbar.** One button beside Chat, in the same place in the lobby and during the puzzle. It's Join voice, one press; in voice it's the mute button and lights up while you're speaking, so muting is one tap away while solving; listening only, it opens the chat sheet. Below 760 px it's icon-only, like the other tools, except in the lobby, where there's room for its name. Both mute buttons show the microphone as it is (slashed while muted), say what a press does, and to a screen reader are a Mute toggle pressed while muted.
+- **Chat sheet.** The `who` row at the top becomes the voice roster: everyone in the room, with a headset on those in voice, a slashed mic on those muted, and a ring while someone speaks. While you're in voice, a faded mark means your connection to that player hasn't come up yet. The sheet's header, beside its title, has Mute and Leave voice while in voice; the sheet covers the toolbar, so its own mute button is still needed. On a desktop, once the puzzle has started, the same chat stands under the clues instead of over the page, with all of this on one line. Clicking another voice player's name mutes them for you only.
 - **Player dots** in the top bar get the same marks, and a player's **name in the lobby** deepens in color while they talk, so you can see who's talking without opening the sheet.
 - **Events.** Joining and leaving voice show in the top bar ("Alex joined voice"), like renames. They aren't saved to the chat history: the roster shows who's in voice now, and a log of joins would push out messages.
 - **Phases.** Voice works in the lobby (that's when people are gathering), while paused and after the solve. Pause hides the grid, not the people.
@@ -218,7 +218,7 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 
 1. **Nothing until Join.** No `getUserMedia`, no `RTCPeerConnection`, no candidate gathering until the player presses Join voice on this page. The Room refuses `rtc` from or to anyone not in voice, so a player who never joins never connects to anyone.
 2. **Only voice players connect.** Being in voice is consent to connect with the other voice players, and only them. Every voice player shows in the roster and on their dot, and joining posts a notice, so nobody is listening unseen.
-3. **Say it before it happens.** The first Join explains, in a line or two, that the other players in voice will hear you, that audio goes through a relay so they can't see your network address, and that headphones avoid echo.
+3. **Joining is its own button.** It says Join voice, does only that, and the browser asks for the microphone the first time. There's no dialog of ours before it: it was one more step, and people couldn't find voice as it was.
 4. **The server sets who a message is from.** A client can't pose as another peer, and can only reach peers that are in voice.
 5. **No rejoin on reload.** Microphone permission may persist in the browser, but the page never starts voice without a click in this page. After a reload it may offer Rejoin, which is that click.
 6. **Relay or nothing.** Without the secrets there are no voice controls. If the room can't get TURN credentials (the API is down, the key is revoked), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
