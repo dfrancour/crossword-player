@@ -63,7 +63,6 @@ let unread = 0;
 let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
 let doneShownFor = null;      // solved.at of the solve whose summary this browser has shown
 let saved = null;             // what was last written to this browser's list of rooms
-let startedHere = false;      // this browser pressed Start, so it needn't be told who did
 let failed = false;           // an error dialog is up, with no room behind it
 
 const settings = {
@@ -370,7 +369,10 @@ function wireUi() {
       navigator.share({ title: P.title, text: 'Solve this crossword with me', url: inviteUrl }).catch(() => {});
     });
   }
-  $('start').addEventListener('click', () => { startedHere = true; send({ t: 'start' }); });
+  $('start').addEventListener('click', () => {
+    // One that has just changed under the finger isn't what they meant to press.
+    if (lobbyAct.msg && performance.now() - lobbyAct.at > 400) sendAction(lobbyAct.msg);
+  });
 
   // The player's own badge, in the top bar, the lobby or the chat, changes their name.
   for (const id of ['players', 'stage', 'who']) {
@@ -994,7 +996,7 @@ function onMessage(msg) {
       break;
     case 'event':
       if (msg.kind === 'notQuite') nearMiss(msg);
-      if (msg.kind === 'start' && !startedHere) notify(`${msg.by} started the puzzle.`, { color: colorOf(msg.by) });
+      if (msg.kind === 'start' && !msg.you) notify(`${msg.by} started the puzzle.`, { color: colorOf(msg.by) });
       if (msg.kind === 'rename') notify(`${msg.from} is now ${msg.to}.`, { color: colorOf(msg.from) ?? colorOf(msg.to) });
       if (msg.kind === 'voice') notify(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`, { color: colorOf(msg.name) });
       // The pause screen says who paused, so only the rest get a notice.
@@ -1610,16 +1612,52 @@ function renderPlayers() {
 function renderSeats() {
   const people = snap.players ?? [];
   lobby.update(people);
-  const key = playersKey(people);
+  renderStart(people);
+  const key = playersKey(people) + JSON.stringify(people.map((p) => p.ready));
   if (key === seatsDrawn) return;
   seatsDrawn = key;
-  $('seat-count').textContent = `${people.length} of ${MAX_PLAYERS}`;
   $('seats').replaceChildren(...people.map((p) => {
     const li = document.createElement('li');
-    li.textContent = `${p.name}${p.you ? ' (you)' : ''}${voiceLabel(p)}`;
+    li.textContent = `${p.name}${p.you ? ' (you)' : ''}${people.length > 1 && p.ready ? ', ready' : ''}${voiceLabel(p)}`;
     return li;
   }));
   renderSpeaking();
+}
+
+// How many are ready, or how long till it starts, and the button: this player
+// is ready, then, once everyone is, start the puzzle. That's a press of its
+// own as there may be someone still to come. While it counts down, it stops it.
+const lobbyAct = { label: '', msg: null, at: -Infinity }; // what the button sends, if anything, and when that last changed
+let startsAt = null, startTick = 0;
+function renderStart(people) {
+  const alone = people.length < 2, mine = !!people.find((p) => p.you)?.ready;
+  const count = $('seat-count');
+  const say = (text) => { if (count.textContent !== text) count.textContent = text; };
+  startsAt = snap.startsIn == null ? null : clock.at + snap.startsIn;
+  clearTimeout(startTick);
+  count.classList.toggle('counting', startsAt !== null);
+  const tick = () => {
+    const left = Math.max(1, startsAt - performance.now()), n = Math.ceil(left / 1000);
+    say(`Starting in ${n}`);
+    if (n > 1) startTick = setTimeout(tick, left - (n - 1) * 1000 + 5);
+  };
+  if (startsAt !== null) tick();
+  else say(alone ? `${people.length} of ${MAX_PLAYERS}` : `${people.filter((p) => p.ready).length} of ${people.length} ready`);
+
+  const [label, msg] = startsAt !== null ? ['Wait', { t: 'wait' }]
+    : alone || people.every((p) => p.ready) ? ['Start puzzle', { t: 'start' }]
+    : mine ? ['Ready', null]
+    : ['I’m ready', { t: 'ready' }];
+  if (label === lobbyAct.label) return;
+  if (lobbyAct.label) lobbyAct.at = performance.now();
+  Object.assign(lobbyAct, { label, msg });
+  const btn = $('start');
+  btn.textContent = label;
+  btn.classList.toggle('primary', !!msg && startsAt === null);
+  btn.classList.toggle('done', !msg);
+  // Not disabled, which would lose the keyboard's place on it.
+  if (msg) btn.removeAttribute('aria-disabled');
+  else btn.setAttribute('aria-disabled', 'true');
 }
 
 // ---------- voice ----------

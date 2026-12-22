@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import { Room } from '../core/room.mjs';
 import { applyOp, createEdits } from '../client/edits.mjs';
 
+// Without the lobby's countdown.
+const start = (room, conn) => { for (const x of room.conns) room.handle(x, { t: 'ready' }); room.handle(conn, { t: 'start' }); if (room.countdown) room.open(conn); };
+
 // C A T
 // A # O
 // B E D
@@ -85,8 +88,8 @@ const ALL = [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T'], [0, 1, 'A'], [2, 1, 'O'], [0
 test('an edit the room ignores is acknowledged and stops showing: in the lobby, while paused, once solved', () => {
   const cases = {
     lobby: () => {},
-    paused: (r, b) => { r.handle(b.conn, { t: 'start' }); r.handle(b.conn, { t: 'pause' }); },
-    solved: (r, b) => { r.handle(b.conn, { t: 'start' }); r.handle(b.conn, { t: 'set', seq: 1, cells: ALL }); },
+    paused: (r, b) => { start(r, b.conn); r.handle(b.conn, { t: 'pause' }); },
+    solved: (r, b) => { start(r, b.conn); r.handle(b.conn, { t: 'set', seq: 1, cells: ALL }); },
   };
   for (const [when, setUp] of Object.entries(cases)) {
     const r = room();
@@ -105,7 +108,7 @@ test('an edit the room ignores is acknowledged and stops showing: in the lobby, 
 test('an edit to a square a partner revealed first gives way to the revealed letter', () => {
   const r = room();
   const a = page(r, 'a'), b = page(r, 'b');
-  r.handle(b.conn, { t: 'start' });
+  start(r, b.conn);
   settle(r, a, b);
   a.type(1, 0, 'X');
   r.handle(b.conn, { t: 'reveal', scope: 'square', x: 1, y: 0 });
@@ -121,7 +124,7 @@ test('an edit to a square a partner revealed first gives way to the revealed let
 test('an edit that never reached the room goes again on reconnect', () => {
   const r = room();
   const a = page(r, 'a');
-  r.handle(a.conn, { t: 'start' });
+  start(r, a.conn);
   settle(r, a);
   a.type(0, 0, 'C');
   a.drop();
@@ -144,7 +147,7 @@ function lostAck(r, a, b) {
 test('an edit the room took before the socket dropped isn’t applied again over a partner’s letter', () => {
   const r = room();
   const a = page(r, 'a'), b = page(r, 'b');
-  r.handle(a.conn, { t: 'start' });
+  start(r, a.conn);
   settle(r, a, b);
   lostAck(r, a, b);
   a.connect();
@@ -162,7 +165,7 @@ test('an edit the room took before the socket dropped isn’t applied again over
 test('a room rebuilt from storage between the drop and the reconnect still knows the edit', () => {
   const r = room();
   const a = page(r, 'a'), b = page(r, 'b');
-  r.handle(a.conn, { t: 'start' });
+  start(r, a.conn);
   settle(r, a, b);
   lostAck(r, a, b);
   b.drop();
@@ -177,7 +180,7 @@ test('a room rebuilt from storage between the drop and the reconnect still knows
 test('a new page load counts its edits from 1 again, and they go in', () => {
   const r = room();
   const first = page(r, 'a');
-  r.handle(first.conn, { t: 'start' });
+  start(r, first.conn);
   settle(r, first);
   first.type(0, 0, 'C');
   settle(r, first);
@@ -193,7 +196,7 @@ test('a new page load counts its edits from 1 again, and they go in', () => {
 test('a page from before sessions has its edit applied again, as it always was', () => {
   const r = room();
   const a = page(r, 'a', { old: true }), b = page(r, 'b');
-  r.handle(a.conn, { t: 'start' });
+  start(r, a.conn);
   settle(r, a, b);
   lostAck(r, a, b);
   a.connect();

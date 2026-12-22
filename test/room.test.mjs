@@ -24,7 +24,8 @@ function conn(identity) {
 
 const flush = () => new Promise((r) => setImmediate(r));
 const type = (room, c, entries, seq) => room.handle(c, { t: 'set', seq, cells: entries });
-const start = (room, c) => room.handle(c, { t: 'start' });
+// Without the wait when there are others in the lobby.
+const start = (room, c) => { for (const x of room.conns) room.handle(x, { t: 'ready' }); room.handle(c, { t: 'start' }); if (room.countdown) room.open(c); };
 const ALL = [[0, 0, 'C'], [1, 0, 'A'], [2, 0, 'T'], [0, 1, 'A'], [2, 1, 'O'], [0, 2, 'B'], [1, 2, 'E'], [2, 2, 'D']];
 
 test('players share entries and acks track each sender', async () => {
@@ -719,6 +720,114 @@ test('a new room waits in the lobby until a player starts it', () => {
   assert.equal(room.cells[0][0].v, 'C');
   assert.equal(room.snapshotFor(a).started, true);
   assert.equal(room.summary().started, true);
+});
+
+// A lobby whose clock moves only by pass().
+function gathering(...names) {
+  let t = 1000, timers = [];
+  const after = (fn, ms) => { const e = { fn, at: t + ms }; timers.push(e); return () => { timers = timers.filter((x) => x !== e); }; };
+  const room = new Room(puzzle(), { now: () => t, after });
+  const players = names.map(conn);
+  for (const c of players) room.join(c);
+  const pass = (ms) => { t += ms; for (const e of timers.filter((x) => x.at <= t)) { timers = timers.filter((x) => x !== e); e.fn(); } };
+  const ready = (...who) => { for (const c of who) room.handle(c, { t: 'ready' }); };
+  return { room, players, pass, ready, timers: () => timers.length };
+}
+
+test('being ready starts nothing, and Start does after a countdown', () => {
+  const { room, players: [a, b], pass, ready } = gathering('a', 'b');
+  ready(a);
+  assert.deepEqual(room.snapshotFor(b).players.map((p) => p.ready), [true, false]);
+  ready(b);
+  pass(60_000);
+  assert.equal(room.started, false);
+  assert.equal(room.snapshotFor(b).startsIn, null);
+  room.handle(a, { t: 'start' });
+  assert.equal(room.snapshotFor(b).startsIn, 3000);
+  pass(2000);
+  room.handle(b, { t: 'start' }); // already on its way
+  assert.equal(room.snapshotFor(b).startsIn, 1000);
+  assert.equal(room.started, false);
+  pass(1000);
+  assert.equal(room.started, true);
+  assert.equal(room.snapshotFor(a).startsIn, null);
+  assert.equal(room.elapsed(), 0, 'the clock starts with the grid');
+  const heard = (c) => c.inbox.filter((m) => m.t === 'event');
+  assert.deepEqual(heard(a), [{ t: 'event', kind: 'start', by: 'a', you: true }]);
+  assert.deepEqual(heard(b), [{ t: 'event', kind: 'start', by: 'a', you: false }]);
+});
+
+test('it starts only once everyone there is ready, and anyone can stop the countdown', () => {
+  const { room, players: [a, b, c], pass, ready, timers } = gathering('a', 'b', 'c');
+  ready(a, b);
+  for (const x of [a, c]) room.handle(x, { t: 'start' });
+  assert.equal(room.countdown, null, 'c is not ready');
+  ready(c);
+  room.handle(a, { t: 'start' });
+  pass(1000);
+  ready(c); // neither stops it nor starts it again
+  assert.equal(room.snapshotFor(c).startsIn, 2000);
+  room.handle(b, { t: 'wait' });
+  assert.equal(room.countdown, null);
+  assert.equal(timers(), 0);
+  pass(10_000);
+  assert.equal(room.started, false);
+  assert.ok([a, b, c].every((x) => x.ready), 'waiting leaves them ready');
+  room.handle(c, { t: 'start' });
+  pass(3000);
+  room.handle(a, { t: 'wait' }); // too late
+  assert.equal(room.started, true);
+});
+
+test('someone who leaves holds nobody up', () => {
+  const { room, players: [a, b, c], ready } = gathering('a', 'b', 'c');
+  ready(a, b);
+  room.leave(c);
+  room.handle(a, { t: 'start' });
+  assert.ok(room.countdown);
+});
+
+test('someone alone starts at once, and never by being ready', () => {
+  const { room, players: [a], pass, ready } = gathering('a');
+  ready(a);
+  pass(10_000);
+  assert.equal(room.started, false);
+  room.handle(a, { t: 'start' });
+  assert.equal(room.started, true);
+});
+
+test('who comes and goes in the lobby', () => {
+  const { room, players: [a, b], pass, ready, timers } = gathering('a', 'b', 'c');
+  const back = (name) => { const c = conn(name); room.join(c); return c; };
+  // A dropped socket doesn't lose anyone their place, or stop the countdown.
+  ready(...room.conns);
+  room.handle(b, { t: 'start' });
+  room.leave(a);
+  const a2 = back('a');
+  assert.ok(a2.ready && room.countdown);
+  // Nor does another tab.
+  const a3 = back('a');
+  assert.ok(a2.closed && a3.ready && room.countdown);
+  // Someone new does, and one who dropped out before they were ready.
+  const d = back('d');
+  assert.equal(room.countdown, null);
+  room.leave(d);
+  room.handle(b, { t: 'start' });
+  assert.ok(room.countdown);
+  assert.equal(back('d').ready, false);
+  assert.equal(room.countdown, null);
+  // Gone longer, they have to say so again.
+  room.leave(a3);
+  pass(61_000);
+  const a4 = back('a');
+  assert.equal(a4.ready, false);
+  // Nobody left to start it for.
+  ready(...room.conns);
+  room.handle(b, { t: 'start' });
+  assert.ok(room.countdown);
+  for (const x of [...room.conns]) room.leave(x);
+  assert.equal(timers(), 0);
+  assert.equal(room.started, false);
 });
 
 test('the lobby survives a reload', () => {

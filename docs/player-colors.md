@@ -7,7 +7,7 @@ Each player in a room has a color, and it's how the others know who did what. Th
 | | Token | It says | It's for |
 | --- | --- | --- | --- |
 | **Solid** | `--pN` | *who* | A mark: a badge, a partner's flag, a name in the chat, a ring, an outline, a result's bar, a stamp's border and text. |
-| **Tint** | `--pN-tint` | *whose* | A fill behind ink: a name in the lobby, a solved square, the clue card once solved, a pressed stamp, a list's small picture of a solved grid. |
+| **Tint** | `--pN-tint` | *whose* | A fill behind ink: a name in the lobby once its player is ready, a solved square, the clue card once solved, a pressed stamp, a list's small picture of a solved grid. |
 
 - Text on a solid is `--player-ink`. Text on a tint is `--ink`. The solid as text goes on the page or a card, not on a tint, but for the moment a letter takes to land.
 - `paint(el, color)` in `client/common.mjs` sets both on an element, as `--pc` and `--pc-tint`. Pass a name for another pair: `--me` (this player, once solved), `--own` (a square's solver).
@@ -44,6 +44,7 @@ The hex values in `COLORS` (`core/room.mjs`) are only ids, on the wire and in sa
 
 | Moment | What it does | Where |
 | --- | --- | --- |
+| Ready, in the lobby | The name fills with their tint, a square at a time, from blank with gray letters. Alone, it's filled throughout. | `.name-sq` |
 | Start | Squares come in their tint and drain to plain. The last to land drain faster, so that all are done together. | `scenes.deal` |
 | A partner's letter | Lands in the solid, settles to ink. On this player's yellow square it's the tile's ink throughout. | `.cell.inked` |
 | A word fills up | A short wash, 520 ms a square. It happens all the time, and held any longer several at once light up the board. | `washWords` |

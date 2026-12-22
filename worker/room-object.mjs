@@ -35,7 +35,7 @@ const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 // after which nothing would ever delete the room, so it never throws.
 const ALARM_RETRY_MS = 10 * 60_000;
 /** @type {(keyof HostConn)[]} */
-const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice'];
+const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice', 'ready'];
 // Voice relay credentials last this long, and a room hands out the same ones
 // while more than half of that is left.
 const TURN_TTL_SECONDS = 4 * 60 * 60;

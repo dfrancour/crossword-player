@@ -52,7 +52,7 @@
  *   | { t: 'cursor', x: number, y: number, dir: Dir }
  *   | { t: 'set', cells: [x: number, y: number, v: string][], cursor?: Cursor }
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
- *   | { t: 'start' | 'pause' | 'resume' | 'turn' | 'delete' }
+ *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'turn' | 'delete' }
  *   | { t: 'chat', text: string }
  *   | { t: 'name', name: string }
  *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
@@ -60,6 +60,9 @@
  *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
  * )} ClientIntent
  * set: squares to fill, v '' to empty, and where typing left the cursor.
+ * ready: in the lobby, for the others to see.
+ * start: at once for someone alone, else after a countdown, once everyone's ready.
+ * wait: stops the countdown.
  * voice: resume rejoins quietly after the socket dropped.
  * poke: a press while waiting, for the others to see ripple.
  * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
@@ -93,7 +96,6 @@
  * Something that happened, for a notice in the top bar. Those a player did to the room for
  * everyone (Announced) say who, and whether it was you.
  * @typedef {(
- *   | { kind: 'start', by: string }
  *   | { kind: 'rename', from: string, to: string }
  *   | { kind: 'notQuite', last?: Square | null, color?: string | null }
  *   | { kind: 'voice', name: string, on: boolean }
@@ -101,7 +103,7 @@
  * )} RoomEvent
  * notQuite: last is the square filled last, and color whoever filled it. A
  * room on an older version says neither.
- * @typedef {{ kind: 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
+ * @typedef {{ kind: 'start' | 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
  *
  * An rtc message passed on: from is the sender's peer id.
  * @typedef {{ t: 'rtc', from: string | null, cid: string, rcid: string | null, sdp?: Description, ice?: Required<Candidate>[] }} Relayed
@@ -117,6 +119,7 @@
  * @property {{ name: string, color: string | null }[]} away  who has been and isn't now
  * @property {{ elapsedMs: number, running: boolean }} clock
  * @property {boolean} started
+ * @property {number | null} startsIn  ms, while the lobby counts down
  * @property {boolean} paused
  * @property {string | null} pausedBy  who paused, unless it was you
  * @property {Solved | null} solved
@@ -134,6 +137,7 @@
  * @property {boolean} you
  * @property {string | null} peer   where voice setup for them goes (rtc's to)
  * @property {{ muted: boolean } | null} voice  null: not in voice
+ * @property {boolean} ready  in the lobby, ready to start
  *
  * A finished solve (core/room.mjs result). A room solved before a field
  * was added doesn't have it.

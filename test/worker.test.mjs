@@ -154,7 +154,12 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   const b = connect(w.base, roomId, 'Zoë');
   await Promise.all([a.opened, b.opened]);
   assert.equal((await a.until((m) => m.t === 'welcome')).name, 'Zoë');
+  a.send({ t: 'ready' });
+  b.send({ t: 'ready' });
+  await a.until((m) => m.t === 'state' && m.players.length === 2 && m.players.every((p) => p.ready));
   a.send({ t: 'start' });
+  await b.until((m) => m.t === 'state' && m.startsIn);
+  await a.until((m) => m.t === 'state' && m.started);
   a.send({ t: 'set', seq: 1, cells: [[0, 0, 'c']] });
   const seen = await b.until((m) => m.t === 'state' && m.cells[0][0].v === 'C');
   assert.equal(seen.players.length, 2);
@@ -182,7 +187,11 @@ test('create a room, play, and persist across a restart', { timeout: 120_000 }, 
   const d = connect(w.base, other, 'Di', 'playerdi1', 'session1');
   const e = connect(w.base, other, 'Ed');
   await Promise.all([d.opened, e.opened]);
+  d.send({ t: 'ready' });
+  e.send({ t: 'ready' });
+  await d.until((m) => m.t === 'state' && m.players.length === 2 && m.players.every((p) => p.ready));
   d.send({ t: 'start' });
+  await d.until((m) => m.t === 'state' && m.started);
   d.send({ t: 'set', seq: 1, cells: [[1, 0, 'X']] });
   await d.until((m) => m.t === 'state' && m.ack === 1);
   d.ws.close();

@@ -1,5 +1,5 @@
 // The lobby: everyone in the room as a crossword of their names (names.mjs),
-// in their colors. Someone new rearranges it, the squares springing to their
+// in their colors once they're ready to start and blank till then. Someone new rearranges it, the squares springing to their
 // new places, and Start sends them out for the board to grow from. While they
 // wait, pressing a letter makes them all hop, on everyone's screen.
 
@@ -89,12 +89,17 @@ export function createLobby(stage, onPress) {
         t.lastChild.textContent = s.ch;
         t.dataset.peer = p.peer;
         t.dataset.i = i;
+        t._words = s.words;
         t._at = [x, y];
         t._color = p.color;
         // Where two names cross, half in each color.
         paint(t, people[s.words[0]].color, 'c');
         paint(t, people[s.words[1] ?? s.words[0]].color, 'd');
         t.style.setProperty('--n', n++);
+        // How far along each name it is, so that the color runs along them.
+        const along = (word) => l.entries.find((o) => o.word === word)?.cells.findIndex(([cx, cy]) => cx === x && cy === y) ?? 0;
+        t.style.setProperty('--ci', along(s.words[0]));
+        t.style.setProperty('--di', along(s.words[1] ?? s.words[0]));
         put(t, x, y);
       });
       let f = frames.get(p.peer);
@@ -135,6 +140,18 @@ export function createLobby(stage, onPress) {
     }
   }
 
+  // A name is blank squares and gray letters until its player is ready, when it
+  // fills with their color. Where two cross, each has its half. Someone alone
+  // has nobody to be ready for.
+  function ink() {
+    const blank = (word) => people.length > 1 && !people[word]?.ready;
+    for (const t of tiles.values()) {
+      const c = blank(t._words[0]), d = blank(t._words[1] ?? t._words[0]);
+      t.classList.toggle('blank-c', c);
+      t.classList.toggle('blank-d', d);
+    }
+  }
+
   // The player's own name as it's drawn: its letters' squares, in order.
   const own = () => Array.from({ length: MAX_LETTERS }, (_, i) => tiles.get(`${me?.peer}:${i}`)).filter(Boolean);
 
@@ -147,6 +164,12 @@ export function createLobby(stage, onPress) {
     for (const el of [...own(), ...(f ? [f] : []), mine]) {
       el.classList.toggle('away', on);
       el.classList.remove('in');
+    }
+    // It was in its color while it was written, and goes blank from there.
+    if (back) {
+      for (const t of own()) t.classList.remove('blank-c', 'blank-d');
+      void stage.offsetWidth;
+      ink();
     }
     // As when it's drawn: the line around it comes once its letters are there.
     if (back && f && !calm.matches) for (const el of [f, mine]) el.animate({ opacity: [0, 1] }, 200);
@@ -168,6 +191,7 @@ export function createLobby(stage, onPress) {
       people = list;
       me = list.find((p) => p.you) ?? null;
       draw();
+      ink();
     },
 
     // The letters hop, in a wave from the one pressed. Without motion, that
@@ -200,7 +224,7 @@ export function createLobby(stage, onPress) {
         const r = t.getBoundingClientRect();
         if (!r.width || t.matches('.away')) continue;
         const c = t.cloneNode(true);
-        c.classList.remove('in', 'speaking');
+        c.classList.remove('in', 'speaking', 'blank-c', 'blank-d'); // it's starting: everyone's in
         c.removeAttribute('data-peer');
         c._color = t._color;
         c.style.setProperty('--x', `${r.left}px`);

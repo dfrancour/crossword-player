@@ -3,7 +3,9 @@
 // when only a player's cursor moved, just that cursor.
 //
 // A new room waits in a lobby while players gather; the clock starts and the
-// grid opens when one of them starts the solve.
+// grid opens when one of them starts it, after a few seconds in which anyone
+// can stop it. That takes everyone there having said they're ready, which
+// starts nothing by itself: they may be waiting for someone still to come.
 //
 // The host (a Durable Object in worker/room-object.mjs) supplies the
 // connections, persistence, clock and deferral, so the rules have no runtime
@@ -43,6 +45,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @property {number} lastSeq
  * @property {string} peer   the same
  * @property {{ muted: boolean } | null} [voice]
+ * @property {boolean} [ready]  in the lobby, said they're ready to start
  * @property {number} [lastChatAt]
  * @property {number} [lastVoiceAt]
  * @property {number} [lastTurnAt]
@@ -80,6 +83,10 @@ const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one 
 const TURN_GAP_MS = 1000;
 const POKE_GAP_MS = 200; // presses while waiting, per connection; client/game.js sends at most one each 250 ms
 const NAME_MAX = 24;
+const COUNTDOWN_MS = 3000; // from someone pressing Start to the grid opening
+// A player who was ready and drops out of the lobby is still ready if they're
+// back within this long.
+const READY_RESUME_MS = 60_000;
 // A player whose socket went while they were in voice and comes back within
 // this long rejoins without an announcement.
 const VOICE_RESUME_MS = 60_000;
@@ -93,6 +100,7 @@ export class Room {
   // onChange: called whenever state worth saving changes
   // now:      clock in ms (default Date.now)
   // defer:    runs a callback soon, after the current burst of messages
+  // after:    runs a callback in so many ms, and returns what calls it off
   // turn:     resolves to voice relay servers { iceServers, expiresAt (ms on
   //           the host's clock), policy? }, or null if voice isn't available
   // destroy:  deletes the room for everyone: what the host stored, and its
@@ -104,15 +112,17 @@ export class Room {
    * @param {() => void} [host.onChange]
    * @param {() => number} [host.now]
    * @param {(fn: () => void) => void} [host.defer]
+   * @param {(fn: () => void, ms: number) => () => void} [host.after]
    * @param {() => Promise<TurnServers | null>} [host.turn]
    * @param {() => Promise<void>} [host.destroy]
    */
-  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, turn = async () => null, destroy = async () => {} } = {}) {
+  constructor(puzzle, { saved = null, onChange = () => {}, now = () => Date.now(), defer = defaultDefer, after = defaultAfter, turn = async () => null, destroy = async () => {} } = {}) {
     this.puzzle = puzzle;
     this.destroy = destroy;
     this.onChange = onChange;
     this.now = now;
     this.defer = defer;
+    this.after = after;
     this.turn = turn;
     /** @type {Set<Conn>} */
     this.conns = new Set();
@@ -167,6 +177,11 @@ export class Room {
     /** @type {number | null} */
     this.runningSince = null;
     this.started = false;
+    // The lobby's last seconds: when it starts, and what calls it off.
+    /** @type {{ at: number, cancel: () => void } | null} */
+    this.countdown = null;
+    /** @type {Map<string, { at: number, ready: boolean }>} */
+    this.leftLobby = new Map(); // identity -> when their socket went, and whether they were ready
     this.paused = false;
     /** @type {string | null} */
     this.pausedBy = null; // the identity of whoever paused, while paused
@@ -284,6 +299,7 @@ export class Room {
     for (const old of this.conns) {
       if (old.identity !== conn.identity) continue;
       this.conns.delete(old);
+      this.noteLeft(old);
       if (old.voice) this.voiceGoneAt.set(conn.identity, this.now());
       old.close();
     }
@@ -300,6 +316,7 @@ export class Room {
     this.peerOf.set(conn.identity, conn.peer);
     conn.voice = null; // a new connection isn't in voice until it asks
     this.conns.add(conn);
+    this.gather(conn);
     this.updateClock();
     conn.send({ t: 'chatHistory', messages: this.chat });
     this.changed(true); // the clock may have started
@@ -316,7 +333,7 @@ export class Room {
     const here = this.identities();
     for (const [id, idx] of this.colorOf) {
       if (here.has(id) || this.leftAMark(id)) continue;
-      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.voiceGoneAt, this.lastEdit]) m.delete(id);
+      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.voiceGoneAt, this.leftLobby, this.lastEdit]) m.delete(id);
       return idx;
     }
     return -1;
@@ -348,7 +365,11 @@ export class Room {
 
   /** @param {Conn} conn */
   leave(conn) {
-    if (this.conns.delete(conn) && conn.voice) this.voiceGoneAt.set(conn.identity, this.now());
+    if (this.conns.delete(conn)) {
+      if (conn.voice) this.voiceGoneAt.set(conn.identity, this.now());
+      this.noteLeft(conn);
+      if (!this.conns.size) this.callOff();
+    }
     this.updateClock();
     this.changed(true);
   }
@@ -380,7 +401,9 @@ export class Room {
         return this.setEntries(conn, msg.cells);
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
+      case 'ready': return this.setReady(conn);
       case 'start': return this.start(conn);
+      case 'wait': return this.wait(conn);
       case 'pause': return this.setPaused(conn, true);
       case 'resume': return this.setPaused(conn, false);
       case 'chat': return this.say(conn, msg.text);
@@ -450,6 +473,7 @@ export class Room {
   /** @param {Conn} conn */
   remove(conn) {
     if (!this.conns.has(conn)) return;
+    this.callOff();
     for (const c of this.conns) c.send({ t: 'deleted', by: conn.name, you: c === conn });
     return this.destroy();
   }
@@ -533,12 +557,64 @@ export class Room {
     this.afterGridChange(last);
   }
 
+  // ---------- the lobby ----------
+
+  // Says so to the others, and no more. There's no taking it back.
+  /** @param {Conn} conn */
+  setReady(conn) {
+    if (this.started || conn.ready || !this.conns.has(conn)) return;
+    conn.ready = true;
+    this.changed(false);
+  }
+
+  // Someone alone starts it at once. With others there, anyone can once
+  // they're all ready, and they get the countdown's warning.
   /** @param {Conn} conn */
   start(conn) {
+    if (this.started || this.countdown || !this.conns.has(conn)) return;
+    if (this.conns.size === 1) return this.open(conn);
+    if (![...this.conns].every((c) => c.ready)) return;
+    this.countdown = { at: this.now() + COUNTDOWN_MS, cancel: this.after(() => this.open(conn), COUNTDOWN_MS) };
+    this.changed(false);
+  }
+
+  // Stops the countdown, and leaves everyone as ready as they were.
+  /** @param {Conn} conn */
+  wait(conn) {
+    if (!this.countdown || !this.conns.has(conn)) return;
+    this.callOff();
+    this.changed(false);
+  }
+
+  // Someone coming in: as ready as they were if they only dropped out. Anyone
+  // not ready stops the countdown.
+  /** @param {Conn} conn */
+  gather(conn) {
+    if (this.started) return;
+    const left = this.leftLobby.get(conn.identity);
+    this.leftLobby.delete(conn.identity);
+    conn.ready = !!left?.ready && this.now() - left.at < READY_RESUME_MS;
+    if (!conn.ready) this.callOff();
+  }
+
+  /** @param {Conn} conn */
+  noteLeft(conn) {
+    if (!this.started) this.leftLobby.set(conn.identity, { at: this.now(), ready: !!conn.ready });
+  }
+
+  callOff() {
+    this.countdown?.cancel();
+    this.countdown = null;
+  }
+
+  /** @param {Conn} by */
+  open(by) {
+    this.callOff();
     if (this.started) return;
     this.started = true;
+    this.leftLobby.clear();
     this.updateClock();
-    this.broadcast({ t: 'event', kind: 'start', by: conn.name });
+    this.announce(by, { kind: 'start' });
     this.changed(true);
   }
 
@@ -864,6 +940,7 @@ export class Room {
       players.push({
         name: p.name, color: p.color, cursor: p.cursor ?? null, you: p === conn,
         peer: p.peer, voice: p.voice ? { muted: !!p.voice.muted } : null,
+        ready: !!p.ready,
       });
     }
     return {
@@ -874,6 +951,7 @@ export class Room {
       away: this.away(),
       clock: { elapsedMs: this.elapsed(), running: !!this.runningSince },
       started: this.started,
+      startsIn: this.countdown && Math.max(0, this.countdown.at - this.now()),
       paused: this.paused,
       pausedBy: this.pausedBy && this.pausedBy !== conn.identity ? this.nameOf.get(this.pausedBy) ?? null : null,
       solved: this.solvedFor(conn),
@@ -987,6 +1065,12 @@ const isInteger = /** @type {(v: unknown) => v is number} */ (Number.isInteger);
 /** @param {() => void} fn */
 // @ts-expect-error setImmediate is Node's, where the tests run; neither the Workers nor the DOM types have it.
 const defaultDefer = (fn) => (globalThis.setImmediate ? setImmediate(fn) : setTimeout(fn, 0));
+
+/** @type {(fn: () => void, ms: number) => () => void} */
+const defaultAfter = (fn, ms) => {
+  const timer = setTimeout(fn, ms);
+  return () => clearTimeout(timer);
+};
 
 // Display names: letters, digits, spaces and a little punctuation, 24 chars max.
 /** @param {unknown} s */

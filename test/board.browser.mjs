@@ -70,7 +70,12 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
       pages.push(page);
     }
     await before?.(pages[0]);
-    await pages[0].click('#start');
+    for (const [page, label] of [[pages[0], 'I’m ready'], [pages[1], 'I’m ready'], [pages[0], 'Start puzzle']]) {
+      await page.locator('#start', { hasText: label }).waitFor();
+      await page.waitForTimeout(450); // a button that has just changed isn't pressed
+      await page.click('#start');
+    }
+    await phase(pages[0], 'playing');
     for (const page of pages) await square(page, 0, 0).waitFor();
     return pages;
   }
@@ -310,6 +315,65 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await gone(page);
     assert.deepEqual(await lobbyNames(page), ["Ana's (you)"]);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.name'))), "Ana's");
+  });
+
+  await t.test('names fill as their players are ready, then the button starts it', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    const pages = [];
+    const enter = async (name) => {
+      const page = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage();
+      await page.addInitScript((n) => localStorage.setItem('xw.name', JSON.stringify(n)), name);
+      await page.goto(`${w.base}/r/${roomId}`);
+      await phase(page, 'lobby');
+      pages.push(page);
+      return page;
+    };
+    const says = (page, text) => page.locator('#seat-count', { hasText: text }).waitFor();
+    const press = async (page, id, label) => {
+      const button = page.locator(id, { hasText: label });
+      await button.waitFor();
+      await page.waitForTimeout(450); // a button that has just changed isn't pressed
+      const y = (await button.boundingBox()).y;
+      await button.click();
+      return y;
+    };
+    // How many squares of each name are blank, by its first letter.
+    const blank = (page) => page.evaluate(() => {
+      const out = {};
+      for (const t of document.querySelectorAll('.stage .name-sq[data-i="0"]')) {
+        const all = [...document.querySelectorAll(`.stage .name-sq[data-peer="${t.dataset.peer}"]`)];
+        out[t.lastChild.textContent] = all.filter((s) => s.matches('.blank-c.blank-d')).length;
+      }
+      return out;
+    });
+    const fox = await enter('Fox');
+    await says(fox, '1 of 8');
+    assert.equal(await fox.locator('#start').textContent(), 'Start puzzle');
+    assert.deepEqual(await blank(fox), { F: 0 });
+    const jay = await enter('Jay');
+    await says(fox, '0 of 2 ready');
+    assert.deepEqual(await blank(fox), { F: 3, J: 3 });
+    const at = await press(fox, '#start', 'I’m ready');
+    await says(jay, '1 of 2 ready');
+    assert.deepEqual(await blank(jay), { F: 0, J: 3 });
+    await says(fox, '1 of 2 ready');
+    assert.equal(await fox.locator('#start').textContent(), 'Ready');
+    assert.equal((await fox.locator('#start').boundingBox()).y, at, 'the button moved');
+    await fox.waitForTimeout(450);
+    await fox.locator('#start').press('Enter'); // does nothing
+    await says(jay, '1 of 2 ready');
+    await press(jay, '#start', 'I’m ready');
+    await says(fox, '2 of 2 ready');
+    await fox.waitForTimeout(3500);
+    await says(fox, '2 of 2 ready'); // still waiting for someone
+    await press(fox, '#start', 'Start puzzle');
+    await says(jay, 'Starting in');
+    await press(jay, '#start', 'Wait');
+    await says(fox, '2 of 2 ready');
+    await press(jay, '#start', 'Start puzzle');
+    await says(fox, 'Starting in 3');
+    await says(fox, 'Starting in 1');
+    for (const page of pages) await phase(page, 'playing');
   });
 
   await t.test('a name changes the same way in the lobby and during play', async () => {
