@@ -4,7 +4,8 @@
 // the clues and the cursor coming together once it's done, that
 // nothing of the puzzle shows in the lobby or while it's paused, that a press
 // on a notice stays on it and the icons beside it can still be pressed, that a
-// solve ends with its letters back and the clues under the results,
+// solve ends with its letters back and the clues under the results, that a
+// badge pressed there says what it was for,
 // that a puzzle's picture grows into its board, though never a hidden one's,
 // and that a name is written in squares, the same way wherever it's asked for.
 // Layout can't run in Node, so this is the only automated check of it. Not
@@ -203,6 +204,48 @@ test('the board in a browser', { timeout: 120_000 }, async (t) => {
     await me.locator('#down li').nth(2).click();
     assert.match(await me.locator('#cluebar').textContent(), /Column 2/);
     await pal.locator('#results').waitFor();
+  });
+
+  await t.test('a pressed badge says what it was for, until something else is pressed', async () => {
+    for (const screen of [
+      { viewport: { width: 1440, height: 900 } },
+      { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+      { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true },
+    ]) {
+      const [me, pal] = await pair(5, screen);
+      for (let y = 0; y < 5; y++) {
+        await square(pal, 0, y).click();
+        if (!(await pal.locator(`.cell.word[data-x="1"][data-y="${y}"]`).count())) await pal.keyboard.press('Space');
+        await pal.keyboard.type(y === 4 ? 'AAAAB' : 'AAAAA');
+      }
+      await me.waitForFunction(() => [...document.querySelectorAll('.cell .v')].every((v) => v.textContent));
+      await square(me, 4, 4).click();
+      await me.keyboard.type('A');
+      const stamp = me.locator('.stamp'), bar = me.locator('#badgebar');
+      const board = () => me.locator('#board').boundingBox();
+      await stamp.waitFor();
+      const was = await board();
+      assert.equal(await bar.isVisible(), false);
+      await stamp.click();
+      assert.match(await bar.textContent(), /^Fixed the last mistake, in \d+-Across$/);
+      if (process.env.SHOTS) await me.screenshot({ path: path.join(process.env.SHOTS, `badge-${screen.viewport.width}.png`) });
+      assert.deepEqual(await board(), was);
+      // Every row can still be pressed, and the bar is all in view and on top.
+      const [b, r] = [await bar.boundingBox(), await me.locator('#done-players li').first().boundingBox()];
+      assert.ok(b.y + b.height <= r.y + 1 || b.x + b.width <= r.x, `${screen.viewport.width}: ${JSON.stringify([b, r])}`);
+      assert.ok(await bar.evaluate((el) => { const q = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }));
+      await me.waitForTimeout(2700);
+      assert.equal(await bar.isVisible(), true, 'it stays');
+      await stamp.click();
+      assert.equal(await bar.isVisible(), false);
+      await stamp.click();
+      await square(me, 1, 1).click();
+      assert.equal(await bar.isVisible(), false);
+      assert.equal(await me.locator('.board.spot').count(), 0);
+      await stamp.click();
+      await me.keyboard.press('Escape');
+      assert.deepEqual([await bar.isVisible(), await me.locator('#results').isVisible()], [false, true]);
+    }
   });
 
   await t.test('a puzzle’s picture grows into its board, but not while its grid is hidden', async () => {

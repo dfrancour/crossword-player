@@ -3,7 +3,7 @@
 
 import { applyTheme, fmtTime, fullSize, noteRecords, owners, paint, recentScores, saveRoom, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
-import { KINDS } from '../core/badges.mjs';
+import { KINDS, badgeSays } from '../core/badges.mjs';
 import { isLocked as lockedSquare, progressGrid } from '../core/grid.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { fitBoard } from './fit.mjs';
@@ -478,6 +478,8 @@ function wireUi() {
     $('chat-input').value = '';
   });
 
+  // A badge stays lit until something else is pressed.
+  document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) result?.unlight(); }, true);
   $('done-close').addEventListener('click', closeDone);
   $('done-again').addEventListener('click', () => { if (snap?.solved && !calm.matches) result?.play(true); });
   // The clue was fitted, and partners' badges placed by theirs, in the
@@ -606,7 +608,7 @@ function closeMenus() {
 }
 
 // Esc closes what's on top: an open menu, then a dialog that can be
-// cancelled, then a sheet, then the results. In the chat under the clues it
+// cancelled, then a sheet, then a badge lit in the results, then those. In the chat under the clues it
 // goes back to the grid and leaves the chat open. Only with nothing open does
 // it reach the grid, where it starts or ends a rebus. The error dialogs have
 // nothing to go back to.
@@ -619,6 +621,7 @@ function onEscape(e) {
   if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
   if (modalOpen()) return stop(), closeSheets(), focusEntry();
   if (e.target.closest?.('.docked')) return stop(), document.activeElement.blur(), focusEntry();
+  if (result?.unlight()) return stop();
   if (!$('results').hidden) return stop(), closeDone();
 }
 
@@ -643,7 +646,9 @@ function onKey(e) {
   else if (k === ' ') toggleDir();
   else if (k === 'Escape' || k === 'Insert') toggleRebus();
   else handled = false;
-  if (handled) e.preventDefault();
+  if (!handled) return;
+  e.preventDefault();
+  result?.unlight();
 }
 
 // Text that arrives without a keydown the player can use: phone keyboards,
@@ -2180,11 +2185,13 @@ function buildResult(s) {
   $('done-players').replaceChildren(...rows.map((r) => r.el));
 
   // Badges, in the order they're given out. Lighting one dims the grid but
-  // for its squares.
+  // for its squares. A pressed one also says what it was for, where the clue
+  // is, and stays lit; while they're given out they come too fast to read.
   const awards = rows.filter((r) => r.badge).sort((a, b) => KINDS.indexOf(a.badge.kind) - KINDS.indexOf(b.badge.kind));
   let zone = null, spotted = null;
-  const spot = (r) => {
+  const spot = (r, pressed = false) => {
     spotted = r;
+    sayBadge(pressed ? r : null);
     for (const el of board.querySelectorAll('.on, .key')) el.classList.remove('on', 'key');
     zone?.remove();
     zone = null;
@@ -2216,10 +2223,11 @@ function buildResult(s) {
   };
   for (const r of awards) {
     r.stamp.addEventListener('click', () => {
+      const again = spotted === r && !$('badgebar').hidden;
       stop();
+      told(true); // pressed before they were all given out
       for (const a of awards) a.show(false);
-      spot(spotted === r ? null : r);
-      if (spotted) later(2500, () => spot(null));
+      spot(again ? null : r, true);
     });
   }
 
@@ -2315,7 +2323,29 @@ function buildResult(s) {
     };
     raf = requestAnimationFrame(frame);
   };
-  return { play, finish, stop };
+  // Puts out a badge that was pressed. True if one was.
+  const unlight = () => {
+    if ($('badgebar').hidden) return false;
+    spot(null);
+    return true;
+  };
+  return { play, finish, stop, unlight };
+}
+
+// What a badge was for, over the clue, or on a phone over the top of the
+// results, in its player's color. r: its row, or null for none.
+function sayBadge(r) {
+  const bar = $('badgebar');
+  bar.hidden = !r;
+  if (!r) return;
+  const says = badgeSays(r.badge, { words: P.words, cells });
+  const icon = document.createElement('span');
+  icon.className = 'mark';
+  if (r.badge.where) icon.dataset.where = r.badge.where;
+  icon.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${r.badge.kind}"/></svg>`;
+  bar.replaceChildren(icon, says);
+  paint(bar, r.color);
+  $('announce').textContent = says;
 }
 
 // A player's row, or, without a color, the row of squares a reveal filled:

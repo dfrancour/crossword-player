@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { badges } from '../core/badges.mjs';
+import { badges, badgeSays } from '../core/badges.mjs';
 import { PRE_REVEALED, REVEALED, TYPED } from '../core/grid.mjs';
 
 // An open w×h grid, every square solved at second 0 by player 0, every row
@@ -135,4 +135,24 @@ test('the marquee comes before an assist', () => {
   assert.equal(g.badges()[1].kind, 'marquee');
   g.give([[3, 0]], 0);
   assert.equal(g.badges()[1].kind, 'assist', 'without the marquee, the assist');
+});
+
+test('a badge says what it was for', () => {
+  const g = solve(15, 15);
+  g.words.forEach((w, i) => { w.num = String(i + 1); });
+  g.give([[4, 0]], 1, 400).give([[5, 0], [6, 0]], 1, 405);
+  const says = (b) => badgeSays({ key: [], on: [], ...b }, g);
+  assert.equal(says({ kind: 'found', key: [[4, 2]] }), 'Fixed the last mistake, in 3-Across');
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[5, 0], [6, 0]] }), 'Broke a 7-minute lull at 1-Across');
+  g.give([[4, 0]], 1, 480);
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]], on: [[4, 1]] }), 'Broke a 70-second lull at 20-Down');
+  g.give([[5, 0], [6, 0]], 1, 0);
+  assert.equal(says({ kind: 'unstuck', key: [[4, 0]] }), 'Broke an 8-minute lull at 1-Across');
+  assert.equal(says({ kind: 'marquee', on: g.words[2].cells }), 'Solved all 15 squares of 3-Across');
+  const down = g.words[15 + 4].cells;
+  assert.equal(says({ kind: 'assist', key: [[4, 0]], on: down.slice(1) }), 'Finished 20-Down after it sat for 8 minutes');
+  const zone = [0, 0, 8, 8], all = row(0, 0, 63).map(([k]) => [k % 8, k >> 3]);
+  assert.equal(says({ kind: 'corner', zone, on: all }), 'Solved all 64 squares in this corner');
+  g.cells[0][0].o = PRE_REVEALED;
+  assert.equal(says({ kind: 'corner', zone, on: all.slice(3) }), 'Solved 61 of the 63 squares in this corner');
 });

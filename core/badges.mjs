@@ -189,3 +189,49 @@ function corners(w, h, squares) {
   }
   return out.sort((a, b) => b.share - a.share).map((c) => c.badge);
 }
+
+// What a badge was for, as the solve had it: "Broke a 4-minute lull at
+// 23-Across". cells: as badges takes them; only when (t) and where from (o)
+// are read.
+/**
+ * @param {Badge} badge
+ * @param {{ words: Word[], cells: ({ o?: string, t?: number | null } | null)[][] }} solve
+ * @returns {string}
+ */
+export function badgeSays({ kind, key, on, zone }, { words, cells }) {
+  /** @type {(q: Square) => number} */
+  const when = ([x, y]) => cells[y][x]?.t ?? 0;
+  /** @type {(q: Square) => boolean} */
+  const given = ([x, y]) => cells[y][x]?.o === PRE_REVEALED;
+  // The word that holds the key square and the most of those around it.
+  const lit = new Set(on.map(String));
+  /** @type {(word: Word) => number} */
+  const holds = (word) => word.cells.filter((q) => lit.has(String(q))).length;
+  const [word] = words
+    .filter((w) => key.every((k) => w.cells.some((q) => String(q) === String(k))))
+    .sort((a, b) => holds(b) - holds(a));
+  const name = word && `${word.num}-${word.dir === 'across' ? 'Across' : 'Down'}`;
+  if (kind === 'found') return `Fixed the last mistake${name ? `, in ${name}` : ''}`;
+  if (kind === 'unstuck') {
+    const back = when(key[0]);
+    let before = 0;
+    for (const [y, row] of cells.entries()) {
+      for (const x of row.keys()) if (row[x] && !given([x, y]) && when([x, y]) < back) before = Math.max(before, when([x, y]));
+    }
+    const lull = span(back - before);
+    return `Broke ${/^(8|11-|18-)/.test(lull) ? 'an' : 'a'} ${lull} lull${name ? ` at ${name}` : ''}`;
+  }
+  if (kind === 'marquee') return `Solved all ${on.length} squares of ${name}`;
+  if (kind === 'assist') {
+    const sat = Math.round((when(key[0]) - Math.max(...on.map(when))) / 60);
+    return `Finished ${name} after it sat for ${sat} minutes`;
+  }
+  const [x0, y0, w, h] = zone ?? [0, 0, 0, 0];
+  let all = 0;
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (cells[y][x] && !given([x, y])) all++;
+  return on.length === all ? `Solved all ${all} squares in this corner` : `Solved ${on.length} of the ${all} squares in this corner`;
+}
+
+// "90-second", or from two minutes "4-minute".
+/** @param {number} s */
+const span = (s) => (s < 120 ? `${Math.floor(s / 10) * 10}-second` : `${Math.round(s / 60)}-minute`);

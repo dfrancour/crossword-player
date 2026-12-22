@@ -1550,11 +1550,21 @@ body:has(> .scrim:not([hidden])) .notice {
   rotate: var(--tilt, 0deg); cursor: pointer;
 }
 .stamp .icon { width: 12px; height: 12px; stroke-width: 2.6; }
-.stamp[data-where="Northeast"] .icon { rotate: 90deg; }
-.stamp[data-where="Southeast"] .icon { rotate: 180deg; }
-.stamp[data-where="Southwest"] .icon { rotate: 270deg; }
+:is(.stamp, .badgebar .mark)[data-where="Northeast"] .icon { rotate: 90deg; }
+:is(.stamp, .badgebar .mark)[data-where="Southeast"] .icon { rotate: 180deg; }
+:is(.stamp, .badgebar .mark)[data-where="Southwest"] .icon { rotate: 270deg; }
 .stamp.lit { background: var(--pc-tint); color: var(--ink); }
 .stamp.wait { visibility: hidden; }
+/* What a pressed badge was for: over the clue, in its player's color, its mark
+   where the clue's number is. On a phone, where the results have the clue's
+   place, it's over the top of them, under the board (further down). */
+.badgebar {
+  grid-area: clue; z-index: 2; display: flex; align-items: center; gap: 10px;
+  height: var(--clue-h); padding: 0 12px; border-radius: var(--soft);
+  background: var(--pc-tint); font-size: var(--clue-size); line-height: 1.2;
+}
+.badgebar .mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--chip); background: var(--pc); color: var(--player-ink); }
+.badgebar .icon { width: 14px; height: 14px; stroke-width: 2.6; }
 /* The checks asked for. */
 .tally {
   list-style: none; margin: 0; padding: 0; display: flex; gap: 18px;
@@ -1825,6 +1835,7 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-results] :is(.board, .board-col, .board-col > .board-wrap) { --need: 0px; }
 @media (max-width: 899px) {
   .results { grid-area: 2 / 1 / -1 / -1; }
+  .badgebar { grid-area: 2 / 1 / -1 / -1; align-self: start; height: 54px; margin: 0 8px; }
   [data-results] .main { grid-template-rows: minmax(0, max-content) minmax(208px, 1fr); grid-template-areas: "board" "done"; }
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: none; }
 }
@@ -1857,6 +1868,7 @@ body:has(> .scrim:not([hidden])) .notice {
 @media (min-width: 900px) and (max-height: 500px) { .results { grid-column: 2; grid-row: 1 / -1; } }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .results { grid-area: 1 / 2 / -1 / -1; }
+  .badgebar { grid-area: 1 / 2 / -1 / -1; align-self: start; height: 54px; margin: 0 8px; }
   [data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
 }
@@ -1868,6 +1880,7 @@ body:has(> .scrim:not([hidden])) .notice {
   @starting-style { .notice:not([hidden]) { opacity: 0; translate: 0 -6px; } }
   .here { transition: translate 140ms ease-out; animation: pop 180ms ease-out; }
   .results:not([hidden]) { animation: clues-in 300ms ease-out; }
+  .badgebar:not([hidden]) { animation: clues-in 160ms ease-out; }
   /* The replay: each square pops in as it's solved, and the labels come
      in once the bar is full. The score lands with a bounce. */
   @keyframes pip { from { scale: 0.3; } }
