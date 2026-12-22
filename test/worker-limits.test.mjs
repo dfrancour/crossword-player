@@ -87,3 +87,27 @@ test('opening a room in a second tab closes the first',{ timeout: 60_000 }, asyn
   second.ws.close();
   await second.closed;
 });
+
+test('a puzzle too large is refused, whatever its sender says of its size', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const large = 'x'.repeat(300 * 1024);
+  assert.equal((await createRoom(w.base, large)).status, 413);
+  // Sent in pieces, with no Content-Length: refused before it's all in.
+  let sent = 0;
+  const body = new ReadableStream({
+    async pull(c) {
+      await new Promise((r) => setTimeout(r, 5));
+      c.enqueue(new TextEncoder().encode('x'.repeat(64 * 1024)));
+      if (++sent === 400) c.close();
+    },
+  });
+  const res = await fetch(`${w.base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, duplex: 'half' });
+  assert.equal(res.status, 413);
+  assert.ok(sent < 400, `${sent} pieces sent`);
+  // In pieces is fine for one that isn't too large.
+  const whole = new Blob([JSON.stringify(puzzle)]).stream();
+  assert.equal((await fetch(`${w.base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: whole, duplex: 'half' })).status, 201);
+});

@@ -13,6 +13,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { isDate, puzzlePath, readIndex, today } from '../core/daily.mjs';
+import { readText } from './read-text.mjs';
 
 const INDEX = 'index.json';
 const DEFAULT_FRESH_SECONDS = 300;
@@ -116,6 +117,7 @@ export class Daily extends DurableObject {
       }
       if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
       const body = await readText(res, MAX_BYTES[kind]);
+      if (body === null) throw new Error('too large');
       const data = JSON.parse(body);
       if (kind === 'index' && !readIndex(data)) throw new Error('not an index this site reads');
       const etag = res.headers.get('ETag');
@@ -141,31 +143,4 @@ export class Daily extends DurableObject {
     for (const k of gone) this.files.delete(k);
     for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
   }
-}
-
-// The body as text, refusing more than max bytes.
-/**
- * @param {Response} res
- * @param {number} max
- */
-async function readText(res, max) {
-  if (Number(res.headers.get('Content-Length')) > max) throw new Error('too large');
-  // A 200 always has a body.
-  const reader = /** @type {ReadableStream<Uint8Array>} */ (res.body).getReader();
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      throw new Error('too large');
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
-  return new TextDecoder().decode(all);
 }

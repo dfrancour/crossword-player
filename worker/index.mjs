@@ -39,6 +39,7 @@ import { CALL_RE, cleanName, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
+import { readText } from './read-text.mjs';
 import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
 
 /**
@@ -181,9 +182,8 @@ async function rateLimit(request, env) {
 async function createRoom(request, env, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
-  if (Number(request.headers.get('Content-Length')) > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
-  const body = await request.text();
-  if (body.length > MAX_UPLOAD) return json(413, { error: 'That puzzle is too large.' });
+  const body = await readText(request, MAX_UPLOAD);
+  if (body === null) return json(413, { error: 'That puzzle is too large.' });
   let puzzle;
   try {
     puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
@@ -473,9 +473,8 @@ async function clientError(request, env, url) {
     if (type !== 'application/json') return json(415, { error: 'Expected JSON.' });
     const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
     if (env.LOG_LIMIT && !(await env.LOG_LIMIT.limit({ key })).success) return json(429, { error: 'Too many reports.' });
-    if (Number(request.headers.get('Content-Length')) > MAX_REPORT) return json(413, { error: 'Too large.' });
-    const body = await request.text();
-    if (body.length > MAX_REPORT) return json(413, { error: 'Too large.' });
+    const body = await readText(request, MAX_REPORT);
+    if (body === null) return json(413, { error: 'Too large.' });
     const r = JSON.parse(body);
     const fields = ['message', 'stack', 'source'];
     if (!PAGES.includes(r?.page) || fields.some((k) => r[k] != null && typeof r[k] !== 'string')) {
