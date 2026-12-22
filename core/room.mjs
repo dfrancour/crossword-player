@@ -57,6 +57,14 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @typedef {Omit<Solved, 'players'> & { players?: RoomPlayer[] }} RoomSolved
  * @typedef {Omit<SolvedPlayer, 'you'> & { id: string }} RoomPlayer
  *
+ * One change to the board, in the history the constructor below describes. t
+ * is ms into the solve, on its clock, and by a place in ids. set is one
+ * square's new letter, '' when emptied; check and reveal are what was asked for.
+ * @typedef {(
+ *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string]
+ *   | [kind: 'check' | 'reveal', t: number, by: number, asked: Scope]
+ * )} Change
+ *
  * Voice relay servers, from the host: expiresAt is ms on its clock.
  * @typedef {{ iceServers: IceServer[], expiresAt: number | null, policy?: 'all' | 'relay' }} TurnServers
  *
@@ -77,6 +85,10 @@ export const MAX_PLAYERS = 8;
 // wire and in saved rooms, so they stay as they are: client/style.css has the
 // colors that are drawn (--p0…--p7, and their tints).
 export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
+// Far more changes than a solve takes (a large, messy one is about 2,000). The
+// history is saved with the grid, so without a limit someone typing without end
+// could make a room too big to save.
+export const HISTORY_MAX = 10_000;
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const VOICE_GAP_MS = 500; // joining or leaving voice, per connection: each one reshapes everyone's mesh
@@ -195,6 +207,15 @@ export class Room {
     // full but wrong.
     /** @type {{ wrong: number, checks: number, stuck: Square[] }} */
     this.tally = { wrong: 0, checks: 0, stuck: [] };
+    // Every change to the board, oldest first: played over the given squares,
+    // it makes the board as it is. What it leaves out follows from the puzzle:
+    // which letters were wrong, what a check found, what a reveal filled.
+    // It's the whole solve or null, never part of one: null in a room that was
+    // under way before rooms kept it, or that went past HISTORY_MAX. It gives
+    // answers away (a reveal, a letter left alone after a check), so it isn't
+    // in snapshots.
+    /** @type {Change[] | null} */
+    this.history = [];
     // identity -> [session, seq] of the last edit taken from that player's
     // page: one entry each, for the page they last typed from (see resent).
     /** @type {Map<string, [session: string, seq: number]>} */
@@ -238,6 +259,7 @@ export class Room {
       if (Array.isArray(e) && typeof e[0] === 'string' && isInteger(e[1])) this.lastEdit.set(identity, /** @type {[string, number]} */ (e));
     }
     const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((/** @type {any} */ q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
+    this.history = Array.isArray(s.history) ? s.history : this.started ? null : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
   }
 
@@ -264,6 +286,7 @@ export class Room {
       names: Object.fromEntries(this.nameOf),
       ids: this.ids,
       tally: this.tally,
+      history: this.history,
       lastEdit: Object.fromEntries(this.lastEdit),
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
     };
@@ -509,6 +532,7 @@ export class Room {
       const c = this.cells[y][x];
       if (isLocked(c) || c.v === v) continue;
       Object.assign(c, { v, o: TYPED, by: v ? who : null, chk: null });
+      this.record(['set', this.elapsed(), who, x, y, v]);
       if (v && v !== this.puzzle.solution[y][x]) this.tally.wrong++;
       else if (v && c.s == null) Object.assign(c, { s: who, t: this.secondsIn() });
       last = [x, y];
@@ -532,6 +556,7 @@ export class Room {
     }
     if (any) {
       this.tally.checks++;
+      this.record(['check', this.elapsed(), this.placeOf(conn.identity), scopeOf(msg)]);
       this.announce(conn, { kind: 'check', ...scopeOf(msg) });
     }
     this.changed(true);
@@ -553,8 +578,18 @@ export class Room {
       if (c.s == null) c.t = this.secondsIn();
       last = [x, y];
     }
-    if (last) this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
+    if (last) {
+      this.record(['reveal', this.elapsed(), this.placeOf(conn.identity), scopeOf(msg)]);
+      this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
+    }
     this.afterGridChange(last);
+  }
+
+  /** @param {Change} change */
+  record(change) {
+    if (!this.history) return;
+    if (this.history.length < HISTORY_MAX) this.history.push(change);
+    else this.history = null;
   }
 
   // ---------- the lobby ----------

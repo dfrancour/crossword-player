@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_PLAYERS, Room } from '../core/room.mjs';
+import { HISTORY_MAX, MAX_PLAYERS, Room } from '../core/room.mjs';
 
 function puzzle() {
   const solution = [['C', 'A', 'T'], ['A', null, 'O'], ['B', 'E', 'D']];
@@ -1236,4 +1236,96 @@ test('presses are limited to one every 200 ms per connection', () => {
   at.now += 1;
   press(a, 4);
   assert.deepEqual(heard()[2].map((m) => m.i), [0, 2, 4]);
+});
+
+// The letters a history makes, by the rules its comment in core/room.mjs gives.
+function replay(p, history) {
+  const board = p.solution.map((row) => row.map((v) => (v === null ? null : '')));
+  for (const [x, y] of p.preRevealed) board[y][x] = p.solution[y][x];
+  for (const [kind, , , ...what] of history) {
+    if (kind === 'set') {
+      const [x, y, v] = what;
+      board[y][x] = v;
+    } else if (kind === 'reveal') {
+      const [{ scope, x, y, dir }] = what;
+      const cells = scope === 'square' ? [[x, y]]
+        : scope === 'word' ? p.words.find((w) => w.dir === dir && w.cells.some(([a, b]) => a === x && b === y)).cells
+          : p.solution.flatMap((row, b) => row.flatMap((v, a) => (v === null ? [] : [[a, b]])));
+      for (const [a, b] of cells) board[b][a] = p.solution[b][a];
+    }
+  }
+  return board;
+}
+const letters = (room) => room.cells.map((row) => row.map((c) => c && c.v));
+
+test('the history has every change to the board, with who and when, and makes the board again', () => {
+  let now = 1000;
+  const p = { ...puzzle(), preRevealed: [[2, 2]] };
+  const room = new Room(p, { now: () => now });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  type(room, a, [[0, 0, 'C']], 1); // in the lobby: nothing
+  start(room, a);
+  now += 1500;
+  type(room, a, [[0, 0, 'x'], [1, 0, 'A']], 2);
+  type(room, a, [[0, 0, 'X'], [1, 1, 'Q'], [2, 2, 'Q']], 3); // the same letter, a block, a given square
+  now += 500;
+  room.handle(b, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'across' });
+  room.handle(b, { t: 'check', scope: 'square', x: 0, y: 1, dir: 'down' }); // empty
+  type(room, b, [[0, 0, '']], 1);
+  room.handle(a, { t: 'pause' });
+  now += 60_000; // off the clock
+  type(room, b, [[0, 0, 'C']], 2); // while paused: nothing
+  room.handle(a, { t: 'resume' });
+  now += 1000;
+  room.handle(a, { t: 'reveal', scope: 'word', x: 0, y: 0, dir: 'down' });
+  room.handle(a, { t: 'reveal', scope: 'square', x: 0, y: 0, dir: 'down' }); // already right
+  assert.deepEqual(room.history, [
+    ['set', 1500, 0, 0, 0, 'X'],
+    ['set', 1500, 0, 1, 0, 'A'],
+    ['check', 2000, 1, { scope: 'word', x: 0, y: 0, dir: 'across' }],
+    ['set', 2000, 1, 0, 0, ''],
+    ['reveal', 3000, 0, { scope: 'word', x: 0, y: 0, dir: 'down' }],
+  ]);
+  assert.deepEqual(replay(p, room.history), letters(room));
+
+  const again = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())), now: () => now });
+  assert.deepEqual(again.history, room.history, 'it survives a reload');
+  again.join(a);
+  type(again, a, ALL, 4);
+  assert.ok(again.solved);
+  assert.deepEqual(replay(p, again.history), p.solution, 'up to the last letter');
+});
+
+test('players are never sent the history', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  start(room, a);
+  type(room, a, [[0, 0, 'X']], 1);
+  type(room, a, ALL, 2);
+  await flush();
+  assert.ok(room.solved);
+  assert.ok(!JSON.stringify([a.inbox, room.summary()]).includes('history'));
+});
+
+test('a history is the whole solve or null', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  const old = () => { const { history, ...saved } = room.serialize(); return JSON.parse(JSON.stringify(saved)); };
+  assert.deepEqual(new Room(puzzle(), { saved: old() }).history, [], 'saved in the lobby, before rooms kept one');
+  start(room, a);
+  type(room, a, [[0, 0, 'C']], 1);
+  const under = new Room(puzzle(), { saved: old() });
+  under.join(a);
+  type(under, a, [[1, 0, 'A']], 2);
+  assert.equal(under.history, null, 'saved mid-solve, before rooms kept one');
+  assert.equal(new Room(puzzle(), { saved: JSON.parse(JSON.stringify(under.serialize())) }).history, null);
+
+  for (let i = 1; i < HISTORY_MAX; i++) type(room, a, [[0, 0, i % 2 ? 'X' : 'Y']], i + 1);
+  assert.equal(room.history.length, HISTORY_MAX);
+  type(room, a, [[0, 0, 'C']], HISTORY_MAX + 1);
+  assert.equal(room.history, null, 'too long to keep');
+  assert.equal(room.cells[0][0].v, 'C', 'the solve goes on');
 });
