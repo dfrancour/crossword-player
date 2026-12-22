@@ -442,7 +442,7 @@ export function createNameplate() {
         run(el, { transform: [`translate(${left.x - at0.x}px, ${left.y - at0.y}px)`, 'none'] }, { duration: 110, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::after' });
       }
     });
-    root.classList.toggle('empty', !text);
+    root.classList.toggle('blank', !text);
   }
 
   // Springs a square from where it was to where it's now put. Added to

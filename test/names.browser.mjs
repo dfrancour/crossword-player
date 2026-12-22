@@ -33,6 +33,9 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     await page.locator('.plate').waitFor();
     await spells(page, '[_]');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'plate-text');
+    // In the middle of the page, with nothing written yet.
+    const at = await page.locator('.plate .name-sq').first().boundingBox();
+    assert.ok(Math.abs(at.x + at.width / 2 - 160) < 2, `the first square is at ${at.x}`);
     const hidden = await page.evaluate(() => ['.board-wrap', '.cluebar', '.clues', '#lobby', '.tools'].every((q) => !document.querySelector(q).checkVisibility({ visibilityProperty: true })));
     assert.ok(hidden, 'something of the room shows');
 

@@ -1434,7 +1434,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .plate-acts { display: flex; gap: 10px; }
 .plate-acts .btn { min-width: 132px; padding: 12px 14px; font-weight: 600; }
 .plate-acts .primary { transition: opacity 200ms, background-color 150ms; }
-.plate.empty .plate-acts .primary { opacity: 0.45; }
+.plate.blank .plate-acts .primary { opacity: 0.45; }
 .plate.waiting .plate-acts { pointer-events: none; }
 /* Its squares are the lobby's (.name-sq), in the color of the player's word
    until they have their own. Each draws its part of the frame around them
@@ -1451,8 +1451,8 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The yellow tile, as on the board. */
 .plate .name-sq::after { content: ""; position: absolute; inset: 7%; background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3); opacity: 0; }
 .plate .cur { z-index: 2; }
-.plate-word textarea:focus + .plate-squares .cur::after, .plate.empty .cur::after { opacity: 1; }
-.plate-word textarea:focus + .plate-squares .cur, .plate.empty .cur { color: var(--sel-ink); }
+.plate-word textarea:focus + .plate-squares .cur::after, .plate.blank .cur::after { opacity: 1; }
+.plate-word textarea:focus + .plate-squares .cur, .plate.blank .cur { color: var(--sel-ink); }
 .plate .cur i { top: 11%; left: 14%; }
 .plate .going b { opacity: 0.3; }
 .plate .cur.no { color: var(--sel-wrong); }
