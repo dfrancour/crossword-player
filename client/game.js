@@ -1,15 +1,16 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
+import { applyTheme, fmtTime, paint, store } from './common.mjs';
 import { boardDrawn } from './arrive.mjs';
+import { createBoard } from './board.mjs';
 import { isLocked as lockedSquare } from '../core/grid.mjs';
 import { createChat } from './chat.mjs';
+import { bring, createClues } from './clues.mjs';
 import { createConnection } from './connection.mjs';
 import { applyOp, createEdits } from './edits.mjs';
-import { fitBoard } from './fit.mjs';
 import { createFx } from './fx.mjs';
-import { clearGlows, glow } from './glow.mjs';
+import { clearGlows } from './glow.mjs';
 import { createKeeper } from './keeper.mjs';
 import { createKeys } from './keys.mjs';
 import { createLobby, deal } from './lobby.mjs';
@@ -26,6 +27,7 @@ import { createRoster } from './roster.mjs';
 import { createSheets } from './sheets.mjs';
 import * as call from './call.mjs';
 import { voice } from './call.mjs';
+import { createView } from './view.mjs';
 import { createVoiceControls } from './voice-controls.mjs';
 import { begin, finder, go } from './visit.mjs';
 
@@ -44,12 +46,7 @@ export function show(signal) {
   let P = null;                 // puzzle (no answers)
   let B = null;                 // P indexed for moving around (nav.mjs)
   let wordAt = null;            // wordAt[dir][y][x] -> word index or -1
-  let numAt = null;             // numAt[y][x] -> clue number or ''
-  let cellEls = [];             // cellEls[y][x] -> { el, n, v }
   let refs = new Map();         // "14 across" -> word index, for clues named in chat
-  let clueEls = new Map();      // word index -> [li in main list, li in sheet]
-  let tileEl = null;            // the player's own square: the yellow tile
-  let offEls = new Map();       // player -> badge on the edge of the view, while they're out of it
 
   let snap = null;              // last server snapshot
   let letters = null;           // every letter of the solve, for its replay, once the room sends them
@@ -64,11 +61,14 @@ export function show(signal) {
   let failed = false;           // an error dialog is up, with no room behind it
 
   // Made once the puzzle is here (init).
+  let board = null;             // the squares (board.mjs)
   let chat = null;              // chat.mjs
+  let clues = null;             // clues.mjs
   let keys = null;              // what the player types with (keys.mjs)
   let menus = null;             // menus.mjs
   let partners = null;          // where everyone else is (partners.mjs)
   let roster = null;            // who's here (roster.mjs)
+  let view = null;              // how far the grid is scrolled (view.mjs)
   let results = null;           // the end of the solve (results.mjs)
   let keeper = null;            // what this browser keeps of the room (keeper.mjs)
 
@@ -141,19 +141,30 @@ export function show(signal) {
     P = await res.json();
     if (signal.aborted) return;
     index();
-    buildBoard();
-    buildClues();
+    board = createBoard({ $, body, puzzle: P, wordAt, now, calm, signal });
+    clues = createClues({
+      $, puzzle: P, now, onTurn: toggleDir,
+      onPick(word, inSheet) {
+        selectWord(word);
+        focusGrid();
+        if (inSheet) sheets.close();
+      },
+      // The arrows hand the keys back to the grid, so Space after one switches
+      // direction rather than pressing it again.
+      onNext(delta) { nextWord(delta); focusGrid(); },
+    });
+    view = createView({ $, squares: board.squares, now, calm, signal, playing: canEdit, onScroll: board.drawRebus, focus: focusGrid });
     results = createResults({
-      $, body, roomId, puzzle: P, squares: cellEls, now, fx, beside, calm,
-      bring: scrollList, onShown: (at) => keeper.show(at), focus: focusGrid,
+      $, body, roomId, puzzle: P, squares: board.squares, now, fx, beside, calm,
+      bring, onShown: (at) => keeper.show(at), focus: focusGrid,
     });
     roster = createRoster({ $, body, now, voice, elsewhere: call.elsewhere, lobby, onStart: sendAction });
-    partners = createPartners({ board: $('board'), lists: ['across', 'down', 'sheet-across', 'sheet-down'].map($), clueEls, now });
+    partners = createPartners({ board: $('board'), lists: clues.lists, clueEls: clues.els, now });
     chat = createChat({
       $, body, signal, now, sheets, notices, focus: focusGrid,
       find: (num, dir) => refs.get(`${num} ${dir}`),
       say: (text) => sendAction({ t: 'chat', text }),
-      onNamed: glowWord,
+      onNamed: board.glowWord,
       onPick(word) {
         sheets.close();
         // Under the board the results stand over the clue, and they've come for it.
@@ -164,8 +175,7 @@ export function show(signal) {
       onPlaced(open) {
         results.place();
         // Opening under the lists, it takes their lower part.
-        const li = open && clueEls.get(curWord()?.i)?.[0];
-        if (li) scrollList(li);
+        if (open) clues.bringCurrent();
       },
     });
     menus = createMenus({
@@ -191,7 +201,7 @@ export function show(signal) {
     const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
     cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
 
-    fx.faces(faces);
+    fx.faces(board.faces);
     renderTitle('connecting');
     $('title').textContent = P.title;
     // A daily puzzle's date, as a day (so in UTC, where its midday is the same
@@ -219,121 +229,8 @@ export function show(signal) {
   function index() {
     B = nav.makeBoard(P);
     wordAt = B.wordAt;
-    numAt = Array.from({ length: P.h }, () => Array(P.w).fill(''));
-    for (const w of P.words) {
-      const [x0, y0] = w.cells[0];
-      numAt[y0][x0] = w.num;
-      refs.set(`${w.num} ${w.dir}`, w.i);
-    }
+    for (const w of P.words) refs.set(`${w.num} ${w.dir}`, w.i);
     cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
-  }
-
-  // ---------- DOM construction ----------
-
-  function buildBoard() {
-    const board = $('board');
-    // The puzzle's shape, for the board and for the layout around it.
-    document.documentElement.style.setProperty('--w', P.w);
-    document.documentElement.style.setProperty('--h', P.h);
-    const fit = () => fitBoard(board, P);
-    fit();
-    new ResizeObserver(fit).observe($('board-scroll'));
-    new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });
-    matchMedia('(pointer: coarse)').addEventListener('change', fit, { signal });
-    cellEls = [];
-    for (let y = 0; y < P.h; y++) {
-      const row = [];
-      for (let x = 0; x < P.w; x++) {
-        const el = document.createElement('div');
-        el.className = 'cell';
-        el.setAttribute('role', 'gridcell');
-        const st = P.styles[`${x},${y}`] || {};
-        if (P.blocks[y][x]) el.classList.add('block');
-        if (st.void) el.classList.add('void');
-        if (st.circle) el.classList.add('circle');
-        if (st.wallRight) el.classList.add('wall-r');
-        if (st.wallBottom) el.classList.add('wall-b');
-        if (st.bg) { el.classList.add('shaded'); el.style.setProperty('--cbg', st.bg); }
-        const n = document.createElement('span');
-        n.className = 'n';
-        n.textContent = numAt[y][x];
-        const v = document.createElement('span');
-        v.className = 'v';
-        el.append(n, v);
-        el.dataset.x = x;
-        el.dataset.y = y;
-        board.append(el);
-        row.push({ el, n, v });
-      }
-      cellEls.push(row);
-    }
-    // What flashes over the squares (glow.mjs), under the tile and their letters.
-    board.append(Object.assign(document.createElement('div'), { className: 'glows' }));
-    // The player's own square: a tile that slides between them, over the
-    // squares and under their letters.
-    tileEl = document.createElement('div');
-    tileEl.className = 'tile';
-    board.append(tileEl);
-    // While typing several letters into one square, they show in a box over it.
-    const box = document.createElement('div');
-    box.className = 'rebus-box';
-    box.id = 'rebus-box';
-    box.hidden = true;
-    const text = document.createElement('span');
-    const hint = document.createElement('span');
-    hint.className = 'hint';
-    hint.textContent = 'Enter to finish';
-    box.append(text, hint);
-    board.append(box);
-  }
-
-  // Parsed once per clue: the entry's label asks for the current clue on every render.
-  const clueTexts = new Map();
-  function clueText(html) {
-    let text = clueTexts.get(html);
-    if (text === undefined) {
-      text = new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
-      clueTexts.set(html, text);
-    }
-    return text;
-  }
-
-  function buildClues() {
-    for (const [listId, sheetId, dir] of [['across', 'sheet-across', 'across'], ['down', 'sheet-down', 'down']]) {
-      for (const w of P.words.filter((w) => w.dir === dir)) {
-        const lis = [listId, sheetId].map((id) => {
-          const li = document.createElement('li');
-          li.dataset.i = w.i;
-          const b = document.createElement('b');
-          b.textContent = w.num;
-          const span = document.createElement('span');
-          span.textContent = clueText(w.clue);
-          li.append(b, span);
-          $(id).append(li);
-          return li;
-        });
-        clueEls.set(w.i, lis);
-      }
-    }
-    sizeNums();
-  }
-
-  // The clue numbers' widths, in their own ems, which size the pill round the
-  // crossing clue's (style.css). The page's font has narrow ones, so a 1 takes
-  // less than a 0. Measured once its font is in, without laying anything out.
-  function sizeNums() {
-    const font = `600 100px ${getComputedStyle(document.documentElement).getPropertyValue('--font-ui')}`;
-    if (document.fonts && !document.fonts.check(font, '0123456789')) {
-      document.fonts.load(font, '0123456789').then(sizeNums, () => {});
-      return;
-    }
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return;
-    ctx.font = font;
-    for (const [i, lis] of clueEls) {
-      const nw = (ctx.measureText(String(P.words[i].num)).width / 100).toFixed(3);
-      for (const li of lis) li.style.setProperty('--nw', nw);
-    }
   }
 
   // ---------- UI wiring ----------
@@ -343,64 +240,8 @@ export function show(signal) {
       focusGrid();
       const el = e.target.closest('.cell');
       if (!el || el.classList.contains('block')) return;
-      // The square is in view already, and the grid staying put means a
-      // second tap lands on the square the first did.
-      tapped = true;
-      clickCell(Number(el.dataset.x), Number(el.dataset.y));
-      tapped = false;
-      // A square tapped at the edge of the view comes fully into it, once a
-      // second tap on it (to turn) can no longer come.
-      clearTimeout(tapTimer);
-      const was = cur;
-      tapTimer = setTimeout(() => { if (cur === was && !browsing) follow(true, true); }, 320);
+      view.tap(() => clickCell(Number(el.dataset.x), Number(el.dataset.y)));
     });
-    const scroller = $('board-scroll'), layer = $('offscreen');
-    let edgeFrame = 0, held = false, still = 0;
-    // A scroll while a finger or the mouse is down is the player looking
-    // around. Touch events, since a pointer is cancelled once the page pans.
-    for (const t of ['pointerdown', 'touchstart']) scroller.addEventListener(t, () => { held = true; }, { passive: true });
-    for (const t of ['pointerup', 'touchend', 'touchcancel']) addEventListener(t, () => { held = false; }, { passive: true, signal });
-    scroller.addEventListener('wheel', () => { browsing = true; }, { passive: true });
-    scroller.addEventListener('scroll', () => {
-      if (held) browsing = true;
-      // The badges keep up with a fling rather than easing after it.
-      layer.classList.add('moving');
-      clearTimeout(still);
-      still = setTimeout(() => layer.classList.remove('moving'), 150);
-      cancelAnimationFrame(edgeFrame);
-      edgeFrame = requestAnimationFrame(() => { renderOffscreen(); renderRebus(); });
-    }, { passive: true });
-    // A new size (a turned phone, a resized window, the results) can leave the
-    // word out of view, but doesn't take the player from where they've looked.
-    new ResizeObserver(() => { if (!browsing) follow(false); renderOffscreen(); }).observe(scroller);
-    layer.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.hasAttribute('data-me')) {
-        browsing = false;
-        follow(true);
-      } else {
-        browsing = true;
-        showSquare(Number(b.dataset.x), Number(b.dataset.y));
-      }
-      focusGrid();
-    });
-    for (const id of ['across', 'down', 'sheet-across', 'sheet-down']) {
-      $(id).addEventListener('click', (e) => {
-        const li = e.target.closest('li');
-        if (!li) return;
-        selectWord(Number(li.dataset.i));
-        focusGrid();
-        if (id.startsWith('sheet')) sheets.close();
-      });
-    }
-    $('cluebar').addEventListener('click', toggleDir);
-    // A narrower bar wraps the clue onto more lines.
-    new ResizeObserver(fitClue).observe($('cluebar'));
-    // The arrows hand the keys back to the grid, so Space after one switches
-    // direction rather than pressing it again.
-    $('prev-clue').addEventListener('click', () => { nextWord(-1); focusGrid(); });
-    $('next-clue').addEventListener('click', () => { nextWord(1); focusGrid(); });
     // Once solved, the clock holds the final time and opens the results again.
     $('timer').addEventListener('click', () => {
       if (snap?.solved) results.show(snap.solved, { again: true });
@@ -416,23 +257,19 @@ export function show(signal) {
     }
 
     // sheets
-    $('clues-btn').addEventListener('click', () => {
-      sheets.open('clue-sheet', () => clueEls.get(curWord()?.i)?.[1]?.scrollIntoView({ block: 'center' }));
-    });
+    $('clues-btn').addEventListener('click', () => sheets.open('clue-sheet', clues.centerInSheet));
     $('invite-btn').addEventListener('click', invite);
 
     // A badge stays lit until something else is pressed.
     document.addEventListener('click', (e) => { if (!e.target.closest?.('.stamp')) results.unlight(); }, { capture: true, signal });
-    // The clue was fitted in the device's font if the page's own came late.
-    document.fonts?.ready.then(fitClue);
     window.addEventListener('keydown', onEscape, { capture: true, signal });
   }
 
   // Esc closes what's on top: an open menu, then a dialog that can be
-  // cancelled, then a sheet, then a badge lit in the results, then those. In the chat under the clues it
-  // goes back to the grid and leaves the chat open. Only with nothing open does
-  // it reach the grid, where it starts or ends a rebus. The error dialogs have
-  // nothing to go back to.
+  // cancelled, then a sheet, then a badge lit in the results, then those. In
+  // the chat under the clues it goes back to the grid and leaves the chat open.
+  // Only with nothing open does it reach the grid, where it starts or ends a
+  // rebus. The error dialogs have nothing to go back to.
   function onEscape(e) {
     if (e.key !== 'Escape' || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
@@ -460,7 +297,7 @@ export function show(signal) {
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
     cur = next;
     jumpedFrom = null;
-    if (!tapped) { followDue = true; browsing = false; }
+    view.moved();
     connection.moved();
     render();
   }
@@ -487,7 +324,7 @@ export function show(signal) {
     const filled = edits.length ? setEntries(edits) : [];
     if (next) moveTo(next);
     else if (edits.length) render();
-    washWords(filled);
+    board.wash(filled);
   }
 
   // Where typing last jumped from into another word, until the cursor moves.
@@ -633,7 +470,7 @@ export function show(signal) {
         // the page changes behind them a frame or two later, however long it takes.
         // A page in the background has no frames, and just changes.
         if (starting && !document.hidden) {
-          endDeal = deal(lobby.lift(), $('board'), P.blocks.map((row, y) => row.map((b, x) => (P.styles[`${x},${y}`]?.void ? 'void' : b ? 'block' : 'open'))), fx, dealt);
+          endDeal = deal(lobby.lift(), $('board'), board.kinds, fx, dealt);
           body.toggleAttribute('data-dealing', !!endDeal);
           requestAnimationFrame(() => requestAnimationFrame(() => { render(); call.heard(snap); keeper.remember(snap); }));
           break;
@@ -669,7 +506,7 @@ export function show(signal) {
         boardDrawn();
         if (turning && opening) turnBoard(msg.paused, pauser, true);
         call.heard(msg); // redraws the voice parts
-        if (!msg.solved) inkArrivals(prevCells);
+        if (!msg.solved) board.ink(prevCells);
         if (msg.solved && keeper.shown !== msg.solved.at) results.show(msg.solved);
         keeper.remember(msg);
         break;
@@ -697,7 +534,10 @@ export function show(signal) {
         chat.handBack(msg.text);
         break;
       case 'event':
-        if (msg.kind === 'notQuite') nearMiss(msg);
+        if (msg.kind === 'notQuite') {
+          notify('The grid is full, but something isn’t right yet.', { color: msg.color, ms: 5000 });
+          board.nearMiss(msg.last, msg.color);
+        }
         if (msg.kind === 'start' && !msg.you) notify(`${msg.by} started the puzzle.`, { color: colorOf(msg.by) });
         if (msg.kind === 'rename') notify(`${msg.from} is now ${msg.to}.`, { color: colorOf(msg.from) ?? colorOf(msg.to) });
         if (msg.kind === 'voice') notify(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`, { color: colorOf(msg.name) });
@@ -735,83 +575,8 @@ export function show(signal) {
 
   // ---------- motion ----------
 
-  // Restarts a one-shot animation class on an element, and takes it off after.
-  function flash(el, cls, ms) {
-    if (el.classList.contains(cls)) {
-      el.classList.remove(cls);
-      void el.offsetWidth;
-    }
-    el.classList.add(cls);
-    clearTimeout(el[`_${cls}`]);
-    el[`_${cls}`] = setTimeout(() => el.classList.remove(cls), ms);
-  }
-
-  // Another player's letters land in their color. This browser's own typing
-  // stays still.
-  function inkArrivals(prev) {
-    if (!prev || calm.matches) return;
-    const filled = [];
-    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-      const a = prev[y][x], b = cells[y][x];
-      if (!b?.v || a?.v === b.v || !b.by || b.by === myColor || b.o === 'revealed') continue;
-      const el = cellEls[y][x].el;
-      paint(el, b.by);
-      flash(el, 'inked', 800);
-      if (!a?.v) filled.push([x, y]);
-    }
-    washWords(filled);
-  }
-
   // Whether the board may light up: never while its letters are hidden.
   const litBoard = () => !!snap?.started && !snap.paused;
-
-  // A word that just filled up, by anyone's letter, washes square by square,
-  // each in the color of whoever typed it, and gray where nobody did. It says
-  // the word is full, not that it's right. filled: the squares that were empty.
-  // Not for the last of them all: what comes then is the solve's wave, or the
-  // one that dies away because something's wrong, and a wash would cheer it.
-  function washWords(filled) {
-    if (!filled.length || calm.matches || !litBoard()) return;
-    if (cells.every((row) => row.every((c) => !c || c.v))) return;
-    const full = new Set();
-    for (const [x, y] of filled) for (const dir of ['across', 'down']) {
-      const w = wordOf(x, y, dir);
-      if (w?.cells.every(([u, v]) => cells[v][u]?.v)) full.add(w);
-    }
-    for (const w of full) w.cells.forEach(([x, y], i) => {
-      const c = cells[y][x], by = c.o ? null : c.by;
-      glow(cellEls[y][x].el, by, { delay: i * 45, peak: by ? 1 : 0.36, ms: 520, hold: 0.25 });
-    });
-  }
-
-  // A word someone named in the chat glows once, in their color, on everyone's
-  // board: talking about a clue points at it. Without motion, all at once.
-  function glowWord(i, color) {
-    if (!litBoard()) return;
-    P.words[i].cells.forEach(([x, y], n) => glow(cellEls[y][x].el, color, { delay: calm.matches ? 0 : n * 45, ms: 1100 }));
-  }
-
-  // The grid is full, but not right. The wave that ends a solve sets out from
-  // the last square filled, dies within three or so, and the board shakes its
-  // head. It starts from the square just typed and looks the same whatever is
-  // wrong, so it gives nothing away. A room on an older version doesn't say
-  // which square, and gets just the shake.
-  function nearMiss({ last, color }) {
-    notify('The grid is full, but something isn’t right yet.', { color, ms: 5000 });
-    if (calm.matches || !litBoard()) return;
-    if (last) {
-      cellEls.forEach((row, y) => row.forEach(({ el }, x) => {
-        const d = Math.hypot(x - last[0], y - last[1]);
-        if (d >= 3.6 || !cells[y][x]) return;
-        // The last letter itself may still be on its way here.
-        glow(el, d ? cells[y][x].by : color, { delay: d * 85, peak: (1 - d / 5) * (d && !cells[y][x].by ? 0.36 : 1), ms: 520 });
-      }));
-    }
-    $('board').closest('.board-wrap').animate(
-      [0, -5, 5, -5, 5, 0].map((x) => ({ translate: `${x}px` })),
-      { duration: 420, delay: last ? 560 : 0, easing: 'ease-in-out' },
-    );
-  }
 
   // Ends the board's arrival after Start, if it's still on its way. Till then the
   // clues are hidden (style.css, data-dealing) and the cursor can't be moved or
@@ -822,7 +587,7 @@ export function show(signal) {
   function dealt() {
     endDeal = null;
     body.removeAttribute('data-dealing');
-    tileEl.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+    board.land();
     queueRender();
   }
 
@@ -832,158 +597,8 @@ export function show(signal) {
     const at = (by && snap.players?.find((p) => p.name === by && !p.you)?.cursor) || cur;
     endDeal?.();
     clearGlows();
-    if (down) pause.down(P.blocks.map((row, y) => row.map((_, x) => !!P.styles[`${x},${y}`]?.void)), at, still);
+    if (down) pause.down(board.kinds.map((row) => row.map((kind) => kind === 'void')), at, still);
     else pause.up(at);
-  }
-
-  // How each square looks now, for the canvas that draws the big moments to have
-  // its face ready (fx.mjs).
-  function faces({ look, color, colors, mix }) {
-    const solved = !!snap?.solved, w = solved ? null : curWord();
-    const key = (x, y) => y * P.w + x;
-    const word = new Set(w?.cells.map(([x, y]) => key(x, y))), linked = new Set();
-    for (const li of w?.linked ?? []) for (const [x, y] of P.words[li]?.cells ?? []) linked.add(key(x, y));
-    const out = [];
-    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-      const st = P.styles[`${x},${y}`], c = cells[y][x];
-      if (!c) { out.push({ block: !st?.void, void: !!st?.void }); continue; }
-      const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell, k = key(x, y);
-      const own = solved && c.by ? colors.get(c.by)?.t ?? color(c.by) : null;
-      out.push({
-        n: numAt[y][x], v: c.v, base,
-        bg: solved ? (own && !st?.bg ? own : base) : word.has(k) ? look.word : linked.has(k) ? look.linked : base,
-        was: solved && curWord()?.cells.some(([u, v]) => u === x && v === y) ? look.word : undefined,
-        solved: solved || undefined, own: solved && c.by ? color(c.by) : undefined, tint: (solved && c.by && colors.get(c.by)?.t) || undefined, given: c.o === 'pre' || undefined,
-        sel: (!solved && x === cur.x && y === cur.y) || undefined, here: (x === cur.x && y === cur.y) || undefined,
-        mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
-        circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,
-      });
-    }
-    return { cur: { x: cur.x, y: cur.y }, cells: out };
-  }
-
-  // ---------- the grid's view ----------
-
-  // A grid too big to show whole with squares a finger can pick scrolls
-  // (style.css, --sq-min). It follows the player: when they type or move by
-  // key or clue, their word comes into view with a square around it, or, if
-  // the word is too long for that, their square does. Taps on the grid and
-  // partners' moves never move it, and nothing does while the player looks
-  // around, until they type or move again.
-  let followDue = true;
-  let tapped = false;
-  let browsing = false;
-  let tapTimer = 0;         // the player has scrolled the grid themselves since they last moved
-
-  function follow(smooth, squareOnly = false) {
-    followDue = false;
-    const sc = $('board-scroll');
-    if (!cells || !cellEls.length) return;
-    if (sc.scrollWidth <= sc.clientWidth && sc.scrollHeight <= sc.clientHeight) return;
-    const view = sc.getBoundingClientRect();
-    const box = (x, y) => {
-      const r = cellEls[y][x].el.getBoundingClientRect();
-      return { l: r.left - view.left + sc.scrollLeft, t: r.top - view.top + sc.scrollTop, r: r.right - view.left + sc.scrollLeft, b: r.bottom - view.top + sc.scrollTop };
-    };
-    const at = box(cur.x, cur.y);
-    const w = curWord();
-    const [first, last] = w && !squareOnly ? [box(...w.cells[0]), box(...w.cells[w.cells.length - 1])] : [at, at];
-    // A square tapped at the edge comes in just far enough to show it whole.
-    const pad = squareOnly ? 0 : at.r - at.l;
-    // The least scroll that shows lo..hi in a view of size, from pos. A word
-    // too long for the view turns a page when the square leaves it: the square
-    // goes to the far side, and as much of the word as fits comes in ahead of it.
-    const fit = (pos, size, lo, hi, curLo, curHi) => {
-      if (hi - lo + 2 * pad > size) {
-        if (curLo - pad >= pos && curHi + pad <= pos + size) return pos;
-        if (curHi + pad > pos + size) return Math.min(curLo - pad, hi + pad - size);
-        return Math.max(curHi + pad - size, lo - pad);
-      }
-      if (lo - pad < pos) return lo - pad;
-      if (hi + pad > pos + size) return hi + pad - size;
-      return pos;
-    };
-    const left = fit(sc.scrollLeft, sc.clientWidth, first.l, last.r, at.l, at.r);
-    const top = fit(sc.scrollTop, sc.clientHeight, first.t, last.b, at.t, at.b);
-    if (Math.abs(left - sc.scrollLeft) < 1 && Math.abs(top - sc.scrollTop) < 1) return;
-    sc.scrollTo({ left, top, behavior: smooth && !calm.matches ? 'smooth' : 'auto' });
-  }
-
-  // Scrolls a square to the middle of the view, for a partner's badge.
-  function showSquare(x, y) {
-    const sc = $('board-scroll'), el = cellEls[y]?.[x]?.el;
-    if (!el) return;
-    const view = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
-    sc.scrollTo({
-      left: sc.scrollLeft + (r.left + r.right) / 2 - (view.left + view.right) / 2,
-      top: sc.scrollTop + (r.top + r.bottom) / 2 - (view.top + view.bottom) / 2,
-      behavior: calm.matches ? 'auto' : 'smooth',
-    });
-  }
-
-  // Partners whose square is out of view, and the player's own once they've
-  // looked away from it: a pin on the edge of the view, where a line from its
-  // middle to the square crosses it, pointing at the square. Pressing a
-  // partner's shows them; pressing the player's own brings their word back.
-  function renderOffscreen() {
-    const sc = $('board-scroll'), layer = $('offscreen');
-    const live = new Set();
-    const scrolls = sc.scrollWidth > sc.clientWidth + 1 || sc.scrollHeight > sc.clientHeight + 1;
-    if (scrolls && snap?.started && cellEls.length) {
-      const view = sc.getBoundingClientRect(), origin = layer.getBoundingClientRect();
-      const inset = 20;
-      const mx = (view.left + view.right) / 2, my = (view.top + view.bottom) / 2;
-      const hw = view.width / 2 - inset, hh = view.height / 2 - inset;
-      const placed = [];
-      const whom = (snap.players ?? []).filter((p) => !p.you && p.cursor)
-        .map((p) => ({ id: `${p.color} ${p.name}`, name: p.name, color: p.color, at: p.cursor, me: false }));
-      // Only once they've looked away: otherwise the view follows it.
-      if (canEdit() && browsing) whom.push({ id: 'me', name: myName, color: null, at: cur, me: true });
-      for (const p of whom) {
-        const c = p.at;
-        const el = cellEls[c.y]?.[c.x]?.el;
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        const dx = (r.left + r.right) / 2 - mx, dy = (r.top + r.bottom) / 2 - my;
-        if (Math.abs(dx) <= view.width / 2 - r.width / 3 && Math.abs(dy) <= view.height / 2 - r.height / 3) continue;
-        const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6), 1);
-        live.add(p.id);
-        let b = offEls.get(p.id);
-        if (!b) {
-          b = document.createElement('button');
-          b.type = 'button';
-          b.toggleAttribute('data-me', p.me);
-          // The player's own goes over partners'.
-          if (p.me) layer.append(b);
-          else layer.prepend(b);
-          offEls.set(p.id, b);
-        }
-        const text = initials(p.name);
-        if (b.textContent !== text) b.textContent = text;
-        b.title = p.me ? 'Back to your square' : `Show ${p.name}`;
-        b.setAttribute('aria-label', b.title);
-        b.dataset.x = c.x;
-        b.dataset.y = c.y;
-        if (p.color) paint(b, p.color);
-        b.style.setProperty('--a', `${Math.atan2(dy, dx)}rad`);
-        // Along the top or bottom edge, or down a side.
-        const across = Math.abs(dy) * hw >= Math.abs(dx) * hh;
-        placed.push({ b, across, edge: across ? Math.sign(dy) : Math.sign(dx), x: mx + dx * k - origin.left, y: my + dy * k - origin.top });
-      }
-      // Pins that would overlap on an edge stand side by side along it.
-      placed.sort((a, c) => (a.across ? a.x : a.y) - (c.across ? c.x : c.y));
-      for (const [i, m] of placed.entries()) {
-        const prev = placed.slice(0, i).findLast((q) => q.across === m.across && q.edge === m.edge);
-        if (!prev) continue;
-        const key = m.across ? 'x' : 'y';
-        m[key] = Math.max(m[key], prev[key] + 30);
-      }
-      for (const m of placed) {
-        m.b.style.setProperty('--px', `${m.x}px`);
-        m.b.style.setProperty('--py', `${m.y}px`);
-      }
-    }
-    for (const [id, b] of offEls) if (!live.has(id)) { b.remove(); offEls.delete(id); }
   }
 
   // ---------- rendering ----------
@@ -1020,52 +635,17 @@ export function show(signal) {
     setHidden($('lobby'), phase !== 'lobby');
     if (phase === 'lobby') roster.seats();
     renderTitle(phase);
-    const w = curWord();
-    const linked = new Set(w?.linked ?? []);
-
-    // Each square remembers what it last showed, so only those that change are touched.
-    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-      const c = cells[y][x];
-      if (!c) continue;
-      const sq = cellEls[y][x], { el, v } = sq;
-      const isCur = x === cur.x && y === cur.y;
-      const isWord = !isCur && !!w && wordAt[cur.dir][y][x] === w.i;
-      const isLinked = linked.size > 0 && (linked.has(wordAt.across[y][x]) || linked.has(wordAt.down[y][x]));
-      const look = (isCur ? 1 : 0) | (isWord ? 2 : 0) | (isLinked ? 4 : 0) | (c.chk === 'wrong' ? 8 : 0) | (c.chk === 'right' ? 16 : 0) | (c.o === 'revealed' ? 32 : 0);
-      if (sq.text !== c.v) {
-        sq.text = c.v;
-        v.textContent = c.v;
-        v.classList.toggle('rebus', c.v.length > 1);
-      }
-      // Once solved, who solved the square, for the board's tint of each
-      // player's squares.
-      const own = c.by ?? '';
-      if (sq.own !== own) {
-        sq.own = own;
-        el.dataset.own = own;
-        paint(el, own, 'own');
-      }
-      const was = sq.look ?? 0;
-      if (was === look) continue;
-      sq.look = look;
-      LOOKS.forEach((name, i) => { if ((was ^ look) & (1 << i)) el.classList.toggle(name, !!(look & (1 << i))); });
-    }
-    if (tileEl._at !== cur) {
-      tileEl._at = cur;
-      tileEl.style.setProperty('--x', cur.x);
-      tileEl.style.setProperty('--y', cur.y);
-    }
-
+    board.draw();
     // Everything that only writes comes before what measures the page.
     partners.flags();
     roster.draw();
-    const scrollTo = renderClues(w);
-    if (prev && !snap.solved && litBoard()) inkArrivals(prev);
+    const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal });
+    if (prev && !snap.solved && litBoard()) board.ink(prev);
     partners.here();
-    renderRebus();
-    if (followDue) follow(true);
-    renderOffscreen();
-    for (const li of scrollTo) scrollList(li);
+    board.drawRebus();
+    view.follow();
+    view.drawPins();
+    scrollTo.forEach(bring);
     fx.changed();
     // In the clue's place, and who paused it when it's someone else.
     setHidden($('paused-title'), phase !== 'paused');
@@ -1075,9 +655,6 @@ export function show(signal) {
     setText($('rebus-key'), rebus !== null ? 'Enter' : 'Rebus');
     tickClock();
   }
-
-  // A square's classes, by their bit in its look.
-  const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
 
   // The tab says where the room is at, so it can be watched from another tab:
   // a head count while friends gather, then whether the solve is paused or done.
@@ -1091,75 +668,6 @@ export function show(signal) {
     if (document.title !== title) document.title = title;
   }
 
-  // Returns the clues to bring into view.
-  function renderClues(w) {
-    const crossDir = cur.dir === 'across' ? 'down' : 'across';
-    const cross = wordOf(cur.x, cur.y, crossDir);
-    for (const word of P.words) {
-      const look = (word === w ? 1 : 0) | (word === cross ? 2 : 0) | (word.cells.every(([x, y]) => cells[y][x].v) ? 4 : 0);
-      const lis = clueEls.get(word.i);
-      const was = lis.look ?? 0;
-      if (was === look) continue;
-      lis.look = look;
-      // The crossing clue moves with every letter typed: it jumps, and only a
-      // change of the current clue is animated (style.css).
-      const hop = !((was ^ look) & 1);
-      for (const li of lis) {
-        li.classList.toggle('hop', hop);
-        li.classList.toggle('active', !!(look & 1));
-        li.classList.toggle('cross', !!(look & 2));
-        li.classList.toggle('done', !!(look & 4));
-      }
-    }
-    if (w) {
-      // Built only when the clue changes, so its entrance plays once per clue.
-      if ($('cluebar').dataset.w !== String(w.i)) {
-        // Next and Previous, and moving along the same direction, slide the new
-        // clue in from that side; switching direction drops it in from below.
-        const was = P.words[$('cluebar').dataset.w];
-        const step = clueStep || (was?.dir === w.dir ? Math.sign(w.i - was.i) : 0);
-        $('cluebar').dataset.w = w.i;
-        const clue = document.createElement('span');
-        clue.className = 'clue';
-        if (step) clue.dataset.from = step > 0 ? 'next' : 'prev';
-        const num = document.createElement('span');
-        num.className = 'num';
-        num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
-        clue.append(num, clueText(w.clue));
-        $('cluebar').replaceChildren(clue);
-        fitClue();
-      }
-      // What a screen reader says for the entry input: no clue while they're hidden.
-      const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
-      const here = cells[cur.y][cur.x]?.v || 'empty';
-      const label = litBoard() && !endDeal ? `${w.num} ${w.dir}: ${clueText(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
-      if ($('entry').getAttribute('aria-label') !== label) $('entry').setAttribute('aria-label', label);
-    }
-    return [w, cross].filter(Boolean).map((x) => clueEls.get(x.i)[0]);
-  }
-
-  // Steps the clue bar's type down until the clue fits in its two lines; 3
-  // scrolls what still doesn't. It measures the clue's layout height, which
-  // its entrance animation doesn't change, and rounding can overflow by a
-  // pixel or two, so only a hidden line counts.
-  function fitClue() {
-    const el = $('cluebar'), clue = el.firstElementChild;
-    el.dataset.fit = 0;
-    if (!clue) return;
-    for (let f = 1; f <= 3 && clue.offsetHeight > el.clientHeight + 4; f++) el.dataset.fit = f;
-  }
-
-  function scrollList(li) {
-    const list = li.parentElement;
-    if (!list.offsetParent) return;
-    const top = li.offsetTop;
-    // The lists fade out at their ends (style.css), so a clue under a fade isn't in view.
-    const fadeTop = 10, fadeBottom = 44;
-    if (top < list.scrollTop + fadeTop || top + li.offsetHeight > list.scrollTop + list.clientHeight - fadeBottom) {
-      list.scrollTop = top - list.clientHeight / 3;
-    }
-  }
-
   // Whenever voice changes, and with every snapshot: who's in it shows in the
   // lists of who's here.
   function drawVoice() {
@@ -1167,23 +675,6 @@ export function show(signal) {
     if (snap) roster.draw();
     if (snap && !snap.started) roster.seats();
     if (changed || voice.on) roster?.speaking();
-  }
-
-  // The box grows away from the nearer edge of the grid's view, and its hint
-  // goes above it where there's no room below.
-  function renderRebus() {
-    const box = $('rebus-box');
-    setHidden(box, rebus === null);
-    if (rebus === null) return;
-    box.firstChild.textContent = rebus;
-    box.style.setProperty('--x', cur.x);
-    box.style.setProperty('--y', cur.y);
-    const view = $('board-scroll').getBoundingClientRect();
-    const sq = cellEls[cur.y][cur.x].el.getBoundingClientRect();
-    box.classList.toggle('from-right', sq.left + sq.right > view.left + view.right);
-    box.classList.remove('hint-up');
-    const hint = box.querySelector('.hint')?.getBoundingClientRect();
-    box.classList.toggle('hint-up', cur.y === P.h - 1 || (!!hint && hint.bottom > view.bottom));
   }
 
   function tickClock() {
@@ -1266,7 +757,6 @@ export function show(signal) {
     lose($('lost'), signal);
     call.out({ lost: true });
   }
-
 }
 
 begin(show);

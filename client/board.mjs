@@ -1,0 +1,273 @@
+// The board: its squares, the player's own tile over them, the box several
+// letters are typed into, and what lights up as words fill. What draws its big
+// moments (fx.mjs) gets its picture of the squares from here (faces).
+
+import { paint } from './common.mjs';
+import { fitBoard } from './fit.mjs';
+import { glow } from './glow.mjs';
+import { setHidden, setText } from './page.mjs';
+
+/**
+ * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
+ * @import { Cursor } from '../core/protocol.mjs'
+ * @import { Cells, Find, Now } from './page.mjs'
+ * @typedef {'open' | 'block' | 'void'} Kind
+ *
+ * A square on the page, and what it last showed, so only those that change are
+ * touched.
+ * @typedef {{ el: HTMLElement, v: HTMLElement, look: number, text?: string, own?: string }} Drawn
+ *
+ * The colors things are drawn in (fx.mjs, readLook).
+ * @typedef {{ look: Record<string, string>, color: (c: string) => string, colors: Map<string, { t: string }>, mix: (a: string, share: string, b: string, space: string) => string }} Look
+ */
+
+// A square's classes, by their bit in its look.
+const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
+
+const STEP_MS = 45;      // a wash or a glow, from one square of a word to the next
+const GRAY_PEAK = 0.36;  // nobody's color is stronger than a player's
+const INKED_MS = 800;    // someone else's letter landing (style.css)
+const NEAR = 3.6;        // squares, how far a near miss gets
+
+/**
+ * @param {object} how
+ * @param {Find} how.$
+ * @param {HTMLElement} how.body
+ * @param {PublicPuzzle} how.puzzle
+ * @param {Record<Dir, number[][]>} how.wordAt  each square's word that way, or -1 (nav.mjs)
+ * @param {Now} how.now
+ * @param {MediaQueryList} how.calm  no motion
+ * @param {AbortSignal} how.signal
+ */
+export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
+  const board = $('board');
+  /** @type {(tag: string, className: string) => HTMLElement} */
+  const make = (tag, className) => Object.assign(document.createElement(tag), { className });
+
+  // The puzzle's shape, for the board and for the layout around it.
+  document.documentElement.style.setProperty('--w', String(P.w));
+  document.documentElement.style.setProperty('--h', String(P.h));
+  const fit = () => fitBoard(board, P);
+  fit();
+  new ResizeObserver(fit).observe($('board-scroll'));
+  new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });
+  matchMedia('(pointer: coarse)').addEventListener('change', fit, { signal });
+
+  const styleAt = (/** @type {number} */ x, /** @type {number} */ y) => P.styles[`${x},${y}`];
+  /** @type {Kind[][]} */
+  const kinds = P.blocks.map((row, y) => row.map((b, x) => (styleAt(x, y)?.void ? 'void' : b ? 'block' : 'open')));
+  /** @type {string[][]} */
+  const numAt = P.blocks.map((row) => row.map(() => ''));
+  for (const { cells: [[x, y]], num } of P.words) numAt[y][x] = num;
+
+  /** @type {Drawn[][]} */
+  const squares = P.blocks.map((row, y) => row.map((block, x) => {
+    const el = make('div', 'cell');
+    el.setAttribute('role', 'gridcell');
+    const st = styleAt(x, y) ?? {};
+    if (block) el.classList.add('block');
+    if (st.void) el.classList.add('void');
+    if (st.circle) el.classList.add('circle');
+    if (st.wallRight) el.classList.add('wall-r');
+    if (st.wallBottom) el.classList.add('wall-b');
+    if (st.bg) { el.classList.add('shaded'); el.style.setProperty('--cbg', st.bg); }
+    const n = make('span', 'n'), v = make('span', 'v');
+    n.textContent = numAt[y][x];
+    el.append(n, v);
+    el.dataset.x = String(x);
+    el.dataset.y = String(y);
+    board.append(el);
+    return { el, v, look: 0 };
+  }));
+  // What flashes over the squares (glow.mjs), under the tile and their letters.
+  board.append(make('div', 'glows'));
+  // The player's own square: a tile that slides between them, over the
+  // squares and under their letters.
+  const tile = make('div', 'tile');
+  board.append(tile);
+  /** @type {Cursor | null} */
+  let tileAt = null;
+  // While typing several letters into one square, they show in a box over it.
+  const box = make('div', 'rebus-box'), typed = document.createElement('span'), hint = make('span', 'hint');
+  box.id = 'rebus-box';
+  box.hidden = true;
+  hint.textContent = 'Enter to finish';
+  box.append(typed, hint);
+  board.append(box);
+
+  // Restarts a one-shot animation class on a square, and takes it off after.
+  /** @type {WeakMap<HTMLElement, ReturnType<typeof setTimeout>>} */
+  const flashing = new WeakMap();
+  /** @param {HTMLElement} el @param {string} cls @param {number} ms */
+  function flash(el, cls, ms) {
+    if (el.classList.contains(cls)) {
+      el.classList.remove(cls);
+      void el.offsetWidth;
+    }
+    el.classList.add(cls);
+    clearTimeout(flashing.get(el));
+    flashing.set(el, setTimeout(() => el.classList.remove(cls), ms));
+  }
+
+  // A word that just filled up, by anyone's letter, washes square by square,
+  // each in the color of whoever typed it, and gray where nobody did. It says
+  // the word is full, not that it's right. filled: the squares that were empty.
+  // Not for the last of them all: what comes then is the solve's wave, or the
+  // one that dies away because something's wrong, and a wash would cheer it.
+  /** @param {Square[]} filled */
+  function wash(filled) {
+    const { cells } = now;
+    if (!filled.length || calm.matches || !now.lit) return;
+    if (cells.every((row) => row.every((c) => !c || c.v))) return;
+    /** @type {Set<Word>} */
+    const full = new Set();
+    for (const [x, y] of filled) for (const dir of /** @type {Dir[]} */ (['across', 'down'])) {
+      const w = now.wordOf(x, y, dir);
+      if (w?.cells.every(([u, v]) => cells[v][u]?.v)) full.add(w);
+    }
+    for (const w of full) w.cells.forEach(([x, y], i) => {
+      const c = cells[y][x], by = c?.o ? null : c?.by;
+      glow(squares[y][x].el, by, { delay: i * STEP_MS, peak: by ? 1 : GRAY_PEAK, ms: 520, hold: 0.25 });
+    });
+  }
+
+  return {
+    squares,
+    kinds,
+
+    draw() {
+      const { cells, cur, word: w } = now;
+      const linked = new Set(w?.linked ?? []);
+      for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+        const c = cells[y][x];
+        if (!c) continue;
+        const sq = squares[y][x], { el, v } = sq;
+        const isCur = x === cur.x && y === cur.y;
+        const isWord = !isCur && !!w && wordAt[cur.dir][y][x] === w.i;
+        const isLinked = linked.size > 0 && (linked.has(wordAt.across[y][x]) || linked.has(wordAt.down[y][x]));
+        const look = (isCur ? 1 : 0) | (isWord ? 2 : 0) | (isLinked ? 4 : 0) | (c.chk === 'wrong' ? 8 : 0) | (c.chk === 'right' ? 16 : 0) | (c.o === 'revealed' ? 32 : 0);
+        if (sq.text !== c.v) {
+          sq.text = c.v;
+          v.textContent = c.v;
+          v.classList.toggle('rebus', c.v.length > 1);
+        }
+        // Once solved, who solved the square, for the board's tint of each
+        // player's squares.
+        const own = c.by ?? '';
+        if (sq.own !== own) {
+          sq.own = own;
+          el.dataset.own = own;
+          paint(el, own, 'own');
+        }
+        const was = sq.look;
+        if (was === look) continue;
+        sq.look = look;
+        LOOKS.forEach((name, i) => { if ((was ^ look) & (1 << i)) el.classList.toggle(name, !!(look & (1 << i))); });
+      }
+      if (tileAt !== cur) {
+        tileAt = cur;
+        tile.style.setProperty('--x', String(cur.x));
+        tile.style.setProperty('--y', String(cur.y));
+      }
+    },
+
+    // The box grows away from the nearer edge of the grid's view, and its hint
+    // goes above it where there's no room below.
+    drawRebus() {
+      const { rebus, cur } = now;
+      setHidden(box, rebus === null);
+      if (rebus === null) return;
+      setText(typed, rebus);
+      box.style.setProperty('--x', String(cur.x));
+      box.style.setProperty('--y', String(cur.y));
+      const view = $('board-scroll').getBoundingClientRect();
+      const sq = squares[cur.y][cur.x].el.getBoundingClientRect();
+      box.classList.toggle('from-right', sq.left + sq.right > view.left + view.right);
+      box.classList.remove('hint-up');
+      box.classList.toggle('hint-up', cur.y === P.h - 1 || hint.getBoundingClientRect().bottom > view.bottom);
+    },
+
+    wash,
+
+    // Another player's letters land in their color. This browser's own typing
+    // stays still. prev: the squares before.
+    /** @param {Cells | null} prev */
+    ink(prev) {
+      if (!prev || calm.matches) return;
+      /** @type {Square[]} */
+      const filled = [];
+      now.cells.forEach((row, y) => row.forEach((b, x) => {
+        const a = prev[y][x];
+        if (!b?.v || a?.v === b.v || !b.by || b.by === now.color || b.o === 'revealed') return;
+        const { el } = squares[y][x];
+        paint(el, b.by);
+        flash(el, 'inked', INKED_MS);
+        if (!a?.v) filled.push([x, y]);
+      }));
+      wash(filled);
+    },
+
+    // A word someone named in the chat glows once, in their color, on everyone's
+    // board: talking about a clue points at it. Without motion, all at once.
+    /** @param {number} i @param {string | null} color */
+    glowWord(i, color) {
+      if (!now.lit) return;
+      P.words[i].cells.forEach(([x, y], n) => glow(squares[y][x].el, color, { delay: calm.matches ? 0 : n * STEP_MS, ms: 1100 }));
+    },
+
+    // The grid is full, but not right. The wave that ends a solve sets out from
+    // the last square filled, dies within three or so, and the board shakes its
+    // head. It starts from the square just typed and looks the same whatever is
+    // wrong, so it gives nothing away. A room on an older version doesn't say
+    // which square, and gets just the shake.
+    /** @param {Square | null | undefined} last @param {string | null | undefined} color */
+    nearMiss(last, color) {
+      if (calm.matches || !now.lit) return;
+      if (last) {
+        now.cells.forEach((row, y) => row.forEach((c, x) => {
+          const d = Math.hypot(x - last[0], y - last[1]);
+          if (d >= NEAR || !c) return;
+          // The last letter itself may still be on its way here.
+          glow(squares[y][x].el, d ? c.by : color, { delay: d * 85, peak: (1 - d / 5) * (d && !c.by ? GRAY_PEAK : 1), ms: 520 });
+        }));
+      }
+      board.closest('.board-wrap')?.animate(
+        [0, -5, 5, -5, 5, 0].map((x) => ({ translate: `${x}px` })),
+        { duration: 420, delay: last ? 560 : 0, easing: 'ease-in-out' },
+      );
+    },
+
+    // The player's square comes in, once the board has (lobby.mjs, deal).
+    land() {
+      tile.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+    },
+
+    // How each square looks now, for the canvas that draws the big moments to
+    // have its face ready (fx.mjs).
+    /** @param {Look} colors */
+    faces({ look, color, colors, mix }) {
+      const { cells, cur, word } = now, solved = !!now.snap?.solved;
+      /** @param {Square[] | undefined} list */
+      const keys = (list) => new Set(list?.map(([x, y]) => y * P.w + x));
+      const mine = keys(word?.cells), linked = keys(solved ? [] : word?.linked.flatMap((i) => P.words[i]?.cells ?? []));
+      return {
+        cur: { x: cur.x, y: cur.y },
+        cells: cells.flatMap((row, y) => row.map((c, x) => {
+          const st = styleAt(x, y), k = y * P.w + x, here = x === cur.x && y === cur.y;
+          if (!c) return { block: !st?.void, void: !!st?.void };
+          const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
+          const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;
+          return {
+            n: numAt[y][x], v: c.v, base,
+            bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? look.word : linked.has(k) ? look.linked : base,
+            was: solved && mine.has(k) ? look.word : undefined,
+            solved: solved || undefined, own: by ? color(by) : undefined, tint: tint || undefined, given: c.o === 'pre' || undefined,
+            sel: (!solved && here) || undefined, here: here || undefined,
+            mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
+            circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,
+          };
+        })),
+      };
+    },
+  };
+}
