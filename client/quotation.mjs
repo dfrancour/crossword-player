@@ -25,6 +25,8 @@ export function createQuotation({ $, puzzle: P, now }) {
   const firsts = P.words.find((w) => w.dir === 'acrostic')?.cells ?? [];
   /** @type {Said[]} */
   let letters = [];
+  /** @type {Said[][]} */
+  let words = [];          // the same, by the word as it's written
   /** @type {(Turn[] | null)[]} */
   let turns = [];
 
@@ -42,13 +44,23 @@ export function createQuotation({ $, puzzle: P, now }) {
     whole.textContent = says;
     parts.setAttribute('aria-hidden', 'true');
     let k = 0;
+    /** @type {Said[] | null} */
+    let word = null;
     // With its accents, a letter may be more than one character.
     for (const ch of says.normalize('NFC')) {
-      if (lettersOf(ch).length !== 1) { parts.append(ch); k += lettersOf(ch).length; continue; }
+      if (lettersOf(ch).length !== 1) {
+        parts.append(ch);
+        k += lettersOf(ch).length;
+        if (!/['’]/.test(ch)) word = null;
+        continue;
+      }
       const i = document.createElement('i'), [x, y] = cells[k++];
       i.textContent = ch;
       parts.append(i);
-      letters.push({ el: i, x, y, in: false });
+      const letter = { el: i, x, y, in: false };
+      letters.push(letter);
+      if (!word) words.push(word = []);
+      word.push(letter);
     }
     el.append(whole, parts);
   }
@@ -59,6 +71,7 @@ export function createQuotation({ $, puzzle: P, now }) {
     show(explanation) {
       const said = takeQuote(explanation, spelled(inOrder), spelled(firsts));
       letters = [];
+      words = [];
       box.hidden = !said.quote && !said.source;
       write(text, said.quote && `“${said.quote}”`, inOrder);
       write(from, said.source, firsts);
@@ -82,12 +95,14 @@ export function createQuotation({ $, puzzle: P, now }) {
       }
     },
     clear() { box.classList.remove('filling'); },
-    // A badge lit on the board: only its letters keep their ink. None puts it out.
+    // A badge lit on the board: only its words keep their ink, those lit whole.
+    // If there are none, as with an answer's scattered letters, they all do.
     /** @param {Square[] | null} on */
     light(on) {
       const lit = new Set(on?.map(String));
-      box.classList.toggle('spot', !!on && letters.some((l) => lit.has(`${l.x},${l.y}`)));
-      for (const l of letters) l.el.classList.toggle('on', lit.has(`${l.x},${l.y}`));
+      const whole = new Set(words.filter((w) => w.every((l) => lit.has(`${l.x},${l.y}`))).flat());
+      box.classList.toggle('spot', whole.size > 0);
+      for (const l of letters) l.el.classList.toggle('on', whole.has(l));
     },
   };
 }

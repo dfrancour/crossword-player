@@ -25,7 +25,7 @@ Two repositories, joined only by the file:
 - **Checking and revealing** take a square, the word the player is on (answer, word of the quotation, or the acrostic) or the puzzle.
 - **Other players** are where they are, as in a crossword: a badge on their square and by their clue, and an outline around each run of their answer's squares. With more than three others in the room that would be boxes all over the grid, so each is outlined only where they are. Someone on the acrostic is outlined there, in its row.
 - **In the chat**, "clue D" is a link to it, as "14A" is in a crossword. A letter by itself isn't.
-- **Once it's solved**, the results begin with what it was all for: the quotation as it was written, set to be read, and who wrote it. As the solve is replayed its letters come as they did on the board and in the row, between the punctuation nobody had seen. On a phone it's under the board, the score stays in view below it, and the list comes up to the players for their badges. A badge lit on the board is lit in the quotation too. Others' outlines are only on their own square then, as the board is a picture.
+- **Once it's solved**, the results begin with what it was all for: the quotation as it was written, set to be read, and who wrote it. As the solve is replayed its letters come as they did on the board and in the row, between the punctuation nobody had seen. On a phone it's under the board, the score stays in view below it, and the list comes up to the players for their badges. A badge lit on the board lights its whole words in the quotation too, and its source. Others' outlines are only on their own square then, as the board is a picture.
 - Answers stay on the server while people solve. That goes for the quotation and its source too.
 
 There are no settings for any of this, and no words on the page explaining it.
@@ -91,9 +91,9 @@ Each piece lands on `main` whole, with its tests. The reader lands last, or with
 | | What | Where | Status |
 |---|---|---|---|
 | 1 | The kind, its words and their rules, `dir` in rooms | `core/acrostic.mjs`, `format.mjs`, `grid.mjs`, `room.mjs` | done |
-| 2 | Reading and writing the file; par and records; the link's picture; errors | `core/`, `worker/` | next |
-| 3 | The player: squares, clues, acrostic row, moving, partners, results | `client/` | next |
-| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, a review with fresh eyes | | after 2 and 3 |
+| 2 | Reading and writing the file; badges, par and records; the link's picture; errors | `core/`, `worker/` | done |
+| 3 | The player: squares, clues, acrostic row, the quotation, moving, partners, results | `client/` | done |
+| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, reviews with fresh eyes | | under way |
 | 5 | Deploy, and a first solve with friends of a puzzle nobody here has seen | | the owner's call |
 
 Later, once people have enjoyed a few: where they appear on the home page and how often, which also needs `crossbot-puzzles` to take them.

@@ -140,7 +140,7 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await me.locator('#done-note-text').textContent(), 'It’s Latin.');
   });
 
-  await t.test('badges are for what only an acrostic has, and light their squares on the board and in the row', async () => {
+  await t.test('badges are for what only an acrostic has, and light their squares on the board and in the row, and their words in the quotation', async () => {
     const puzzle = sample(), acrostic = puzzle.words.at(-1), inRow = new Set(acrostic.cells.map(String));
     const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });
     await row(me, 0).click();
@@ -159,8 +159,15 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     await me.locator('.stamp', { hasText: 'Byline' }).click();
     assert.equal(await me.locator('#badgebar').textContent(), 'Got 19 letters of the acrostic with nothing filled in');
     assert.deepEqual(await lit(), [19, 19]);
+    // The source is lit, and of the quotation, only words that are lit whole:
+    // here its first.
+    const words = () => me.locator('#done-quote.spot i.on').allTextContents().then((all) => all.join(''));
+    assert.equal(await words(), 'ItMarkTwainRoughingIt');
     await me.locator('.stamp', { hasText: 'Read ahead' }).click();
     assert.match(await me.locator('#badgebar').textContent(), /^Read \d+ words ahead of the clues with \d+ of \d+ letters filled in$/);
+    assert.match(await words(), /^[A-Za-z]{15,}$/);
+    await me.keyboard.press('Escape');
+    assert.equal(await words(), '');
     // Each has a mark of its own on the page.
     assert.ok(await me.evaluate(() => [...document.querySelectorAll('.stamp use, #badgebar use')].every((u) => document.querySelector(u.getAttribute('href')))));
   });

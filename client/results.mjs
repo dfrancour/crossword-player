@@ -99,7 +99,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     result?.finish();
     $('results').hidden = true;
     $('thrown').replaceChildren();
-    for (const a of ['data-results', 'data-below', 'data-told']) body.removeAttribute(a);
+    for (const a of ['data-results', 'data-below', 'data-told', 'data-spot']) body.removeAttribute(a);
     focus();
   }
 
@@ -167,6 +167,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       zone?.remove();
       zone = null;
       board.classList.toggle('spot', !!r);
+      body.toggleAttribute('data-spot', !!r);
       const lit = r && [...r.badge.on, ...r.badge.key];
       row?.light(lit);
       quotation?.light(lit);

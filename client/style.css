@@ -2099,6 +2099,8 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 [data-solved] .blanks i { background: var(--cell); color: var(--ink); }
 [data-solved] .blanks i.owned { background: var(--own-tint); }
 [data-solved] .blanks i.revealed { color: var(--right); }
+/* A badge lit on the board is the only color on the page. */
+[data-spot] .clues .blanks i.owned { background: var(--cell); }
 [data-solved] .blanks i.sel { box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
 
 /* The bar holds a clue of two lines over its answer, which is always whole: a

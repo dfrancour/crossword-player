@@ -30,6 +30,7 @@ export function sample() {
   const solution = file.solution.map((row) => row.map((c) => (c === '#' ? null : c)));
   return {
     format: 1, kind: 'acrostic', title: file.title, author: file.author, copyright: '',
+    explanation: `“${file['org.libipuz:quote']}” — ${file['org.libipuz:source']}`,
     w: file.dimensions.width, h: file.dimensions.height, solution, styles: {}, preRevealed: [],
     words: acrosticWords(solution, file.clues.Clues.map(({ label, clue, cells }) => ({ num: label, clue, cells }))),
   };
