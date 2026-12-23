@@ -90,20 +90,21 @@ export function createPartners({ board, row, lists, clueEls, now }) {
   // each stretch of it where its squares are here and there. With more than a
   // few people in, those would be boxes all over the board, and each is
   // outlined only in the stretch they're at; and so is everyone else once it's
-  // solved, when the board is a picture of who solved what. Fill is kept for the player's own word, so another's never reads as theirs, and
-  // shows on top of it. Everyone on the same word shares one outline, in equal
-  // lengths of their colors that slide to make room, and more than four on a
-  // square are three and a count. Someone on the acrostic is on its row
-  // instead. Once solved, the board shows who filled each
-  // square, so the player's own word drops its fill for an outline like
-  // everyone else's.
+  // solved, when the board is a picture of who solved what. Fill is kept for
+  // the player's own word, so another's never reads as theirs, and shows on top
+  // of it. Everyone on the same word shares its outline: a word in one piece in
+  // equal lengths of their colors, which slide to make room, and one in several
+  // a stretch each, as dashes round single squares wouldn't read. More than
+  // four on a square are three and a count. Someone on the acrostic is on its
+  // row instead. Once solved, the board shows who filled each square, so the
+  // player's own word drops its fill for an outline like everyone else's.
   function flags() {
     const { snap } = now;
     const live = new Set();
     /** @type {Map<string, { el: HTMLElement, p: SnapshotPlayer }[]>} */
     const onSquare = new Map();   // the badges on each square
-    /** @type {Map<string, SVGSVGElement[]>} */
-    const onPart = new Map();     // and the outlines around each word, or each part of a scattered one
+    /** @type {Map<string, { box: SVGSVGElement, at: boolean, k: number | null }[]>} */
+    const onPart = new Map();     // and the outlines around each word, or each part of a scattered one (its kth)
     const crowd = (snap?.players ?? []).filter((p) => !p.you && p.cursor).length > WHOLE_MAX;
     for (const p of snap?.players ?? []) {
       const cursor = p.you ? snap?.solved && now.cur : p.cursor;
@@ -127,14 +128,16 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       }
 
       const at = (/** @type {Square[]} */ cells) => cells.some(([x, y]) => x === cursor.x && y === cursor.y);
-      const parts = !w ? [] : inRow ? row.stretches : stretchesOf(w).filter((cells) => p.you || at(cells) || !(crowd || snap?.solved)).map((cells) => {
+      const all = w && !inRow ? stretchesOf(w) : [];
+      const mine = all.filter((cells) => p.you || at(cells) || !(crowd || snap?.solved));
+      const parts = inRow ? row.stretches : mine.map((cells) => {
         const [x0, y0] = cells[0], [x1, y1] = cells[cells.length - 1];
         return { x: x0, y: y0, cols: x1 - x0 + 1, rows: y1 - y0 + 1 };
       });
       // One outline is theirs from word to word, and glides. The parts of a
       // scattered one have nowhere to glide to: they're there, or gone.
       parts.forEach((part, k) => {
-        const key = parts.length > 1 ? `${id} ${w?.i} ${k}` : id;
+        const key = parts.length > 1 ? `${id} ${w?.i} ${k}` : `${id} word`; // not the badge's, which stays
         live.add(key);
         let box = wordEls.get(key);
         if (!box) {
@@ -145,7 +148,7 @@ export function createPartners({ board, row, lists, clueEls, now }) {
         }
         color(box, p.color);
         for (const [name, value] of Object.entries(part)) put(box, `--${name}`, value);
-        addTo(onPart, `${w?.i} ${part.x},${part.y}`, box);
+        addTo(onPart, `${w?.i} ${part.x},${part.y}`, { box, at: !!mine[k] && at(mine[k]), k: all.length > 1 ? all.indexOf(mine[k]) : null });
       });
     }
     for (const on of onSquare.values()) on.forEach(({ el, p }, k) => {
@@ -156,12 +159,20 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       put(el, '--k', Math.min(k, last));
       put(el, '--n', Math.min(on.length, FLAGS_MAX));
     });
-    for (const on of onPart.values()) on.forEach((box, i) => {
-      box.classList.toggle('shared', on.length > 1);
-      // Laid out as it starts, so it's seen to grow from there.
-      if (fresh.delete(box)) box.getBoundingClientRect();
-      share(box, 100 / on.length, (100 * i) / on.length);
-    });
+    for (const on of onPart.values()) {
+      // One stretch of several is one player's: whoever is there, or else
+      // they take turns through the word.
+      const there = on.filter((p) => p.at), whose = there.length ? there : on, { k } = on[0];
+      const one = k === null ? null : whose[k % whose.length];
+      on.forEach((p, i) => {
+        const { box } = p;
+        box.classList.toggle('shared', on.length > 1 && !one);
+        // Laid out as it starts, so it's seen to grow from there.
+        if (fresh.delete(box)) box.getBoundingClientRect();
+        if (one) share(box, p === one ? 100 : 0, 0);
+        else share(box, 100 / on.length, (100 * i) / on.length);
+      });
+    }
     for (const [id, el] of flagEls) if (!live.has(id)) { el.remove(); flagEls.delete(id); }
     for (const [id, el] of wordEls) if (!live.has(id)) {
       wordEls.delete(id);
@@ -185,37 +196,40 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       if (w) addTo(on, w, p);
     }
     const live = new Set();
+    // Those that change: where their clues are is read for all of them before
+    // any is written, or each would lay the page out again.
+    /** @type {{ at: { els: HTMLElement[] }, first: boolean, p: SnapshotPlayer, k: number, rest: number, to: { list: HTMLElement | null, x: number, y: number }[] }[]} */
+    const moves = [];
     for (const [w, people] of on) people.forEach((p, k) => {
       const lis = clueEls.get(w.i) ?? [];
       // One for each list, so someone who turns a corner leaves one and joins the other.
       const id = `${p.color} ${p.name} ${w.dir}`;
       live.add(id);
-      let at = hereEls.get(id);
-      if (!at) {
-        at = { key: '', els: lis.map((li) => {
-          const el = document.createElement('span');
-          el.className = 'here';
-          el.setAttribute('aria-hidden', 'true');
-          li.parentElement?.append(el);
-          return el;
-        }) };
-        hereEls.set(id, at);
-      }
-      const rest = people.length > HERE_MAX && k === HERE_MAX - 1 ? people.length - k : 0;
+      const had = hereEls.get(id), rest = people.length > HERE_MAX && k === HERE_MAX - 1 ? people.length - k : 0;
       const key = [w.i, k, rest, k < HERE_MAX, initials(p.name)].join();
-      if (key === at.key && !again) return;
-      const first = !at.key;
+      if (key === had?.key && !again) return;
+      const at = had ?? { key, els: lis.map(() => {
+        const el = document.createElement('span');
+        el.className = 'here';
+        el.setAttribute('aria-hidden', 'true');
+        return el;
+      }) };
       at.key = key;
-      at.els.forEach((el, n) => {
-        paint(el, p.color);
-        el.textContent = rest ? `+${rest}` : initials(p.name);
-        el.classList.toggle('rest', !!rest);
-        el.hidden = k >= HERE_MAX;
-        el.style.transition = again || first ? 'none' : '';
+      hereEls.set(id, at);
+      moves.push({ at, first: !had, p, k, rest, to: lis.map((li) => {
         // An acrostic's list may be in two columns, the last clue in the second.
-        const li = lis[n], end = /** @type {HTMLElement} */ (li.parentElement?.querySelector('li:last-of-type'));
-        el.style.translate = `${li.offsetLeft - end.offsetLeft - 13 * k}px ${li.offsetTop}px`;
-      });
+        const end = /** @type {HTMLElement} */ (li.parentElement?.querySelector('li:last-of-type'));
+        return { list: li.parentElement, x: li.offsetLeft - end.offsetLeft, y: li.offsetTop };
+      }) });
+    });
+    for (const { at, first, p, k, rest, to } of moves) at.els.forEach((el, n) => {
+      paint(el, p.color);
+      el.textContent = rest ? `+${rest}` : initials(p.name);
+      el.classList.toggle('rest', !!rest);
+      el.hidden = k >= HERE_MAX;
+      el.style.transition = again || first ? 'none' : '';
+      el.style.translate = `calc(${to[n].x}px - ${k} * var(--step, 13px)) ${to[n].y}px`;
+      if (first) to[n].list?.append(el);
     });
     for (const [id, at] of hereEls) {
       if (live.has(id)) continue;
