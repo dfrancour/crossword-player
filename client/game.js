@@ -36,7 +36,7 @@ import { begin, finder, go } from './visit.mjs';
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
  * @import { ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
- * @import { Board, Cells as OpenCells, Edit, Typed } from './nav.mjs'
+ * @import { Board, Cells as OpenCells, Edit, Trail, Typed } from './nav.mjs'
  * @import { Home } from './nameplate.mjs'
  * @import { Reading } from './kinds.mjs'
  * @import { Cells, Now } from './page.mjs'
@@ -343,7 +343,7 @@ export function show(signal) {
     if (!next || endDeal) return;
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
     cur = next;
-    jumpedFrom = null;
+    jumpedFrom = trail = null;
     view.moved();
     connection.moved();
     render();
@@ -373,9 +373,11 @@ export function show(signal) {
   function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
   // What a key did (from nav.mjs): its edits, then its move, drawn once for both.
-  /** @param {Typed} typed */
-  function apply({ edits: typed, cur: next }) {
-    const filled = typed.length ? setEntries(typed) : [];
+  // at: where, if that isn't where the player was.
+  /** @param {Typed & { at?: Cursor }} typed */
+  function apply({ edits: typed, cur: next, at = cur }) {
+    const filled = typed.length ? setEntries(typed, at.dir) : [];
+    trail = null;
     typing = true;
     if (next) moveTo(next);
     else if (typed.length) render();
@@ -387,6 +389,9 @@ export function show(signal) {
   // Where typing last jumped from into another word, until the cursor moves.
   /** @type {Cursor | null} */
   let jumpedFrom = null;
+  // And what it has gone past in an acrostic, or filled (nav.mjs).
+  /** @type {Trail | null} */
+  let trail = null;
 
   /** @param {string} ch */
   function typeLetter(ch) {
@@ -395,10 +400,16 @@ export function show(signal) {
       if (rebus.length < 8) rebus += ch;
       return render();
     }
-    const was = cur, typed = nav.enter(B, open(), cur, ch);
-    apply(typed);
+    const was = cur;
+    if (B.straight) apply(nav.enter(B, open(), cur, ch));
+    else {
+      const typed = nav.typeAlong(B, open(), cur, ch, trail);
+      apply(typed);
+      trail = typed.trail;
+      if (typed.stepped) board.step(typed.stepped);
+    }
     // Typing that went on to another word: backspace from its start comes back.
-    if (typed.cur && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
+    if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
   }
 
   function backspace() {
@@ -436,9 +447,9 @@ export function show(signal) {
   }
 
   // Returns the squares that were empty. Whoever calls it draws.
-  /** @param {Edit[]} list @returns {Square[]} */
-  function setEntries(list) {
-    const op = edits.add(list, cur.dir);
+  /** @param {Edit[]} list @param {Dir} dir @returns {Square[]} */
+  function setEntries(list, dir) {
+    const op = edits.add(list, dir);
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
     applyOp(cells, op, myColor);
     connection.typed(op);

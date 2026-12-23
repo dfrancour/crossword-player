@@ -133,27 +133,81 @@ const p = acrostic();
 const ab = nav.makeBoard({ ...p, blocks: p.solution.map((row) => row.map((c) => c === null)) });
 const [A, B, C, D, E] = p.words;
 
-test('an acrostic: typing goes along the answer, wherever its squares are, then to the next clue', () => {
-  const blank = cells('.#.....', '#......', '...#.#.', '.######');
-  const [first, second] = A.cells;
-  assert.deepEqual(nav.enter(ab, blank, at(...first, 'down'), 'F').cur, at(...second, 'down'));
-  const g = cells('.#.....', '#.....F', 'O..#.#.', '.######');
-  assert.deepEqual(nav.enter(ab, g, at(...A.cells[2], 'down'), 'R').cur, at(...B.cells[0], 'down'));
+// Types a word, letter by letter, as the player would. Returns the squares after
+// it, a string for each row, and where that leaves the cursor.
+function type(b, g, cur, word) {
+  let trail = null;
+  const stepped = [];
+  for (const letter of word) {
+    const typed = nav.typeAlong(b, g, cur, letter, trail);
+    for (const [x, y, v] of typed.edits) g[y][x] = { v };
+    if (typed.stepped) stepped.push(letter);
+    cur = typed.cur ?? cur;
+    trail = typed.trail;
+  }
+  return { cells: g.map((row) => row.map((c) => (c ? c.v || '.' : '#')).join('')), cur, stepped: stepped.join('') };
+}
+const blank = () => cells('.#.....', '#......', '...#.#.', '.######');
+const [FOR, AI, INTER, THEM] = [A, B, C, D].map((w) => w.cells);
+
+test('an acrostic: typing goes along the answer, wherever its squares are, and stays where it fills it', () => {
+  assert.deepEqual(type(ab, blank(), at(...FOR[0], 'down'), 'F').cur, at(...FOR[1], 'down'));
+  assert.deepEqual(type(ab, blank(), at(...FOR[0], 'down'), 'FOR').cur, at(...FOR[2], 'down'));
+  // The next letter is the next answer's.
+  const on = type(ab, blank(), at(...FOR[0], 'down'), 'FORA');
+  assert.deepEqual(on.cur, at(...AI[1], 'down'));
+  assert.deepEqual(on.cells, ['.#.....', '#..A..F', 'OR.#.#.', '.######'].map((row, y) => [...row].map((_, x) => {
+    const k = [[FOR, 'FOR'], [AI, 'A']].map(([w, s]) => s[w.findIndex(([u, v]) => u === x && v === y)]).find(Boolean);
+    return k ?? blank()[y][x]?.v?.padStart(1, '.') ?? '#';
+  }).join('')));
+  assert.equal(on.stepped, '');
+});
+
+test('an acrostic: a letter that’s there already, typed on the way past it, is stepped over', () => {
+  const g = () => { const c = blank(); for (const k of [2, 3]) c[INTER[k][1]][INTER[k][0]] = { v: 'INTER'[k] }; return c; };
+  const read = ({ cells }) => INTER.map(([x, y]) => cells[y][x]).join('');
+  // All of the word, or only what's missing: it comes to the same.
+  for (const [word, stepped] of [['INTER', 'TE'], ['INR', ''], ['INTR', 'T']]) {
+    const typed = type(ab, g(), at(...INTER[0], 'down'), word);
+    assert.equal(read(typed), 'INTER');
+    assert.equal(typed.stepped, stepped);
+    assert.deepEqual(typed.cur, at(...INTER[4], 'down'));
+  }
+  // Nothing is stepped over that isn't there, or that the cursor was put past.
+  assert.equal(read(type(ab, g(), at(...INTER[4], 'down'), 'T')), '..TET');
+  // From a full answer into one that has its first letter.
+  const next = blank();
+  next[AI[0][1]][AI[0][0]] = { v: 'A' };
+  const typed = type(ab, next, at(...FOR[0], 'down'), 'FORAI');
+  assert.equal(AI.map(([x, y]) => typed.cells[y][x]).join(''), 'AI');
+  assert.equal(typed.stepped, 'A');
 });
 
 test('an acrostic: a word of the quotation goes on over the end of a row, and then to the next word', () => {
   const g = cells('I#THINK', '#THERE.', '...#.#.', '.######');
-  assert.deepEqual(nav.enter(ab, g, at(6, 1, 'across'), 'F').cur, at(0, 2, 'across'));
+  assert.deepEqual(type(ab, g, at(6, 1, 'across'), 'F').cur, at(0, 2, 'across'));
   const last = cells('I#THINK', '#THEREF', 'OR.#.#.', '.######');
-  assert.deepEqual(nav.enter(ab, last, at(2, 2, 'across'), 'E').cur, at(4, 2, 'across'));
+  assert.deepEqual(type(ab, last, at(2, 2, 'across'), 'E').cur, at(4, 2, 'across'));
+  // A whole word that's there is typed past with the rest.
+  const read = type(ab, cells('.#THINK', '#THEREF', 'O.E#.#A', 'M######'), at(0, 0, 'across'), 'ITHINKTHEREFOREIAM');
+  assert.deepEqual(read.cells, ['I#THINK', '#THEREF', 'ORE#I#A', 'M######']);
+  assert.equal(read.stepped, 'THINKTHEREFOE');
 });
 
 test('an acrostic: from the acrostic, typing goes on to the clues', () => {
-  const g = cells('I#THI.K', '#THEREF', 'ORE#I#A', 'M######');
-  assert.deepEqual(nav.enter(ab, cells('.#.....', '#......', '...#.#.', '.######'), at(...A.cells[0], 'acrostic'), 'F').cur, at(...B.cells[0], 'acrostic'));
-  const five = marked(g);
-  five[E.cells[0][1]][E.cells[0][0]] = { v: '' };
-  assert.deepEqual(nav.enter(ab, five, at(...E.cells[0], 'acrostic'), 'H').cur, at(5, 0, 'down'));
+  assert.deepEqual(type(ab, blank(), at(...FOR[0], 'acrostic'), 'F').cur, at(...AI[0], 'acrostic'));
+  const row = type(ab, blank(), at(...FOR[0], 'acrostic'), 'FAITH');
+  assert.deepEqual(row.cur, at(...E.cells[0], 'acrostic'));
+  // On into the first of them, which has its first letter now.
+  assert.deepEqual(type(ab, blank(), at(...FOR[0], 'acrostic'), 'FAITHFO').cur, at(...FOR[2], 'down'));
+});
+
+test('an acrostic: with nothing left to fill, a letter typed goes in where the player is', () => {
+  const g = cells('I#THINK', '#THEREF', 'ORE#I#A', 'M######');
+  assert.deepEqual(nav.typeAlong(ab, g, at(...THEM[0], 'down'), 'X', null).edits, [[...THEM[0], 'X']]);
+  g[THEM[3][1]][THEM[3][0]] = { v: '' };
+  const { cur } = type(ab, g, at(...THEM[3], 'down'), 'N');
+  assert.deepEqual(cur, at(...THEM[3], 'down'));
 });
 
 test('an acrostic: Space turns between the answer and the quotation, and from the acrostic to the answer', () => {

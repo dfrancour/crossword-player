@@ -149,14 +149,14 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
     kinds,
 
     draw() {
-      const { cells, cur, word: w } = now;
+      const { cells, cur, word: w } = now; // the acrostic is lit in its own row
       const linked = new Set(w?.linked ?? []);
       for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
         const c = cells[y][x];
         if (!c) continue;
         const sq = squares[y][x], { el, v } = sq;
         const isCur = x === cur.x && y === cur.y;
-        const isWord = !isCur && !!w && wordAt[cur.dir][y][x] === w.i;
+        const isWord = !isCur && !!w && cur.dir !== 'acrostic' && wordAt[cur.dir][y][x] === w.i;
         const isLinked = linked.size > 0 && (linked.has(wordAt.across[y][x]) || linked.has(wordAt.down[y][x]));
         const look = (isCur ? 1 : 0) | (isWord ? 2 : 0) | (isLinked ? 4 : 0) | (c.chk === 'wrong' ? 8 : 0) | (c.chk === 'right' ? 16 : 0) | (c.o === 'revealed' ? 32 : 0);
         if (sq.text !== c.v) {
@@ -221,6 +221,11 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       wash(filled);
     },
 
+    // A letter that was there already, and has just been typed again on the way
+    // past it (nav.mjs, typeAlong).
+    /** @param {Square} square */
+    step([x, y]) { if (!calm.matches) glow(squares[y][x].el, now.color, { ms: 380, hold: 0.3 }); },
+
     // A word someone named in the chat glows once, in their color, on everyone's
     // board: talking about a clue points at it. Without motion, all at once.
     /** @param {number} i @param {string | null} color */
@@ -265,7 +270,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       const { cells, cur, word } = now, solved = !!now.snap?.solved;
       /** @param {Square[] | undefined} list */
       const keys = (list) => new Set(list?.map(([x, y]) => y * P.w + x));
-      const mine = keys(word?.cells), linked = keys(solved ? [] : word?.linked.flatMap((i) => P.words[i]?.cells ?? []));
+      const mine = keys(word?.dir === 'acrostic' ? [] : word?.cells), linked = keys(solved ? [] : word?.linked.flatMap((i) => P.words[i]?.cells ?? []));
       return {
         cur: { x: cur.x, y: cur.y },
         cells: cells.flatMap((row, y) => row.map((c, x) => {
