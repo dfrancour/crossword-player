@@ -92,6 +92,15 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     await me.click('#chat-sheet .close');
     await me.waitForFunction(() => document.querySelector('#clues > .passage'));
 
+    // Face down, none of it can be read.
+    await me.click('#timer');
+    await me.waitForFunction(() => document.body.dataset.phase === 'paused');
+    assert.equal(await where(me), 'clues');
+    assert.equal(await me.locator('.passage i').evaluateAll((all) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).length), 0);
+    await me.click('#timer');
+    await dealt(me);
+    await me.waitForFunction(() => document.querySelector('.passage i').checkVisibility({ visibilityProperty: true }));
+
     // The type is larger in a larger window.
     await me.setViewportSize({ width: 2560, height: 1300 });
     await me.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('#down li')).fontSize) > 20);
@@ -179,15 +188,6 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     }
   });
 
-  await t.test('others’ outlines: one color round each part of an answer, and only theirs once it’s solved', async () => {
-    const puzzle = acrostic(), answers = words(puzzle, 'down'), solution = ([x, y]) => puzzle.solution[y][x];
-    const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });
-    const third = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })).newPage();
-    await third.addInitScript(() => localStorage.setItem('xw.name', '"Tess"'));
-    await third.goto(me.url());
-    await dealt(third);
-    // What's drawn: where, in whose color, how much of the line.
-    const lines = () => me.evaluate(() => [...document.querySelectorAll('#board .pword:not(.gone)')].map((e) => ({
   await t.test('the row is on two lines where one’s squares would be small, if the board stays about as large', async () => {
     const [me] = await pair(long(), { viewport: { width: 1024, height: 768 } });
     // A browser says so, as an error, if a size is given to something too late
@@ -215,6 +215,15 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.deepEqual(await me.evaluate(() => window.late), []);
   });
 
+  await t.test('others’ outlines: one color round each part of an answer, and only theirs once it’s solved', async () => {
+    const puzzle = acrostic(), answers = words(puzzle, 'down'), solution = ([x, y]) => puzzle.solution[y][x];
+    const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });
+    const third = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })).newPage();
+    await third.addInitScript(() => localStorage.setItem('xw.name', '"Tess"'));
+    await third.goto(me.url());
+    await dealt(third);
+    // What's drawn: where, in whose color, how much of the line.
+    const lines = () => me.evaluate(() => [...document.querySelectorAll('#board .pword:not(.gone)')].map((e) => ({
       at: `${e.style.getPropertyValue('--x')},${e.style.getPropertyValue('--y')}`, by: e.style.getPropertyValue('--pc'),
       squares: e.style.getPropertyValue('--cols') * e.style.getPropertyValue('--rows'), share: parseFloat(e.firstChild.style.strokeDasharray),
     })).filter((l) => l.share > 0));
@@ -253,32 +262,6 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.equal(after.filter((l) => l.by === mine).reduce((n, l) => n + l.squares, 0), answers[2].cells.length);
   });
 
-  await t.test('the bar is out of the way of the replay, and the quotation is written as it was', async () => {
-    const puzzle = acrostic(), answers = words(puzzle, 'down');
-    const [me] = await pair(puzzle, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-    await dealt(me);
-    for (const w of answers) for (const [x, y] of w.cells) { await press(me, [x, y]); await me.keyboard.type(puzzle.solution[y][x]); }
-    await me.waitForFunction(() => document.querySelector('#board.replaying'), null, { polling: 'raf' });
-    assert.equal(await me.locator('#cluebar').isVisible(), false);
-    // Nor is there any of it in the text, but what the replay has got to.
-    assert.equal(await me.evaluate(() => [...document.querySelectorAll('.passage i')].filter((e) => e.checkVisibility({ visibilityProperty: true })).length), 0);
-    await me.waitForFunction(() => !document.querySelector('.covered'));
-    assert.equal(await me.locator('#cluebar').isVisible(), true);
-
-    // Markup in it is only text, an accent is on its letter, and a "ß", which is
-    // two squares, is written whole.
-    const wrote = await me.evaluate(async () => {
-      const { createQuotation } = await import('/static/quotation.mjs');
-      const el = Object.fromEntries(['done-quote', 'done-quote-text', 'done-quote-source'].map((id) => [id, document.createElement('p')]));
-      const letters = [...'CAFEFUSSB'], cells = letters.map((_, x) => [x, 0]);
-      const puzzle = { w: letters.length, words: [{ dir: 'across', cells }, { dir: 'acrostic', cells: cells.slice(0, 1) }] };
-      const quotation = createQuotation({ $: (id) => el[id], puzzle, now: { cells: [letters.map((v) => ({ v }))] } });
-      const rest = quotation.show('“Café, Fuß: <b>” — C\n\nMore.'), text = el['done-quote-text'];
-      return { rest, whole: text.querySelector('.sr-only').textContent, parts: text.lastChild.textContent, letters: [...text.querySelectorAll('i')].map((i) => i.textContent).join(''), bold: text.querySelectorAll('b').length };
-    });
-    assert.deepEqual(wrote, { rest: 'More.', whole: '“Café, Fuß: <b>”', parts: '“Café, Fuß: <b>”', letters: 'CaféFub', bold: 0 });
-  });
-});
   await t.test('once it’s solved the quotation is in the results, and nowhere else while they’re up', async () => {
     const puzzle = sample(), quote = words(puzzle, 'across');
     const pages = await pair(puzzle, { viewport: { width: 1920, height: 1400 } });
@@ -313,3 +296,29 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.deepEqual(errors, []);
   });
 
+  await t.test('the bar is out of the way of the replay, and the quotation is written as it was', async () => {
+    const puzzle = acrostic(), answers = words(puzzle, 'down');
+    const [me] = await pair(puzzle, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
+    await dealt(me);
+    for (const w of answers) for (const [x, y] of w.cells) { await press(me, [x, y]); await me.keyboard.type(puzzle.solution[y][x]); }
+    await me.waitForFunction(() => document.querySelector('#board.replaying'), null, { polling: 'raf' });
+    assert.equal(await me.locator('#cluebar').isVisible(), false);
+    // Nor is there any of it in the text, but what the replay has got to.
+    assert.equal(await me.evaluate(() => [...document.querySelectorAll('.passage i')].filter((e) => e.checkVisibility({ visibilityProperty: true })).length), 0);
+    await me.waitForFunction(() => !document.querySelector('.covered'));
+    assert.equal(await me.locator('#cluebar').isVisible(), true);
+
+    // Markup in it is only text, an accent is on its letter, and a "ß", which is
+    // two squares, is written whole.
+    const wrote = await me.evaluate(async () => {
+      const { createQuotation } = await import('/static/quotation.mjs');
+      const el = Object.fromEntries(['done-quote', 'done-quote-text', 'done-quote-source'].map((id) => [id, document.createElement('p')]));
+      const letters = [...'CAFEFUSSB'], cells = letters.map((_, x) => [x, 0]);
+      const puzzle = { w: letters.length, words: [{ dir: 'across', cells }, { dir: 'acrostic', cells: cells.slice(0, 1) }] };
+      const quotation = createQuotation({ $: (id) => el[id], puzzle, now: { cells: [letters.map((v) => ({ v }))] } });
+      const rest = quotation.show('“Café, Fuß: <b>” — C\n\nMore.'), text = el['done-quote-text'];
+      return { rest, whole: text.querySelector('.sr-only').textContent, parts: text.lastChild.textContent, letters: [...text.querySelectorAll('i')].map((i) => i.textContent).join(''), bold: text.querySelectorAll('b').length };
+    });
+    assert.deepEqual(wrote, { rest: 'More.', whole: '“Café, Fuß: <b>”', parts: '“Café, Fuß: <b>”', letters: 'CaféFub', bold: 0 });
+  });
+});

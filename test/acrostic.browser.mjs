@@ -233,10 +233,14 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
 
     await me.locator('.stamp').nth(1).waitFor();
     assert.deepEqual((await me.locator('.stamp').allTextContents()).sort(), ['Byline', 'Read ahead']);
+    // The one color on the page then: the clues' squares let go of theirs.
+    const tint = () => me.locator('#down .blanks i').first().evaluate((e) => getComputedStyle(e).backgroundColor);
+    const own = await tint();
     const lit = () => me.evaluate(() => ['#board .cell.on', '.acrostic .cell.on'].map((q) => document.querySelectorAll(q).length));
     await me.locator('.stamp', { hasText: 'Byline' }).click();
     assert.equal(await me.locator('#badgebar').textContent(), 'Got 19 letters of the acrostic with nothing filled in');
     assert.deepEqual(await lit(), [19, 19]);
+    assert.notEqual(await tint(), own);
     // The source is lit, and of the quotation, only words that are lit whole:
     // here its first.
     const words = () => me.locator('#done-quote.spot i.on').allTextContents().then((all) => all.join(''));
