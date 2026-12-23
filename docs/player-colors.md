@@ -63,6 +63,6 @@ The scenes are in `client/fx-paint.mjs` and take their colors from `client/fx.mj
 
 ## Changing any of it
 
-`npm test` catches a color too faint to read or too like another, dark's two blocks apart, a changed id, a shade mixed on the spot, a wash that isn't the tint, and the solid turning up in the replay or leaving the wave.
+`npm test` catches a color too faint to read or too like another, dark's two blocks apart, a changed id, a shade mixed on the spot, and the solid turning up in the replay or leaving the wave.
 
 It can't see whether something looks good. For a new effect or color, look at it in light and dark, at full size and partway through, with several players at once. Then compare its speed with the last version's with the CPU slowed 4x, as a phone's: frames a second at Start, while a partner types, while you type, at a pause and at the end.

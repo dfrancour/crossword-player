@@ -38,7 +38,9 @@ async function freePort() {
   return port;
 }
 
-// Starts wrangler dev; storage lives in persistDir so a restart keeps it.
+// Starts wrangler dev; storage lives in persistDir so a restart keeps it. Each
+// serves a copy of its own, as one starting writes worker/hashes.json, which
+// would restart any other on the same files.
 // Daily puzzles come from a dead local address unless vars say otherwise, so
 // tests never reach GitHub.
 // Something else can take a port between freePort and wrangler binding it, so
@@ -53,11 +55,13 @@ export async function start(persistDir, vars = {}, tree = copy) {
 
 // { server } once it answers, or { log } if it exits first or never does.
 async function tryStart(persistDir, vars, tree) {
+  const own = tempDir('xw-served-');
+  cpSync(tree, own, { recursive: true });
   const port = await freePort();
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
   for (const [k, v] of Object.entries({ DAILY_SOURCE: 'http://127.0.0.1:9', ...vars })) args.push('--var', `${k}:${v}`);
-  const proc = spawn(wrangler, args, { cwd: tree, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(wrangler, args, { cwd: own, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });
@@ -82,8 +86,8 @@ async function tryStart(persistDir, vars, tree) {
   };
 }
 
-export const createRoom = (base, body) => fetch(`${base}/api/rooms`, {
+export const createRoom = (base, body, headers = {}) => fetch(`${base}/api/rooms`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...headers },
   body: typeof body === 'string' ? body : JSON.stringify(body),
 });

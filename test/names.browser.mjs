@@ -18,10 +18,17 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     });
     return squares.sort((a, b) => a.y - b.y || a.x - b.x).map((q) => q.ch).join('');
   });
-  // The browser says a moment later that its cursor has moved.
+  // The browser says a moment later that its cursor has moved, and the letters
+  // cross on their way to their squares: read once they're there.
+  const flying = (page) => page.evaluate(() => document.querySelector('.plate')?.getAnimations({ subtree: true })
+    .some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity));
   const spells = async (page, want) => {
-    for (let i = 0; i < 40 && (await spelled(page)) !== want; i++) await page.waitForTimeout(25);
-    assert.equal(await spelled(page), want);
+    let got = '';
+    for (let i = 0; i < 400 && got !== want; i++) {
+      if (i) await page.waitForTimeout(25);
+      if (!(await flying(page))) got = await spelled(page);
+    }
+    assert.equal(got, want);
   };
   const gone = (page) => page.locator('.plate').waitFor({ state: 'detached' });
   const lobbyNames = (page) => page.locator('#seats li').allTextContents();

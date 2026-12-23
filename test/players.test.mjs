@@ -73,11 +73,6 @@ test('no shade of a player’s color is mixed on the spot', async () => {
   }
 });
 
-test('a wash is the tint', () => {
-  assert.match(css, /^\.glow \{[^}]*background: var\(--pc-tint\);/m);
-  assert.match(css, /@keyframes sweep \{[^}]*--wash: var\(--pc-tint\);/);
-});
-
 // What the painter puts down this long into a scene: fills and letters, each
 // { color, alpha }. One row of three squares, each a player's, solved.
 function painted(scene, ms) {

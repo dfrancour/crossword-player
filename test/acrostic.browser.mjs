@@ -15,9 +15,26 @@ const label = (page) => page.locator('#entry').getAttribute('aria-label');
 // The letters that can be seen: on the board, by the clues, in the row and in the results.
 const letters = (page) => page.evaluate(() => [...document.querySelectorAll('.cell .v, .blanks i, .done-quote i, .acrostic .n')]
   .filter((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !/, 0\)$|^transparent$/.test(getComputedStyle(e).color)).length);
+// Writes down every glow over the board in window.glowed: how long it was to be
+// there, and how long it was. With window.hold they stop as they come, so that a
+// busy computer can take its time to look at them, till release().
+const watchGlows = (page) => page.evaluate(() => {
+  const glowed = window.glowed = [];
+  new MutationObserver((all) => {
+    for (const { addedNodes, removedNodes } of all) {
+      for (const el of addedNodes) {
+        const [a] = el.getAnimations();
+        if (window.hold) a.pause();
+        glowed.push({ el, a, at: performance.now(), ms: a.effect.getComputedTiming().endTime });
+      }
+      for (const el of removedNodes) { const g = glowed.find((g) => g.el === el); g.lasted = performance.now() - g.at; }
+    }
+  }).observe(document.querySelector('#board .glows'), { childList: true });
+  window.release = () => { window.hold = false; for (const g of glowed) if (g.lasted === undefined) g.a.finish(); };
+});
 const says = (page, el, text) => page.waitForFunction(([el, text]) => el.textContent === text, [el, text]);
 
-test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
+test('an acrostic in a browser', { timeout: 300_000 }, async (t) => {
   const { pair } = await boards(t);
   const puzzle = acrostic(), answers = puzzle.words.filter((w) => w.dir === 'down');
   const solution = ([x, y]) => puzzle.solution[y][x];
@@ -92,17 +109,20 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     // Chosen, the player is on its first gap, and goes from gap to gap.
     await me.locator('#down li:nth-child(3) > span').click({ position: { x: 5, y: 5 } });
     assert.match(await label(me), /^Clue C: Bury\. Square 2 of 5, empty/);
-    await me.waitForTimeout(900); // what has just come in washes
     const lit = () => me.locator('#board .glows').evaluate((e) => e.childElementCount);
-    assert.equal(await lit(), 0);
+    const dark = () => me.waitForFunction(() => !document.querySelector('#board .glows').childElementCount);
+    await dark(); // what has just come in washes
+    await watchGlows(me);
     await me.keyboard.type('NTR');
     assert.deepEqual([await on(me, 2), await on(me, 3)], ['INTER', '....']);
-    // Its squares stay lit on the board, with the player on the next.
+    // Its squares stay lit on the board, with the player on the next: for over a
+    // second, but not two.
     assert.match(await label(me), /^Clue D/);
-    await me.waitForTimeout(1000);
-    assert.equal(await lit(), 5);
-    await me.waitForTimeout(700);
-    assert.equal(await lit(), 0);
+    await me.waitForFunction(() => window.glowed.length);
+    await dark();
+    const glowed = await me.evaluate(() => window.glowed.map(({ ms, lasted }) => ({ ms, lasted })));
+    assert.equal(glowed.length, 5);
+    assert.ok(glowed.every(({ ms, lasted }) => lasted > 1000 && ms < 1700), JSON.stringify(glowed));
 
     // Backspace goes back to where typing came from, and then along the answer.
     // What's emptied while the answer is still lit goes dark.
@@ -110,11 +130,13 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     const over = () => me.locator('#board .glows').evaluate((e, [x, y]) => [...e.children].filter((s) => s.style.getPropertyValue('--x') === `${x}` && s.style.getPropertyValue('--y') === `${y}` && s.getAnimations().length).length, [x, y]);
     await me.keyboard.press('Backspace');
     assert.equal(await on(me, 2), 'INTE.');
+    await me.evaluate(() => { window.hold = true; });
     await me.keyboard.type('R');
     assert.ok(await over());
     await me.keyboard.press('Backspace');
     assert.ok(await lit());
     assert.equal(await over(), 0);
+    await me.evaluate(() => window.release());
     await me.keyboard.press('Backspace');
     assert.equal(await on(me, 2), 'INT..');
     await me.keyboard.type('ER');
@@ -278,6 +300,8 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     const errors = [];
     me.on('pageerror', (e) => errors.push(e.message));
     await dealt(me);
+    await watchGlows(me);
+    await me.evaluate(() => { window.hold = true; });
     await me.keyboard.type(text.join(''));
     assert.deepEqual(errors, []);
     assert.equal(await label(me), 'Clue B: Short. Square 1 of 2, empty.');

@@ -145,7 +145,7 @@ Migration `v4` can't be undone by reverting the commit, like the earlier ones.
 ## Tests
 
 - `core/daily.mjs` (`test/daily.test.mjs`): good, partly bad, empty and unknown-version indexes; real dates; the date in San Francisco around midnight, in winter and summer.
-- The Worker, against a fake repository (`test/worker.test.mjs`): nothing published; list and open; the newest seven and the rest; a listed day without its file; a date not listed and one that doesn't exist; `If-None-Match`; an unreadable puzzle; the repository down (saved copies served, asked again only every so often); a restart; a new puzzle and a withdrawn one; an index of an unknown version; no source at all.
+- The Worker, against a fake repository (`test/worker-daily.test.mjs`): nothing published; list and open; the newest seven and the rest; a listed day without its file; a date not listed and one that doesn't exist; `If-None-Match`; an unreadable puzzle; the repository down (saved copies served, asked again only every so often); a restart; a new puzzle and a withdrawn one; an index of an unknown version; no source at all.
 - Rooms: `daily` is set by the server, ignored in an upload and null on old rooms; `explanation` is absent from `publicPuzzle`, `summary()` and unsolved snapshots, and present once solved.
 - By hand (done 2026-12-02 in Chromium, against a fake repository of Crossbot's example puzzle): no puzzles, Play, Resume, Solved, the solved screen's note, the archive, phone and desktop, light and dark. Not yet: a late day, Safari, a real phone.
 

@@ -24,7 +24,7 @@ jobs:
       - run: npm run check
         env:
           WRANGLER_SEND_METRICS: "false"
-      - run: npm test
+      - run: npm run test:unit
         env:
           WRANGLER_SEND_METRICS: "false"
 

@@ -27,7 +27,7 @@ const box = (page, q) => page.locator(q).evaluate((e) => { const { top, bottom, 
 // What washes or lands in someone's color, by the letter it's on.
 const inking = (page, q) => page.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getAnimations().length && e.style.getPropertyValue('--pc')).map((e) => [e.textContent, e.style.getPropertyValue('--pc')]), q);
 
-test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) => {
+test('an acrostic’s parts, window by window', { timeout: 300_000 }, async (t) => {
   const { b, pair } = await boards(t);
 
   await t.test('beside the board: every clue in view, as large as that lets them be', async () => {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { today } from '../core/daily.mjs';
+import { only } from './only.mjs';
 import { fakeRepo, publish } from './repo.mjs';
 import { speech, wav } from './sound.mjs';
 import { puzzle, start } from './wrangler.mjs';
@@ -13,6 +14,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const BAR = '.call-bar:not([hidden])';
 
 export async function callers(t) {
+  only(t);
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-call-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const repo = await fakeRepo();
@@ -28,11 +30,16 @@ export async function callers(t) {
   });
   t.after(() => browser.close());
 
+  // Each room and each browser from its own address, so the limits on new rooms
+  // and on calls stay out of the way.
+  let address = 0;
+  const newcomer = () => ({ 'CF-Connecting-IP': `10.0.0.${++address}` });
+
   const errors = [];
   // from: another of their pages, for a second tab of the same browser.
   // blocked: a browser that won't let a site keep anything.
   async function player(name, at, { from = null, blocked = false } = {}) {
-    const ctx = from?.context() ?? await browser.newContext({ permissions: ['microphone'] });
+    const ctx = from?.context() ?? await browser.newContext({ permissions: ['microphone'], extraHTTPHeaders: newcomer() });
     if (blocked) {
       await ctx.addInitScript(() => {
         Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError'); } });
@@ -69,7 +76,7 @@ export async function callers(t) {
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
     page.on('dialog', (d) => { errors.push(`${name} was asked about leaving`); d.accept().catch(() => {}); });
-    await page.goto(w.base + at);
+    await page.goto(w.base + at, { timeout: 30_000 });
     if (at.startsWith('/r/')) {
       if (!from) {
         await page.fill('#plate-text', name);
@@ -79,11 +86,8 @@ export async function callers(t) {
     }
     return page;
   }
-  // Each from its own address, so the limit on new rooms stays out of the way.
-  let address = 0;
-  const from = () => ({ 'CF-Connecting-IP': `10.0.0.${++address}` });
   async function room(more = {}) {
-    const res = await fetch(`${w.base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...from() }, body: JSON.stringify({ ...puzzle, ...more }) });
+    const res = await fetch(`${w.base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...newcomer() }, body: JSON.stringify({ ...puzzle, ...more }) });
     return `/r/${(await res.json()).roomId}`;
   }
   return { base: w.base, player, room, errors };

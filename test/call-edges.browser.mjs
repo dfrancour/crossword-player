@@ -7,7 +7,7 @@ import { BAR, callers, hears, joinVoice, sleep } from './callers.mjs';
 
 const label = (p) => p.textContent('#voice-btn .label');
 
-test('voice at its edges', { timeout: 180_000 }, async (t) => {
+test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
   const { base, player, room, errors } = await callers(t);
   const close = (...pages) => Promise.all(pages.map((p) => p.context().close()));
   const go = (p, to) => p.evaluate((to) => { const a = document.createElement('a'); a.href = to; document.body.append(a); a.click(); }, to);
@@ -369,47 +369,84 @@ test('voice at its edges', { timeout: 180_000 }, async (t) => {
   }, ms);
   const micOn = (p) => p.evaluate(() => window.micOn());
 
+  // These have times to keep to, so nothing else goes on meanwhile.
+  await t.test('alone for half an hour, voice ends by itself, and says so', async () => {
+    const at = await room(), [a, b] = await Promise.all([player('Ann', at), player('Bo', at)]);
+    await hurry(a, 800);
+    await joinVoice(a);
+    await a.waitForSelector('#notice span:text-is("Voice ended.")');
+    await a.waitForSelector('#voice-btn .label:text-is("Join voice")', { state: 'attached' });
+    assert.equal(await micOn(a), false);
+    // On another page, the bar says it and then goes.
+    await hurry(b, 2500);
+    await joinVoice(b);
+    await home(b);
+    await b.waitForSelector(`${BAR} .call-text:has-text("Voice ended.")`);
+    assert.equal(await micOn(b), false);
+    assert.equal(await b.textContent('.call-bar [role="status"]'), 'Voice ended.');
+    assert.equal(await b.locator(`${BAR} button:visible`).count(), 0);
+    await b.waitForSelector('.call-bar', { state: 'hidden' });
+    await close(a, b);
+  });
+
+  await t.test('cut off from the call for half an hour, voice ends too, but not for a moment’s drop', async () => {
+    const at = await room(), [a, b] = await Promise.all([player('Ann', at), player('Bo', at)]);
+    await hurry(a, 3000);
+    await joinVoice(b);
+    await joinVoice(a);
+    await hears(a);
+    const drop = () => a.evaluate(() => { for (const ws of window.sockets) if (ws.url.includes('/call?')) ws.close(); });
+    await drop();
+    await sleep(4000);
+    assert.equal(await label(a), 'Mute');
+    assert.ok(await micOn(a));
+    await a.evaluate(() => { window.cutOff = true; });
+    const t0 = Date.now();
+    await drop();
+    await a.waitForSelector('#notice span:text-is("Voice ended.")');
+    // It has tried again after 1 s and 3 s.
+    assert.ok(Date.now() - t0 < 4500, `the wait starts once: ${Date.now() - t0} ms`);
+    assert.equal(await micOn(a), false);
+    await close(a, b);
+  });
+
+  await t.test('a page that’s kept doesn’t wait for a slow server', async () => {
+    const one = await room(), two = await room({ title: 'Two' }), a = await player('Ann', one);
+    await joinVoice(a);
+    await sleep(800); // for the other pages to load
+    const held = [];
+    let slow = true;
+    await a.route((url) => url.origin === base && ['/', '/puzzles', one, two].includes(url.pathname), (r) => { if (slow) held.push(r); else r.continue(); });
+    let answer;
+    await a.route(`**/api/room/${two.slice(3)}`, (r) => { answer = () => r.continue(); });
+    await a.click('.back');
+    await a.waitForSelector('.home .lead-link', { timeout: 2000 });
+    await go(a, two);
+    await a.waitForFunction((two) => location.pathname === two && document.getElementById('board'), two, { timeout: 700 });
+    assert.equal(await a.title(), 'Crossword', 'not the last room’s');
+    answer();
+    await a.waitForFunction(() => /Two$/.test(document.title));
+    // Off again before the last has come up: where they were going last.
+    await go(a, '/puzzles');
+    await sleep(100);
+    await go(a, one);
+    await a.waitForSelector('#seats li');
+    await sleep(1200);
+    assert.equal(new URL(a.url()).pathname, one);
+    assert.equal(await a.locator('.archive').count(), 0);
+    await go(a, '/puzzles');
+    await sleep(100);
+    await a.goBack();
+    await sleep(1500);
+    const { pathname } = new URL(a.url());
+    assert.equal(await a.locator(pathname === '/' ? '.home' : '#board').count(), 1, `what’s at ${pathname}`);
+    assert.equal(await a.locator('.archive').count(), 0);
+    slow = false;
+    await Promise.all(held.map((r) => r.abort().catch(() => {})));
+    await close(a);
+  });
+
   await Promise.all([
-    t.test('alone for half an hour, voice ends by itself, and says so', async () => {
-      const at = await room(), [a, b] = await Promise.all([player('Ann', at), player('Bo', at)]);
-      await hurry(a, 800);
-      await joinVoice(a);
-      await a.waitForSelector('#notice span:text-is("Voice ended.")');
-      await a.waitForSelector('#voice-btn .label:text-is("Join voice")', { state: 'attached' });
-      assert.equal(await micOn(a), false);
-      // On another page, the bar says it and then goes.
-      await hurry(b, 2500);
-      await joinVoice(b);
-      await home(b);
-      await b.waitForSelector(`${BAR} .call-text:has-text("Voice ended.")`);
-      assert.equal(await micOn(b), false);
-      assert.equal(await b.textContent('.call-bar [role="status"]'), 'Voice ended.');
-      assert.equal(await b.locator(`${BAR} button:visible`).count(), 0);
-      await b.waitForSelector('.call-bar', { state: 'hidden' });
-      await close(a, b);
-    }),
-
-    t.test('cut off from the call for half an hour, voice ends too, but not for a moment’s drop', async () => {
-      const at = await room(), [a, b] = await Promise.all([player('Ann', at), player('Bo', at)]);
-      await hurry(a, 3000);
-      await joinVoice(b);
-      await joinVoice(a);
-      await hears(a);
-      const drop = () => a.evaluate(() => { for (const ws of window.sockets) if (ws.url.includes('/call?')) ws.close(); });
-      await drop();
-      await sleep(4000);
-      assert.equal(await label(a), 'Mute');
-      assert.ok(await micOn(a));
-      await a.evaluate(() => { window.cutOff = true; });
-      const t0 = Date.now();
-      await drop();
-      await a.waitForSelector('#notice span:text-is("Voice ended.")');
-      // It has tried again after 1 s and 3 s.
-      assert.ok(Date.now() - t0 < 4500, `the wait starts once: ${Date.now() - t0} ms`);
-      assert.equal(await micOn(a), false);
-      await close(a, b);
-    }),
-
     t.test('someone who isn’t here has no color that could be another’s', async () => {
       const one = await room();
       const a = await player('Ann', one), c = await player('Cy', one), b = await player('Bo', one);
@@ -431,42 +468,6 @@ test('voice at its edges', { timeout: 180_000 }, async (t) => {
       await home(a);
       assert.deepEqual([await color(a, 'Bo'), await color(a, 'Cy')], [cys, '']);
       await close(a, b, c);
-    }),
-
-    t.test('a page that’s kept doesn’t wait for a slow server', async () => {
-      const one = await room(), two = await room({ title: 'Two' }), a = await player('Ann', one);
-      await joinVoice(a);
-      await sleep(800); // for the other pages to load
-      const held = [];
-      let slow = true;
-      await a.route((url) => url.origin === base && ['/', '/puzzles', one, two].includes(url.pathname), (r) => { if (slow) held.push(r); else r.continue(); });
-      let answer;
-      await a.route(`**/api/room/${two.slice(3)}`, (r) => { answer = () => r.continue(); });
-      await a.click('.back');
-      await a.waitForSelector('.home .lead-link', { timeout: 2000 });
-      await go(a, two);
-      await a.waitForFunction((two) => location.pathname === two && document.getElementById('board'), two, { timeout: 700 });
-      assert.equal(await a.title(), 'Crossword', 'not the last room’s');
-      answer();
-      await a.waitForFunction(() => /Two$/.test(document.title));
-      // Off again before the last has come up: where they were going last.
-      await go(a, '/puzzles');
-      await sleep(100);
-      await go(a, one);
-      await a.waitForSelector('#seats li');
-      await sleep(1200);
-      assert.equal(new URL(a.url()).pathname, one);
-      assert.equal(await a.locator('.archive').count(), 0);
-      await go(a, '/puzzles');
-      await sleep(100);
-      await a.goBack();
-      await sleep(1500);
-      const { pathname } = new URL(a.url());
-      assert.equal(await a.locator(pathname === '/' ? '.home' : '#board').count(), 1, `what’s at ${pathname}`);
-      assert.equal(await a.locator('.archive').count(), 0);
-      slow = false;
-      await Promise.all(held.map((r) => r.abort().catch(() => {})));
-      await close(a);
     }),
 
     t.test('the bar keeps the focus from page to page', async () => {

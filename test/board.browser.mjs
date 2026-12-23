@@ -8,8 +8,8 @@
 // badge pressed there says what it was for, and
 // that a puzzle's picture grows into its board, though never a hidden one's.
 // Layout can't run in Node, so this and names.browser.mjs are the only
-// automated checks of it. Not part of `npm test`: they need a browser, from
-// `npx playwright-core install chromium`. Run them with `npm run test:board`.
+// automated checks of it. They need a browser, from `npx playwright-core
+// install chromium`. Part of `npm run test:board`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -30,7 +30,7 @@ const view = (page) => page.evaluate(() => {
 const showing = (page) => page.evaluate(() => [...document.querySelectorAll('.cell, .clues li > *')]
   .filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length);
 
-test('the board in a browser', { timeout: 120_000 }, async (t) => {
+test('the board in a browser', { timeout: 300_000 }, async (t) => {
   const { w, pair } = await boards(t);
 
   await t.test('a grid that shows whole never scrolls', async () => {

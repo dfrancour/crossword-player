@@ -2,18 +2,24 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 
-// down: answer everything with a 500.
+// down: answer everything with a 500. held: a list, for answers to wait in till
+// they're called; dropped: how many were given up on meanwhile.
 export async function fakeRepo() {
-  const repo = { files: new Map(), down: false, log: [] };
+  const repo = { files: new Map(), down: false, held: null, dropped: 0, log: [] };
   const etag = (text) => `"${createHash('sha256').update(text).digest('hex').slice(0, 16)}"`;
   const srv = createServer((req, res) => {
+    repo.log.push({ path: req.url, inm: req.headers['if-none-match'] ?? null, at: Date.now() });
+    res.on('close', () => { if (!res.writableEnded) repo.dropped++; });
+    if (repo.held) repo.held.push(() => answer(req, res));
+    else answer(req, res);
+  });
+  function answer(req, res) {
     const file = repo.files.get(req.url.slice(1));
-    repo.log.push({ path: req.url, inm: req.headers['if-none-match'] ?? null });
     if (repo.down) return res.writeHead(500).end('down');
     if (file === undefined) return res.writeHead(404).end('404: Not Found');
     if (req.headers['if-none-match'] === etag(file)) return res.writeHead(304).end();
     res.writeHead(200, { ETag: etag(file), 'Content-Type': 'text/plain' }).end(file);
-  });
+  }
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   repo.base = `http://127.0.0.1:${srv.address().port}`;
   repo.close = () => new Promise((r) => srv.close(r));

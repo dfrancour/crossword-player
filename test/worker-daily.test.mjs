@@ -11,7 +11,8 @@ import { acrostic } from './acrostics.mjs';
 import { dailyIpuz, fakeRepo, publish } from './repo.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 
-const settle = () => new Promise((r) => setTimeout(r, 1100)); // past DAILY_FRESH_SECONDS
+const FRESH_MS = 1000; // DAILY_FRESH_SECONDS, below
+const settle = () => new Promise((r) => setTimeout(r, FRESH_MS + 100));
 
 test('daily puzzles: listed, opened as rooms, and served from the saved copy when the repository is down', { timeout: 120_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
@@ -88,7 +89,10 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.equal((await list()).puzzles.length, 7);
   assert.equal((await open('2026-01-08')).status, 201);
   assert.equal((await open('2026-01-06')).status, 503, 'never fetched, so nothing saved');
-  assert.equal(repo.log.filter((r) => r.path === '/index.json').length, 1, 'one check for the index, not one per request');
+  // One check, that is, unless this took longer than one is good for.
+  const checks = repo.log.filter((r) => r.path === '/index.json').map((r) => r.at);
+  assert.ok(checks.length, 'the index was checked');
+  assert.ok(checks.every((at, i) => !i || at - checks[i - 1] >= FRESH_MS), `not one per request: ${checks.map((at) => at - checks[0])} ms`);
 
   // ...and they survive a restart.
   await w.stop();
@@ -161,10 +165,16 @@ test('the home page comes with the newest puzzles and /puzzles with them all, an
   for (let i = 0; i < 100 && await every() !== 2; i++) await new Promise((r) => setTimeout(r, 100));
 
   // It has today's, so a change is served from the next request on, not the
-  // one that finds it due.
+  // one that finds it due: that has the saved copy, with the repository yet to
+  // answer. Had it waited, the check would have been given up on.
+  repo.held = [];
   repo.files.set('index.json', index('Corrected'));
   await settle();
-  assert.equal((await page()).data.puzzles[0].title, 'Ends </script><b>here', 'the saved copy, at once');
+  assert.equal((await page()).data.puzzles[0].title, 'Ends </script><b>here', 'the saved copy');
+  assert.equal(repo.dropped, 0, 'at once');
+  const { held } = repo;
+  repo.held = null;
+  for (const answer of held) answer();
   let title;
   for (let i = 0; i < 100 && title !== 'Corrected'; i++) {
     await new Promise((r) => setTimeout(r, 100));

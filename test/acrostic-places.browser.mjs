@@ -200,7 +200,9 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
     await square(me, ...therefore.cells[1]).click();
     await square(pal, ...therefore.cells[0]).click();
     await pal.keyboard.type('THE');
-    await me.waitForFunction(() => /Square 2 of 9, H/.test(document.querySelector('#entry').getAttribute('aria-label')) || document.querySelectorAll('#board .cell.sel .v')[0].textContent === 'H');
+    // All of it, as the player goes on past what's there.
+    await me.waitForFunction(([x, y]) => document.querySelector(`#board .cell[data-x="${x}"][data-y="${y}"] .v`).textContent === 'E', therefore.cells[2]);
+    assert.match(await label(me), /Square 2 of 9, H/);
     await me.keyboard.type('X');
     assert.equal(await square(me, ...therefore.cells[1]).locator('.v').textContent(), 'X');
     assert.match(await label(me), /^A word of the quotation\. Square 4 of 9, empty/);
