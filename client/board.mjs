@@ -51,10 +51,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   // The puzzle's shape, for the board and for the layout around it.
   document.documentElement.style.setProperty('--w', String(P.w));
   document.documentElement.style.setProperty('--h', String(P.h));
-  const fit = () => {
-    const room = fitBoard(board, P);
-    if (room) row?.fit(room.across, room.least);
-  };
+  const fit = row ? () => row.fit(() => fitBoard(board, P)) : () => { fitBoard(board, P); };
   fit();
   new ResizeObserver(fit).observe($('board-scroll'));
   new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });

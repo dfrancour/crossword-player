@@ -188,6 +188,33 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     await dealt(third);
     // What's drawn: where, in whose color, how much of the line.
     const lines = () => me.evaluate(() => [...document.querySelectorAll('#board .pword:not(.gone)')].map((e) => ({
+  await t.test('the row is on two lines where one’s squares would be small, if the board stays about as large', async () => {
+    const [me] = await pair(long(), { viewport: { width: 1024, height: 768 } });
+    // A browser says so, as an error, if a size is given to something too late
+    // for this frame: here the row's follows the board's, and the board's the row's.
+    await me.addInitScript(() => {
+      window.late = [];
+      addEventListener('error', (e) => window.late.push(e.message));
+    });
+    await me.reload();
+    await dealt(me);
+    const at = () => me.evaluate(() => ['#board .cell', '#acrostic .cell'].map((q) => document.querySelector(q).getBoundingClientRect().width).concat(new Set([...document.querySelectorAll('#acrostic .cell')].map((e) => Math.round(e.getBoundingClientRect().top))).size));
+    const [board, small, lines] = await at();
+    assert.equal(lines, 2);
+    assert.ok(board > 28 && Math.abs(small - board) < 0.5, `squares of ${board} and ${small}`);
+    assert.ok((await box(me, '.acrostic')).bottom <= 768);
+    for (const [width, height, on] of [[1440, 860, 1], [1280, 720, 2], [1920, 1080, 1]]) {
+      await me.setViewportSize({ width, height });
+      await me.waitForFunction((on) => getComputedStyle(document.documentElement).getPropertyValue('--row-lines') === String(on), on);
+      await me.waitForTimeout(50);
+      assert.ok((await at())[1] > 26, `${width}x${height}: squares of ${(await at())[1]}`);
+    }
+    await me.setViewportSize({ width: 1100, height: 560 });
+    await me.click('#chat-btn');
+    await me.waitForTimeout(300);
+    assert.deepEqual(await me.evaluate(() => window.late), []);
+  });
+
       at: `${e.style.getPropertyValue('--x')},${e.style.getPropertyValue('--y')}`, by: e.style.getPropertyValue('--pc'),
       squares: e.style.getPropertyValue('--cols') * e.style.getPropertyValue('--rows'), share: parseFloat(e.firstChild.style.strokeDasharray),
     })).filter((l) => l.share > 0));

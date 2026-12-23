@@ -3,7 +3,7 @@
 // and the row is part of the board: it's dealt in with it (lobby.mjs), turns
 // face down with it at a pause, and its letters lift off and come again with
 // the board's as a solve ends. To style.css it's a board of its own, as many
-// squares across as there are clues, or on two lines where they'd be too small.
+// squares across as there are clues, or on two lines where they'd be small.
 
 import { copyOf, drawCopies, setLetter } from './copies.mjs';
 import { turnAt } from './replay.mjs';
@@ -19,6 +19,8 @@ import { turnAt } from './replay.mjs';
  */
 
 const TURN = [170, 200]; // ms: a square's turn, away and in (fx-paint.mjs)
+const EASY = 27;         // px: in a smaller square the letter crowds the clue's
+const KEPT = 0.92;       // of the board's width, at least, with a second line under it
 const BELOW = 0.5;       // squares: how far under the board the row is, for a wave to reach it
 
 /**
@@ -68,19 +70,47 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     onPress([x, y]);
   });
 
-  let lines = 0, cols = n;
-  // The board's width as it shows, in px, and the least a square may be.
-  /** @param {number} across @param {number} least */
-  function fit(across, least) {
+  let lines = 0, cols = n, wide = 0;
+  let laidIn = '';         // the window, and the board's width in it, that's for
+  // On so many lines, with the board as large as that leaves it. board: fits
+  // that, and says the width it shows in, in px, and the least a square may be.
+  /** @param {number} on @param {() => { across: number, least: number } | null} board */
+  function lay(on, board) {
+    if (on !== lines) {
+      lines = on;
+      cols = Math.ceil(n / lines);
+      root.style.setProperty('--row-cols', String(cols));
+      root.style.setProperty('--row-lines', String(lines));
+    }
     // On a phone on its side it's beside the board, with a width of its own.
-    const wide = getComputedStyle(wrap).getPropertyValue('--beside') ? wrap.clientWidth : across;
-    wrap.style.setProperty('--across', `${wide}px`);
-    const next = wide / n < least && n > 1 ? 2 : 1;
-    if (next === lines) return;
-    lines = next;
-    cols = Math.ceil(n / lines);
-    root.style.setProperty('--row-cols', String(cols));
-    root.style.setProperty('--row-lines', String(lines));
+    const beside = getComputedStyle(wrap).getPropertyValue('--beside');
+    let room = board();
+    // The width it's given is its height too, which the board may have to make
+    // way for, or may have.
+    for (let n = 0; room && n < 2; n++) {
+      const to = beside ? wrap.clientWidth : room.across;
+      if (to === wide) break;
+      wide = to;
+      wrap.style.setProperty('--across', `${wide}px`);
+      room = board();
+    }
+    return room && { ...room, size: wide / Math.max(cols, P.w) };
+  }
+  // Two lines where one's squares are too small, or small and the board is
+  // about as large over two. They're no larger than the board's on any.
+  /** @param {() => { across: number, least: number } | null} board */
+  function fit(board) {
+    /** @param {{ across: number } | null} room */
+    const within = (room) => `${root.clientWidth} ${root.clientHeight} ${room?.across}`;
+    // Each try lays out the page. Most calls are the board's answer to the last.
+    if (laidIn && within(board()) === laidIn) return;
+    const one = lay(1, board);
+    let laid = one;
+    if (one && one.size < EASY && n > P.w) {
+      laid = lay(2, board);
+      if (laid && one.size >= one.least && laid.across < one.across * KEPT) laid = lay(1, board);
+    }
+    laidIn = laid ? within(laid) : '';
   }
 
   // Where a square of the row is in the board's own squares, for a wave to
