@@ -2222,6 +2222,14 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 /* The line that stays is under it, so at first that's at the bottom. */
 [data-kind="acrostic"] .results { --lead: 1; }
 [data-kind="acrostic"] .results :is(.actions, .done-num) { bottom: calc(-12px - env(safe-area-inset-bottom, 0px)); }
+/* On a short phone a little tighter: the top of the first player's row is in
+   view then, and says there are more. */
+@media (max-width: 899px) and (max-height: 700px) {
+  .done-quote blockquote { font-size: var(--t-base); line-height: 1.38; }
+  .done-quote figcaption { margin-top: 5px; }
+  [data-kind="acrostic"] .done-quote { padding: 2px 0 4px; }
+  [data-kind="acrostic"] .results .players-done { margin-top: 0; }
+}
 @media (min-width: 900px) and (min-height: 501px) {
   .done-quote blockquote { font-size: clamp(1.5 * var(--t-base), 2.8cqh, 2.3 * var(--t-base)); line-height: 1.4; letter-spacing: -0.012em; }
   .done-quote figcaption { font-size: clamp(var(--t-lg), 2.1cqh, 1.5 * var(--t-lg)); }
