@@ -103,6 +103,7 @@ test('says what is wrong with an acrostic it can’t play', () => {
   refuses((f) => { f.solution[0][0] = null; }, /missing part/);
   refuses((f) => { f.solution[0][0] = '?'; }, /can’t handle/);
   refuses((f) => { f.dimensions.width = 51; }, /too big/);
+  refuses((f) => { f.solution[0][0] = 'IT'; }, /^Error: This acrostic has a square with more than one letter, so it can’t be played\.$/);
 });
 
 test('a file made to trip the reader gets a short error like any other', () => {

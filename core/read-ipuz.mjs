@@ -122,6 +122,7 @@ function read(data) {
   /** @type {Word[]} */
   let words;
   if (acrostic) {
+    if (solution.flat().some((v) => v !== null && [...v].length > 1)) throw new Error('This acrostic has a square with more than one letter, so it can’t be played.');
     words = acrosticWords(solution, readAnswers(data, solution, labels));
   } else {
     words = findWords(solution, styles, labels, w, h);
