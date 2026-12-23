@@ -6,6 +6,7 @@
 // around, until they type or move again.
 
 import { initials, paint } from './common.mjs';
+import { stretchesOf } from './kinds.mjs';
 import { setText } from './page.mjs';
 
 /** @import { Find, Now } from './page.mjs' */
@@ -50,7 +51,9 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
       return { l: r.left - view.left + sc.scrollLeft, t: r.top - view.top + sc.scrollTop, r: r.right - view.left + sc.scrollLeft, b: r.bottom - view.top + sc.scrollTop };
     };
     const at = box([cur.x, cur.y]);
-    const [first, last] = w && !squareOnly ? [box(w.cells[0]), box(w.cells[w.cells.length - 1])] : [at, at];
+    // Of a word whose squares are here and there, those beside the player's.
+    const near = w && !squareOnly && stretchesOf(w).find((s) => s.some(([x, y]) => x === cur.x && y === cur.y));
+    const [first, last] = near ? [box(near[0]), box(near[near.length - 1])] : [at, at];
     // A square tapped at the edge comes in just far enough to show it whole.
     const pad = squareOnly ? 0 : at.r - at.l;
     // The least scroll that shows lo..hi in a view of size, from pos. A word

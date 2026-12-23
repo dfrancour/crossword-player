@@ -16,9 +16,12 @@ import { progressGrid } from '../core/grid.mjs';
  * @param {PublicPuzzle} puzzle
  * @param {AbortSignal} signal
  */
-export function createKeeper(roomId, { title, author, w, h, daily }, signal) {
+export function createKeeper(roomId, { title, author, w, h, kind, daily, words }, signal) {
   /** @type {RoomRecord} */
-  let saved = saveRoom(roomId, { title, author, w, h, daily: daily ?? null, gone: false, seenAt: Date.now() });
+  let saved = saveRoom(roomId, {
+    title, author, w, h, kind, daily: daily ?? null, gone: false, seenAt: Date.now(),
+    ...(kind === 'acrostic' && { clues: words.filter((word) => word.dir === 'down').length }),
+  });
   /** @type {number | null} */
   let shown = saved.doneShown ?? null;
   /** @type {Snapshot | null} */

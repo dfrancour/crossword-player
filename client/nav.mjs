@@ -4,12 +4,13 @@
 //
 //   board    makeBoard(puzzle)
 //   cells    cells[y][x] -> { v, o?, chk? } or null for a block
-//   cursor   { x, y, dir: 'across' | 'down' }
+//   cursor   { x, y, dir: 'across' | 'down', or in an acrostic 'acrostic' }
 //
 // Functions that move return the new cursor, or null to stay put. Functions
 // that type return { edits: [[x, y, value]], cur: cursor or null }.
 
 import { isLocked, wordIndex } from '../core/grid.mjs';
+import { readingOf } from './kinds.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square } from '../core/format.mjs'
@@ -21,16 +22,18 @@ import { isLocked, wordIndex } from '../core/grid.mjs';
  * @typedef {{ edits: Edit[], cur: Cursor | null }} Typed
  */
 
-/** @type {(dir: Dir) => Dir} */
-export const otherDir = (dir) => (dir === 'across' ? 'down' : 'across');
-
 // What moving around needs to know about a puzzle: its shape, its words, the
-// word at each square, and the clue-list order (across, then down).
-/** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'words'>} puzzle */
-export function makeBoard({ w, h, blocks, words }) {
-  /** @type {(dir: Dir) => number[]} */
-  const inDir = (dir) => words.filter((word) => word.dir === dir).map((word) => word.i);
-  return { w, h, blocks, words, wordAt: wordIndex(w, h, words), order: [...inDir('across'), ...inDir('down')] };
+// word at each square, the other way through one (turn), whether arrows turn
+// along the words (straight), the clues in the order they're listed (order),
+// and, for a word each way, those that typing goes on to and backspace back to.
+/** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'words'> & { kind?: PublicPuzzle['kind'] }} puzzle */
+export function makeBoard(puzzle) {
+  const { w, h, blocks, words } = puzzle, { clued, onward, turn, straight } = readingOf(puzzle);
+  /** @type {(dirs: Dir[]) => number[]} */
+  const inDirs = (dirs) => dirs.flatMap((dir) => words.filter((word) => word.dir === dir).map((word) => word.i));
+  /** @type {Record<Dir, number[]>} */
+  const after = { across: inDirs(onward.across), down: inDirs(onward.down), acrostic: inDirs(onward.acrostic) };
+  return { w, h, blocks, words, turn, straight, wordAt: wordIndex(w, h, words), order: inDirs(clued), after };
 }
 
 /** @type {(b: Board, x: number, y: number) => boolean} */
@@ -44,8 +47,8 @@ const posIn = (word, x, y) => word.cells.findIndex(([cx, cy]) => cx === x && cy 
 /** @type {(cells: Cells) => (sq: Square) => boolean} */
 const gapIn = (cells) => ([x, y]) => !cells[y][x].v || cells[y][x].chk === 'wrong';
 
-// The cursor at (x, y) facing dir, or facing the other way if no word runs
-// in dir there. Null if (x, y) isn't an open square.
+// The cursor at (x, y) facing dir, or facing the other way if no word goes
+// that way there. Null if (x, y) isn't an open square.
 /**
  * @param {Board} b
  * @param {number} x
@@ -55,7 +58,7 @@ const gapIn = (cells) => ([x, y]) => !cells[y][x].v || cells[y][x].chk === 'wron
  */
 export function place(b, x, y, dir) {
   if (!isCell(b, x, y)) return null;
-  return { x, y, dir: b.wordAt[dir][y][x] < 0 ? otherDir(dir) : dir };
+  return { x, y, dir: b.wordAt[dir][y][x] < 0 ? b.turn[dir] : dir };
 }
 
 // ---------- moving ----------
@@ -66,7 +69,7 @@ export function place(b, x, y, dir) {
  * @returns {Cursor | null}
  */
 export function toggleDir(b, cur) {
-  const dir = otherDir(cur.dir);
+  const dir = b.turn[cur.dir];
   return b.wordAt[dir][cur.y][cur.x] >= 0 ? { ...cur, dir } : null;
 }
 
@@ -82,17 +85,26 @@ export function enterWord(b, cells, i) {
   return place(b, x, y, word.dir);
 }
 
-// The next (delta 1) or previous (-1) clue in list order that has a gap,
-// the cursor's own clue last; null if no clue has one.
+// Where the cursor is in a list of words: at its own, or, from one that isn't
+// listed (a word of an acrostic's quotation, going by the clues), at the one
+// its square is in.
+/** @type {(b: Board, order: number[], cur: Cursor) => number} */
+function placeIn(b, order, cur) {
+  const at = order.indexOf(wordOf(b, cur)?.i ?? -1);
+  return at >= 0 ? at : Math.max(0, order.findIndex((i) => posIn(b.words[i], cur.x, cur.y) >= 0));
+}
+
+// The next (delta 1) or previous (-1) word of a list that has a gap, the
+// cursor's own last; null if none has one.
 /**
  * @param {Board} b
+ * @param {number[]} order
  * @param {Cells} cells
  * @param {Cursor} cur
  * @param {number} delta
  */
-function nextGapWord(b, cells, cur, delta) {
-  const { order } = b;
-  const start = order.indexOf(wordOf(b, cur)?.i ?? order[0]);
+function nextGapWord(b, order, cells, cur, delta) {
+  const start = placeIn(b, order, cur);
   for (let step = 1; step <= order.length; step++) {
     const i = order[(start + delta * step + order.length * 2) % order.length];
     if (b.words[i].cells.some(gapIn(cells))) return enterWord(b, cells, i);
@@ -110,15 +122,17 @@ function nextGapWord(b, cells, cur, delta) {
  * @param {number} delta
  */
 export function nextWord(b, cells, cur, delta) {
-  const next = nextGapWord(b, cells, cur, delta);
-  if (next) return next;
   const { order } = b;
-  const start = order.indexOf(wordOf(b, cur)?.i ?? order[0]);
+  const next = nextGapWord(b, order, cells, cur, delta);
+  if (next) return next;
+  const start = placeIn(b, order, cur);
   return enterWord(b, cells, order[(start + delta + order.length) % order.length]);
 }
 
 // An arrow across the cursor's direction turns it first (where a word runs
-// that way); along it, moves to the next open square, jumping over blocks.
+// that way); along it, moves to the next open square, jumping over blocks. In
+// an acrostic, whose answers run no way at all, it only ever moves, and along
+// the acrostic itself, left and right follow its row.
 /**
  * @param {Board} b
  * @param {Cursor} cur
@@ -126,16 +140,23 @@ export function nextWord(b, cells, cur, delta) {
  * @param {number} dy
  */
 export function arrow(b, cur, dx, dy) {
-  const dir = dx ? 'across' : 'down';
-  if (dir !== cur.dir && b.wordAt[dir][cur.y][cur.x] >= 0) return place(b, cur.x, cur.y, dir);
+  if (cur.dir === 'acrostic' && dx) {
+    const row = wordOf(b, cur), to = row?.cells[posIn(row, cur.x, cur.y) + dx];
+    return to ? place(b, ...to, cur.dir) : null;
+  }
+  const along = dx ? 'across' : 'down';
+  if (b.straight && along !== cur.dir && b.wordAt[along][cur.y][cur.x] >= 0) return place(b, cur.x, cur.y, along);
+  // Up or down off the acrostic's row is onto the board.
+  const dir = cur.dir === 'acrostic' ? b.turn.acrostic : cur.dir;
   for (let x = cur.x + dx, y = cur.y + dy; x >= 0 && y >= 0 && x < b.w && y < b.h; x += dx, y += dy) {
-    if (isCell(b, x, y)) return place(b, x, y, cur.dir);
+    if (isCell(b, x, y)) return place(b, x, y, dir);
   }
   return null;
 }
 
 // After typing in a square: the word's next gap, wrapping round to its
-// start. If that filled the word's last gap, the next clue with a gap.
+// start. If that filled the word's last gap, the next word with a gap: the next
+// clue, or from a word of an acrostic's quotation, the next of those.
 // With no gap to go to, the word's next square, or stay at its end.
 /**
  * @param {Board} b
@@ -150,7 +171,7 @@ export function advance(b, cells, cur, filledGap) {
   const gap = gapIn(cells);
   const target = word.cells.slice(i + 1).find(gap) || word.cells.slice(0, i).find(gap);
   if (target) return place(b, target[0], target[1], cur.dir);
-  const next = filledGap && nextGapWord(b, cells, cur, 1);
+  const next = filledGap && nextGapWord(b, b.after[cur.dir], cells, cur, 1);
   if (next) return next;
   if (i < word.cells.length - 1) return place(b, word.cells[i + 1][0], word.cells[i + 1][1], cur.dir);
   return null;
@@ -195,7 +216,7 @@ export function enter(b, cells, cur, value, move = true) {
 // Empties the cursor's square; if it's already empty (or locked), steps back
 // one square and empties that one instead: in the word, or from its first
 // square back to where typing jumped from into it (back), or else to the
-// end of the clue before it in the list.
+// end of the word before it in the list.
 /**
  * @param {Board} b
  * @param {Cells} cells
@@ -214,8 +235,8 @@ export function backspace(b, cells, cur, back = null) {
   if (i > 0) to = place(b, ...word.cells[i - 1], cur.dir);
   else if (back) to = place(b, back.x, back.y, back.dir);
   else {
-    const k = b.order.indexOf(word.i);
-    const prev = k > 0 ? b.words[b.order[k - 1]] : null;
+    const order = b.after[cur.dir], k = order.indexOf(word.i);
+    const prev = k > 0 ? b.words[order[k - 1]] : null;
     if (prev) to = place(b, ...prev.cells[prev.cells.length - 1], prev.dir);
   }
   if (!to) return { edits: [], cur: null };

@@ -1,0 +1,234 @@
+// The acrostic: the first square of each clue's answer, in a row under the
+// board. They're squares of the quotation, so a letter in one is in the other,
+// and the row is part of the board: it's dealt in with it (lobby.mjs), turns
+// face down with it at a pause, and its letters lift off and come again with
+// the board's as a solve ends. To style.css it's a board of its own, as many
+// squares across as there are clues, or on two lines where they'd be too small.
+
+import { copyOf, drawCopies, setLetter } from './copies.mjs';
+
+/**
+ * @import { PublicPuzzle, Square } from '../core/format.mjs'
+ * @import { Find, Now } from './page.mjs'
+ * @import { Turn } from './replay.mjs'
+ *
+ * A wave over the board: from which square, and how many ms to the next.
+ * @typedef {{ x: number, y: number, step: number }} Wave
+ * @typedef {NonNullable<ReturnType<typeof createRow>>} Row
+ */
+
+const TURN = [170, 200]; // ms: a square's turn, away and in (fx-paint.mjs)
+const BELOW = 0.5;       // squares: how far under the board the row is, for a wave to reach it
+
+/**
+ * Null for a puzzle that has no acrostic.
+ * @param {object} how
+ * @param {Find} how.$
+ * @param {PublicPuzzle} how.puzzle
+ * @param {Now} how.now
+ * @param {(square: Square) => void} how.onPress
+ */
+export function createRow({ $, puzzle: P, now, onPress }) {
+  const word = P.words.find((w) => w.dir === 'acrostic');
+  if (!word) return null;
+  const n = word.cells.length, bar = $('cluebar'), root = document.documentElement;
+  /** @type {(tag: string, className: string) => HTMLElement} */
+  const make = (tag, className) => Object.assign(document.createElement(tag), { className });
+
+  const wrap = $('acrostic'), el = make('div', 'acrostic'), line = make('div', 'board-row');
+  el.setAttribute('role', 'grid');
+  el.setAttribute('aria-label', 'The acrostic');
+  line.setAttribute('role', 'row');
+  /** @type {HTMLElement[]} */
+  const backs = [];
+  const letterAt = new Map(P.words.filter((w) => w.dir === 'down').map((w) => [String(w.cells[0]), w.num]));
+  const squares = word.cells.map((square) => {
+    const cell = make('div', 'cell'), num = make('span', 'n'), v = make('span', 'v'), back = make('s', 'back');
+    cell.setAttribute('role', 'gridcell');
+    num.textContent = letterAt.get(String(square)) ?? '';
+    cell.append(num, v, back);
+    backs.push(back);
+    line.append(cell);
+    return copyOf(cell, v, square);
+  });
+  el.append(line);
+  wrap.replaceChildren(el);
+  wrap.hidden = false;
+
+  // A press just over or under it is for the square nearest.
+  wrap.addEventListener('click', (e) => {
+    /** @type {(at: number, lo: number, hi: number) => number} */
+    const off = (at, lo, hi) => Math.max(lo - at, 0, at - hi);
+    const far = squares.map((s) => {
+      const r = s.el.getBoundingClientRect();
+      return Math.hypot(off(e.clientX, r.left, r.right), off(e.clientY, r.top, r.bottom));
+    });
+    const { x, y } = squares[far.indexOf(Math.min(...far))];
+    onPress([x, y]);
+  });
+
+  let lines = 0, cols = n;
+  // The board's width as it shows, in px, and the least a square may be.
+  /** @param {number} across @param {number} least */
+  function fit(across, least) {
+    // On a phone on its side it's beside the board, with a width of its own.
+    const wide = getComputedStyle(wrap).getPropertyValue('--beside') ? wrap.clientWidth : across;
+    wrap.style.setProperty('--across', `${wide}px`);
+    const next = wide / n < least && n > 1 ? 2 : 1;
+    if (next === lines) return;
+    lines = next;
+    cols = Math.ceil(n / lines);
+    root.style.setProperty('--row-cols', String(cols));
+    root.style.setProperty('--row-lines', String(lines));
+  }
+
+  // Where a square of the row is in the board's own squares, for a wave to
+  // reach it when it would.
+  /** @param {number} k */
+  function place(k) {
+    const size = P.w / Math.max(cols, P.w);
+    return { x: ((k % cols) + 0.5) * size - 0.5, y: P.h + BELOW + Math.floor(k / cols) * size };
+  }
+
+  // ---------- its moments ----------
+
+  /** @type {Animation[]} */
+  let anims = [];
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  let covered = false; // its letters come and go as the solve ends, and aren't the board's
+  /** @type {(number | undefined)[]} */
+  let shown = [];      // while it's replayed, how far along each square is in its turns
+  /** @type {(Turn[] | null)[]} */
+  let turns = [];      // and those
+
+  /** @type {(target: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions) => void} */
+  const run = (target, frames, how) => { anims.push(target.animate(frames, how)); };
+  function stop() {
+    clearTimeout(timer);
+    for (const a of anims) a.cancel();
+    anims = [];
+    el.classList.remove('turning');
+  }
+  /** @param {boolean} on */
+  function cover(on) {
+    covered = on;
+    el.classList.toggle('covered', on);
+    // Nor are those by the clue over the board.
+    bar.classList.toggle('covered', on);
+  }
+  /** @param {Wave} wave @param {(k: number, wait: number) => void} each */
+  function ripple({ x, y, step }, each) {
+    squares.forEach((_, k) => { const at = place(k); each(k, Math.hypot(at.x - x, at.y - y) * step); });
+  }
+
+  function draw() {
+    if (covered) return;
+    const { word: w } = now;
+    drawCopies(squares, now, (s) => !!w && now.wordOf(s.x, s.y, w.dir) === w);
+  }
+
+  return {
+    el, word, squares, place, fit, draw,
+    // What an outline round all of it goes round: a stretch for each line.
+    get stretches() {
+      return Array.from({ length: lines || 1 }, (_, y) => ({ x: 0, y, cols: y < lines - 1 ? cols : n - y * cols, rows: 1 }));
+    },
+    // Where a square of the puzzle is in the row, for a badge on it.
+    /** @param {Square} square */
+    spot([x, y]) {
+      const k = squares.findIndex((s) => s.x === x && s.y === y);
+      return { x: k % cols, y: Math.floor(k / cols) };
+    },
+
+    // Face down or up again with the board's squares, or with no wave, at once:
+    // style.css has how it lies while it's paused.
+    /** @param {boolean} down @param {Wave | null} wave */
+    turn(down, wave) {
+      stop();
+      if (!wave) return;
+      el.classList.add('turning');
+      const [away, back] = TURN;
+      let last = 0;
+      ripple(wave, (k, wait) => {
+        last = Math.max(last, wait);
+        run(squares[k].el, [
+          { transform: 'none', easing: 'ease-in' },
+          { transform: 'scaleY(0)', offset: away / (away + back), easing: 'ease-out' },
+          { transform: 'none' },
+        ], { duration: away + back, delay: wait });
+        run(backs[k], [{ opacity: down ? 0 : 1 }, { opacity: down ? 1 : 0 }], { duration: 1, delay: wait + away, fill: 'both' });
+      });
+      timer = setTimeout(stop, last + away + back);
+    },
+
+    // The solve's wave: each letter lifts off as its square flares in the color
+    // of whoever solved it. again: off a row already in those colors.
+    /** @param {Wave} wave @param {boolean} again */
+    lift(wave, again) {
+      stop();
+      draw();
+      cover(true);
+      ripple(wave, (k, delay) => {
+        const s = squares[k], given = now.cells[s.y][s.x]?.o === 'pre';
+        if (s.own) {
+          run(s.el, [
+            { backgroundColor: again ? 'var(--own-tint)' : 'var(--cell)' }, { backgroundColor: 'var(--own-tint)', offset: 0.09 }, { backgroundColor: 'var(--own)', offset: 0.18 },
+            { backgroundColor: 'var(--own)', offset: 0.45 }, { backgroundColor: 'var(--own-tint)', offset: 0.7 }, { backgroundColor: 'var(--cell)' },
+          ], { duration: 520, delay, fill: 'both' });
+        }
+        if (given) return;
+        run(s.v, [
+          { transform: 'none', opacity: 1, easing: 'ease-out' },
+          { transform: 'translateY(-26%)', opacity: 1, offset: 0.45, easing: 'ease-in' },
+          { transform: 'translateY(-80%)', opacity: 0 },
+        ], { duration: 420, delay, fill: 'forwards' });
+      });
+    },
+    // It fills in again, from blank. to: when each square of the grid changes,
+    // and to what.
+    /** @param {(Turn[] | null)[]} to */
+    replay(to) {
+      stop();
+      cover(true);
+      shown = [];
+      turns = to;
+      this.replayAt(0);
+    },
+    // How it stands t ms into that.
+    /** @param {number} t */
+    replayAt(t) {
+      squares.forEach((s, k) => {
+        const list = turns[s.y * P.w + s.x];
+        // As the board's are found (fx-paint.mjs). A given letter has none.
+        let j = list ? list.length - 1 : 0;
+        while (list && j >= 0 && list[j][0] >= t) j--;
+        if (shown[k] === j) return;
+        const first = shown[k] === undefined;
+        shown[k] = j;
+        const wrong = j < 0 ? '' : list?.[j][1] ?? null;
+        setLetter(s, wrong ?? now.cells[s.y][s.x]?.v ?? '');
+        s.el.classList.toggle('miss', !!wrong);
+        s.el.classList.toggle('in', wrong === null);
+        if (!first && s.text) run(s.v, [{ scale: 0.3, easing: 'ease-out' }, { scale: 1 }], { duration: 220 });
+      });
+    },
+    // As the board has it again.
+    clear() {
+      if (!covered) return;
+      stop();
+      cover(false);
+      for (const s of squares) s.el.classList.remove('miss', 'in');
+      draw();
+    },
+
+    // A badge lit on the board: of the row too, only its squares keep their
+    // color. None puts it out.
+    /** @param {Square[] | null} on */
+    light(on) {
+      const lit = new Set(on?.map(String));
+      el.classList.toggle('spot', !!on);
+      for (const s of squares) s.el.classList.toggle('on', lit.has(`${s.x},${s.y}`));
+    },
+  };
+}

@@ -17,11 +17,12 @@ Two repositories, joined only by the file:
 
 - **The grid** is the quotation, read row by row. A word runs over the end of a row onto the next, and only a block ends it. Each square has its clue's letter in the corner, and no number.
 - **The clues** are one list, A onwards, each with its answer's squares under it, which show the letters as they stand. A press on one goes there. They never show where an answer's words break: how many words there are is in the clue's own text, as "(3)", when its maker says so.
-- **The acrostic** is a row of squares under the board, the first letter of each answer, labeled A onwards. It can be typed in like anything else. It doesn't show where the author ends and the title begins.
-- **Moving.** The player is on an answer, a word of the quotation, or the acrostic. Typing goes along it, and on to the next when it's full, as in a crossword. Space, or a press on the same square, turns between the answer and the quotation; from the acrostic it goes to that square's answer. Arrows go to the next square that way on the board; along the acrostic, left and right follow the row. Tab goes through the clues.
+- **The acrostic** is a row of squares under the board (two lines of them where one would be too small to press), the first letter of each answer, labeled A onwards. It can be typed in like anything else. It doesn't show where the author ends and the title begins.
+- **Moving.** The player is on an answer, a word of the quotation, or the acrostic. Typing goes along it, and on to the next when it's full, as in a crossword; from the acrostic, on to the clues. Space, or a press on the same square, turns between the answer and the quotation; from the acrostic it goes to that square's answer. Arrows go to the next square that way on the board; along the acrostic, left and right follow the row. Tab goes through the clues, from the one the player's square is in. While someone types a word of the quotation the list of clues stays where it is: each letter is another clue's.
 - **Checking and revealing** take a square, the word the player is on (answer, word of the quotation, or the acrostic) or the puzzle.
-- **Other players** are where they are, as in a crossword: a badge on their square and by their clue, and an outline around each run of squares they're on.
-- **Once it's solved**, the quotation is shown as it was written, with its source.
+- **Other players** are where they are, as in a crossword: a badge on their square and by their clue, and an outline around each run of their answer's squares. With more than three others in the room that would be boxes all over the grid, so each is outlined only where they are. Someone on the acrostic is outlined there, in its row.
+- **In the chat**, "clue D" is a link to it, as "14A" is in a crossword. A letter by itself isn't.
+- **Once it's solved**, the quotation is shown as it was written, with its source. The row's letters go and come again with the board's in the replay.
 - Answers stay on the server while people solve. That goes for the quotation and its source too.
 
 There are no settings for any of this, and no words on the page explaining it.

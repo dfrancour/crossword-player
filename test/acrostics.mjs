@@ -1,5 +1,6 @@
 // A small acrostic for the tests: "I think, therefore I am", its five answers
 // starting F, A, I, T and H. THEREFORE runs over the end of a row.
+import { readFileSync } from 'node:fs';
 import { acrosticWords } from '../core/acrostic.mjs';
 
 const GRID = ['I#THINK', '#THEREF', 'ORE#I#A', 'M######'];
@@ -22,3 +23,14 @@ export function acrostic() {
 // What a word says, by its squares.
 export const spelled = (p, word) => word.cells.map(([x, y]) => p.solution[y][x]).join('');
 export const answers = ANSWERS.map(([, , answer]) => answer);
+
+// A full-size one, from the sample file: 187 letters, 19 clues.
+export function sample() {
+  const file = JSON.parse(readFileSync(new URL('acrostic-sample.ipuz', import.meta.url), 'utf8'));
+  const solution = file.solution.map((row) => row.map((c) => (c === '#' ? null : c)));
+  return {
+    format: 1, kind: 'acrostic', title: file.title, author: file.author, copyright: '',
+    w: file.dimensions.width, h: file.dimensions.height, solution, styles: {}, preRevealed: [],
+    words: acrosticWords(solution, file.clues.Clues.map(({ label, clue, cells }) => ({ num: label, clue, cells }))),
+  };
+}

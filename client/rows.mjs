@@ -4,7 +4,7 @@
 // there while it's unfinished, the time once it's solved. A daily puzzle
 // without a room is a button to open one; on the lead it says Play.
 
-import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
+import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom, sizeOf } from './common.mjs';
 import { DAILY_AUTHOR, dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
 
@@ -27,8 +27,8 @@ export async function refreshRooms() {
       if (r.solved) saveRoom(r.id, { gone: true });
       else forgetRoom(r.id);
     } else if (s) {
-      const { title, author, w, h, daily, grid, elapsedMs, solved } = s;
-      saveRoom(r.id, { title, author, w, h, daily: daily ?? null, grid, elapsedMs, solved });
+      const { title, author, w, h, kind, daily, grid, elapsedMs, solved } = s;
+      saveRoom(r.id, { title, author, w, h, ...(kind && { kind }), daily: daily ?? null, grid, elapsedMs, solved });
       live.set(r.id, { players: s.players, started: s.started });
     }
   }));
@@ -85,12 +85,12 @@ function scoreMark(score) {
 // ---------- rows ----------
 
 // What tells this puzzle from the rest: the date, then an author or a size
-// only when it isn't the usual one.
-export function byline({ date, author, w, h }, today) {
+// only when it isn't the usual one. An acrostic's size is its letters.
+export function byline({ date, author, w, h, kind, grid }, today) {
   return [
     date && shortDate(date, today),
     author && !(date && author === DAILY_AUTHOR) && `By ${author}`,
-    w && h && !(w === 15 && h === 15) ? `${w}×${h}` : '',
+    w && h && !(w === 15 && h === 15 && kind !== 'acrostic') ? sizeOf({ w, h, kind, grid }) : '',
   ].filter(Boolean).join(' · ');
 }
 
@@ -144,7 +144,7 @@ function dailyLink(p, today, open, say = '') {
 export function roomRow(r, today, forgot) {
   const li = el('li', 'row', [link({
     title: r.title,
-    line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h }, today),
+    line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind, grid: r.grid }, today),
     room: r,
     picture: thumb(r),
     href: r.gone ? null : `/r/${r.id}`,

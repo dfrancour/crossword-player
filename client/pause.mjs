@@ -74,7 +74,7 @@ export function createPause({ board, scroller, fx, onResume, onPress }) {
   return {
     // gaps: rows of whether each square is a gap in the grid's shape. from:
     // where the wave starts. atOnce: no wave, for a page that opens on a
-    // paused room.
+    // paused room. Returns the wave, if there's one, for what turns with it.
     down(shape, from, atOnce) {
       clearTimeout(timer);
       go?.remove();
@@ -110,11 +110,12 @@ export function createPause({ board, scroller, fx, onResume, onPress }) {
       board.append(go);
       if (still) settled = true;
       else timer = setTimeout(() => { board.classList.remove('turning-down'); settled = true; }, w.ms);
+      return still ? null : w;
     },
 
     up(from) {
-      if (!said) return;
-      if (calm.matches) return clear();
+      if (!said) return null;
+      if (calm.matches) return clear(), null;
       clearTimeout(timer);
       settled = false;
       const w = wave(from);
@@ -125,6 +126,7 @@ export function createPause({ board, scroller, fx, onResume, onPress }) {
       go?.remove();
       go = null;
       timer = setTimeout(clear, w.ms + 60);
+      return w;
     },
 
     // A ripple from a square, in a player's color. Each square tips the way

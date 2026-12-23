@@ -30,7 +30,7 @@ A word that fills up washes across the board, each square in the color of whoeve
 
 A grid that's full but wrong gets a wave from the last square filled that dies within three squares, and the board shakes, with no wash for the words it filled. It starts where the last letter went, whatever is wrong, so it doesn't point at the mistake.
 
-On a screen with room for the board and the clues and a mouse or trackpad, the chat opens under the clues and the solve goes on beside it; elsewhere, and in the lobby, it's a sheet over the page. A clue named in a message ("14A", "8 down") becomes a button that goes there, and as the message arrives its word glows once on everyone's board, in the sender's color. While the clues are hidden those are plain text, and messages from before a page opened never glow.
+On a screen with room for the board and the clues and a mouse or trackpad, the chat opens under the clues and the solve goes on beside it; elsewhere, and in the lobby, it's a sheet over the page. A clue named in a message ("14A", "8 down", or "clue D" in an acrostic) becomes a button that goes there, and as the message arrives its word glows once on everyone's board, in the sender's color. While the clues are hidden those are plain text, and messages from before a page opened never glow.
 
 When someone in voice opens another puzzle, the room their friends in voice are in says so in its chat, with a link, so the others can follow. A press on the message while it's in the top bar goes there too.
 

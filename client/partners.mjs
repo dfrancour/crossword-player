@@ -5,26 +5,47 @@
 // since.
 
 import { initials, paint } from './common.mjs';
-import { setText } from './page.mjs';
+import { stretchesOf } from './kinds.mjs';
+import { setHidden, setText } from './page.mjs';
 
 /**
- * @import { Word } from '../core/format.mjs'
+ * @import { Square, Word } from '../core/format.mjs'
  * @import { SnapshotPlayer } from '../core/protocol.mjs'
+ * @import { Row } from './acrostic-row.mjs'
  * @import { Now } from './page.mjs'
  */
 
 const HERE_MAX = 3; // on a clue: past this many, the last counts the rest
 const FLAGS_MAX = 4; // and on a square
+const WHOLE_MAX = 3; // others in the room: past this many, a scattered word is outlined only where they are
 const GONE_MS = 260; // an outline closing up (style.css)
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** @type {<K, V>(map: Map<K, V[]>, key: K, item: V) => void} */
 const addTo = (map, key, item) => { map.set(key, [...(map.get(key) ?? []), item]); };
 
+// What each badge and outline was last given, so it's given only what's new:
+// with a room full of people this runs for every move any of them makes.
+/** @type {WeakMap<Element, Map<string, string | number | null>>} */
+const given = new WeakMap();
+/** @type {(el: Element, name: string, value: string | number | null) => boolean} */
+function isNew(el, name, value) {
+  const had = given.get(el) ?? new Map();
+  given.set(el, had);
+  if (had.get(name) === value) return false;
+  had.set(name, value);
+  return true;
+}
+/** @type {(el: HTMLElement | SVGSVGElement, name: string, value: number) => void} */
+const put = (el, name, value) => { if (isNew(el, name, value)) el.style.setProperty(name, String(value)); };
+/** @type {(el: HTMLElement | SVGSVGElement, by: string | null) => void} */
+const color = (el, by) => { if (isNew(el, 'color', by)) paint(el, by); };
+
 // The part of the line round a word that's a player's: it's a hundred long,
 // whatever the word.
 /** @param {SVGSVGElement} box @param {number} length @param {number} from */
 function share(box, length, from) {
+  if (!isNew(box, 'share', `${length} ${from}`)) return;
   const line = /** @type {SVGRectElement} */ (box.firstChild);
   line.style.strokeDasharray = `${length} ${100 - length}`;
   line.style.strokeDashoffset = String(-from);
@@ -43,32 +64,37 @@ function outline() {
 /**
  * @param {object} how
  * @param {HTMLElement} how.board
+ * @param {Row | null} how.row             the acrostic's
  * @param {HTMLElement[]} how.lists        the lists of clues, beside the board and in the phone's sheet
  * @param {Map<number, HTMLElement[]>} how.clueEls  each word's clue in those
  * @param {Now} how.now
  */
-export function createPartners({ board, lists, clueEls, now }) {
+export function createPartners({ board, row, lists, clueEls, now }) {
   /** @type {Map<string, HTMLElement>} */
   const flagEls = new Map();    // player -> badge riding on their cursor
   /** @type {Map<string, SVGSVGElement>} */
-  const wordEls = new Map();    // player -> outline around the word they're in
+  const wordEls = new Map();    // player -> outline around the word they're in, or player and part
   /** @type {Set<SVGSVGElement>} */
   const fresh = new Set();      // those of them not seen yet
   /** @type {Map<string, { key: string, els: HTMLElement[] }>} */
   const hereEls = new Map();    // player -> badges by the clue they're on, one in each list
 
-  /** @param {HTMLElement | SVGSVGElement} el @param {string} className */
-  function ride(el, className) {
+  /** @param {HTMLElement} where @param {HTMLElement | SVGSVGElement} el @param {string} className */
+  function ride(where, el, className) {
     el.setAttribute('class', className);
     el.setAttribute('aria-hidden', 'true');
-    board.append(el);
+    where.append(el);
   }
 
-  // On the board. An outline in their color goes around their word: fill is
+  // On the board. An outline in their color goes around their word, or around
+  // each stretch of it where its squares are here and there. With more than a
+  // few people in, those would be boxes all over the board, and each is
+  // outlined only in the stretch they're at. Fill is
   // kept for the player's own word, so another's never reads as theirs, and
   // shows on top of it. Everyone on the same word shares one outline, in equal
   // lengths of their colors that slide to make room, and more than four on a
-  // square are three and a count. Once solved, the board shows who filled each
+  // square are three and a count. Someone on the acrostic is on its row
+  // instead. Once solved, the board shows who filled each
   // square, so the player's own word drops its fill for an outline like
   // everyone else's.
   function flags() {
@@ -76,66 +102,77 @@ export function createPartners({ board, lists, clueEls, now }) {
     const live = new Set();
     /** @type {Map<string, { el: HTMLElement, p: SnapshotPlayer }[]>} */
     const onSquare = new Map();   // the badges on each square
-    /** @type {Map<Word, SVGSVGElement[]>} */
-    const onWord = new Map();     // and the outlines around each word
+    /** @type {Map<Word, SVGSVGElement[][]>} */
+    const onWord = new Map();     // and each player's outlines around each word
+    const crowd = (snap?.players ?? []).filter((p) => !p.you && p.cursor).length > WHOLE_MAX;
     for (const p of snap?.players ?? []) {
       const cursor = p.you ? snap?.solved && now.cur : p.cursor;
       if (!cursor) continue;
-      const id = `${p.color} ${p.name}`;
-      live.add(id);
+      const w = now.wordOf(cursor.x, cursor.y, cursor.dir);
+      const inRow = !!row && w === row.word, where = inRow ? row.el : board;
+      const id = `${p.color} ${p.name}${inRow ? ' row' : ''}`;
       if (!p.you) {
+        live.add(id);
         let el = flagEls.get(id);
         if (!el) {
           el = document.createElement('span');
-          ride(el, 'flag');
+          ride(where, el, 'flag');
           flagEls.set(id, el);
         }
-        paint(el, p.color);
-        el.style.setProperty('--x', String(cursor.x));
-        el.style.setProperty('--y', String(cursor.y));
-        addTo(onSquare, `${cursor.x},${cursor.y}`, { el, p });
+        const { x, y } = inRow ? row.spot([cursor.x, cursor.y]) : cursor;
+        color(el, p.color);
+        put(el, '--x', x);
+        put(el, '--y', y);
+        addTo(onSquare, `${inRow} ${x},${y}`, { el, p });
       }
 
-      const w = now.wordOf(cursor.x, cursor.y, cursor.dir);
-      let box = wordEls.get(id);
-      if (!box) {
-        box = outline();
-        ride(box, 'pword');
-        wordEls.set(id, box);
-        fresh.add(box);
-      }
-      box.toggleAttribute('hidden', !w);
-      if (!w) continue;
-      const [x0, y0] = w.cells[0];
-      const [x1, y1] = w.cells[w.cells.length - 1];
-      addTo(onWord, w, box);
-      paint(box, p.color);
-      box.style.setProperty('--x', String(x0));
-      box.style.setProperty('--y', String(y0));
-      box.style.setProperty('--cols', String(x1 - x0 + 1));
-      box.style.setProperty('--rows', String(y1 - y0 + 1));
+      const at = (/** @type {Square[]} */ cells) => cells.some(([x, y]) => x === cursor.x && y === cursor.y);
+      const parts = !w ? [] : inRow ? row.stretches : stretchesOf(w).filter((cells) => !crowd || p.you || at(cells)).map((cells) => {
+        const [x0, y0] = cells[0], [x1, y1] = cells[cells.length - 1];
+        return { x: x0, y: y0, cols: x1 - x0 + 1, rows: y1 - y0 + 1 };
+      });
+      // One outline is theirs from word to word, and glides. The parts of a
+      // scattered one have nowhere to glide to: they're there, or gone.
+      const boxes = parts.map((part, k) => {
+        const key = parts.length > 1 ? `${id} ${w?.i} ${k}` : id;
+        live.add(key);
+        let box = wordEls.get(key);
+        if (!box) {
+          box = outline();
+          ride(where, box, parts.length > 1 ? 'pword part' : 'pword');
+          wordEls.set(key, box);
+          if (parts.length === 1) fresh.add(box);
+        }
+        color(box, p.color);
+        for (const [name, value] of Object.entries(part)) put(box, `--${name}`, value);
+        return box;
+      });
+      if (w) addTo(onWord, w, boxes);
     }
     for (const on of onSquare.values()) on.forEach(({ el, p }, k) => {
       const last = FLAGS_MAX - 1, rest = on.length > FLAGS_MAX && k === last ? on.length - last : 0;
       setText(el, rest ? `+${rest}` : initials(p.name));
       el.classList.toggle('rest', !!rest);
-      el.hidden = on.length > FLAGS_MAX && k > last;
-      el.style.setProperty('--k', String(Math.min(k, last)));
-      el.style.setProperty('--n', String(Math.min(on.length, FLAGS_MAX)));
+      setHidden(el, on.length > FLAGS_MAX && k > last);
+      put(el, '--k', Math.min(k, last));
+      put(el, '--n', Math.min(on.length, FLAGS_MAX));
     });
-    for (const on of onWord.values()) on.forEach((box, i) => {
-      box.classList.toggle('shared', on.length > 1);
-      // Laid out as it starts, so it's seen to grow from there.
-      if (fresh.delete(box)) box.getBoundingClientRect();
-      share(box, 100 / on.length, (100 * i) / on.length);
+    for (const on of onWord.values()) on.forEach((boxes, i) => {
+      for (const box of boxes) {
+        box.classList.toggle('shared', on.length > 1);
+        // Laid out as it starts, so it's seen to grow from there.
+        if (fresh.delete(box)) box.getBoundingClientRect();
+        share(box, 100 / on.length, (100 * i) / on.length);
+      }
     });
     for (const [id, el] of flagEls) if (!live.has(id)) { el.remove(); flagEls.delete(id); }
     for (const [id, el] of wordEls) if (!live.has(id)) {
+      wordEls.delete(id);
+      if (el.matches('.part')) { el.remove(); continue; }
       // The others close up over the length they had.
       share(el, 0, 100);
       el.classList.add('gone');
       setTimeout(() => el.remove(), GONE_MS);
-      wordEls.delete(id);
     }
   }
 
@@ -193,6 +230,8 @@ export function createPartners({ board, lists, clueEls, now }) {
   const moved = new ResizeObserver(() => here(true));
   for (const list of lists) moved.observe(list);
   document.fonts?.ready.then(() => here(true));
+  // The row goes onto two lines, or back onto one.
+  if (row) new ResizeObserver(flags).observe(row.el);
 
   return { flags, here };
 }

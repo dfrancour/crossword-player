@@ -2069,3 +2069,146 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
 }
+
+/* ---------- acrostics ---------- */
+/* What an acrostic has that a crossword doesn't (docs/acrostics.md): its
+   answers' squares by their clues, the acrostic in a row of its own under the
+   board, and one list of clues. Everything here is under its kind, or on
+   elements only it has. */
+
+/* A clue's letter is in the corner of every square: gray, but for those of the
+   player's own word. */
+[data-kind="acrostic"] .cell .n { color: var(--muted); font-weight: 600; }
+[data-kind="acrostic"] .cell:is(.word, .sel) .n { color: var(--num); }
+
+/* An answer's squares, by its clue: the board's own, small, and as they stand
+   there. --blank is one's side. */
+@property --blank { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.blanks { display: flex; flex-wrap: wrap; gap: 3px 1px; margin-top: 4px; --blank: 1.135em; }
+.blanks i {
+  display: grid; place-items: center; width: var(--blank); height: var(--blank); margin: 0;
+  background: var(--cell); box-shadow: 0 0 0 1px var(--grid-line); color: var(--ink);
+  font: normal 500 calc(var(--blank) * 0.76) / 1 var(--font-grid);
+}
+.blanks i.sel { background: var(--sel); color: var(--sel-ink); }
+.blanks i.wrong { color: var(--wrong); }
+.blanks i.revealed { color: var(--right); }
+.blanks i.sel.wrong { color: var(--sel-wrong); }
+.blanks i.sel.revealed { color: var(--sel-right); }
+.blanks i.rebus { font-size: calc(var(--blank) * 0.36); letter-spacing: -0.02em; overflow: hidden; }
+[data-solved] .blanks i { background: var(--cell); color: var(--ink); }
+[data-solved] .blanks i.owned { background: var(--own-tint); }
+[data-solved] .blanks i.revealed { color: var(--right); }
+[data-solved] .blanks i.sel { box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
+
+/* The bar holds a clue of two lines over its answer, which is always whole: a
+   long one's squares are smaller, and a clue still too long scrolls over it. */
+[data-kind="acrostic"] .app { --clue-h: calc(3 * var(--clue-line) + 14px); }
+[data-kind="acrostic"] .cluebar .text { max-height: calc(3 * var(--clue-line) + 8px); container-type: inline-size; }
+.cluebar .blanks {
+  grid-column: 2; flex-wrap: nowrap; margin-top: 3px; padding: 1px 1px 2px;
+  --blank: min(1.187em, (100cqi - 2.6em) / var(--len) - 1px);
+}
+.cluebar .num + .blanks { margin-top: 0; }
+[data-kind="acrostic"] .cluebar .text[data-fit="3"] { overflow: hidden; }
+[data-kind="acrostic"] .cluebar .text[data-fit="3"] .clue { height: calc(3 * var(--clue-line) + 8px); grid-template-rows: minmax(0, 1fr) auto; }
+.cluebar .text[data-fit="3"] .words { overflow-y: auto; }
+/* As the solve ends they come and go with the board's (acrostic-row.mjs). */
+.cluebar .covered .blanks i { background: var(--cell); color: transparent; }
+
+[data-kind="acrostic"] .main > .clues { grid-template-columns: minmax(0, 1fr); }
+
+/* The acrostic: a little board of its own, in squares as large as the board's
+   or, with more of them than it has columns, a little smaller. --across is the
+   width it has, and --row-cols and --row-lines its own shape. */
+.acrostic-wrap {
+  grid-area: acrostic; width: var(--across); margin: 12px auto 0;
+  --most: max(var(--row-cols, 1), var(--w));
+  --in: calc((var(--across, 0px) - 3px) * var(--row-cols, 1) / var(--most) - 1px);
+}
+.acrostic {
+  --w: var(--row-cols); --h: var(--row-lines); --peer-line: 100%;
+  position: relative; box-sizing: border-box; contain: layout style;
+  width: calc(var(--in) + 4px); height: calc((var(--in) + 1px) * var(--row-lines) / var(--row-cols) + 3px);
+  display: grid; gap: 1px;
+  grid-template: repeat(var(--h), minmax(0, 1fr)) / repeat(var(--w), minmax(0, 1fr));
+  border: 2px solid var(--frame); background: var(--block);
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.acrostic .cell.sel { background: var(--sel); }
+[data-solved] .acrostic .cell:is(.word, .sel) { background: var(--cell); }
+[data-solved] .acrostic .cell.owned { background: var(--own-tint); }
+[data-solved] .acrostic.spot .cell:not(.on) { background: var(--cell); }
+[data-solved] .acrostic:is(.spot, .covered) .cell.sel .v { box-shadow: none; }
+/* Empty until each is solved again; a wrong letter is on a plain square. */
+.acrostic.covered .cell, [data-solved] .acrostic.covered .cell { background: var(--cell); }
+[data-solved] .acrostic.covered .cell.owned.in { background: var(--own-tint); }
+.acrostic.covered .cell.miss .v { color: var(--wrong); }
+.acrostic:is(.covered, .spot) > :is(.flag, .pword) { opacity: 0; }
+
+/* Paused: face down with the board, and its letters hidden outright. */
+.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--word); box-shadow: 0 0 0 1px var(--pause-line); opacity: 0; pointer-events: none; }
+.acrostic .back::after { content: ""; position: absolute; inset: 14%; border: 1px solid color-mix(in oklab, var(--accent) 12%, transparent); border-radius: 12%; }
+[data-phase="paused"] .acrostic .back { opacity: 1; }
+[data-phase="paused"] .acrostic:not(.turning) .cell > :is(.n, .v) { visibility: hidden; }
+[data-phase="paused"] .acrostic-wrap { pointer-events: none; }
+:is([data-phase="paused"] .acrostic, .acrostic.turning) > :is(.flag, .pword) { opacity: 0; }
+/* Between the squares as they turn, as on the board. */
+.acrostic.turning { background: var(--pause-ground); }
+.acrostic.dealing { border-color: transparent; background: none; }
+.acrostic.dealing > :is(.flag, .pword) { display: none; }
+.acrostic.dealing .cell:is(.word, .sel) { background: var(--cell); }
+[data-phase="connecting"] .acrostic-wrap { visibility: hidden; opacity: 0; }
+
+/* The parts of a scattered answer someone else is on. */
+@media (prefers-reduced-motion: no-preference) {
+  .pword.part, .pword.part rect { transition: none; }
+  .acrostic-wrap { transition: opacity 200ms ease-out; }
+}
+
+@media (min-width: 900px) {
+  /* The board as tall as leaves room for the row, which hangs from it. */
+  [data-kind="acrostic"] .board-col {
+    --fit: min(calc((100cqh - var(--clue-h) - var(--clue-gap) - 16px) / (var(--h) / var(--w) + var(--row-lines, 1) / max(var(--row-cols, 1), var(--w)))), calc(100cqw - 24px - var(--panel-min)));
+    grid-template-rows: auto minmax(0, calc(max(var(--fit), var(--need)) * var(--h) / var(--w) + var(--clue-gap) + 4px)) auto;
+    grid-template-areas: "clue" "board" "acrostic";
+    align-content: start;
+  }
+  [data-kind="acrostic"] .main > .clues { grid-template-rows: minmax(0, 1fr); }
+  [data-kind="acrostic"] .main > .clues:has(> .note:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+}
+@media (max-width: 899px) {
+  [data-kind="acrostic"] .main {
+    grid-template-rows: minmax(0, max-content) auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "board" "acrostic" "clue" "." "kbd";
+  }
+  .acrostic-wrap { margin: 4px auto 12px; }
+  /* Solved, it stays with the board, and the results are under it. */
+  [data-kind="acrostic"][data-results] .main { grid-template-rows: minmax(0, max-content) auto minmax(208px, 1fr); grid-template-areas: "board" "acrostic" "done"; }
+  [data-kind="acrostic"] .results { grid-area: 3 / 1 / -1 / -1; }
+  [data-kind="acrostic"] .badgebar { grid-area: 3 / 1 / -1 / -1; }
+}
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px) {
+  [data-kind="acrostic"] .main, [data-kind="acrostic"][data-results] .main {
+    grid-template-rows: minmax(0, max-content) auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "board" "acrostic" "." "clue" "kbd";
+  }
+}
+/* A phone on its side: over the clue, as wide as the keys. The results need
+   all of that side. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  [data-kind="acrostic"] .main {
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "board ." "board acrostic" "board clue" "board kbd";
+  }
+  .acrostic-wrap { --beside: 1; width: auto; margin: 0 8px 10px; }
+  [data-results] .acrostic-wrap { display: none; }
+  [data-kind="acrostic"][data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
+  [data-kind="acrostic"] :is(.results, .badgebar) { grid-area: 1 / 2 / -1 / -1; }
+}
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px),
+       (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  [data-kind="acrostic"][data-solved] .main > .clues { grid-template-columns: minmax(0, 1fr); }
+}
+/* The sheet is called Clues already. */
+[data-kind="acrostic"] .clue-sheet .clues section:not(.note) h2 { display: none; }

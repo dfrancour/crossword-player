@@ -1,0 +1,96 @@
+// An acrostic in a real browser, by two players: one square shown in three
+// places, moving between them, what others see of it, and that a pause, the
+// lobby and the replay treat all three as they do the board. The rules of
+// moving are nav.test.mjs's. Part of `npm run test:board` (board.browser.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { acrostic } from './acrostics.mjs';
+import { boards, square } from './boards.mjs';
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const row = (page, k) => page.locator('#acrostic .cell').nth(k);
+const blank = (page, clue, k) => page.locator(`#down li:nth-child(${clue + 1}) .blanks i`).nth(k);
+const label = (page) => page.locator('#entry').getAttribute('aria-label');
+// The letters that can be seen: on the board, by the clues and in the row.
+const letters = (page) => page.evaluate(() => [...document.querySelectorAll('.cell .v, .blanks i, .acrostic .n')]
+  .filter((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length);
+const says = (page, el, text) => page.waitForFunction(([el, text]) => el.textContent === text, [el, text]);
+
+test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
+  const { pair } = await boards(t);
+  const puzzle = acrostic(), answers = puzzle.words.filter((w) => w.dir === 'down');
+  const solution = ([x, y]) => puzzle.solution[y][x];
+
+  await t.test('a letter shows on the board, by its clue and in the row, for everyone', async () => {
+    const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } }, async (page) => {
+      assert.equal(await letters(page), 0, 'letters show in the lobby');
+    });
+    assert.equal(await me.locator('#byline').textContent(), 'Me · 18 letters');
+    assert.equal(await me.locator('#across').isVisible(), false);
+    assert.equal(await label(me), 'Clue A: In favor of. Square 1 of 3, empty.');
+
+    await me.keyboard.type('FO');
+    const [x, y] = answers[0].cells[0];
+    for (const page of [me, pal]) {
+      for (const at of [square(page, x, y).locator('.v'), blank(page, 0, 0), row(page, 0).locator('.v')]) await says(page, await at.elementHandle(), 'F');
+    }
+    // Pal sees each of its squares outlined: no two are side by side here.
+    await pal.waitForFunction(() => document.querySelectorAll('#board .pword').length === 2);
+
+    // Space turns to the quotation, and pressing a clue's square goes there.
+    await me.keyboard.press('Space');
+    assert.equal(await label(me), 'A word of the quotation. Square 8 of 9, empty.');
+    await blank(me, 2, 3).click();
+    assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
+
+    // Along the row, and off its end to the clues.
+    await row(me, 1).click();
+    assert.equal(await label(me), 'The acrostic. Square 2 of 5, empty.');
+    await pal.locator('#acrostic .pword').waitFor();
+    await me.keyboard.type('AITH');
+    assert.equal(await label(me), 'Clue A: In favor of. Square 3 of 3, empty.');
+    assert.equal(await me.locator('#acrostic .v').allTextContents().then((v) => v.join('')), 'FAITH');
+    // The same press again turns to the square's answer.
+    await row(me, 1).click();
+    await row(me, 1).click();
+    assert.equal(await label(me), 'Clue B: Chatbot’s field. Square 1 of 2, A.');
+
+    // A message names a clue by its letter.
+    await pal.click('#chat-btn');
+    await pal.fill('#chat-input', 'clue D? not D');
+    await pal.keyboard.press('Enter');
+    await me.click('#chat-btn');
+    await me.locator('#chat-log .ref', { hasText: 'clue D' }).click();
+    assert.match(await label(me), /^Clue D: Those people\. /);
+    assert.equal(await me.locator('#chat-log .ref').count(), 1);
+  });
+
+  await t.test('it all fits a phone, goes face down at a pause, and is replayed as it ends', async () => {
+    const [me, pal] = await pair(puzzle, { ...PHONE, reducedMotion: 'no-preference' });
+    await me.waitForFunction(() => !document.body.hasAttribute('data-dealing'));
+    const boxes = await me.evaluate(() => ['#board', '.acrostic', '.cluebar', '#kbd'].map((q) => {
+      const { top, bottom, left, right } = document.querySelector(q).getBoundingClientRect();
+      return { top, bottom, left, right };
+    }));
+    boxes.forEach(({ top, bottom, left, right }, i) => {
+      assert.ok(left >= 0 && right <= 390 && bottom <= 844, `${i} is on the screen`);
+      if (i) assert.ok(top >= boxes[i - 1].bottom - 1, `${i} is under the last`);
+    });
+
+    await me.keyboard.type('FOR');
+    assert.ok(await letters(me));
+    await pal.click('#timer');
+    await me.waitForFunction(() => document.body.dataset.phase === 'paused' && !document.querySelector('.turning, .turning-down'));
+    assert.equal(await letters(me), 0, 'letters show while it’s paused');
+    await pal.click('#timer');
+    await me.waitForFunction(() => document.body.dataset.phase === 'playing' && !document.querySelector('.turning, .turning-up'));
+
+    for (const w of answers.slice(1)) await me.keyboard.type(w.cells.map(solution).join(''));
+    // The row empties for the replay, and has its letters back after it.
+    for (const shown of ['', 'FAITH']) {
+      await me.waitForFunction((shown) => [...document.querySelectorAll('.acrostic .v')].map((v) => v.textContent).join('') === shown, shown, { polling: 'raf' });
+    }
+    await me.waitForFunction(() => !document.querySelector('.covered'));
+    assert.equal(await me.locator('.acrostic .cell.owned').count(), 5);
+  });
+});
