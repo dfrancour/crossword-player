@@ -47,6 +47,7 @@ The hex values in `COLORS` (`core/room.mjs`) are only ids, on the wire and in sa
 | Ready, in the lobby | The name fills with their tint, a square at a time, from blank with gray letters. Alone, it's filled throughout. | `.name-sq` |
 | Start | Squares come in their tint and drain to plain. The last to land drain faster, so that all are done together. | `scenes.deal` |
 | A partner's letter | Lands in the solid, settles to ink. On this player's yellow square it's the tile's ink throughout. | `.cell.inked` |
+| A letter in an acrostic's clues and quotation | The same letter, where it's shown again in small squares: it washes in the tint, and a partner's lands in the solid. This player's own washes only in the quotation, where they aren't looking as they type. 900 ms. | `inkCopies` |
 | A word fills up | A short wash, 520 ms a square. It happens all the time, and held any longer several at once light up the board. | `washWords` |
 | A clue named in the chat | The same wash, held, 1100 ms a square: it's there to point. | `glowWord` |
 | A press on a paused board | A band of tint that passes and clears. It stays whole until near the end of its reach: part of a tint over the purple backs is brown. | `scenes.paused` |

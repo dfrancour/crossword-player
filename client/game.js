@@ -177,7 +177,7 @@ export function show(signal) {
     row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); pressSquare(x, y, 'acrostic'); } });
     board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, row, now, calm, signal });
     clues = createClues({
-      $, puzzle: P, now, onTurn: toggleDir,
+      $, puzzle: P, now, beside, calm, onTurn: toggleDir,
       onPick(word, inSheet, at) {
         // Never a turn, though the player may be there already: typing the clue
         // before it to its end goes on to this one's first square.
@@ -186,7 +186,10 @@ export function show(signal) {
         focusGrid();
         if (inSheet) sheets.close();
       },
-      onSquare([x, y]) { moveTo(nav.place(B, x, y, cur.dir)); focusGrid(); },
+      onSquare([x, y], dir) {
+        if (x !== cur.x || y !== cur.y || dir !== cur.dir) moveTo(nav.place(B, x, y, dir));
+        focusGrid();
+      },
       // The arrows hand the keys back to the grid, so Space after one switches
       // direction rather than pressing it again.
       onNext(delta) { nextWord(delta); focusGrid(); },
@@ -383,6 +386,7 @@ export function show(signal) {
     else if (typed.length) render();
     typing = false;
     board.wash(filled);
+    if (typed.length) clues.ink(typed.filter(([, , v]) => v).map(([x, y]) => ({ x, y, by: myColor })), at.dir);
   }
 
   let typing = false;           // what's being drawn is for a key that typed
@@ -406,7 +410,11 @@ export function show(signal) {
       const typed = nav.typeAlong(B, open(), cur, ch, trail);
       apply(typed);
       trail = typed.trail;
-      if (typed.stepped) board.step(typed.stepped);
+      if (typed.stepped) {
+        const [x, y] = typed.stepped;
+        board.step(typed.stepped);
+        clues.ink([{ x, y, by: myColor }], typed.at.dir);
+      }
     }
     // Typing that went on to another word: backspace from its start comes back.
     if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
@@ -427,7 +435,7 @@ export function show(signal) {
 
   function toggleRebus() {
     // An acrostic's squares have a letter each.
-    if (!canEdit() || reading.key) return;
+    if (!canEdit() || !reading.rebus) return;
     if (rebus === null) {
       const c = cells[cur.y][cur.x];
       if (!c || isLocked(c)) return;
@@ -588,7 +596,7 @@ export function show(signal) {
         boardDrawn();
         if (turning && opening) turnBoard(msg.paused, pauser, true);
         call.heard(msg); // redraws the voice parts
-        if (!msg.solved) board.ink(prevCells);
+        if (!msg.solved) clues.ink(board.ink(prevCells));
         if (msg.solved && keeper.shown !== msg.solved.at) results.show(msg.solved);
         keeper.remember(msg);
         break;
@@ -729,7 +737,7 @@ export function show(signal) {
     partners.flags();
     roster.draw();
     const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal, typing });
-    if (prev && !snap?.solved && litBoard()) board.ink(prev);
+    if (prev && !snap?.solved && litBoard()) clues.ink(board.ink(prev));
     partners.here();
     board.drawRebus();
     view.follow();

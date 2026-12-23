@@ -13,6 +13,8 @@ import { paint } from './common.mjs';
  * @typedef {{ el: HTMLElement, v: HTMLElement, x: number, y: number, look: number, text: string, own: string }} Copy
  */
 
+const INK_MS = 900; // a letter that has just come, till it's like the rest
+
 // Their classes, by their bit in a look: the board's.
 const LOOKS = ['sel', 'word', 'wrong', 'right', 'revealed'];
 
@@ -22,7 +24,6 @@ export const copyOf = (el, v, [x, y]) => ({ el, v, x, y, look: 0, text: '', own:
 /** @param {Copy} copy @param {string} text */
 export function setLetter(copy, text) {
   if (copy.text === text) return;
-  if ((copy.text.length > 1) !== (text.length > 1)) copy.v.classList.toggle('rebus', text.length > 1);
   copy.text = text;
   copy.v.textContent = text;
 }
@@ -49,6 +50,23 @@ export function drawCopies(copies, { cells, cur, snap }, inWord) {
       copy.el.classList.toggle('owned', !!own);
       paint(copy.el, own, 'own');
     }
+  }
+}
+
+// Letters that have just come, in the color of whoever typed them: each square
+// washes in its tint (docs/player-colors.md). lands: and the letter itself comes
+// in the color, as a partner's does on the board.
+/**
+ * @param {Copy[]} copies
+ * @param {{ x: number, y: number, by: string | null }[]} came
+ * @param {boolean} [lands]
+ */
+export function inkCopies(copies, came, lands = false) {
+  for (const { x, y, by } of came) for (const copy of copies) {
+    if (copy.x !== x || copy.y !== y) continue;
+    const wash = { background: 'var(--pc-tint)', ...(lands && { color: 'var(--pc)' }) };
+    paint(copy.v, by);
+    copy.v.animate([{ ...wash, opacity: lands ? 0 : 1 }, { ...wash, opacity: 1, offset: 0.2 }, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: INK_MS });
   }
 }
 

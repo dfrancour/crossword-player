@@ -35,3 +35,26 @@ export function sample() {
     words: acrosticWords(solution, file.clues.Clues.map(({ label, clue, cells }) => ({ num: label, clue, cells }))),
   };
 }
+
+// One as long as they come, made up: 26 clues, 230 letters, and nothing that
+// says anything in its answers.
+const SAID = 'The river had been rising since the morning and by the time the last of the wagons reached the crossing there was nothing to be seen of the old stone bridge but a line of white water, so we sat down on the bank, lit a small fire, and waited two days for the weather to make up its mind about us.';
+const CLUES = [
+  'They keep the lighthouse going', 'Where a letter from home might be waiting for you (2)', 'Slowly, to a pianist', 'What’s left in the pan when all the good is gone out of it (3)',
+  'Not on the level', 'Kind of road a motorist would rather not meet after dark (2)', 'Uninvited, but there', 'Small change', 'It comes before the fall', 'Like most first drafts',
+  'Winter visitor from the north', 'Said twice, it’s a comfort', 'One way to cross a river (2)',
+];
+// said: something else for it to say.
+export function long(w = 19, said = SAID) {
+  const text = said.toUpperCase().match(/[A-Z]+/g)?.join(' ') ?? '';
+  const line = [...text].map((c) => (c === ' ' ? null : c)), solution = [];
+  while (line.length) { const row = line.splice(0, w); while (row.length < w) row.push(null); solution.push(row); }
+  const open = solution.flatMap((row, y) => row.flatMap((v, x) => (v ? [[x, y]] : [])));
+  // Every 26th square, from each of the first 26, stirred.
+  const cells = Array.from({ length: 26 }, (_, k) => open.filter((_, i) => (i * 7 + Math.floor(i / 26)) % 26 === k));
+  return {
+    format: 1, kind: 'acrostic', title: 'Long acrostic', author: 'Me', copyright: '',
+    explanation: `“${said}” — Nobody, Nothing in Particular`, w, h: solution.length, solution, styles: {}, preRevealed: [],
+    words: acrosticWords(solution, cells.map((c, k) => ({ num: String.fromCharCode(65 + k), clue: CLUES[k % CLUES.length], cells: c }))),
+  };
+}

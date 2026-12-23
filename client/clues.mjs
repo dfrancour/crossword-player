@@ -1,17 +1,24 @@
 // The clues: the lists beside the board and in the phone's sheet, and the bar
-// over the board with the current one.
+// over the board with the current one. An acrostic's quotation as text is here
+// too (passage.mjs), as it goes with either: under its clues, where there's room
+// for the whole of both, or in the bar while the player goes along it.
 
-import { blanks, drawCopies, pressedBlank } from './copies.mjs';
+import { blanks, drawCopies, inkCopies, pressedBlank } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
 import { createPassage } from './passage.mjs';
 
 /**
- * @import { PublicPuzzle, Square, Word } from '../core/format.mjs'
+ * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
  * @import { Copy } from './copies.mjs'
  * @import { Find, Now } from './page.mjs'
  */
 
-const FADE_TOP = 10, FADE_BOTTOM = 44; // the lists fade out at their ends (style.css), so a clue under a fade isn't in view
+// Beside the board an acrostic's clues are as large as lets all of them show, in
+// rem: the largest of these. The last is for the quotation to fit with them.
+const SIZES = [1.7, 1.62, 1.54, 1.47, 1.4, 1.33, 1.27, 1.21, 1.15, 1.1, 1.05, 1, 0.96, 0.92, 0.88];
+const SIZE = 0.92;        // and what they are when they scroll
+const LINES = 3;          // of the quotation in the bar, and more where there's room over it
+const CLEAR = 14;         // px, under the acrostic's row then: badges hang from it
 
 // Parsed once per clue: the entry's label asks for the current clue on every render.
 /** @type {Map<string, string>} */
@@ -29,10 +36,14 @@ function textOf(html) {
 // Brings a clue into view in its own list.
 /** @param {HTMLElement} li */
 export function bring(li) {
-  const list = li.parentElement;
-  if (!(list instanceof HTMLElement) || !list.offsetParent) return;
+  const own = li.parentElement;
+  if (!(own instanceof HTMLElement) || !own.offsetParent) return;
+  // One in columns is scrolled by what it's in.
+  const list = /** @type {HTMLElement} */ (own.closest('.columns')) ?? own;
+  if (list.scrollHeight <= list.clientHeight) return;
+  const look = getComputedStyle(list), [over, under] = ['top', 'end'].map((end) => parseFloat(look.getPropertyValue(`--fade-${end}`)));
   const top = li.offsetTop;
-  if (top < list.scrollTop + FADE_TOP || top + li.offsetHeight > list.scrollTop + list.clientHeight - FADE_BOTTOM) {
+  if (top < list.scrollTop + over || top + li.offsetHeight > list.scrollTop + list.clientHeight - under) {
     list.scrollTop = top - list.clientHeight / 3;
   }
 }
@@ -44,12 +55,14 @@ export function bring(li) {
  * @param {Now} how.now
  * @param {(word: number, inSheet: boolean, at: Square | null) => void} how.onPick  at: one of its squares by the clue, if that's what was pressed
  * @param {() => void} how.onTurn             the bar has been pressed, for the other direction
- * @param {(at: Square) => void} how.onSquare  or one of the squares in it
+ * @param {(at: Square, dir: Dir) => void} how.onSquare  or one of its squares, or of the quotation's, to go along that way
  * @param {(delta: number) => void} how.onNext  one of the bar's arrows has: 1 for next, -1 for previous
+ * @param {MediaQueryList} how.beside  whether the lists are beside the board
+ * @param {MediaQueryList} how.calm  no motion
  */
-export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNext }) {
+export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNext, beside, calm }) {
   const bar = $('cluebar'), entry = $('entry'), reading = readingOf(P);
-  const passage = P.kind === 'acrostic' ? createPassage(P) : null;
+  const passage = reading.quoted ? createPassage(P, (at) => onSquare(at, 'across')) : null;
   bar.title = reading.turns;
   // The lists beside the board, then the sheet's.
   const lists = ['', 'sheet-'].flatMap((where) => reading.clued.map((dir) => $(where + dir)));
@@ -63,14 +76,12 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   /** @type {Map<number, number>} */
   const looks = new Map(); // word -> how its clue last looked
 
-  /** @type {Copy[]} */
-  const copies = [];       // the squares under each clue in the lists
+  /** @type {Copy[][]} */
+  const copies = [[], []]; // the squares under each clue, beside the board and in the sheet
 
   const clued = P.words.filter((w) => reading.clued.includes(w.dir));
-  // For a list wide enough to go in two columns (style.css), down one and then the other.
-  if (lists.length === 2) for (const list of lists) list.style.setProperty('--rows', String(Math.ceil(clued.length / 2)));
   for (const w of clued) {
-    els.set(w.i, [w.dir, `sheet-${w.dir}`].map((id) => {
+    els.set(w.i, [w.dir, `sheet-${w.dir}`].map((id, k) => {
       const li = document.createElement('li');
       li.dataset.i = String(w.i);
       const b = document.createElement('b');
@@ -80,7 +91,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
       if (reading.spread.includes(w.dir)) {
         const row = blanks(w);
         span.append(row.el);
-        copies.push(...row.copies);
+        copies[k].push(...row.copies);
       }
       li.append(b, span);
       $(id).append(li);
@@ -116,9 +127,9 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
     });
   }
   bar.addEventListener('click', (e) => {
-    const k = pressedBlank(e), at = passage?.pressed(e) ?? (k !== null && shown ? shown.cells[k] : null);
-    if (at) onSquare(at);
-    else onTurn();
+    const k = pressedBlank(e);
+    if (k !== null && shown) onSquare(shown.cells[k], shown.dir);
+    else if (!passage?.pressed(e)) onTurn();
   });
   $('prev-clue').addEventListener('click', () => onNext(-1));
   $('next-clue').addEventListener('click', () => onNext(1));
@@ -136,10 +147,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   }
   // A narrower bar wraps the clue onto more lines, and it was fitted in the
   // device's font if the page's own came late.
-  new ResizeObserver(() => {
-    fit();
-    if (shown && bar.firstElementChild === passage?.el) passage.show(shown, false);
-  }).observe(bar);
+  new ResizeObserver(fit).observe(bar);
   document.fonts?.ready.then(fit);
 
   // Built only when the clue changes, so its entrance plays once per clue.
@@ -149,39 +157,128 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   let shown = null;
   /** @type {Copy[]} */
   let barCopies = [];      // its squares there
-  /** @param {Word} w @param {number} toward */
-  function drawBar(w, toward) {
-    if (shown === w) return;
-    if (passage && w.dir === 'across') {
-      const there = bar.firstElementChild === passage.el;
-      shown = w;
-      bar.dataset.w = String(w.i);
-      barCopies = [];
-      if (!there) bar.replaceChildren(passage.el);
-      fit();
-      return passage.show(w, there);
+  // It's the player's own word or, where that has no clue, the clue of their
+  // square, whose name is quieter then, as it is in the list. Going along the
+  // quotation it's the quotation, unless that has a place of its own.
+  /** @param {Word} w @param {number} toward @param {boolean} typing */
+  function drawBar(w, toward, typing) {
+    const reads = !!passage && !whole && w.dir === 'across';
+    const has = !passage || reads || w.dir === 'down' ? w : now.wordOf(now.cur.x, now.cur.y, 'down') ?? w;
+    if (passage) {
+      bar.classList.toggle('cross', has !== w);
+      passage.draw(now);
     }
-    const step = toward || (shown?.dir === w.dir ? Math.sign(w.i - shown.i) : 0);
-    shown = w;
-    bar.dataset.w = String(w.i);
+    if (reads) {
+      const there = bar.firstElementChild === passage.el;
+      if (!there) {
+        bar.dataset.fit = '0';
+        bar.replaceChildren(passage.el);
+        passage.moved();
+        if (lines === null) grow();
+      }
+      passage.show(now, there);
+    }
+    if (shown === has) return;
+    const step = toward || (shown?.dir === has.dir ? Math.sign(has.i - shown.i) : 0);
+    shown = has;
+    bar.dataset.w = String(has.i);
+    barCopies = [];
+    if (reads) return;
     const clue = document.createElement('span');
     clue.className = 'clue';
-    if (step) clue.dataset.from = step > 0 ? 'next' : 'prev';
+    // Along the quotation every letter typed is another clue's: they'd be coming
+    // in all the time.
+    if (typing && has !== w) clue.dataset.from = 'here';
+    else if (step) clue.dataset.from = step > 0 ? 'next' : 'prev';
     const num = document.createElement('span');
     num.className = 'num';
-    num.textContent = reading.chip(w);
-    clue.append(num, textOf(w.clue));
-    barCopies = [];
-    if (reading.spread.includes(w.dir)) {
+    num.textContent = reading.chip(has);
+    clue.append(num, textOf(has.clue));
+    if (reading.spread.includes(has.dir)) {
       // The words by themselves: a long clue scrolls, and its squares stay.
-      const words = document.createElement('span'), row = blanks(w);
+      const words = document.createElement('span'), row = blanks(has);
       words.className = 'words';
-      words.textContent = textOf(w.clue);
-      clue.replaceChildren(num, ...(w.clue ? [words] : []), row.el);
+      words.textContent = textOf(has.clue);
+      clue.replaceChildren(num, ...(has.clue ? [words] : []), row.el);
       barCopies = row.copies;
     }
     bar.replaceChildren(clue);
     fit();
+  }
+
+  // ---------- the quotation's place ----------
+
+  let whole = false;       // it's under the clues, all of it
+  let listed = false;      // the clues are beside the board
+  /** @type {number | null} */
+  let lines = null;        // of it in the bar, once that's known for this window
+
+  // In the bar it has the room there is over it, up to the acrostic's row, in
+  // whole lines. The bar grows upward into that and nothing else moves (style.css).
+  function grow() {
+    if (!passage) return;
+    const box = /** @type {HTMLElement} */ (bar.parentElement);
+    box.style.setProperty('--lines', String(LINES));
+    box.style.setProperty('--more', '0px');
+    const { line, count } = passage.lines, r = box.getBoundingClientRect();
+    if (!line) return;
+    const room = r.top - $('acrostic').getBoundingClientRect().bottom - CLEAR;
+    lines = Math.max(LINES, Math.min(count, LINES + Math.floor(room / line)));
+    box.style.setProperty('--lines', String(lines));
+    box.style.setProperty('--more', `${(lines - LINES) * line}px`);
+  }
+
+  // Beside the board the clues are as large as they can be with the quotation
+  // whole under them, or, if there isn't the room even for the smallest, without
+  // it, and it goes to the bar. This lays the page out again for each size it
+  // tries, so it's only for a new window or font, not for what's typed.
+  function settle() {
+    if (!passage) return;
+    const panel = $('clues'), view = /** @type {HTMLElement} */ (lists[0].parentElement);
+    listed = beside.matches && view.clientHeight > 0;
+    lines = null;
+    const was = whole;
+    /** @param {number} size */
+    const fits = (size) => {
+      panel.style.setProperty('--list', String(size));
+      return view.scrollHeight <= view.clientHeight;
+    };
+    /** @param {number[]} sizes  a larger one never fits where a smaller doesn't */
+    const largest = (sizes) => {
+      let lo = 0, hi = sizes.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (fits(sizes[mid])) hi = mid; else lo = mid + 1; }
+      return lo < sizes.length && fits(sizes[lo]);
+    };
+    panel.toggleAttribute('data-whole', listed);
+    whole = listed;
+    if (listed) {
+      panel.append(passage.el);
+      if (!largest(SIZES)) {
+        whole = false;
+        passage.el.remove();
+        if (!largest(SIZES.filter((s) => s >= SIZE))) {
+          panel.style.setProperty('--list', String(SIZE));
+          panel.removeAttribute('data-whole');
+        }
+      }
+    } else if (was) passage.el.remove();
+    const { word: w, cur } = now;
+    if (!w || !now.cells[cur.y]?.[cur.x]) return;
+    if (whole !== was || bar.firstElementChild === passage.el) shown = null;
+    if (shown === null) bar.replaceChildren();
+    drawBar(w, 0, true);
+    drawCopies(barCopies, now);
+    if (listed) bringCurrent();
+  }
+  if (passage) {
+    const view = document.createElement('div');
+    view.className = 'columns';
+    view.style.setProperty('--longest', String(Math.max(...clued.map((w) => w.cells.length))));
+    lists[0].before(view);
+    view.append(lists[0]);
+    const seen = new ResizeObserver(settle);
+    for (const el of [$('clues'), /** @type {HTMLElement} */ (bar.closest('.main'))]) seen.observe(el);
+    document.fonts?.ready.then(settle);
   }
 
   /** @type {Now['cur'] | null} */
@@ -189,6 +286,11 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   let stays = false;       // and whether they typed their way there
 
   const current = () => (now.word ? els.get(now.word.i) : undefined);
+  // Beside the board.
+  function bringCurrent() {
+    const li = current()?.[0];
+    if (li) bring(li);
+  }
 
   return {
     els,
@@ -217,11 +319,10 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
           li.classList.toggle('done', !!(look & 4));
         }
       }
-      drawCopies(copies, now);
+      for (const list of copies) drawCopies(list, now);
       if (w) {
-        drawBar(w, toward);
-        if (passage && w.dir === 'across') passage.draw(now);
-        else drawCopies(barCopies, now);
+        drawBar(w, toward, typing);
+        drawCopies(barCopies, now);
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
         const here = cells[cur.y][cur.x]?.v || 'empty';
@@ -236,11 +337,21 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
       return follow.flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
     },
 
-    // Brings the current clue into view beside the board.
-    bringCurrent() {
-      const li = current()?.[0];
-      if (li) bring(li);
+    // Letters that have just come from others, or, own, from this player, who
+    // typed them along the way dir: they show it in the quotation only when
+    // they weren't typing it there.
+    /** @param {{ x: number, y: number, by: string | null }[]} came @param {Dir} [own] */
+    ink(came, own) {
+      if (!passage || !came.length || calm.matches || !now.lit) return;
+      if (own !== 'across' && passage.el.isConnected) inkCopies(passage.copies, came);
+      if (own) return;
+      inkCopies(barCopies, came, true);
+      if (listed) inkCopies(copies[0], came, true);
+      if (!$('clue-sheet').hidden) inkCopies(copies[1], came, true);
     },
+
+    // Brings the current clue into view beside the board.
+    bringCurrent,
     // And in the sheet, as it opens.
     centerInSheet() { current()?.[1]?.scrollIntoView({ block: 'center' }); },
   };

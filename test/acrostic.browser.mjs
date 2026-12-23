@@ -13,7 +13,7 @@ const blank = (page, clue, k) => page.locator(`#down li:nth-child(${clue + 1}) .
 const label = (page) => page.locator('#entry').getAttribute('aria-label');
 // The letters that can be seen: on the board, by the clues, in the row and in the quotation.
 const letters = (page) => page.evaluate(() => [...document.querySelectorAll('.cell .v, .blanks i, .passage i, .done-quote i, .acrostic .n')]
-  .filter((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length);
+  .filter((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !/, 0\)$|^transparent$/.test(getComputedStyle(e).color)).length);
 const says = (page, el, text) => page.waitForFunction(([el, text]) => el.textContent === text, [el, text]);
 
 test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
@@ -40,9 +40,9 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     // Space turns to the quotation, and pressing a clue's square goes there.
     await me.keyboard.press('Space');
     assert.equal(await label(me), 'A word of the quotation. Square 8 of 9, empty.');
-    // There the bar has it as running text, whole words, and a square of it is pressed.
-    assert.deepEqual(await me.locator('#cluebar .passage > span').evaluateAll((all) => all.map((e) => [e.childElementCount, e.className])), [[1, ''], [5, ''], [9, 'on'], [1, ''], [2, '']]);
-    await me.locator('#cluebar .passage > span').nth(1).locator('i').nth(2).click();
+    // The quotation is running text too, whole words, and a square of it is pressed.
+    assert.deepEqual(await me.locator('.passage > span').evaluateAll((all) => all.map((e) => [e.childElementCount, e.className])), [[1, ''], [5, ''], [9, 'on'], [1, ''], [2, '']]);
+    await me.locator('.passage > span').nth(1).locator('i').nth(2).click();
     assert.equal(await label(me), 'A word of the quotation. Square 3 of 5, empty.');
     await blank(me, 2, 3).click();
     assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
@@ -53,12 +53,19 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
       assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
     }
 
-    // Along the row, and off its end to the clues.
+    // Along the row, which is stayed on when it's full. The next letter goes on
+    // to the clues, where a filled answer is stayed on too, and typing all of
+    // the next one steps over the letter it had.
     await row(me, 1).click();
     assert.equal(await label(me), 'The acrostic. Square 2 of 5, empty.');
     await pal.locator('#acrostic .pword').waitFor();
     await me.keyboard.type('AITH');
-    assert.equal(await label(me), 'Clue A: In favor of. Square 3 of 3, empty.');
+    assert.equal(await label(me), 'The acrostic. Square 5 of 5, H.');
+    assert.equal(await me.locator('#board .cell.word').count(), 0, 'only its own square is lit on the board');
+    await me.keyboard.type('R');
+    assert.equal(await label(me), 'Clue A: In favor of. Square 3 of 3, R.');
+    await me.keyboard.type('AI');
+    assert.equal(await label(me), 'Clue B: Chatbot’s field. Square 2 of 2, I.');
     assert.equal(await me.locator('#acrostic .v').allTextContents().then((v) => v.join('')), 'FAITH');
     // The same press again turns to the square's answer.
     await row(me, 1).click();

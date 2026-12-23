@@ -204,10 +204,12 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
     wash,
 
     // Another player's letters land in their color. This browser's own typing
-    // stays still. prev: the squares before.
+    // stays still. prev: the squares before. Returns the letters.
     /** @param {Cells | null} prev */
     ink(prev) {
-      if (!prev || calm.matches) return;
+      /** @type {{ x: number, y: number, by: string }[]} */
+      const came = [];
+      if (!prev || calm.matches) return came;
       /** @type {Square[]} */
       const filled = [];
       now.cells.forEach((row, y) => row.forEach((b, x) => {
@@ -216,9 +218,11 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         const { el } = squares[y][x];
         paint(el, b.by);
         flash(el, 'inked', INKED_MS);
+        came.push({ x, y, by: b.by });
         if (!a?.v) filled.push([x, y]);
       }));
       wash(filled);
+      return came;
     },
 
     // A letter that was there already, and has just been typed again on the way
