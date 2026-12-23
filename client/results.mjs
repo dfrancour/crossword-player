@@ -54,8 +54,8 @@ const ORDER = [...KINDS, ...ACROSTIC_KINDS]; // a game has one or the other's
  * @param {() => void} how.focus  gives the grid the keys
  */
 export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, beside, calm, bring, onShown, focus }) {
-  const board = $('board'), { w, h } = puzzle, one = readingOf(puzzle).clued.length < 2;
-  const quotation = puzzle.kind === 'acrostic' ? createQuotation({ $, puzzle, now }) : null;
+  const board = $('board'), { w, h } = puzzle, reading = readingOf(puzzle), one = reading.clued.length < 2;
+  const quotation = reading.quoted ? createQuotation({ $, puzzle, now }) : null;
   /** @type {ReturnType<typeof build> | null} */
   let result = null;
 
@@ -323,7 +323,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     const bar = $('badgebar');
     bar.hidden = !r;
     if (!r) return;
-    const says = puzzle.kind === 'acrostic' ? acrosticBadgeSays(r.badge, puzzle) : badgeSays(r.badge, { words: puzzle.words, cells: now.cells });
+    const says = reading.quoted ? acrosticBadgeSays(r.badge, puzzle) : badgeSays(r.badge, { words: puzzle.words, cells: now.cells });
     const icon = document.createElement('span');
     icon.className = 'mark';
     if (r.badge.where) icon.dataset.where = r.badge.where;
@@ -335,8 +335,8 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
 
   // The score, and the records it sets for the players in it: the highest
   // score on a full-size grid, and the fastest solve without reveals of this
-  // kind of puzzle. An acrostic's are its own. Beside a full-size grid's score, the run of recent scores
-  // with the best before this one as a line across.
+  // kind of puzzle. An acrostic's are its own. Beside a full-size grid's score,
+  // the run of recent scores with the best before this one as a line across.
   /** @param {Solved} s */
   function scoreBox(s) {
     const n = s.score ?? 0;
@@ -348,7 +348,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
 
     $('done-num').classList.toggle('high', high);
     $('done-num').classList.toggle('fastest', fastest);
-    $('done-fastest').textContent = fastest ? `Fastest ${kind === 'acrostic' ? 'acrostic' : s.difficulty ?? `${w}×${h}`}` : '';
+    $('done-fastest').textContent = fastest ? `Fastest ${reading.record || (s.difficulty ?? `${w}×${h}`)}` : '';
     $('done-fastest').classList.toggle('new', fastest);
     $('done-best').textContent = high ? 'New high score' : best != null ? `Best ${best}` : '';
     $('done-best').classList.toggle('new', high);

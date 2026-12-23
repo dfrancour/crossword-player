@@ -15,6 +15,9 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Record<Dir, Dir[]>} onward   the words typing goes on to from a full one
  * @property {Dir[]} stays                 the ways a word that typing has filled is stayed on till the next letter
  * @property {boolean} straight            whether words run in lines, so that an arrow can turn along one
+ * @property {boolean} quoted              whether the grid is a quotation: read as text too, and over the results
+ * @property {boolean} rebus               whether a square can have several letters
+ * @property {string} record               what its fastest solve is a record for, if not for its size: "Fastest acrostic"
  * @property {(w: Word) => Square[]} marked  the squares that print a word's number, or its letter
  * @property {Dir[]} spread              those whose squares are shown again by their clue, as they're apart on the board
  * @property {(w: Word) => string} chip    a word's name by its clue: "14A"
@@ -38,6 +41,9 @@ const KINDS = {
     onward: { across: BOTH, down: BOTH, acrostic: BOTH },
     stays: [],
     straight: true,
+    quoted: false,
+    rebus: true,
+    record: '',
     spread: [],
     marked: (w) => w.cells.slice(0, 1),
     chip: (w) => `${w.num}${w.dir === 'across' ? 'A' : 'D'}`,
@@ -56,6 +62,9 @@ const KINDS = {
     onward: { across: ['across'], down: ['down'], acrostic: ['down'] },
     stays: ['down', 'acrostic'],
     straight: false,
+    quoted: true,
+    rebus: false,
+    record: 'acrostic',
     spread: ['down', 'across'],
     marked: (w) => (w.dir === 'down' ? w.cells : []),
     chip: (w) => (w.dir === 'down' ? w.num : w.dir === 'across' ? 'Quote' : 'Acrostic'),
