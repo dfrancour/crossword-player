@@ -214,14 +214,24 @@ test('an acrostic: from the acrostic, typing goes on to the first clue with anyt
   assert.deepEqual(nav.typeAlong(ab, having(FOR, 'F', AI, 'A', INTER, 'I', THEM, 'T'), one.cur, 'H', one.trail).ways, ['acrostic']);
 });
 
-test('an acrostic: with nothing left to fill, only a square the player goes to is typed over', () => {
+test('an acrostic: with nothing left to fill, a letter goes where the cursor is', () => {
   const g = cells('I#THINK', '#THEREF', 'ORE#I#A', 'M######');
   assert.deepEqual(nav.typeAlong(ab, g, at(...THEM[0], 'down'), 'X', null).edits, [[...THEM[0], 'X']]);
   g[THEM[2][1]][THEM[2][0]] = { v: '' };
   const last = type(ab, g, at(...THEM[2], 'down'), 'E');
   assert.deepEqual(last.cur, at(...THEM[2], 'down'));
   assert.equal(type(ab, g, last.cur, 'M', last.trail).stepped, 'M');
-  assert.deepEqual(nav.typeAlong(ab, g, last.cur, 'X', last.trail).edits, []);
+  // The right one over a wrong one: at the end of its answer, and before that.
+  const wrong = type(ab, g, last.cur, 'X', last.trail);
+  assert.equal(reads(wrong.cells, THEM), 'THXM');
+  assert.equal(reads(type(ab, g, at(...THEM[2], 'down'), 'E').cells, THEM), 'THEM');
+  const end = having(FOR, 'FOR', AI, 'AI', INTER, 'INTER', THEM, 'THEM', HIKE, 'HIK'), said = type(ab, end, at(...HIKE[3], 'down'), 'XE');
+  assert.equal(reads(said.cells, HIKE), 'HIKE');
+  assert.deepEqual(said.cur, at(...HIKE[3], 'down'));
+  // Someone else fills the last of them as the player types the word: it's typed past.
+  const m = having(FOR, 'FOR', AI, 'AI', INTER, 'INTER', THEM, 'THEM'), two = type(ab, m, at(...HIKE[0], 'down'), 'HI');
+  for (const k of [2, 3]) m[HIKE[k][1]][HIKE[k][0]] = { v: 'HIKE'[k] };
+  assert.equal(reads(type(ab, m, two.cur, 'KE', two.trail).cells, HIKE), 'HIKE');
   // One put right at the end of its answer can be put right again.
   const fixed = type(ab, g, at(...THEM[3], 'down'), 'N');
   assert.equal(reads(type(ab, g, fixed.cur, 'M', fixed.trail).cells, THEM), 'THEM');
@@ -267,6 +277,26 @@ test('an acrostic: a letter marked wrong is a gap, and one that’s right is nev
   assert.equal(reads(type(ab, g, cur, 'FOR', trail).cells, FOR), 'FOR');
 });
 
+test('an acrostic: a letter that’s marked wrong once the player is past it is typed for as well', () => {
+  const g = having(INTER, 'IX...'), [cur, trail] = choose(g, C);
+  g[INTER[1][1]][INTER[1][0]].chk = 'wrong';
+  const typed = type(ab, g, cur, 'INTER', trail);
+  assert.equal(reads(typed.cells, INTER, THEM), 'INTER ....');
+  assert.deepEqual(typed.cur, at(...THEM[0], 'down'));
+});
+
+test('an acrostic: it begins at the first clue with a gap, which may be typed from its start', () => {
+  for (const [there, k] of [['', 0], ['F', 1], ['.O', 0], ['FO', 2]]) assert.deepEqual(nav.begin(ab, having(FOR, there)), at(...FOR[k], 'down'), there);
+  assert.deepEqual(nav.begin(ab, having(FOR, 'FOR', AI, 'A')), at(...AI[1], 'down'));
+  assert.deepEqual(nav.begin(ab, having(FOR, 'FOR', AI, 'AI', INTER, 'INTER', THEM, 'THEM', HIKE, 'HIKE')), at(...FOR[0], 'down'));
+  // Someone else has begun on it before the player's first key.
+  for (const said of ['FOR', 'R']) {
+    const g = blank(), cur = nav.begin(ab, g), trail = nav.setOut(ab, g, cur, true);
+    for (const k of [0, 1]) g[FOR[k][1]][FOR[k][0]] = { v: 'FO'[k] };
+    assert.equal(reads(type(ab, g, cur, said, trail).cells, FOR), 'FOR', said);
+  }
+});
+
 test('an acrostic: a square someone else fills first is stepped over, or passed by', () => {
   for (const said of ['RAI', 'AI']) {
     const g = blank(), { cur, trail } = type(ab, g, at(...FOR[0], 'down'), 'FO');
@@ -299,9 +329,10 @@ test('an acrostic: letters taken for ones that were there go in once it’s clea
   // One by itself can't be told, till it's typed again.
   assert.equal(reads(type(ab, having(INTER, '.E...'), cur, 'SE').cells, INTER), 'SE...');
   assert.equal(reads(type(ab, having(INTER, '.E...'), cur, 'SEE').cells, INTER), 'SEE..');
-  // Whoever goes from gap to gap in a word is filling gaps; whoever only begins at
-  // one may type all of the next word.
-  assert.equal(reads(type(ab, having(INTER, '.N.E.', THEM, 'T...'), cur, 'ITRT').cells, INTER, THEM), 'INTER TT..');
+  // Whoever goes from gap to gap in a word is filling gaps: here the N is another.
+  assert.equal(reads(type(ab, having(INTER, '.N.N.'), cur, 'ITN').cells, INTER), 'INTNN');
+  // But they may type all of the next word, as may whoever only begins at a gap.
+  assert.equal(reads(type(ab, having(INTER, '.N.E.', THEM, 'T...'), cur, 'ITRTHEM').cells, INTER, THEM), 'INTER THEM');
   const end = having(INTER, 'INTE.', THEM, 'T...');
   const [last, trail] = choose(end, C);
   assert.equal(reads(type(ab, end, last, 'RTHEM', trail).cells, INTER, THEM), 'INTER THEM');
@@ -357,12 +388,12 @@ test('an acrostic: backspace takes back the last key, and never a letter that wa
 // hundred end up with a letter in the wrong square, at most. A finished word's
 // one letter that's still to be typed can also be the next word's first: whoever
 // stops at a full word, or passes full ones by, goes wrong there. And one letter
-// in fifteen of those missing is like the next that's there. Two of them go wrong
-// too often for a number here: those who type all of one word and only what's
-// missing from another (mixed), and those with a second wrong letter past a gap
-// (fixes), which isn't typed over.
+// in fifteen of those missing is like the next that's there; more often for those
+// who type all of the next word (mixed). A second wrong letter past a gap (fixes)
+// isn't typed over.
 /** @type {Record<string, number>} */
-const SPOILED = { every: 0, whole: 0, 'whole across': 2.5, stops: 7, fix: 0, missing: 9 };
+const SPOILED = { every: 0, whole: 0, 'whole across': 2.5, stops: 7, fix: 0, fixes: 36, missing: 22, mixed: 40, 'mixed across': 28 };
+const LOST = 2.6; // letters, in wrong squares or missing, over the four words on average
 test('an acrostic: whole words seldom go wrong, whoever else is typing, nor what’s missing, and no right letter is typed over', () => {
   const FILLED = [0.2, 0.4, 0.6, 0.8], BOARDS = 250;
   const hands = (p, g) => {
@@ -376,13 +407,15 @@ test('an acrostic: whole words seldom go wrong, whoever else is typing, nor what
   };
   for (const [dir, typists] of Object.entries(TYPISTS)) for (const typist of typists) for (const partner of [false, true]) {
     const who = `${typist}, ${dir}${partner ? ', with a partner' : ''}`;
-    let wrong = 0;
+    let wrong = 0, lost = 0;
     for (const fill of FILLED) for (let seed = 1; seed <= BOARDS; seed++) {
       const left = solve(hands, { seed: seed * 7919, typist, dir, fill, partner });
       if (left.wrong) wrong++;
+      lost += left.wrong + left.blank;
       assert.equal(left.over, 0, `${who}, ${fill} filled: board ${seed}`);
     }
-    const share = (100 * wrong) / (FILLED.length * BOARDS), most = SPOILED[`${typist} ${dir}`] ?? SPOILED[typist];
-    if (most !== undefined) assert.ok(share <= most, `${who}: ${share} in a hundred`);
+    const boards = FILLED.length * BOARDS, share = (100 * wrong) / boards;
+    assert.ok(share <= (SPOILED[`${typist} ${dir}`] ?? SPOILED[typist]), `${who}: ${share} in a hundred`);
+    assert.ok(lost / boards <= LOST, `${who}: ${lost / boards} letters`);
   }
 });

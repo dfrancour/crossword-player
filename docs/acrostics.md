@@ -36,16 +36,18 @@ Letters come from two sides, so a word is often half there when it's guessed. So
 - The yellow square is where the next letter goes. It's always the next gap.
 - But a letter that's the next of those already there, on the way to that square, is stepped over: it lights up, and nothing changes. On the way are the letters since the last one that went in, to the end of its word, and those before the gap in the word it's in; along the quotation, the full words between too. A clue that's chosen can be typed from its start, and a square that's pressed only from there. Typing can take up the way at the start of any word on it.
 - Letters stepped over changed nothing, so they can be read again. Once one doesn't fit, they were for the gaps, and go in, before it.
-- A player who goes from one gap to the next in a word without typing the letters between is filling gaps. Nothing is stepped over from there on, till they move the cursor themselves.
-- A letter that's there is never typed over, unless Check marked it wrong or the player went to its square. Then typing goes on over those after it, square by square, till a gap or the end of the word.
+- A player who goes from one gap to the next in a word without typing the letters between is filling gaps. Nothing is stepped over from there on, till the next word.
+- A letter that's there is never typed over, unless Check marked it wrong or the player went to its square. Then typing goes on over those after it, square by square, till a gap or the end of the word. With no gap left on the board a letter that isn't stepped over goes in the yellow square, as in a crossword, so a wrong last letter can be put right.
 - If someone else fills the yellow square, its letter can be typed or left out.
+- A player starts as if they'd chosen the first clue with a gap, also one who comes late.
+- A Check that marks a letter in the player's own word goes to the word's first gap, as if they'd chosen it. Someone else's doesn't move them; typing the word from its start still puts the marked letter right, unless it's the first.
 - Backspace takes back the last key, whatever it did: a step, or what went in. After that it's as in a crossword, but it only goes to someone else's letter, and the next press empties it.
 
 `test/typists.mjs` types on made-up boards to say how often a letter ends up in a wrong square, over four words. For whoever types all of every word, never. The rest is what can't be told apart when it's typed:
 
 - The last letter of a full word can also be the first of the next. Whoever stops at full words goes wrong there on about 4 boards in 100, or 5 with someone else typing too, and whoever passes full words of the quotation by, on 1 to 3: the next answer is without its first letter, and has its second in that square.
-- A missing letter can be like the one that's there. That's about 6 in 100 for whoever types only what's missing. The letter lights up where it was, and the yellow square hasn't moved; typed again, it goes in.
-- Whoever goes from gap to gap in one answer and then types all of the next has the letters there taken for missing ones: most of those who do so by turns go wrong.
+- A missing letter can be like the one that's there. That's about 17 boards in 100 for whoever types only what's missing. The letter lights up where it was, and the yellow square hasn't moved; typed again, it goes in.
+- Whoever goes from gap to gap in one answer may type all of the next, so what's known of them ends with the word. Kept till they moved the cursor, it would make that 17 only 6, but those who do both by turns would go wrong on 70 boards in 100, not 30, and with whole words out of place: 7 letters in the four words, not 2. Nobody loses more than about 2 on average.
 - A letter in a word that's wrong, and not marked so, isn't changed by typing the whole word again, but for the one pressed and those up to the next gap. What's typed for it goes in the next gap.
 
 There are no settings for any of this, and no words on the page explaining it.

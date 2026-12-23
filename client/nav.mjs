@@ -125,6 +125,15 @@ function nextGapWord(b, order, cells, start, delta) {
   return null;
 }
 
+// Where a player starts: at the first clue with a gap, or at the first of all.
+/**
+ * @param {Board} b
+ * @param {Cells} cells
+ */
+export function begin(b, cells) {
+  return nextGapWord(b, b.order, cells, -1, 1) ?? enterWord(b, cells, b.order[0]);
+}
+
 // Tab, Enter and the clue bar's arrows: the next (or previous) clue with a
 // gap. Once there are none, just the next clue, so a full grid with a wrong
 // letter in it can still be read clue by clue.
@@ -285,10 +294,11 @@ export function setOut(b, cells, cur, entered = false) {
 //   Once a letter fits nowhere on the way, those stepped over were for the gaps,
 //   and go in, before it. A player who goes from one gap to the next in a word
 //   without typing the letters between is filling gaps, and nothing is stepped
-//   over from there on. (Anyone may begin a word at its first gap.)
+//   over till the next word. (Anyone may begin a word at its first gap.)
 //
-// Only a square that the player went to is typed over, and then those after it,
-// one by one, till a gap or the word's end.
+// Only a square that the player went to is typed over, or the cursor's once the
+// board has no gaps, and then those after it, one by one, till a gap or the
+// word's end.
 /**
  * @param {Board} b
  * @param {Cells} cells
@@ -313,7 +323,8 @@ export function typeAlong(b, cells, cur, letter, trail) {
   function goOn(from) {
     const next = advance(b, now, at, true), to = next && gapIn(now)([next.x, next.y]) ? next : null;
     const { way, starts } = between(b, at, to), more = starts.map((k) => from.way.length + k);
-    t = { ...from, way: [...from.way, ...way], starts: [...from.starts, ...more], spots: [...from.spots, ...more], over: from.over && !to };
+    const gaps = from.gaps && (!to || wordOf(b, to) === wordOf(b, at));
+    t = { ...from, way: [...from.way, ...way], starts: [...from.starts, ...more], spots: [...from.spots, ...more], gaps, over: false };
     at = to ?? at;
   }
   /** @param {string} l */
@@ -333,18 +344,29 @@ export function typeAlong(b, cells, cur, letter, trail) {
     // since there were no gaps.
     if (!inGap()) goOn({ ...t, way: [...t.way, [at.x, at.y]] });
     const { way, starts, spots, run } = t, end = way.length;
-    const on = t.gaps ? [] : spots.filter((k) => k < end && now[way[k][1]][way[k][0]].v === l).map((k) => k + 1);
+    const ahead = spots.filter((k) => k < end), on = t.gaps ? [] : ahead.filter((k) => now[way[k][1]][way[k][0]].v === l).map((k) => k + 1);
     if (on.length) {
       stepped = way[on[0] - 1];
       // From the end of a word they may go on to any after it.
       const later = starts.filter((k) => on.some((j) => j < k && starts.includes(j)));
       t = { ...t, spots: [...new Set([...on, ...later])], run: run + l };
+      return;
+    }
+    // They may have got to a gap on the way, one that Check has marked since.
+    const gap = run ? ahead.map((k) => way[k]).find(gapIn(now)) : null;
+    if (gap) {
+      at = { ...at, x: gap[0], y: gap[1] };
+      put(l);
     } else if (inGap()) {
       const there = spots.includes(end), letters = there ? [l] : [...run, l];
       const word = wordOf(b, at), first = way[starts.at(-1) ?? 0]; // of those before the gap in its word
       if (!there && word && first && posIn(word, ...first) > 0) t = { ...t, gaps: true };
       put(letters[0]);
       letters.slice(1).forEach(type);
+    } else if (!edits.length) {
+      // No gaps when the key was pressed, that is.
+      t = { ...t, over: true };
+      put(l);
     }
   }
 

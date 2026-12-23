@@ -4,7 +4,7 @@
 
 import { paint } from './common.mjs';
 import { fitBoard } from './fit.mjs';
-import { glow } from './glow.mjs';
+import { clearGlows, glow } from './glow.mjs';
 import { readingOf } from './kinds.mjs';
 import { setHidden, setText } from './page.mjs';
 
@@ -143,8 +143,10 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
     }
     for (const w of full) {
       const stays = !!row && along === 'down' && w.dir === along;
+      // However long it is, its last square is lit for half the time.
+      const step = stays ? Math.min(STEP_MS, SHOWN_MS / 2 / w.cells.length) : STEP_MS;
       w.cells.forEach(([x, y], i) => {
-        const c = cells[y][x], by = (!c?.o && c?.by) || null, delay = i * STEP_MS;
+        const c = cells[y][x], by = (!c?.o && c?.by) || null, delay = i * step;
         // They come one by one, and go together.
         const how = stays ? { ms: SHOWN_MS - delay, rise: 0.1, hold: 0.6 } : { ms: 520, hold: 0.25 };
         glow((w === row?.word ? row.squares[i] : squares[y][x]).el, by, { delay, peak: by ? 1 : GRAY_PEAK, ...how });
@@ -172,6 +174,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         if (sq.text !== c.v) {
           sq.text = c.v;
           v.textContent = c.v;
+          if (row && !c.v) clearGlows(el); // not left lit for the letter that was in it
           v.classList.toggle('rebus', c.v.length > 1);
         }
         // Once solved, who solved the square, for the board's tint of each

@@ -48,7 +48,7 @@ export const TYPISTS = {
 // key(letter, paused), which changes the squares. partner: someone fills others
 // meanwhile. pauses: they stop before each word. Returns how many squares end up
 // wrong, how many are blank in the words they went through, and how many right
-// letters were typed over.
+// letters were typed over with gaps still on the board.
 export function solve(hands, { seed, fill, typist, dir, partner = false, pauses = false }) {
   const rnd = random(seed), p = made(rnd);
   const right = ([x, y]) => p.solution[y][x], other = (c) => { let l; do l = rnd.of(LETTERS); while (l === right(c)); return l; };
@@ -59,7 +59,7 @@ export function solve(hands, { seed, fill, typist, dir, partner = false, pauses 
   const mine = hands(p, cells);
   let over = 0;
   const key = (l, paused) => {
-    const were = all.filter((c) => v(c) === right(c));
+    const were = all.some(gap) ? all.filter((c) => v(c) === right(c)) : [];
     mine.key(l, paused);
     over += were.filter((c) => v(c) !== right(c)).length;
     if (!partner || rnd.next() >= PARTNER) return;

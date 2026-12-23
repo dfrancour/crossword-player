@@ -339,6 +339,24 @@ export function show(signal) {
   const open = () => /** @type {OpenCells} */ (cells);
   const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
 
+  // An acrostic is set out on as if its first clue with a gap had been chosen, by
+  // someone who comes late too. Till then there's no trail.
+  function setOut() {
+    if (B.straight || trail || !snap?.started || snap.paused) return;
+    cur = nav.begin(B, open()) ?? cur;
+    trail = nav.setOut(B, open(), cur, true);
+    connection.moved();
+  }
+
+  // The player's own Check marked something in the word they're in: they're at its
+  // first gap, as if they'd just chosen it.
+  /** @param {Scope} at */
+  function checked(at) {
+    const word = curWord();
+    if (B.straight || !word) return;
+    if ((covered(at) ?? word.cells).some(([x, y]) => cells[y][x]?.chk === 'wrong' && wordOf(x, y, cur.dir) === word)) selectWord(word.i);
+  }
+
   // Moves the cursor (entering a rebus being typed, if it leaves the square).
   // Null stays put, and so does everything till the board is in.
   /** @param {Cursor | null} next */
@@ -410,6 +428,9 @@ export function show(signal) {
   // And in an acrostic, what typing knows of what came before (nav.mjs).
   /** @type {Trail | null} */
   let trail = null;
+  // Their own Check, till the squares it marked are here.
+  /** @type {Scope | null} */
+  let asked = null;
 
   /** @param {string} ch */
   function typeLetter(ch) {
@@ -471,20 +492,26 @@ export function show(signal) {
   // Returns the squares that were empty. Whoever calls it draws.
   /** @param {Edit[]} list @param {Dir} dir @returns {Square[]} */
   function setEntries(list, dir) {
-    const op = edits.add(list, dir);
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
-    applyOp(cells, op, myColor);
-    connection.typed(op);
+    for (const op of edits.add(list, dir)) {
+      applyOp(cells, op, myColor);
+      connection.typed(op);
+    }
     return filled.map(([x, y]) => [x, y]);
+  }
+
+  // The squares a check covers, or null for them all.
+  /** @param {Scope} at @returns {Square[] | null} */
+  function covered(at) {
+    if (at.scope === 'puzzle') return null;
+    return (at.scope === 'word' && wordOf(at.x, at.y, at.dir)?.cells) || [[at.x, at.y]];
   }
 
   // Whether a check would look at anything: a letter typed in what it covers.
   /** @param {Scope['scope']} scope */
   function checkable(scope) {
     const typed = (/** @type {Cells[number][number]} */ c) => !!c?.v && !c.o;
-    if (scope === 'puzzle') return cells.some((row) => row.some(typed));
-    const over = (scope === 'word' && curWord()?.cells) || [[cur.x, cur.y]];
-    return over.some(([x, y]) => typed(cells[y][x]));
+    return covered({ scope, ...cur })?.some(([x, y]) => typed(cells[y][x])) ?? cells.some((row) => row.some(typed));
   }
 
   // ---------- networking ----------
@@ -565,6 +592,7 @@ export function show(signal) {
         cells = edits.over(msg.cells, myColor);
         clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
         if (msg.paused || msg.solved) rebus = null;
+        setOut();
         // The letters set out first, for where the board lies under the lobby;
         // the page changes behind them a frame or two later, however long it takes.
         // A page in the background has no frames, and just changes.
@@ -594,6 +622,8 @@ export function show(signal) {
         if (prevCells && !msg.solved && msg.paused === wasPaused) {
           arrivals ??= prevCells;
           queueRender();
+          if (asked) checked(asked);
+          asked = null;
           call.heard(msg);
           keeper.remember(msg);
           break;
@@ -638,6 +668,7 @@ export function show(signal) {
         chat.handBack(msg.text);
         break;
       case 'event':
+        if (msg.kind === 'check' && msg.you) asked = msg;
         if (msg.kind === 'notQuite') {
           notify('The grid is full, but something isn’t right yet.', { color: msg.color, ms: 5000 });
           board.nearMiss(msg.last, msg.color);

@@ -73,6 +73,7 @@ const FORMAT = 1;
 const KINDS = ['crossword', 'acrostic'];
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
+export const EDIT_MAX = 32;        // squares the room takes in one edit
 // Colors end up in a CSS custom property, so allow only plain color syntax.
 const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
 

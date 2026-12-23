@@ -3,6 +3,7 @@
 // Each shows its letter, and how it stands, as the board has it.
 
 import { paint } from './common.mjs';
+import { clearGlows } from './glow.mjs';
 
 /**
  * @import { Square, Word } from '../core/format.mjs'
@@ -29,6 +30,13 @@ export function setLetter(copy, text) {
   copy.v.textContent = text;
 }
 
+// An emptied square isn't left lit for the letter that was in it.
+/** @param {Copy} copy */
+function unlight({ el, v }) {
+  clearGlows(el);
+  for (const a of v.getAnimations()) a.cancel();
+}
+
 // inWord: for those lit with the rest of the player's word, whether one is in it.
 /** @param {Copy[]} copies @param {Now} now @param {(copy: Copy) => boolean} [inWord] */
 export function drawCopies(copies, { cells, cur, snap }, inWord) {
@@ -36,6 +44,7 @@ export function drawCopies(copies, { cells, cur, snap }, inWord) {
   for (const copy of copies) {
     const c = cells[copy.y][copy.x];
     if (!c) continue;
+    if (copy.text && !c.v) unlight(copy);
     setLetter(copy, c.v);
     const here = copy.x === cur.x && copy.y === cur.y;
     const look = (here ? 1 : 0) | (!here && inWord?.(copy) ? 2 : 0) | (c.chk === 'wrong' ? 4 : 0) | (c.chk === 'right' ? 8 : 0) | (c.o === 'revealed' ? 16 : 0);

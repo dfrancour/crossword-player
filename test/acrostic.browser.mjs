@@ -4,6 +4,7 @@
 // moving are nav.test.mjs's. Part of `npm run test:board` (board.browser.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { acrosticWords } from '../core/acrostic.mjs';
 import { acrostic, sample } from './acrostics.mjs';
 import { boards, dealt, square } from './boards.mjs';
 
@@ -121,8 +122,22 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     await me.waitForTimeout(700);
     assert.equal(await lit(), 0);
 
-    // Backspace takes back what was typed, and no more: the R was there.
-    for (let n = 0; n < 5; n++) await me.keyboard.press('Backspace');
+    // Backspace takes back what was typed, and no more: the R was there. What's
+    // emptied while the answer is still lit goes dark, on the board and in the
+    // quotation.
+    await me.keyboard.press('Backspace');
+    await me.keyboard.press('Backspace');
+    const [x, y] = inter.cells[3];
+    const over = () => me.locator('#board .glows').evaluate((e, [x, y]) => [...e.children].filter((s) => s.style.getPropertyValue('--x') === `${x}` && s.style.getPropertyValue('--y') === `${y}` && s.getAnimations().length).length, [x, y]);
+    await me.keyboard.type('ER');
+    assert.ok(await over());
+    await me.keyboard.press('Backspace');
+    await me.keyboard.press('Backspace');
+    assert.equal(await on(me, 2), 'INT.R');
+    assert.ok(await lit());
+    assert.equal(await over(), 0);
+    assert.equal(await me.locator('.passage i').evaluateAll((all) => all.filter((e) => !e.textContent && e.getAnimations().length).length), 0);
+    for (let n = 0; n < 3; n++) await me.keyboard.press('Backspace');
     assert.equal(await on(me, 2), 'IN..R');
     // By Tab, or the arrows over the board, it's the same as by the clue.
     await me.locator('#down li:nth-child(2) > span').click({ position: { x: 5, y: 5 } });
@@ -194,6 +209,74 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
       await pal.waitForTimeout(40);
       assert.equal(await top(), before);
     }
+  });
+
+  await t.test('where a player starts, their own Check, and the last letter', async () => {
+    const wide = { viewport: { width: 1280, height: 800 } };
+    const [me, pal] = await pair(puzzle, wide);
+    const on = (page, k) => page.locator(`#down li:nth-child(${k + 1}) .blanks i`).allTextContents().then((all) => all.map((v) => v || '.').join(''));
+    const choose = (page, k) => page.locator(`#down li:nth-child(${k + 1}) > span`).click({ position: { x: 5, y: 5 } });
+    const seen = (page, k, text) => page.waitForFunction(([k, text]) => [...document.querySelectorAll(`#down li:nth-child(${k + 1}) .blanks i`)].map((e) => e.textContent || '.').join('') === text, [k, text]);
+    // Someone else types in the first answer before the player's first key.
+    await pal.keyboard.type('FO');
+    await seen(me, 0, 'FO.');
+    const late = await (await me.context().browser().newContext({ reducedMotion: 'reduce', ...wide })).newPage();
+    await late.addInitScript(() => localStorage.setItem('xw.name', '"Late"'));
+    await late.goto(me.url());
+    await dealt(late);
+    assert.equal(await label(late), 'Clue A: In favor of. Square 3 of 3, empty.');
+    await me.keyboard.type('R');
+    assert.deepEqual([await on(me, 0), await on(me, 1)], ['FOR', '..']);
+    // Whoever has come since, or comes back, may type the answer they find from its start.
+    await pal.keyboard.press('Backspace');
+    await seen(late, 0, 'F.R');
+    await late.reload();
+    await dealt(late);
+    assert.equal(await label(late), 'Clue A: In favor of. Square 2 of 3, empty.');
+    await late.keyboard.type('FOR');
+    assert.deepEqual([await on(late, 0), await on(late, 1)], ['FOR', '..']);
+    // With that one full, they come to the next with a gap.
+    await late.reload();
+    await dealt(late);
+    assert.equal(await label(late), 'Clue B: Chatbot’s field. Square 1 of 2, empty.');
+    await late.context().close();
+
+    // A Check goes to the first square it marks in the player's word, but only
+    // for whoever asked.
+    await choose(pal, 2);
+    await pal.keyboard.type('IX');
+    await seen(me, 2, 'IX...');
+    await choose(me, 2);
+    assert.match(await label(me), /Square 3 of 5/);
+    await me.click('.help-menu > button, [data-menu="help-menu"]');
+    await me.locator('[name="scope"][value="word"]').check({ force: true });
+    await me.click('#check-btn');
+    await me.waitForFunction(() => /Square 2 of 5/.test(document.querySelector('#entry').getAttribute('aria-label')));
+    assert.match(await label(pal), /Square 3 of 5/);
+    await me.keyboard.press('Escape');
+    await me.keyboard.type('INTER');
+    assert.deepEqual([await on(me, 2), await on(me, 3)], ['INTER', '....']);
+
+    // The last letter, wrong and then right.
+    await choose(me, 1);
+    await me.keyboard.type('AITHEMHIKX');
+    assert.equal(await on(me, 4), 'HIKX');
+    await me.keyboard.type('E');
+    await me.waitForFunction(() => document.body.hasAttribute('data-solved'));
+  });
+
+  await t.test('an answer of 40 letters is typed, and lit, like any other', async () => {
+    const text = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN'];
+    const solution = [text.slice(0, 20), text.slice(20), [null, 'A', 'B', ...Array(17).fill(null)]];
+    const words = acrosticWords(solution, [{ num: 'A', clue: 'Long', cells: text.map((_, i) => [i % 20, Math.floor(i / 20)]) }, { num: 'B', clue: 'Short', cells: [[1, 2], [2, 2]] }]);
+    const [me] = await pair({ ...puzzle, w: 20, h: 3, solution, words }, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
+    const errors = [];
+    me.on('pageerror', (e) => errors.push(e.message));
+    await dealt(me);
+    await me.keyboard.type(text.join(''));
+    assert.deepEqual(errors, []);
+    assert.equal(await label(me), 'Clue B: Short. Square 1 of 2, empty.');
+    assert.ok(await me.locator('#board .glows > *').count() >= 40);
   });
 
   await t.test('it all fits a phone, goes face down at a pause, and is replayed as it ends', async () => {

@@ -48,7 +48,7 @@ function page(r, identity, { old = false } = {}) {
     p.outbox = edits.pending.map((op) => ({ t: 'set', seq: op.seq, cells: op.cells }));
   };
   p.type = (x, y, v) => {
-    const op = edits.add([[x, y, v]]);
+    const [op] = edits.add([[x, y, v]]);
     applyOp(p.cells, op, p.conn.color);
     p.outbox.push({ t: 'set', seq: op.seq, cells: op.cells });
   };
@@ -132,6 +132,19 @@ test('an edit that never reached the room goes again on reconnect', () => {
   settle(r, a);
   assertSettled(r, a, 'after the reconnect');
   assert.equal(r.cells[0][0].v, 'C');
+});
+
+test('an edit of more squares than the room takes in one goes as several', () => {
+  const line = Array.from({ length: 40 }, (_, x) => [x, 0]);
+  const r = new Room({ w: 40, h: 1, solution: [line.map(() => 'A')], words: [{ i: 0, dir: 'across', num: '1', clue: '', cells: line, linked: [] }], styles: {}, preRevealed: [] }, { defer: () => {} });
+  const a = { identity: 'a', name: 'a', lastSeq: 0, send() {}, close() {} };
+  r.join(a);
+  start(r, a);
+  const edits = createEdits(), ops = edits.add(line.map(([x, y]) => [x, y, 'B']), 'across');
+  for (const op of ops) r.handle(a, { t: 'set', ...op });
+  assert.equal(r.cells[0].filter((c) => c.v === 'B').length, 40);
+  edits.ack(ops.at(-1).seq);
+  assert.deepEqual(edits.pending, []);
 });
 
 // The room took the edit, but the socket dropped before its ack came back,

@@ -11,7 +11,7 @@
 // connections, persistence, clock and deferral, so the rules have no runtime
 // dependencies and are tested directly.
 
-import { ANSWER_RE } from './format.mjs';
+import { ANSWER_RE, EDIT_MAX } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
@@ -531,7 +531,7 @@ export class Room {
    * @param {Cursor['dir']} [dir]
    */
   setEntries(conn, entries, dir) {
-    if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
+    if (!this.playing() || !Array.isArray(entries) || entries.length > EDIT_MAX) return;
     /** @type {Square | null} */
     let last = null;
     const who = this.placeOf(conn.identity), way = this.wayOf(dir);

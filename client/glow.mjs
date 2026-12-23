@@ -6,8 +6,8 @@
 
 import { paint } from './common.mjs';
 
-/** @type {Set<Animation>} */
-const live = new Set();
+/** @type {Map<Animation, HTMLElement>} */
+const live = new Map();
 
 /**
  * @param {HTMLElement} el
@@ -28,11 +28,13 @@ export function glow(el, color, { delay = 0, peak = 1, ms = 700, rise = 0.25, ho
   }
   (layer || el).append(s);
   const a = s.animate([{ opacity: 0, easing: 'ease-out' }, { opacity: peak, offset: rise }, { opacity: peak, offset: hold, easing: 'ease-in-out' }, { opacity: 0 }], { duration: ms, delay });
-  live.add(a);
+  live.set(a, el);
   a.onfinish = a.oncancel = () => { live.delete(a); s.remove(); };
 }
 
-// Takes them all off at once: the board is about to show something else.
-export function clearGlows() {
-  for (const a of [...live]) a.cancel();
+// Takes them all off at once, as the board is about to show something else, or
+// those over one square.
+/** @param {HTMLElement} [from] */
+export function clearGlows(from) {
+  for (const [a, el] of [...live]) if (!from || el === from) a.cancel();
 }
