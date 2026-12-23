@@ -179,12 +179,14 @@ export function show(signal) {
     clues = createClues({
       $, puzzle: P, now, onTurn: toggleDir,
       onPick(word, inSheet, at) {
-        if (at) pressSquare(...at, P.words[word].dir);
+        // Never a turn, though the player may be there already: typing the clue
+        // before it to its end goes on to this one's first square.
+        if (at) moveTo(nav.place(B, ...at, P.words[word].dir));
         else selectWord(word);
         focusGrid();
         if (inSheet) sheets.close();
       },
-      onSquare([x, y]) { pressSquare(x, y, cur.dir); focusGrid(); },
+      onSquare([x, y]) { moveTo(nav.place(B, x, y, cur.dir)); focusGrid(); },
       // The arrows hand the keys back to the grid, so Space after one switches
       // direction rather than pressing it again.
       onNext(delta) { nextWord(delta); focusGrid(); },

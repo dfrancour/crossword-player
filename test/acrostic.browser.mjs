@@ -42,6 +42,12 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await label(me), 'A word of the quotation. Square 8 of 9, empty.');
     await blank(me, 2, 3).click();
     assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
+    // Pressed again, there or over the board, it's still that clue: a player may
+    // press the square that typing has already brought them to.
+    for (const again of [blank(me, 2, 3), me.locator('#cluebar .blanks i').nth(3)]) {
+      await again.click();
+      assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
+    }
 
     // Along the row, and off its end to the clues.
     await row(me, 1).click();
