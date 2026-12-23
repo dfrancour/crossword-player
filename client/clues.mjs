@@ -1,8 +1,12 @@
 // The clues: the lists beside the board and in the phone's sheet, and the bar
 // over the board with the current one.
 
+import { blanks, drawCopies, pressedBlank } from './copies.mjs';
+import { readingOf } from './kinds.mjs';
+
 /**
- * @import { Dir, PublicPuzzle, Word } from '../core/format.mjs'
+ * @import { PublicPuzzle, Square, Word } from '../core/format.mjs'
+ * @import { Copy } from './copies.mjs'
  * @import { Find, Now } from './page.mjs'
  */
 
@@ -37,20 +41,31 @@ export function bring(li) {
  * @param {Find} how.$
  * @param {PublicPuzzle} how.puzzle
  * @param {Now} how.now
- * @param {(word: number, inSheet: boolean) => void} how.onPick
+ * @param {(word: number, inSheet: boolean, at: Square | null) => void} how.onPick  at: one of its squares by the clue, if that's what was pressed
  * @param {() => void} how.onTurn             the bar has been pressed, for the other direction
+ * @param {(at: Square) => void} how.onSquare  or one of the squares in it
  * @param {(delta: number) => void} how.onNext  one of the bar's arrows has: 1 for next, -1 for previous
  */
-export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
-  const bar = $('cluebar'), entry = $('entry');
+export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNext }) {
+  const bar = $('cluebar'), entry = $('entry'), reading = readingOf(P);
+  bar.title = reading.turns;
   // The lists beside the board, then the sheet's.
-  const lists = ['across', 'down', 'sheet-across', 'sheet-down'].map($);
+  const lists = ['', 'sheet-'].flatMap((where) => reading.clued.map((dir) => $(where + dir)));
+  for (const where of ['', 'sheet-']) for (const dir of /** @type {const} */ (['across', 'down'])) {
+    const section = /** @type {HTMLElement} */ ($(where + dir).closest('section'));
+    section.hidden = !reading.clued.includes(dir);
+    /** @type {HTMLElement} */ (section.querySelector('h2')).textContent = reading.lists[dir];
+  }
   /** @type {Map<number, HTMLElement[]>} */
   const els = new Map();   // word -> its clue in the main list and in the sheet
   /** @type {Map<number, number>} */
   const looks = new Map(); // word -> how its clue last looked
 
-  for (const w of P.words) {
+  /** @type {Copy[]} */
+  const copies = [];       // the squares under each clue in the lists
+
+  const clued = P.words.filter((w) => reading.clued.includes(w.dir));
+  for (const w of clued) {
     els.set(w.i, [w.dir, `sheet-${w.dir}`].map((id) => {
       const li = document.createElement('li');
       li.dataset.i = String(w.i);
@@ -58,6 +73,11 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
       b.textContent = w.num;
       const span = document.createElement('span');
       span.textContent = textOf(w.clue);
+      if (reading.spread.includes(w.dir)) {
+        const row = blanks(w);
+        span.append(row.el);
+        copies.push(...row.copies);
+      }
       li.append(b, span);
       $(id).append(li);
       return li;
@@ -86,22 +106,29 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
   for (const list of lists) {
     list.addEventListener('click', (e) => {
       const li = /** @type {Element} */ (e.target).closest('li');
-      if (li) onPick(Number(li.dataset.i), list.id.startsWith('sheet'));
+      if (!li) return;
+      const word = Number(li.dataset.i), k = pressedBlank(e);
+      onPick(word, list.id.startsWith('sheet'), k === null ? null : P.words[word].cells[k]);
     });
   }
-  bar.addEventListener('click', onTurn);
+  bar.addEventListener('click', (e) => {
+    const k = pressedBlank(e);
+    if (k !== null && shown) onSquare(shown.cells[k]);
+    else onTurn();
+  });
   $('prev-clue').addEventListener('click', () => onNext(-1));
   $('next-clue').addEventListener('click', () => onNext(1));
 
   // Steps the clue bar's type down until the clue fits in its two lines; 3
   // scrolls what still doesn't. It measures the clue's layout height, which
   // its entrance animation doesn't change, and rounding can overflow by a
-  // pixel or two, so only a hidden line counts.
+  // pixel or two, so only a hidden line counts; or, over an answer's squares,
+  // which come last, any of it.
   function fit() {
     const clue = /** @type {HTMLElement | null} */ (bar.firstElementChild);
     bar.dataset.fit = '0';
     if (!clue) return;
-    for (let f = 1; f <= 3 && clue.offsetHeight > bar.clientHeight + 4; f++) bar.dataset.fit = String(f);
+    for (let f = 1; f <= 3 && clue.offsetHeight > bar.clientHeight + (barCopies.length ? 0 : 4); f++) bar.dataset.fit = String(f);
   }
   // A narrower bar wraps the clue onto more lines, and it was fitted in the
   // device's font if the page's own came late.
@@ -113,6 +140,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
   // clue in from that side; switching direction drops it in from below.
   /** @type {Word | null} */
   let shown = null;
+  /** @type {Copy[]} */
+  let barCopies = [];      // its squares there
   /** @param {Word} w @param {number} toward */
   function drawBar(w, toward) {
     if (shown === w) return;
@@ -124,8 +153,17 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
     if (step) clue.dataset.from = step > 0 ? 'next' : 'prev';
     const num = document.createElement('span');
     num.className = 'num';
-    num.textContent = `${w.num}${w.dir === 'across' ? 'A' : 'D'}`;
+    num.textContent = reading.chip(w);
     clue.append(num, textOf(w.clue));
+    barCopies = [];
+    if (reading.spread.includes(w.dir)) {
+      // The words by themselves: a long clue scrolls, and its squares stay.
+      const words = document.createElement('span'), row = blanks(w);
+      words.className = 'words';
+      words.textContent = textOf(w.clue);
+      clue.replaceChildren(num, ...(w.clue ? [words] : []), row.el);
+      barCopies = row.copies;
+    }
     bar.replaceChildren(clue);
     fit();
   }
@@ -138,14 +176,13 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
 
     // Returns the clues to bring into view. toward: which way the move went
     // through the clues, if it was by the next or the previous one. readable:
-    // they're there to be read, and not on their way in or hidden.
-    /** @param {{ toward: number, readable: boolean }} how @returns {HTMLElement[]} */
-    draw({ toward, readable }) {
+    // they're there to be read, and not on their way in or hidden. typing: that's
+    // what this is drawn for.
+    /** @param {{ toward: number, readable: boolean, typing: boolean }} how @returns {HTMLElement[]} */
+    draw({ toward, readable, typing }) {
       const { cur, cells, word: w } = now;
-      /** @type {Dir} */
-      const crossing = cur.dir === 'across' ? 'down' : 'across';
-      const cross = now.wordOf(cur.x, cur.y, crossing);
-      for (const word of P.words) {
+      const cross = now.wordOf(cur.x, cur.y, reading.turn[cur.dir]);
+      for (const word of clued) {
         const look = (word === w ? 1 : 0) | (word === cross ? 2 : 0) | (word.cells.every(([x, y]) => cells[y][x]?.v) ? 4 : 0);
         const was = looks.get(word.i) ?? 0;
         if (was === look) continue;
@@ -160,15 +197,21 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext }) {
           li.classList.toggle('done', !!(look & 4));
         }
       }
+      drawCopies(copies, now);
       if (w) {
         drawBar(w, toward);
+        drawCopies(barCopies, now);
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
         const here = cells[cur.y][cur.x]?.v || 'empty';
-        const label = readable ? `${w.num} ${w.dir}: ${textOf(w.clue)}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
+        const says = [reading.spoken(w), textOf(w.clue)].filter(Boolean).join(': ');
+        const label = readable ? `${says}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
         if (entry.getAttribute('aria-label') !== label) entry.setAttribute('aria-label', label);
       }
-      return [w, cross].flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
+      // Each letter of an acrostic's quotation is another clue's: typed along,
+      // the list would jump with every one.
+      const follow = typing && !reading.straight ? [w] : [w, cross];
+      return follow.flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
     },
 
     // Brings the current clue into view beside the board.

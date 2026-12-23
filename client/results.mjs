@@ -12,6 +12,7 @@
 
 import { fmtTime, fullSize, initials, noteRecords, paint, recentScores } from './common.mjs';
 import { showTime } from './page.mjs';
+import { readingOf } from './kinds.mjs';
 import { replayTurns } from './replay.mjs';
 import { KINDS, badgeSays } from '../core/badges.mjs';
 
@@ -19,6 +20,7 @@ import { KINDS, badgeSays } from '../core/badges.mjs';
  * @import { Badge } from '../core/badges.mjs'
  * @import { PublicPuzzle, Square } from '../core/format.mjs'
  * @import { SnapshotCell, Solved, SolvedPlayer } from '../core/protocol.mjs'
+ * @import { Row as AcrosticRow } from './acrostic-row.mjs'
  * @import { Find, Now } from './page.mjs'
  * A square to replay: when it was solved, and by whom, as a place in
  * solved.players (null: nobody).
@@ -39,6 +41,7 @@ const SCORE = 520; // ms: the score counting up
  * @param {string} how.roomId
  * @param {PublicPuzzle} how.puzzle
  * @param {{ el: HTMLElement }[][]} how.squares
+ * @param {AcrosticRow | null} how.row  an acrostic's, whose letters go and come with the board's
  * @param {Now} how.now
  * @param {{ play: (scene: object) => void, clear: () => void }} how.fx  what draws the board's big moments (fx.mjs)
  * @param {MediaQueryList} how.beside  whether they stand beside the board
@@ -47,8 +50,8 @@ const SCORE = 520; // ms: the score counting up
  * @param {(at: number) => void} how.onShown  solved.at
  * @param {() => void} how.focus  gives the grid the keys
  */
-export function createResults({ $, body, roomId, puzzle, squares, now, fx, beside, calm, bring, onShown, focus }) {
-  const board = $('board'), { w, h } = puzzle;
+export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, beside, calm, bring, onShown, focus }) {
+  const board = $('board'), { w, h } = puzzle, one = readingOf(puzzle).clued.length < 2;
   /** @type {ReturnType<typeof build> | null} */
   let result = null;
 
@@ -80,8 +83,8 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
     const results = $('results'), lists = $('clues');
     body.toggleAttribute('data-below', beside.matches && !results.hidden);
     if (!body.hasAttribute('data-below')) return;
-    // Side by side the lists need less of it than one over the other.
-    const least = matchMedia('(min-width: 1200px)').matches ? 190 : 300;
+    // One list, or two side by side, need less of it than one over the other.
+    const least = one || matchMedia('(min-width: 1200px)').matches ? 190 : 300;
     if (results.scrollHeight > results.clientHeight + 1 || lists.clientHeight < least) return body.removeAttribute('data-below');
     for (const li of lists.querySelectorAll('li:is(.active, .cross)')) bring(/** @type {HTMLElement} */ (li));
   }
@@ -110,12 +113,13 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
   /** @param {Solved} s */
   function liftLetters(s, again = false) {
     const [lx, ly] = s.last ?? [(w - 1) / 2, (h - 1) / 2];
-    const d = puzzle.blocks.flatMap((row, y) => row.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
+    const d = puzzle.blocks.flatMap((line, y) => line.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
     // The wave takes the same time on any grid: farther squares, closer together.
     const step = Math.min(62, 900 / Math.max(1, far));
     board.classList.remove('turning-up');
     board.classList.add('wave', 'covered');
     fx.play({ k: 'wave', d, step, again, ms: far * step + 640 });
+    row?.lift({ x: lx, y: ly, step }, again);
     return far * step + 640;
   }
 
@@ -157,6 +161,7 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
       zone?.remove();
       zone = null;
       board.classList.toggle('spot', !!r);
+      row?.light(r && [...r.badge.on, ...r.badge.key]);
       for (const a of awards) {
         a.stamp.classList.toggle('lit', a === r);
         a.stamp.setAttribute('aria-pressed', String(a === r));
@@ -235,6 +240,7 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
     const uncover = () => {
       board.classList.remove('replaying', 'wave', 'covered');
       fx.clear();
+      row?.clear();
     };
     // again: from the wave that lifts the letters off, which the first time has
     // just been.
@@ -259,13 +265,15 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
       const turns = replayTurns(solves.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), now.letters, { w, h, seconds: s.seconds, full: replayMs });
       // The last square pops as the score starts counting: the solve lands.
       fx.play({ k: 'replay', t0: performance.timeOrigin + t0, turns, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + SCORE });
+      row?.replay(turns);
       let filled = false;
       const frame = (/** @type {number} */ t) => {
         const e = t - t0;
         if (e < replayMs) {
           showAt(Math.max(0, e / replayMs));
+          row?.replayAt(e);
         } else {
-          if (!filled) { filled = true; showAt(1); }
+          if (!filled) { filled = true; showAt(1); row?.replayAt(Infinity); }
           const k = Math.min(1, (e - replayMs) / SCORE);
           score.set(1 - (1 - k) ** 3);
           if (k >= 1) {
@@ -308,25 +316,25 @@ export function createResults({ $, body, roomId, puzzle, squares, now, fx, besid
 
   // The score, and the records it sets for the players in it: the highest
   // score on a full-size grid, and the fastest solve without reveals of this
-  // kind of puzzle. Beside a full-size grid's score, the run of recent scores
+  // kind of puzzle. An acrostic's are its own. Beside a full-size grid's score, the run of recent scores
   // with the best before this one as a line across.
   /** @param {Solved} s */
   function scoreBox(s) {
     const n = s.score ?? 0;
-    const big = fullSize(w, h);
-    const rec = noteRecords(roomId, s, { w, h, played: !!s.players?.some((p) => p.you) });
+    const { kind } = puzzle, big = fullSize({ w, h, kind });
+    const rec = noteRecords(roomId, s, { w, h, kind, played: !!s.players?.some((p) => p.you) });
     const high = big && rec.score?.id === roomId && rec.score.beat != null;
     const fastest = rec.fastest?.id === roomId && rec.fastest.beat != null;
     const best = big && rec.score ? (rec.score.id === roomId ? rec.score.beat : rec.score.n) : null;
 
     $('done-num').classList.toggle('high', high);
     $('done-num').classList.toggle('fastest', fastest);
-    $('done-fastest').textContent = fastest ? `Fastest ${s.difficulty ?? `${w}×${h}`}` : '';
+    $('done-fastest').textContent = fastest ? `Fastest ${kind === 'acrostic' ? 'acrostic' : s.difficulty ?? `${w}×${h}`}` : '';
     $('done-fastest').classList.toggle('new', fastest);
     $('done-best').textContent = high ? 'New high score' : best != null ? `Best ${best}` : '';
     $('done-best').classList.toggle('new', high);
 
-    const run = big ? recentScores(roomId, RUN) : [];
+    const run = big ? recentScores(roomId, RUN, kind) : [];
     const hist = $('done-hist');
     hist.hidden = !run.length;
     const top = Math.max(n, best ?? 0, ...run) * 1.08 || 1;

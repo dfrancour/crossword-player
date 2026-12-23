@@ -23,6 +23,9 @@ addEventListener('pagereveal', (e) => {
   const r = rooms().find((r) => r.id === id);
   // Come back to with its board already drawn, it needs nothing.
   if (!id || !e.viewTransition || !showing(r) || !r.w || !r.h || document.body.dataset.phase !== 'connecting') return;
+  // An acrostic's row takes some of the height (acrostic-row.mjs).
+  document.body.dataset.kind = r.kind ?? 'crossword';
+  if (r.clues) document.documentElement.style.setProperty('--row-cols', r.clues);
   document.documentElement.style.setProperty('--w', r.w);
   document.documentElement.style.setProperty('--h', r.h);
   $('title').textContent = r.title;

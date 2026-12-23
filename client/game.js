@@ -1,7 +1,8 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, paint, store } from './common.mjs';
+import { applyTheme, fmtTime, paint, sizeOf, store } from './common.mjs';
+import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
 import { isLocked } from '../core/grid.mjs';
@@ -13,6 +14,7 @@ import { createFx } from './fx.mjs';
 import { clearGlows } from './glow.mjs';
 import { createKeeper } from './keeper.mjs';
 import { createKeys } from './keys.mjs';
+import { readingOf } from './kinds.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
 import { createMenus } from './menus.mjs';
@@ -36,6 +38,7 @@ import { begin, finder, go } from './visit.mjs';
  * @import { ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
  * @import { Board, Cells as OpenCells, Edit, Typed } from './nav.mjs'
  * @import { Home } from './nameplate.mjs'
+ * @import { Reading } from './kinds.mjs'
  * @import { Cells, Now } from './page.mjs'
  */
 
@@ -53,6 +56,8 @@ export function show(signal) {
   let P;                        // the puzzle, without its answers
   /** @type {Board} */
   let B;                        // P indexed for moving around (nav.mjs)
+  /** @type {Reading} */
+  let reading;                  // and how its words are gone through and spoken of (kinds.mjs)
   /** @type {Cells} */
   let cells;                    // snapshot + this player's edits still waiting for their ack
   /** @type {Map<string, number>} */
@@ -79,6 +84,8 @@ export function show(signal) {
   // Made once the puzzle is here (init).
   /** @type {ReturnType<typeof createBoard>} */
   let board;                    // the squares
+  /** @type {ReturnType<typeof createRow>} */
+  let row;                      // an acrostic's, under the board: null in a crossword
   /** @type {ReturnType<typeof createChat>} */
   let chat;
   /** @type {ReturnType<typeof createClues>} */
@@ -167,28 +174,31 @@ export function show(signal) {
     P = await res.json();
     if (signal.aborted) return;
     index();
-    board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, now, calm, signal });
+    row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); pressSquare(x, y, 'acrostic'); } });
+    board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, row, now, calm, signal });
     clues = createClues({
       $, puzzle: P, now, onTurn: toggleDir,
-      onPick(word, inSheet) {
-        selectWord(word);
+      onPick(word, inSheet, at) {
+        if (at) pressSquare(...at, P.words[word].dir);
+        else selectWord(word);
         focusGrid();
         if (inSheet) sheets.close();
       },
+      onSquare([x, y]) { pressSquare(x, y, cur.dir); focusGrid(); },
       // The arrows hand the keys back to the grid, so Space after one switches
       // direction rather than pressing it again.
       onNext(delta) { nextWord(delta); focusGrid(); },
     });
     view = createView({ $, squares: board.squares, now, calm, signal, playing: canEdit, onScroll: board.drawRebus, focus: focusGrid });
     results = createResults({
-      $, body, roomId, puzzle: P, squares: board.squares, now, fx, beside, calm,
+      $, body, roomId, puzzle: P, squares: board.squares, row, now, fx, beside, calm,
       bring, onShown: (at) => keeper.show(at), focus: focusGrid,
     });
     roster = createRoster({ $, body, now, voice, elsewhere: call.elsewhere, lobby, onStart: sendAction });
-    partners = createPartners({ board: $('board'), lists: clues.lists, clueEls: clues.els, now });
+    partners = createPartners({ board: $('board'), row, lists: clues.lists, clueEls: clues.els, now });
     chat = createChat({
       $, body, signal, now, sheets, notices, focus: focusGrid,
-      find: (num, dir) => refs.get(`${num} ${dir}`),
+      naming: reading.naming, find: (num, dir) => refs.get(`${num} ${dir}`),
       say: (text) => sendAction({ t: 'chat', text }),
       onNamed: board.glowWord,
       onPick(word) {
@@ -224,7 +234,7 @@ export function show(signal) {
       onKey: () => results.unlight(),
     });
     wireUi();
-    const first = P.words.find((w) => w.dir === 'across') ?? P.words[0];
+    const first = P.words.find((w) => w.dir === reading.clued[0]) ?? P.words[0];
     cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
 
     fx.faces(board.faces);
@@ -233,7 +243,7 @@ export function show(signal) {
     // A daily puzzle's date, as a day (so in UTC, where its midday is the same
     // day everywhere). It comes first, so a narrow top bar cuts the rest instead.
     const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    $('byline').textContent = [day, P.author, `${P.w}×${P.h}`].filter(Boolean).join(' · ');
+    $('byline').textContent = [day, P.author, sizeOf(P)].filter(Boolean).join(' · ');
     for (const el of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.note'))) {
       el.hidden = !P.notes;
       /** @type {HTMLElement} */ (el.querySelector('p')).textContent = P.notes ?? '';
@@ -254,7 +264,9 @@ export function show(signal) {
 
   function index() {
     B = nav.makeBoard(P);
-    for (const w of P.words) refs.set(`${w.num} ${w.dir}`, w.i);
+    reading = readingOf(P);
+    body.dataset.kind = P.kind;
+    for (const w of P.words) if (reading.clued.includes(w.dir)) refs.set(`${w.num} ${w.dir}`, w.i);
     cells = P.blocks.map((row) => row.map((b) => (b ? null : { v: '' })));
   }
 
@@ -337,8 +349,14 @@ export function show(signal) {
 
   /** @param {number} x @param {number} y */
   function clickCell(x, y) {
-    if (x === cur.x && y === cur.y) toggleDir();
-    else moveTo(nav.place(B, x, y, cur.dir));
+    // The acrostic is gone along in its own row, not on the board.
+    pressSquare(x, y, cur.dir === 'acrostic' ? reading.turn.acrostic : cur.dir);
+  }
+  // A square pressed, wherever it's shown. The one the player is on turns.
+  /** @param {number} x @param {number} y @param {Dir} dir */
+  function pressSquare(x, y, dir) {
+    if (x === cur.x && y === cur.y && dir === cur.dir) toggleDir();
+    else moveTo(nav.place(B, x, y, dir));
   }
 
   function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
@@ -356,11 +374,14 @@ export function show(signal) {
   /** @param {Typed} typed */
   function apply({ edits: typed, cur: next }) {
     const filled = typed.length ? setEntries(typed) : [];
+    typing = true;
     if (next) moveTo(next);
     else if (typed.length) render();
+    typing = false;
     board.wash(filled);
   }
 
+  let typing = false;           // what's being drawn is for a key that typed
   // Where typing last jumped from into another word, until the cursor moves.
   /** @type {Cursor | null} */
   let jumpedFrom = null;
@@ -512,7 +533,7 @@ export function show(signal) {
         // the page changes behind them a frame or two later, however long it takes.
         // A page in the background has no frames, and just changes.
         if (starting && !document.hidden) {
-          endDeal = deal(lobby.lift(), $('board'), board.kinds, fx, dealt);
+          endDeal = deal(lobby.lift(), $('board'), board.kinds, row, fx, dealt);
           body.toggleAttribute('data-dealing', !!endDeal);
           requestAnimationFrame(() => requestAnimationFrame(() => {
             render();
@@ -614,12 +635,12 @@ export function show(signal) {
   }
 
   // What a check or reveal covered, as the others hear it: "a square", "24D",
-  // "the puzzle".
+  // "clue D", "the puzzle".
   /** @param {Scope} at */
   function scopeName(at) {
     if (at.scope === 'puzzle') return 'the puzzle';
     const w = at.scope === 'word' ? wordOf(at.x, at.y, at.dir) : undefined;
-    return w ? `${w.num}${w.dir === 'down' ? 'D' : 'A'}` : 'a square';
+    return w ? reading.name(w) : 'a square';
   }
 
   // ---------- motion ----------
@@ -648,8 +669,8 @@ export function show(signal) {
     const at = (by && snap?.players.find((p) => p.name === by && !p.you)?.cursor) || cur;
     endDeal?.();
     clearGlows();
-    if (down) pause.down(board.kinds.map((row) => row.map((kind) => kind === 'void')), at, still);
-    else pause.up(at);
+    const wave = down ? pause.down(board.kinds.map((line) => line.map((kind) => kind === 'void')), at, still) : pause.up(at);
+    row?.turn(down, wave);
   }
 
   // ---------- rendering ----------
@@ -693,7 +714,7 @@ export function show(signal) {
     // Everything that only writes comes before what measures the page.
     partners.flags();
     roster.draw();
-    const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal });
+    const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal, typing });
     if (prev && !snap?.solved && litBoard()) board.ink(prev);
     partners.here();
     board.drawRebus();

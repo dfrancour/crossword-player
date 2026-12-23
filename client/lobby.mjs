@@ -249,8 +249,9 @@ const BLACK = 920;           // ms: the black squares, after the white
 // letters show as they come; the player's own square waits for done, which runs
 // once it's all in. kinds: rows of what each square is: 'open', 'block' or
 // 'void'. Returns a function that ends it at once, for when the board has
-// something else to show, or null if there's nothing to deal.
-export function deal(layer, board, kinds, fx, done) {
+// something else to show, or null if there's nothing to deal. row: an acrostic's,
+// which grows in with the squares over it (acrostic-row.mjs), or null.
+export function deal(layer, board, kinds, row, fx, done) {
   const squares = kinds.flatMap((row, y) => row.map((kind, x) => ({ kind, x, y })));
   const open = squares.filter((s) => s.kind === 'open');
   const letters = [...layer.querySelectorAll('.name-sq')];
@@ -285,15 +286,21 @@ export function deal(layer, board, kinds, fx, done) {
 
   const off = (s, l) => Math.hypot(s.x - l.x, s.y - l.y);
   const step = Math.min(STEP, LONG / Math.max(1, ...open.map((s) => Math.min(...lands.map((l) => off(s, l))))));
+  // When what grows from the landings gets to a square, and in whose color.
+  const reach = (s) => {
+    let at = Infinity, by = null;
+    for (const l of lands) {
+      const t = l.at + off(s, l) * step;
+      if (t < at) { at = t; by = l.color; }
+    }
+    return { at, color: fx.tint(by) };
+  };
   const starts = [], colors = [];
   let last = 0;
   squares.forEach((s, i) => {
     if (s.kind !== 'open') return;
-    let wait = Infinity;
-    for (const l of lands) {
-      const t = l.at + off(s, l) * step;
-      if (t < wait) { wait = t; colors[i] = fx.tint(l.color); }
-    }
+    const { at: wait, color } = reach(s);
+    colors[i] = color;
     starts[i] = wait;
     last = Math.max(last, wait);
   });
@@ -306,6 +313,17 @@ export function deal(layer, board, kinds, fx, done) {
     end = Math.max(end, starts[i] + 180);
   });
 
+  row?.squares.forEach((s, k) => {
+    const { at: wait, color } = reach(row.place(k));
+    run(s.el, [
+      { transform: 'scale(0)', backgroundColor: color, easing: 'ease-out' },
+      { transform: 'none', backgroundColor: color, offset: 0.4 },
+      { transform: 'none', backgroundColor: 'var(--cell)' },
+    ], { duration: 420, delay: wait, fill: 'backwards' });
+    end = Math.max(end, wait + 420);
+  });
+
+  row?.el.classList.add('dealing');
   board.classList.add('dealing');
   fx.play({ k: 'deal', t0: Infinity, at: starts, colors, ms: end });
   // Once the letters are on their way, the squares keep their time.
@@ -319,6 +337,7 @@ export function deal(layer, board, kinds, fx, done) {
     clearTimeout(timer);
     for (const a of anims) a.cancel();
     layer.remove();
+    row?.el.classList.remove('dealing');
     board.classList.remove('dealing');
     fx.clear();
     done();

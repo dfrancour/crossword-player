@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as nav from '../client/nav.mjs';
+import { acrostic } from './acrostics.mjs';
 
 // C A T      words: 0  across, top row       2  down, left column
 // A # O             1  across, bottom row    3  down, right column
@@ -122,4 +123,67 @@ test('with no gaps anywhere, next and previous clue go through every clue', () =
   assert.deepEqual(nav.nextWord(b, full(), at(1, 0), -1), at(2, 0, 'down'));
   // Revealed letters are never gaps either.
   assert.deepEqual(nav.nextWord(b, cells('cat', 'a#o', 'bed'), at(0, 0), 1), at(0, 2));
+});
+
+// I # T H I N K      The answers' squares are here and there: A is FOR, B AI,
+// # T H E R E F      C INTER, D THEM and E HIKE, and the acrostic spells FAITH.
+// O R E # I # A      THEREFORE runs over the end of a row.
+// M # # # # # #
+const p = acrostic();
+const ab = nav.makeBoard({ ...p, blocks: p.solution.map((row) => row.map((c) => c === null)) });
+const [A, B, C, D, E] = p.words;
+
+test('an acrostic: typing goes along the answer, wherever its squares are, then to the next clue', () => {
+  const blank = cells('.#.....', '#......', '...#.#.', '.######');
+  const [first, second] = A.cells;
+  assert.deepEqual(nav.enter(ab, blank, at(...first, 'down'), 'F').cur, at(...second, 'down'));
+  const g = cells('.#.....', '#.....F', 'O..#.#.', '.######');
+  assert.deepEqual(nav.enter(ab, g, at(...A.cells[2], 'down'), 'R').cur, at(...B.cells[0], 'down'));
+});
+
+test('an acrostic: a word of the quotation goes on over the end of a row, and then to the next word', () => {
+  const g = cells('I#THINK', '#THERE.', '...#.#.', '.######');
+  assert.deepEqual(nav.enter(ab, g, at(6, 1, 'across'), 'F').cur, at(0, 2, 'across'));
+  const last = cells('I#THINK', '#THEREF', 'OR.#.#.', '.######');
+  assert.deepEqual(nav.enter(ab, last, at(2, 2, 'across'), 'E').cur, at(4, 2, 'across'));
+});
+
+test('an acrostic: from the acrostic, typing goes on to the clues', () => {
+  const g = cells('I#THI.K', '#THEREF', 'ORE#I#A', 'M######');
+  assert.deepEqual(nav.enter(ab, cells('.#.....', '#......', '...#.#.', '.######'), at(...A.cells[0], 'acrostic'), 'F').cur, at(...B.cells[0], 'acrostic'));
+  const five = marked(g);
+  five[E.cells[0][1]][E.cells[0][0]] = { v: '' };
+  assert.deepEqual(nav.enter(ab, five, at(...E.cells[0], 'acrostic'), 'H').cur, at(5, 0, 'down'));
+});
+
+test('an acrostic: Space turns between the answer and the quotation, and from the acrostic to the answer', () => {
+  const [x, y] = D.cells[0];
+  assert.deepEqual(nav.toggleDir(ab, at(x, y, 'down')), at(x, y, 'across'));
+  assert.deepEqual(nav.toggleDir(ab, at(x, y, 'across')), at(x, y, 'down'));
+  assert.deepEqual(nav.toggleDir(ab, at(x, y, 'acrostic')), at(x, y, 'down'));
+});
+
+test('an acrostic: arrows go to the next square on the board, and along the acrostic follow its row', () => {
+  assert.deepEqual(nav.arrow(ab, at(0, 0, 'down'), 1, 0), at(2, 0, 'down'));
+  assert.deepEqual(nav.arrow(ab, at(2, 0, 'across'), 0, 1), at(2, 1, 'across'));
+  assert.deepEqual(nav.arrow(ab, at(...B.cells[0], 'acrostic'), 1, 0), at(...C.cells[0], 'acrostic'));
+  assert.deepEqual(nav.arrow(ab, at(...B.cells[0], 'acrostic'), -1, 0), at(...A.cells[0], 'acrostic'));
+  assert.equal(nav.arrow(ab, at(...A.cells[0], 'acrostic'), -1, 0), null);
+  assert.equal(nav.arrow(ab, at(...E.cells[0], 'acrostic'), 1, 0), null);
+});
+
+test('an acrostic: Tab goes through the clues, from wherever the player is', () => {
+  const blank = cells('.#.....', '#......', '...#.#.', '.######');
+  assert.deepEqual(nav.nextWord(ab, blank, at(...A.cells[1], 'down'), 1), at(...B.cells[0], 'down'));
+  assert.deepEqual(nav.nextWord(ab, blank, at(...A.cells[0], 'down'), -1), at(...E.cells[0], 'down'));
+  // From a word of the quotation, or the acrostic: on from that square's clue.
+  assert.deepEqual(nav.nextWord(ab, blank, at(...C.cells[1], 'across'), 1), at(...D.cells[0], 'down'));
+  assert.deepEqual(nav.nextWord(ab, blank, at(...C.cells[0], 'acrostic'), 1), at(...D.cells[0], 'down'));
+});
+
+test('an acrostic: backspace goes back along the answer, and from its start into the one before', () => {
+  const g = cells('I#.....', '#.....F', 'OR.#.#A', '.######');
+  assert.deepEqual(nav.backspace(ab, g, at(...C.cells[0], 'down')), { edits: [[...B.cells[1], '']], cur: at(...B.cells[1], 'down') });
+  assert.deepEqual(nav.backspace(ab, g, at(...C.cells[1], 'down')), { edits: [], cur: at(...C.cells[0], 'down') });
+  assert.deepEqual(nav.backspace(ab, cells('.#.....', '#......', '...#.#.', '.######'), at(...A.cells[0], 'acrostic')), { edits: [], cur: null });
 });

@@ -2,6 +2,7 @@
 //
 //   npm run speed            what's here against the last commit
 //   npm run speed <commit>   or against another
+//   npm run speed <commit> acrostic   at an acrostic rather than a crossword
 //
 // Both are played at once, by the same script, on a phone whose processor is
 // slowed four times. busy is how long the page's main thread worked over the
@@ -12,6 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { sample } from './acrostics.mjs';
 import { dealt, open, phase, square } from './boards.mjs';
 import { SERVED, createRoom, start, tempDir } from './wrangler.mjs';
 
@@ -22,10 +24,15 @@ const SLOW_FRAME_MS = 34;
 const old = tempDir('xw-old-');
 execFileSync('tar', ['-x', '-C', old], { input: execFileSync('git', ['archive', ref, ...SERVED], { maxBuffer: 1 << 28 }) });
 
-// Five rows to fill: two for each player, then the last by the one measured.
-const puzzle = open(SIZE);
-puzzle.preRevealed = [];
-for (let y = 5; y < SIZE; y++) for (let x = 0; x < SIZE; x++) puzzle.preRevealed.push([x, y]);
+// The words to fill: some for each player, then the last by the one measured.
+// The rest is given. Two rows and one of an open grid, or as many letters of an
+// acrostic, three answers and one, and every letter is an A.
+const puzzle = process.argv[3] === 'acrostic' ? sample() : open(SIZE);
+const words = puzzle.words.filter((w) => w.dir === (puzzle.kind === 'acrostic' ? 'down' : 'across')).map((w) => w.cells);
+const each = puzzle.kind === 'acrostic' ? 3 : 2;
+const [mine, pals, last, given] = [[0, each], [each, 2 * each], [2 * each, 2 * each + 1], [2 * each + 1]].map((of) => words.slice(...of).flat());
+puzzle.solution = puzzle.solution.map((row) => row.map((v) => v && 'A'));
+puzzle.preRevealed = given;
 
 // Presses from inside the page, at an even pace.
 const tapKeys = (page, n) => page.evaluate(async ([n, ms]) => {
@@ -79,13 +86,13 @@ async function round(browser, base) {
   await me.waitForTimeout(1500); // most of the countdown
   await moment('start', async () => { await phase(me, 'playing'); await dealt(me); }, 300);
   await dealt(pal);
-  await moment('typing', () => tapKeys(me, 2 * SIZE), 600);
-  await square(pal, 0, 2).click();
-  await moment('partner', async () => { for (let i = 0; i < 2 * SIZE; i++) { await pal.keyboard.press('a'); await pal.waitForTimeout(TAP_MS); } }, 600);
+  await moment('typing', () => tapKeys(me, mine.length), 600);
+  await square(pal, ...pals[0]).click();
+  await moment('partner', async () => { for (let i = 0; i < pals.length; i++) { await pal.keyboard.press('a'); await pal.waitForTimeout(TAP_MS); } }, 600);
   await moment('pause', () => pal.click('#timer'), 1500);
   await moment('resume', () => pal.click('#timer'), 1500);
-  await square(me, 0, 4).click();
-  await tapKeys(me, SIZE - 1);
+  await square(me, ...last[0]).click();
+  await tapKeys(me, last.length - 1);
   await me.waitForTimeout(500);
   await moment('finish', async () => { await tapKeys(me, 1); await me.waitForFunction(() => document.body.hasAttribute('data-solved')); }, 3000);
   for (const page of [me, pal]) await page.context().close();

@@ -20,10 +20,12 @@ Answers stay on the server while players solve. Players' browsers get the grid a
 
 `client/game.js` holds the room's state on the page: the last snapshot, the player's own edits still on their way, and their cursor. It takes the socket's messages and the player's moves, and draws the page in one order (`render`). Each part of the page is a module that keeps only its own business. It reads the room from `now` (`page.mjs`) and never changes it, and says what the player did through the functions it's given.
 
+It plays crosswords and acrostics (`docs/acrostics.md`). What differs between them in how words are gone through and named is in one place, `kinds.mjs`: which have clues, which way is the other way through a square, where typing goes next, and what a word is called. The modules ask that, not which kind a puzzle is. The acrostic's row is null in a crossword.
+
 | | |
 |---|---|
-| The grid | `board.mjs` (the squares and what lights up on them), `view.mjs` (following the player on a grid that scrolls), `fit.mjs` (its size), `glow.mjs` (a flash over a square), `fx.mjs` (the canvas its big moments are drawn on, by `fx-paint.mjs`, in a worker: `fx-worker.mjs`), `pause.mjs` |
-| Playing | `keys.mjs` (what's typed with), `nav.mjs` (where a key goes), `edits.mjs` (edits waiting for the room), `connection.mjs` (the WebSocket), `clues.mjs` |
+| The grid | `board.mjs` (the squares and what lights up on them), `acrostic-row.mjs` (the row under an acrostic's), `view.mjs` (following the player on a grid that scrolls), `fit.mjs` (its size), `glow.mjs` (a flash over a square), `fx.mjs` (the canvas its big moments are drawn on, by `fx-paint.mjs`, in a worker: `fx-worker.mjs`), `pause.mjs` |
+| Playing | `keys.mjs` (what's typed with), `nav.mjs` (where a key goes), `edits.mjs` (edits waiting for the room), `connection.mjs` (the WebSocket), `clues.mjs`, `copies.mjs` (an acrostic's squares, shown again by their clues) |
 | Other people | `roster.mjs` (who's here), `partners.mjs` (where they are), `chat.mjs`, `refs.mjs` (clues named in a message), `voice-controls.mjs`, `lobby.mjs` and `names.mjs` (their names as a crossword), `nameplate.mjs` (writing one) |
 | Around it | `menus.mjs`, `sheets.mjs` (sheets and dialogs), `notices.mjs` (the top bar's), `results.mjs` and `replay.mjs`, `keeper.mjs` (what the browser keeps of the room), `lost.mjs` (no such room) |
 
@@ -39,7 +41,7 @@ npm run test:voice   # voice chat in several headless Chromiums; first: the same
 npm run speed   # how hard the player works a slowed phone, next to the last commit; first: the same
 ```
 
-`test:board` and `test:voice` aren't part of `npm test`, since they need a browser; CI runs them. Run the first after changing the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, or how a name is written; the second after changing voice chat, or how a page starts and is left. `npm run speed <commit>` compares with any commit, and isn't in CI, where a busy machine would skew it: run it after changing what's drawn as people type, or at Start, a pause or the end.
+`test:board` and `test:voice` aren't part of `npm test`, since they need a browser; CI runs them. Run the first after changing the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, or how a name is written; the second after changing voice chat, or how a page starts and is left. `npm run speed <commit>` compares with any commit, and `npm run speed <commit> acrostic` does it at an acrostic. It isn't in CI, where a busy machine would skew it: run it after changing what's drawn as people type, or at Start, a pause or the end.
 
 Node 22 or later.
 
@@ -95,3 +97,5 @@ Neither reader supports diagramless puzzles.
 ## Keys
 
 Letters type; Backspace/Delete erase; arrows move (an arrow across the current direction switches direction first); Space switches direction; Tab/Shift+Tab or Enter go to the next/previous clue; Esc starts a rebus (several letters in one square, shown in a box over it); Enter, Esc or moving away finishes it. Typing goes into a hidden input over the grid, so phone keyboards, input methods and paste work; Tab only moves between clues while the grid has focus, and moves between controls as usual otherwise.
+
+In an acrostic, Space turns between a clue's answer and the word of the quotation, and from the acrostic under the grid to the answer. An arrow always moves, to the next square that way on the grid, or left and right along the acrostic. Tab goes through the clues, from a word of the quotation or the acrostic starting at its square's own.

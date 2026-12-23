@@ -5,11 +5,13 @@
 import { paint } from './common.mjs';
 import { fitBoard } from './fit.mjs';
 import { glow } from './glow.mjs';
+import { readingOf } from './kinds.mjs';
 import { setHidden, setText } from './page.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
  * @import { Cursor } from '../core/protocol.mjs'
+ * @import { Row } from './acrostic-row.mjs'
  * @import { Cells, Find, Now } from './page.mjs'
  * @typedef {'open' | 'block' | 'void'} Kind
  *
@@ -35,19 +37,24 @@ const NEAR = 3.6;        // squares, how far a near miss gets
  * @param {HTMLElement} how.body
  * @param {PublicPuzzle} how.puzzle
  * @param {Record<Dir, number[][]>} how.wordAt  each square's word that way, or -1 (nav.mjs)
+ * @param {Row | null} how.row  the acrostic's, which is part of the board
  * @param {Now} how.now
  * @param {MediaQueryList} how.calm  no motion
  * @param {AbortSignal} how.signal
  */
-export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
-  const board = $('board');
+export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal }) {
+  const board = $('board'), reading = readingOf(P);
+  board.setAttribute('aria-label', reading.board);
   /** @type {(tag: string, className: string) => HTMLElement} */
   const make = (tag, className) => Object.assign(document.createElement(tag), { className });
 
   // The puzzle's shape, for the board and for the layout around it.
   document.documentElement.style.setProperty('--w', String(P.w));
   document.documentElement.style.setProperty('--h', String(P.h));
-  const fit = () => fitBoard(board, P);
+  const fit = () => {
+    const room = fitBoard(board, P);
+    if (room) row?.fit(room.across, room.least);
+  };
   fit();
   new ResizeObserver(fit).observe($('board-scroll'));
   new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });
@@ -58,7 +65,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
   const kinds = P.blocks.map((row, y) => row.map((b, x) => (styleAt(x, y)?.void ? 'void' : b ? 'block' : 'open')));
   /** @type {string[][]} */
   const numAt = P.blocks.map((row) => row.map(() => ''));
-  for (const { cells: [[x, y]], num } of P.words) numAt[y][x] = num;
+  for (const w of P.words) for (const [x, y] of reading.marked(w)) numAt[y][x] = w.num;
 
   /** @type {Drawn[][]} */
   const squares = P.blocks.map((blocks, y) => {
@@ -127,13 +134,13 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
     if (cells.every((row) => row.every((c) => !c || c.v))) return;
     /** @type {Set<Word>} */
     const full = new Set();
-    for (const [x, y] of filled) for (const dir of /** @type {Dir[]} */ (['across', 'down'])) {
+    for (const [x, y] of filled) for (const dir of /** @type {Dir[]} */ (['across', 'down', 'acrostic'])) {
       const w = now.wordOf(x, y, dir);
       if (w?.cells.every(([u, v]) => cells[v][u]?.v)) full.add(w);
     }
     for (const w of full) w.cells.forEach(([x, y], i) => {
       const c = cells[y][x], by = c?.o ? null : c?.by;
-      glow(squares[y][x].el, by, { delay: i * STEP_MS, peak: by ? 1 : GRAY_PEAK, ms: 520, hold: 0.25 });
+      glow((w === row?.word ? row.squares[i] : squares[y][x]).el, by, { delay: i * STEP_MS, peak: by ? 1 : GRAY_PEAK, ms: 520, hold: 0.25 });
     });
   }
 
@@ -175,6 +182,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
         tile.style.setProperty('--x', String(cur.x));
         tile.style.setProperty('--y', String(cur.y));
       }
+      row?.draw();
     },
 
     // The box grows away from the nearer edge of the grid's view, and its hint
@@ -237,10 +245,12 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
           glow(squares[y][x].el, d ? c.by : color, { delay: d * 85, peak: (1 - d / 5) * (d && !c.by ? GRAY_PEAK : 1), ms: 520 });
         }));
       }
-      board.closest('.board-wrap')?.animate(
-        [0, -5, 5, -5, 5, 0].map((x) => ({ translate: `${x}px` })),
-        { duration: 420, delay: last ? 560 : 0, easing: 'ease-in-out' },
-      );
+      for (const el of [board.closest('.board-wrap'), row?.el]) {
+        el?.animate(
+          [0, -5, 5, -5, 5, 0].map((x) => ({ translate: `${x}px` })),
+          { duration: 420, delay: last ? 560 : 0, easing: 'ease-in-out' },
+        );
+      }
     },
 
     // The player's square comes in, once the board has (lobby.mjs, deal).
@@ -264,7 +274,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, now, calm, signal }) {
           const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
           const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;
           return {
-            n: numAt[y][x], v: c.v, base,
+            n: numAt[y][x], v: c.v, base, bold: !reading.straight || undefined, soft: (!reading.straight && !mine.has(k) && !here) || undefined,
             bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? look.word : linked.has(k) ? look.linked : base,
             was: solved && mine.has(k) ? look.word : undefined,
             solved: solved || undefined, own: by ? color(by) : undefined, tint: tint || undefined, given: c.o === 'pre' || undefined,

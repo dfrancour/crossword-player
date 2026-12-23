@@ -12,6 +12,7 @@ import { parseRefs } from './refs.mjs';
  * @import { ChatMessage } from '../core/protocol.mjs'
  * @import { createNotices } from './notices.mjs'
  * @import { Find, Now } from './page.mjs'
+ * @import { Naming } from './refs.mjs'
  * @import { createSheets } from './sheets.mjs'
  */
 
@@ -25,6 +26,7 @@ const GLOWS = 4; // words lit by one message: one naming half the puzzle doesn't
  * @param {Now} how.now
  * @param {ReturnType<typeof createSheets>} how.sheets
  * @param {ReturnType<typeof createNotices>} how.notices
+ * @param {Naming} how.naming  how a message names one of this puzzle's clues (kinds.mjs)
  * @param {(num: string, dir: Dir) => number | undefined} how.find  a clue's word, by its number
  * @param {(word: number, color: string | null) => void} how.onNamed  a message just in names a clue
  * @param {(word: number) => void} how.onPick  a clue named in a message has been pressed
@@ -32,7 +34,7 @@ const GLOWS = 4; // words lit by one message: one naming half the puzzle doesn't
  * @param {(open: boolean) => void} how.onPlaced  open: under the clues, taking their lower part
  * @param {() => void} how.focus  gives the grid the keys
  */
-export function createChat({ $, body, signal, now, sheets, notices, find, onNamed, onPick, say, onPlaced, focus }) {
+export function createChat({ $, body, signal, now, sheets, notices, naming, find, onNamed, onPick, say, onPlaced, focus }) {
   const sheet = $('chat-sheet'), log = $('chat-log'), button = $('chat-btn');
   const input = /** @type {HTMLInputElement} */ ($('chat-input'));
   const side = matchMedia('(min-width: 900px) and (min-height: 501px) and (pointer: fine)');
@@ -123,7 +125,7 @@ export function createChat({ $, body, signal, now, sheets, notices, find, onName
       text.replaceChildren('opened ', a);
       return named;
     }
-    const parts = now.lit ? parseRefs(m.text, find) : [m.text];
+    const parts = now.lit ? parseRefs(m.text, find, naming) : [m.text];
     text.replaceChildren(...parts.map((part) => {
       if (typeof part === 'string') return document.createTextNode(part);
       named.add(part.word);

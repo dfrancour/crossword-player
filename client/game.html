@@ -24,12 +24,14 @@
 <script type="module" src="/static/report.mjs"></script>
 <script type="module" src="/static/arrive.mjs" data-trip></script>
 <script type="module" src="/static/game.js"></script>
+<link rel="modulepreload" href="/static/acrostic-row.mjs">
 <link rel="modulepreload" href="/static/board.mjs">
 <link rel="modulepreload" href="/static/call.mjs">
 <link rel="modulepreload" href="/static/chat.mjs">
 <link rel="modulepreload" href="/static/clues.mjs">
 <link rel="modulepreload" href="/static/common.mjs">
 <link rel="modulepreload" href="/static/connection.mjs">
+<link rel="modulepreload" href="/static/copies.mjs">
 <link rel="modulepreload" href="/static/daily.mjs">
 <link rel="modulepreload" href="/static/edits.mjs">
 <link rel="modulepreload" href="/static/fit.mjs">
@@ -38,6 +40,7 @@
 <link rel="modulepreload" href="/static/glow.mjs">
 <link rel="modulepreload" href="/static/keeper.mjs">
 <link rel="modulepreload" href="/static/keys.mjs">
+<link rel="modulepreload" href="/static/kinds.mjs">
 <link rel="modulepreload" href="/static/lobby.mjs">
 <link rel="modulepreload" href="/static/lost.mjs">
 <link rel="modulepreload" href="/static/menus.mjs">
@@ -173,6 +176,8 @@
         <div class="offscreen" id="offscreen"></div>
         <input class="entry" id="entry" aria-label="Answer" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next">
       </div>
+      <!-- An acrostic's: the first letter of each answer (client/acrostic-row.mjs). -->
+      <div class="acrostic-wrap" id="acrostic" hidden></div>
     </section>
     <div class="clues" id="clues">
       <section class="note" hidden><h2>Note</h2><p></p></section>

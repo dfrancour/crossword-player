@@ -36,10 +36,10 @@ export async function boards(t) {
   });
   t.after(() => b.close());
 
-  // Two players in a new room, the first with the given screen. before: run on
-  // their page ahead of Start.
-  async function pair(size, screen, before) {
-    const { roomId } = await (await createRoom(w.base, open(size))).json();
+  // Two players in a new room, the first with the given screen. puzzle: a
+  // puzzle, or the size of an open grid. before: run on their page ahead of Start.
+  async function pair(puzzle, screen, before) {
+    const { roomId } = await (await createRoom(w.base, typeof puzzle === 'number' ? open(puzzle) : puzzle)).json();
     const pages = [];
     for (const [name, options] of [['Me', screen], ['Pal', { viewport: { width: 1440, height: 800 } }]]) {
       const page = await (await b.newContext({ reducedMotion: 'reduce', ...options })).newPage();

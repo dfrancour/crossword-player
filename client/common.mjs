@@ -4,7 +4,10 @@
 import { BLOCK, FILLED } from '../core/grid.mjs';
 import { COLORS } from '../core/room.mjs';
 
-/** @import { Solved } from '../core/protocol.mjs' */
+/**
+ * @import { Kind } from '../core/format.mjs'
+ * @import { Solved } from '../core/protocol.mjs'
+ */
 
 export const store = {
   /**
@@ -57,6 +60,8 @@ export function progress(grid) {
 // ---------- rooms this browser has played ----------
 //
 // { id, title, author, w, h,
+//   kind,        what kind of puzzle it is: none for a crossword from before there were others
+//   clues,       how many an acrostic has, for the size of its board
 //   daily,       the date of the daily puzzle it was opened for, or null
 //   grid,        progressGrid() from core/grid.mjs
 //   elapsedMs, paused, solved,             as in the room's state, paused as this browser last saw it
@@ -73,6 +78,8 @@ export function progress(grid) {
  * @property {string} [author]
  * @property {number} w
  * @property {number} h
+ * @property {Kind} [kind]
+ * @property {number} [clues]
  * @property {string | null} [daily]
  * @property {string} [grid]
  * @property {number} [elapsedMs]
@@ -113,30 +120,41 @@ export function saveRoom(id, fields) {
 // the highest score on a full-size grid, and the fastest solve without
 // reveals of each kind of puzzle (its difficulty and size). Each remembers
 // the room that set it and what it beat, so that solve can show it again; a
-// first solve sets a record without beating one.
-//   { score: { n, id, beat }, fastest: { [kind]: { s, id, beat } } }
+// first solve sets a record without beating one. An acrostic's are apart from
+// crosswords', and all in one: no two are the same shape.
+//   { score: { n, id, beat }, acrostic: the same, fastest: { [sort]: { s, id, beat } } }
 // They outlast the rooms list, which keeps only the latest rooms.
+/** @typedef {{ w: number, h: number, kind?: Kind }} Size */
 /**
  * @param {string | null | undefined} difficulty
- * @param {number} w
- * @param {number} h
+ * @param {Size} size
  */
-export function puzzleKind(difficulty, w, h) {
-  return `${difficulty ?? ''}:${w}x${h}`;
+function sortOf(difficulty, { w, h, kind }) {
+  return kind === 'acrostic' ? kind : `${difficulty ?? ''}:${w}x${h}`;
 }
+/** @type {(size: Size) => 'score' | 'acrostic'} */
+const scoreOf = ({ kind }) => (kind === 'acrostic' ? kind : 'score');
 
 // A grid big enough for the high score: a mini's is too easy to run up.
-export const fullSize = (/** @type {number} */ w, /** @type {number} */ h) => w >= 15 && h >= 15;
+/** @param {Size} size */
+export const fullSize = ({ w, h, kind }) => (kind === 'acrostic' ? w * h >= 150 : w >= 15 && h >= 15);
+
+// A puzzle's size, as people say it: a crossword's grid, an acrostic's letters.
+/** @param {Size & { blocks?: boolean[][], grid?: string }} puzzle  its squares, as the room has them or as progressGrid does */
+export function sizeOf({ w, h, kind, blocks, grid }) {
+  if (kind !== 'acrostic') return `${w}×${h}`;
+  const n = blocks ? blocks.flat().filter((b) => !b).length : [...grid ?? ''].filter((ch) => ch !== BLOCK).length;
+  return n ? `${n} letters` : '';
+}
 
 // played: whether this browser's player was in the solve. If not, the
 // records are only read.
 /**
  * @param {string} id
  * @param {Solved} solved
- * @param {{ w: number, h: number, played: boolean }} room
+ * @param {Size & { played: boolean }} room
  */
-export function noteRecords(id, solved, { w, h, played }) {
-  const kind = puzzleKind(solved.difficulty, w, h);
+export function noteRecords(id, solved, { played, ...size }) {
   let rec = store.get('records', null);
   if (!rec || typeof rec !== 'object') {
     // The first time: from the solves this browser still remembers.
@@ -146,39 +164,40 @@ export function noteRecords(id, solved, { w, h, played }) {
     }
   }
   rec.fastest ??= {};
-  if (played) setRecords(rec, id, solved, { w, h }, true);
+  if (played) setRecords(rec, id, solved, size, true);
   store.set('records', rec);
-  return { score: rec.score ?? null, fastest: rec.fastest[kind] ?? null };
+  return { score: rec[scoreOf(size)] ?? null, fastest: rec.fastest[sortOf(solved.difficulty, size)] ?? null };
 }
 
 /**
  * @param {any} rec
  * @param {string} id
  * @param {any} s  a Solved, perhaps from storage
- * @param {{ w: number, h: number }} size
+ * @param {Size} size
  * @param {boolean} beats
  */
-function setRecords(rec, id, s, { w, h }, beats) {
-  const kind = puzzleKind(s.difficulty, w, h);
-  const score = rec.score;
-  if (fullSize(w, h) && Number.isFinite(s.score) && score?.id !== id && !(score?.n >= s.score)) {
-    rec.score = { n: s.score, id, beat: beats ? score?.n ?? null : null };
+function setRecords(rec, id, s, size, beats) {
+  const sort = sortOf(s.difficulty, size), high = scoreOf(size);
+  const score = rec[high];
+  if (fullSize(size) && Number.isFinite(s.score) && score?.id !== id && !(score?.n >= s.score)) {
+    rec[high] = { n: s.score, id, beat: beats ? score?.n ?? null : null };
   }
-  const fast = rec.fastest[kind];
+  const fast = rec.fastest[sort];
   if (!s.revealedSquares && Number.isFinite(s.seconds) && fast?.id !== id && !(fast?.s <= s.seconds)) {
-    rec.fastest[kind] = { s: s.seconds, id, beat: beats ? fast?.s ?? null : null };
+    rec.fastest[sort] = { s: s.seconds, id, beat: beats ? fast?.s ?? null : null };
   }
 }
 
-// Scores of the recent full-size solves this browser's player was in,
+// Scores of the recent full-size solves of a kind this browser's player was in,
 // oldest first, but for the room given.
 /**
  * @param {string} id
  * @param {number} n
+ * @param {Kind} [kind]
  */
-export function recentScores(id, n) {
+export function recentScores(id, n, kind) {
   return rooms()
-    .filter((r) => r.id !== id && r.played && fullSize(r.w, r.h) && Number.isFinite(r.solved?.score))
+    .filter((r) => r.id !== id && r.played && scoreOf(r) === scoreOf({ ...r, kind }) && fullSize(r) && Number.isFinite(r.solved?.score))
     .sort((a, b) => a.solved.at - b.solved.at)
     .slice(-n)
     .map((r) => r.solved.score);

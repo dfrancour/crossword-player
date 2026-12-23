@@ -71,3 +71,24 @@ test('recent scores: full-size solves this browser played, oldest first, but thi
   assert.deepEqual(recentScores('e', 11), [110, 130]);
   assert.deepEqual(recentScores('x', 2), [130, 90]);
 });
+
+test('an acrostic’s records are its own', () => {
+  noteRecords('x1', solve(150, 300), { ...BIG, played: true });
+  const ACROSTIC = { w: 17, h: 14, kind: 'acrostic' };
+  const first = noteRecords('a1', solve(200, 1500), { ...ACROSTIC, played: true });
+  assert.deepEqual(first, { score: { n: 200, id: 'a1', beat: null }, fastest: { s: 1500, id: 'a1', beat: null } });
+  // Whatever its shape and difficulty.
+  const next = noteRecords('a2', solve(210, 1200, { difficulty: 'Friday' }), { w: 20, h: 13, kind: 'acrostic', played: true });
+  assert.deepEqual(next.score, { n: 210, id: 'a2', beat: 200 });
+  assert.deepEqual(next.fastest, { s: 1200, id: 'a2', beat: 1500 });
+  const crossword = noteRecords('x2', solve(160, 280), { ...BIG, kind: 'crossword', played: true });
+  assert.deepEqual(crossword, { score: { n: 160, id: 'x2', beat: 150 }, fastest: { s: 280, id: 'x2', beat: 300 } });
+});
+
+test('recent scores are of the same kind of puzzle', () => {
+  room('x', solve(100, 300, { at: 1 }));
+  room('a', solve(200, 1500, { at: 2 }), { w: 17, h: 14, kind: 'acrostic' });
+  assert.deepEqual(recentScores('new', 5), [100]);
+  assert.deepEqual(recentScores('new', 5, 'crossword'), [100]);
+  assert.deepEqual(recentScores('new', 5, 'acrostic'), [200]);
+});

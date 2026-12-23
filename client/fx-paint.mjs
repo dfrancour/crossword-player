@@ -86,11 +86,13 @@ export function createPainter(canvas, surface, frame) {
     const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + 3 * low;
     text(c, q.v, size, 500, color, w / 2, baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
   };
-  const number = (c, q, sel, color = sel ? look.selInk : q.solved ? look.ink : look.num) => {
+  // An acrostic's letters are in every square, and quieter (soft).
+  const numInk = (q) => (q.soft ? look.muted : q.solved ? look.ink : look.num);
+  const number = (c, q, sel, color = sel ? look.selInk : numInk(q)) => {
     if (!q.n) return;
     const s = g.sq1, size = Math.max(s * 0.25, Math.min(7 * g.dpr, s * 0.32));
     const inset = sel || q.here;
-    text(c, q.n, size, 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
+    text(c, q.n, size, q.bold ? 600 : 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
   };
   // What's drawn on a square besides its letter and number.
   const marks = (c, q, w, h) => {
@@ -366,7 +368,7 @@ export function createPainter(canvas, surface, frame) {
             wash(q.own, stops([[0, 0], [0.18, 1], [0.45, 1], [0.75, 0]], p));
           } else wash(look.muted, 0.36 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
         }
-        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : look.ink);
+        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : q.soft ? look.muted : look.ink);
       });
       each((q, x, y, i) => {
         if (q.block || q.void || !q.v) return;
