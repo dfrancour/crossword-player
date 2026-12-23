@@ -235,13 +235,37 @@ test('an acrostic: arrows go by where the player is', () => {
   assert.deepEqual(nav.arrow(ab, at(...A.cells[0], 'acrostic'), 0, -1), at(6, 0, 'across'));
 });
 
-test('an acrostic: Tab goes through the clues, from wherever the player is', () => {
-  const blank = cells('.#.....', '#......', '...#.#.', '.######');
-  assert.deepEqual(nav.nextWord(ab, blank, at(...A.cells[1], 'down'), 1), at(...B.cells[0], 'down'));
-  assert.deepEqual(nav.nextWord(ab, blank, at(...A.cells[0], 'down'), -1), at(...E.cells[0], 'down'));
-  // From a word of the quotation, or the acrostic: on from that square's clue.
-  assert.deepEqual(nav.nextWord(ab, blank, at(...C.cells[1], 'across'), 1), at(...D.cells[0], 'down'));
-  assert.deepEqual(nav.nextWord(ab, blank, at(...C.cells[0], 'acrostic'), 1), at(...D.cells[0], 'down'));
+test('an acrostic: Tab goes through the clues, from an answer and from the acrostic', () => {
+  assert.deepEqual(nav.nextWord(ab, blank(), at(...FOR[1], 'down'), 1), at(...AI[0], 'down'));
+  assert.deepEqual(nav.nextWord(ab, blank(), at(...FOR[0], 'down'), -1), at(...HIKE[0], 'down'));
+  // From the acrostic, on from that square's clue, or back.
+  assert.deepEqual(nav.nextWord(ab, blank(), at(...INTER[0], 'acrostic'), 1), at(...THEM[0], 'down'));
+  assert.deepEqual(nav.nextWord(ab, blank(), at(...INTER[0], 'acrostic'), -1), at(...AI[0], 'down'));
+});
+
+test('an acrostic: Tab on the board goes through the quotation’s words, as through a crossword’s', () => {
+  /** From a square of the quotation, to one. */
+  const goes = (g, from, delta, to) => assert.deepEqual(nav.nextWord(ab, g, at(...from), delta), at(...to));
+  // I, THINK, THEREFORE, I and AM, two of them over the end of a row.
+  goes(blank(), [4, 0], 1, [1, 1]);
+  goes(blank(), [1, 2], 1, [4, 2]);
+  goes(blank(), [1, 2], -1, [2, 0]);
+  // Round the ends.
+  goes(blank(), [0, 3], 1, [0, 0]);
+  goes(blank(), [0, 0], -1, [6, 2]);
+  // Past full words, to the first gap of one that isn't.
+  const some = () => cells('I#THINK', '#THER..', '...#I#A', '.######');
+  goes(some(), [0, 0], 1, [5, 1]);
+  goes(some(), [1, 2], 1, [0, 3]);
+  goes(some(), [0, 3], -1, [5, 1]);
+  goes(some(), [0, 3], 1, [5, 1]);
+  // A letter marked wrong is a gap.
+  goes(marked(some(), [4, 0]), [0, 0], 1, [4, 0]);
+  // With none anywhere, each word in turn, from its start.
+  const all = cells('I#THINK', '#THEREF', 'ORE#I#A', 'M######');
+  goes(all, [0, 0], 1, [2, 0]);
+  goes(all, [1, 2], -1, [2, 0]);
+  goes(all, [0, 3], 1, [0, 0]);
 });
 
 test('an acrostic: backspace goes back along the answer, and from its start into the one before', () => {

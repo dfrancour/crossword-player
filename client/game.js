@@ -370,8 +370,8 @@ export function show(signal) {
   function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
   /** @param {number} i */
   function selectWord(i) { moveTo(nav.enterWord(B, open(), i)); }
-  // Which way the last move went through the clues, so the clue card can
-  // slide in from that side: 1 for next, -1 for previous.
+  // Which way the last move went through the clues, or an acrostic's quotation,
+  // so the clue card can slide in from that side: 1 for next, -1 for previous.
   let clueStep = 0;
   /** @param {number} delta */
   function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }

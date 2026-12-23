@@ -9,7 +9,7 @@
  * @property {() => void} back
  * @property {() => void} clear
  * @property {(dx: number, dy: number) => void} arrow
- * @property {(delta: number) => void} next   to the next clue, or with -1 the last
+ * @property {(delta: number) => void} next   to the next clue or word, or with -1 the last
  * @property {() => void} turn                switches direction
  * @property {() => void} rebus               starts or finishes several letters in one square
  */

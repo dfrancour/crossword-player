@@ -12,7 +12,7 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Dir[]} clued                 the ways whose words have clues, as they're listed
  * @property {Record<Dir, string>} lists   what each list of clues is called
  * @property {Record<Dir, Dir>} turn       the other way through a square
- * @property {Record<Dir, Dir[]>} onward   the words typing goes on to from a full one
+ * @property {Record<Dir, Dir[]>} onward   the words typing goes on to from a full one, and Tab from any
  * @property {boolean} straight            whether words run in lines, so that an arrow can turn along one
  * @property {Dir | null} onBoard          the way a press on the board goes, whichever the player was going. Null: that one, and a press on their own square turns
  * @property {boolean} quoted              whether the grid is a quotation, which heads the results

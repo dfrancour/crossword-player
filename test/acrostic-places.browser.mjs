@@ -11,6 +11,7 @@ const label = (page) => page.locator('#entry').getAttribute('aria-label');
 const row = (page, k) => page.locator('#acrostic .cell').nth(k);
 const li = (page, clue) => page.locator(`#down li:nth-child(${clue + 1})`);
 const blank = (page, clue, k) => li(page, clue).locator('.blanks i').nth(k);
+const arrows = (page) => page.locator('.cluebar button').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
 const inBar = (page, k) => page.locator('#cluebar .blanks i').nth(k);
 // The squares that are yellow, and those lit with them, on the board, in the
 // list, in the bar and in the row; whether the bar's clue is the one gone along;
@@ -139,6 +140,14 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
       await me.locator('#mode-key', { hasText: says }).tap();
       assert.match(await label(me), way);
     }
+    // The bar's arrows go where Tab does, and say so.
+    const steps = async (id, says, to) => { await me.locator(id).and(me.getByRole('button', { name: says, exact: true })).tap(); assert.match(await label(me), to); };
+    await presses['a tile of the board'][0]();
+    await steps('#prev-clue', 'Previous word', /^A word of the quotation\. Square 1 of 5/);
+    await steps('#next-clue', 'Next word', /^A word of the quotation\. Square 1 of 9/);
+    await presses['the row'][0]();
+    await steps('#next-clue', 'Next clue', /^Clue C: /);
+    await steps('#prev-clue', 'Previous clue', /^Clue B: /);
   });
 
   await t.test('arrows go by the place', async () => {
@@ -172,11 +181,25 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
     await go('ArrowDown', /^A word of the quotation\. Square 4 of 9/);
     await go('ArrowDown', /^A word of the quotation\. Square 1 of 1/);
     await go('ArrowLeft', /^A word of the quotation\. Square 9 of 9/);
-    await go('Tab', /^Clue /);
+    // Tab and Enter, through the quotation's words with a gap: the first, I, and the last, AM, are full.
+    await square(me, 0, 0).click();
+    await me.keyboard.type('I');
+    await square(me, 6, 2).click();
+    await me.keyboard.type('AM');
+    await square(me, ...therefore.cells[4]).click();
+    await go('Shift+Tab', /^A word of the quotation\. Square 1 of 5, empty/);
+    await go('Shift+Tab', /^A word of the quotation\. Square 1 of 1, empty/);
+    await go('Enter', /^A word of the quotation\. Square 1 of 5, empty/);
+    await go('Tab', /^A word of the quotation\. Square 1 of 9, empty/);
+    // All of it follows: the squares lit, and the arrows' names.
+    assert.deepEqual((await shown(me)).lit.slice(0, 3), [8, 0, 0]);
+    assert.deepEqual(await arrows(me), ['Previous word', 'Next word']);
     // Along the row; up from it, onto the board.
     await row(me, 0).click();
     await go('ArrowLeft', /^The acrostic\. Square 1 of 5/);
     await go('ArrowRight', /^The acrostic\. Square 2 of 5/);
+    assert.deepEqual(await arrows(me), ['Previous clue', 'Next clue']);
+    await go('Tab', /^Clue C: /);
     await row(me, 1).click();
     await go('ArrowUp', WORD);
     await row(me, 2).click();
@@ -192,6 +215,9 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
     await here(3);
     await square(me, ...puzzle.words[3].cells[1]).click(); // the same square, on the board: THINK
     await lines(1, '#board');
+    await here(null);
+    await me.keyboard.press('Tab'); // THEREFORE, on two rows
+    await lines(2, '#board');
     await here(null);
     await row(me, 1).click();
     await lines(1, '#acrostic');

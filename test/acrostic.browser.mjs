@@ -216,6 +216,12 @@ test('an acrostic in a browser', { timeout: 300_000 }, async (t) => {
       await pal.waitForTimeout(40);
       assert.equal(await top(), before);
     }
+    // Nor for each word gone through.
+    for (let k = 0; k < 8; k++) {
+      await pal.keyboard.press('Tab');
+      assert.match(await label(pal), /^A word of the quotation/);
+      assert.equal(await top(), before);
+    }
   });
 
   await t.test('whoever comes late or comes back starts at the first gap', async () => {

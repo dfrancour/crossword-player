@@ -127,8 +127,17 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     const k = pressedBlank(e);
     if (shown) onPick(shown.i, false, k === null ? null : shown.cells[k]);
   });
-  $('prev-clue').addEventListener('click', () => onNext(-1));
-  $('next-clue').addEventListener('click', () => onNext(1));
+  const arrows = /** @type {const} */ ([['prev-clue', 'Previous', -1], ['next-clue', 'Next', 1]]);
+  for (const [id, , delta] of arrows) $(id).addEventListener('click', () => onNext(delta));
+  // They go where Tab does: to a clue, or to a word that has none.
+  /** @param {Word} w */
+  function nameArrows(w) {
+    const to = reading.onward[w.dir].some((dir) => reading.clued.includes(dir)) ? 'clue' : 'word';
+    for (const [id, which] of arrows) {
+      const says = `${which} ${to}`;
+      if ($(id).getAttribute('aria-label') !== says) $(id).setAttribute('aria-label', says);
+    }
+  }
 
   // Steps the clue bar's type down until the clue fits in its two lines; 3
   // scrolls what still doesn't. It measures the clue's layout height, which
@@ -231,7 +240,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
 
   /** @type {Now['cur'] | null} */
   let seen = null;         // where the player was when this was last drawn
-  let stays = false;       // and whether they typed their way there
+  let stays = false;       // and whether they typed their way there, or went to the next word
   let held = false;        // or pressed a clue in the list, which stays under the pointer
 
   const current = () => (now.word ? els.get(now.word.i) : undefined);
@@ -246,9 +255,9 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     lists,
 
     // Returns the clues to bring into view. toward: which way the move went
-    // through the clues, if it was by the next or the previous one. readable:
-    // they're there to be read, and not on their way in or hidden. typing: that's
-    // what this is drawn for.
+    // through the clues or the quotation, if it was to the next or the previous.
+    // readable: they're there to be read, and not on their way in or hidden.
+    // typing: that's what this is drawn for.
     /** @param {{ toward: number, readable: boolean, typing: boolean }} how @returns {HTMLElement[]} */
     draw({ toward, readable, typing }) {
       const { cur, cells, word: w } = now;
@@ -271,6 +280,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
       for (const list of copies) drawCopies(list, now, 'down');
       if (w) {
         drawBar(w, toward, typing);
+        nameArrows(w);
         drawCopies(barCopies, now, 'down', () => shown === w);
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
@@ -280,9 +290,10 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
         const label = readable ? `${says}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';
         if (entry.getAttribute('aria-label') !== label) entry.setAttribute('aria-label', label);
       }
-      // Each letter of an acrostic's quotation is another clue's: typed along,
-      // the list would jump with every one, or with the room's answer to it.
-      if (cur !== seen) { seen = cur; stays = typing && !reading.straight; held = pressing && !reading.straight; }
+      // Each letter of an acrostic's quotation is another clue's: typed along, or
+      // gone through word by word, the list would jump with every one, or with the
+      // room's answer to it.
+      if (cur !== seen) { seen = cur; stays = (typing || !!toward) && !reading.straight; held = pressing && !reading.straight; }
       const follow = held ? [] : stays ? [w] : [w, cross];
       return follow.flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
     },

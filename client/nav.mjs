@@ -25,7 +25,8 @@ import { readingOf } from './kinds.mjs';
 // What moving around needs to know about a puzzle: its shape, its words, the
 // word at each square, the other way through one (turn), whether arrows turn
 // along the words (straight), the clues in the order they're listed (order),
-// and for a word each way, those that typing goes on to and backspace back to.
+// and for a word each way, those that typing and Tab go on to and backspace
+// back to (after).
 /** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'words'> & { kind?: PublicPuzzle['kind'] }} puzzle */
 export function makeBoard(puzzle) {
   const { w, h, blocks, words } = puzzle, { clued, onward, turn, straight } = readingOf(puzzle);
@@ -86,8 +87,7 @@ export function enterWord(b, cells, i) {
 }
 
 // Where the cursor is in a list of words: at its own, or, from one that isn't
-// listed (a word of an acrostic's quotation, going by the clues), at the one
-// its square is in.
+// listed (the acrostic, going on to the clues), at the one its square is in.
 /** @type {(b: Board, order: number[], cur: Cursor) => number} */
 function placeIn(b, order, cur) {
   const at = order.indexOf(wordOf(b, cur)?.i ?? -1);
@@ -121,9 +121,10 @@ export function begin(b, cells) {
   return nextGapWord(b, b.order, cells, -1, 1) ?? enterWord(b, cells, b.order[0]);
 }
 
-// Tab, Enter and the clue bar's arrows: the next (or previous) clue with a
-// gap. Once there are none, just the next clue, so a full grid with a wrong
-// letter in it can still be read clue by clue.
+// Tab, Enter and the clue bar's arrows: the next (or previous) clue with a gap,
+// or from a word of an acrostic's quotation, the next of those. Once there are
+// none, just the next, so a full grid with a wrong letter in it can still be
+// read clue by clue.
 /**
  * @param {Board} b
  * @param {Cells} cells
@@ -131,7 +132,7 @@ export function begin(b, cells) {
  * @param {number} delta
  */
 export function nextWord(b, cells, cur, delta) {
-  const { order } = b, start = placeIn(b, order, cur);
+  const order = b.after[cur.dir], start = placeIn(b, order, cur);
   const next = nextGapWord(b, order, cells, start, delta);
   if (next) return next;
   return enterWord(b, cells, order[(start + delta + order.length) % order.length]);
