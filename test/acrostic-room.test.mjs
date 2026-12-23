@@ -74,6 +74,7 @@ test('an acrostic played through: by answer, along the quotation and along the a
   assert.equal(room.solved.wrong, 1);
   assert.equal(room.solved.score, 97, 'par is three minutes, and nothing was revealed');
   assert.equal(room.solved.players.reduce((n, p) => n + p.squares, 0), 18);
+  assert.ok(room.solved.players.every((p) => !p.badge), 'a crossword’s badges aren’t for this');
   assert.equal(room.snapshotFor(a).explanation, EXPLANATION);
   assert.ok(!/I think|Aith/.test(JSON.stringify(room.summary())), 'not in the summary, which anyone with the link can read');
 });

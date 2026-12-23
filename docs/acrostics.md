@@ -38,11 +38,13 @@ There are no settings for any of this, and no words on the page explaining it.
 
 Every open square is in one answer and one word of the quotation; the server refuses an acrostic where one isn't.
 
-Where the game means "a word with a clue", it means `down` in an acrostic (`clueWords`). Badges count only those, and call one "clue D"; a corner is still a quarter of the grid. A link's picture has clue A's answer lit, and its title says Acrostic.
+Where the game means "a word with a clue", it means `down` in an acrostic (`clueWords`). A link's picture has clue A's answer lit, and its title says Acrostic.
 
 The quotation and its source are kept at the head of the puzzle's `explanation`, on a line of their own, `“…” — source`, or whichever of them the file has. The room already sends that only once it's solved, and they're stored nowhere else.
 
 The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords': a finished solve says `kind: 'acrostic'` for that, and a room's summary says its kind.
+
+There are no badges yet. A crossword's don't fit: the answers are all about as long and one person fills most of them (Marquee), a corner's letters belong to clues from all over (corner), and an answer's last square is often filled from the quotation by someone who never saw the clue (Assist). An acrostic needs its own, for the things only it has: an answer found with nothing to go on, the quotation read ahead of the clues, the author guessed. The room keeps what they need: `history` says who typed each letter, when, and whether they were going along an answer, the quotation or the acrostic.
 
 Daily puzzles are crosswords: the Worker refuses to open an acrostic as one.
 

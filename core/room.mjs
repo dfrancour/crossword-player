@@ -941,11 +941,15 @@ export class Room {
     };
   }
 
+  // An acrostic has none: these are for how a crossword is solved, and its own
+  // are still to be designed (docs/acrostics.md).
   /**
    * @param {number} seconds
    * @param {Square | null} last
+   * @returns {Map<number, Badge>}
    */
   badges(seconds, last) {
+    if (this.puzzle.kind === 'acrostic') return new Map();
     const { w, h, words } = this.puzzle;
     const changes = this.history?.map(([, t]) => Math.floor(t / 1000));
     return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck, changes });
