@@ -12,7 +12,7 @@ import { isLocked } from '../core/grid.mjs';
 /**
  * @import { SnapshotCell } from '../core/protocol.mjs'
  * An edit, and which way its player was going when they made it.
- * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' }} Op
+ * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' | 'acrostic' }} Op
  * Squares as the page draws them, null for a block.
  * @typedef {(Partial<SnapshotCell> | null)[][]} Cells
  */

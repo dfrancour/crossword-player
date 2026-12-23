@@ -1,0 +1,72 @@
+# Acrostics
+
+Status: being built, started 2026-12-22. Nothing on the site opens one yet.
+
+An acrostic is a quotation in a grid, and a list of lettered clues. Each letter of the quotation belongs to one clue's answer, so a letter written in either place is in both. The answers' first letters, in order, spell who wrote it and where.
+
+It suits solving together: there's always another clue to try, any answer helps everywhere in the quotation, and people good at clues and people good at guessing sentences help each other.
+
+Two repositories, joined only by the file:
+
+| | Job |
+|---|---|
+| `crossword-player` (this one) | opens an acrostic `.ipuz`, from anyone, and plays it |
+| `crossbot` | makes them (its `docs/acrostics.md`) |
+
+## Playing one
+
+- **The grid** is the quotation, read row by row. A word runs over the end of a row onto the next, and only a block ends it. Each square has its clue's letter in the corner, and no number.
+- **The clues** are one list, A onwards, each with its answer's squares under it, which show the letters as they stand. A press on one goes there. They never show where an answer's words break: how many words there are is in the clue's own text, as "(3)", when its maker says so.
+- **The acrostic** is a row of squares under the board, the first letter of each answer, labeled A onwards. It can be typed in like anything else. It doesn't show where the author ends and the title begins.
+- **Moving.** The player is on an answer, a word of the quotation, or the acrostic. Typing goes along it, and on to the next when it's full, as in a crossword. Space, or a press on the same square, turns between the answer and the quotation; from the acrostic it goes to that square's answer. Arrows go to the next square that way on the board; along the acrostic, left and right follow the row. Tab goes through the clues.
+- **Checking and revealing** take a square, the word the player is on (answer, word of the quotation, or the acrostic) or the puzzle.
+- **Other players** are where they are, as in a crossword: a badge on their square and by their clue, and an outline around each run of squares they're on.
+- **Once it's solved**, the quotation is shown as it was written, with its source.
+- Answers stay on the server while people solve. That goes for the quotation and its source too.
+
+There are no settings for any of this, and no words on the page explaining it.
+
+## In the game
+
+`core/acrostic.mjs` has the rules. A puzzle with `kind: 'acrostic'` has three kinds of word in place of a crossword's two, so rooms, cursors, checks, replays and outlines work on it unchanged:
+
+| `dir` | |
+|---|---|
+| `down` | an answer: its letter (`num`), clue, and squares anywhere in the grid |
+| `across` | a word of the quotation: no letter or clue |
+| `acrostic` | the first square of each answer, one word |
+
+Where the game means "a word with a clue", it means `down` in an acrostic. Badges count only those.
+
+The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords'.
+
+## The file
+
+An ipuz v2 acrostic, as [libipuz](https://libipuz.org/ipuz-spec.html) and GNOME Crosswords write them. This is what Crossbot makes and what a room's download gives; `test/acrostic-sample.ipuz` is one.
+
+| Field | |
+|---|---|
+| `kind` | `["http://ipuz.org/acrostic#1"]` |
+| `dimensions`, `puzzle`, `solution` | the quotation's grid. `#` is a block. A `puzzle` cell is the square's number in the quotation and its clue's letter: `"12B"` |
+| `clues` | `{ "Clues": [{ "label": "A", "clue": "…", "cells": [[column, row], …] }] }`, `cells` in the answer's order, counted from 0. Beside them, as libipuz writes it for other apps, `"Zones:Quote": [{ "clue": "[QUOTE]", "cells": […] }]`, every square in reading order |
+| `org.libipuz:quote` | the quotation as written |
+| `org.libipuz:source` | what the first letters spell, as written: `Mark Twain, Roughing It` |
+| `title`, `author`, `copyright`, `notes`, `explanation`, `difficulty`, `date` | as in a crossword |
+
+- Every open square is in one answer. The last row is filled out with blocks.
+- A row's end doesn't end a word, so a word that ends there needs a block at the start of the next row.
+- Files from elsewhere differ: a list named `Clues:Clues`, no `[QUOTE]` or one among the clues, cells with only a number or only a letter, squares counted from 1, no quote or source. The reader takes them all.
+
+## Work
+
+Each piece lands on `main` whole, with its tests. The reader lands last, or with the page, so the site never opens an acrostic it can't show.
+
+| | What | Where | Status |
+|---|---|---|---|
+| 1 | The kind, its words and their rules, `dir` in rooms | `core/acrostic.mjs`, `format.mjs`, `grid.mjs`, `room.mjs` | done |
+| 2 | Reading and writing the file; badges, par and records; the link's picture; errors | `core/`, `worker/` | next |
+| 3 | The player: squares, clues, acrostic row, moving, partners, results | `client/` | next |
+| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, a review with fresh eyes | | after 2 and 3 |
+| 5 | Deploy, and a first solve with friends of a puzzle nobody here has seen | | the owner's call |
+
+Later, once people have enjoyed a few: where they appear on the home page and how often, which also needs `crossbot-puzzles` to take them.

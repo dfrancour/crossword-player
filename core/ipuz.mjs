@@ -3,9 +3,10 @@
 // this format, not the file it was opened from, so a room opened from a .puz
 // downloads as .ipuz too. read-ipuz.mjs reads the result back unchanged.
 
-/** @import { Puzzle, Style } from './format.mjs' */
+/** @import { Dir, Puzzle, Style } from './format.mjs' */
 
-const DIR_NAMES = { across: 'Across', down: 'Down' };
+/** @type {Record<Dir, string>} */
+const DIR_NAMES = { across: 'Across', down: 'Down', acrostic: 'Acrostic' };
 
 /** @param {Puzzle} p */
 export function toIpuz(p) {

@@ -12,7 +12,7 @@
 // dependencies and are tested directly.
 
 import { ANSWER_RE } from './format.mjs';
-import { PRE_REVEALED, REVEALED, TYPED, isLocked, progressGrid, wordIndex } from './grid.mjs';
+import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
@@ -513,7 +513,7 @@ export class Room {
    * @param {Cursor} cursor
    */
   setCursor(conn, { x, y, dir }) {
-    if (!this.isCell(x, y) || (dir !== 'across' && dir !== 'down')) return;
+    if (!this.isCell(x, y) || !isDir(dir)) return;
     conn.cursor = { x, y, dir };
     this.cursorsDue.add(conn);
     this.queueSend();
@@ -528,7 +528,7 @@ export class Room {
     if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
     /** @type {Square | null} */
     let last = null;
-    const who = this.placeOf(conn.identity), way = dir === 'across' || dir === 'down' ? dir : null;
+    const who = this.placeOf(conn.identity), way = isDir(dir) ? dir : null;
     for (const e of entries) {
       if (!Array.isArray(e)) continue;
       const [x, y, raw] = e;
@@ -849,7 +849,7 @@ export class Room {
     if (!this.isCell(x, y)) return [];
     if (scope === 'square') return [[x, y]];
     if (scope === 'word') {
-      const idx = this.wordAt[dir === 'down' ? 'down' : 'across'][y][x];
+      const idx = this.wordAt[isDir(dir) ? dir : 'across'][y][x];
       return idx >= 0 ? this.puzzle.words[idx].cells : [[x, y]];
     }
     return [];
@@ -1179,7 +1179,7 @@ function grid(w, h, fill) {
 function scopeOf({ scope, x, y, dir }) {
   if (scope === 'puzzle') return { scope };
   if (scope === 'square') return { scope, x, y };
-  return { scope: 'word', x, y, dir: dir === 'down' ? 'down' : 'across' };
+  return { scope: 'word', x, y, dir: isDir(dir) ? dir : 'across' };
 }
 
 /**

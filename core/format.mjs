@@ -3,6 +3,7 @@
 //
 // {
 //   format: 1, title, author, copyright,
+//   kind,                           optional; 'acrostic', else a crossword
 //   notes,                          optional; the constructor's note to solvers, plain text
 //   explanation,                    optional; the constructor's note for after the solve
 //                                   (it may give the theme away), plain text
@@ -13,17 +14,22 @@
 //                                   (more than one = rebus square)
 //   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
 //   preRevealed: [[x, y]],          squares shown filled from the start
-//   words: [{ i, dir: "across"|"down", num, clue, cells: [[x, y]], linked: [word index] }],
-//                                   clue may contain simple HTML; the client renders it as text
+//   words: [{ i, dir: "across"|"down"|"acrostic", num, clue, cells: [[x, y]], linked: [word index] }],
+//                                   clue may contain simple HTML; the client renders it as text.
+//                                   What the three are in an acrostic is in core/acrostic.mjs;
+//                                   a crossword has the first two
 // }
 //
 // A room for a daily puzzle also has daily: its date (YYYY-MM-DD). The Worker
 // sets it; it isn't part of what a client may send.
+import { acrosticProblem } from './acrostic.mjs';
+import { isDir } from './grid.mjs';
 import { WEEKDAYS } from './score.mjs';
 
 /**
  * The same, as types. A square is [x, y]; styles are keyed "x,y".
- * @typedef {'across' | 'down'} Dir
+ * @typedef {'across' | 'down' | 'acrostic'} Dir
+ * @typedef {'crossword' | 'acrostic'} Kind
  * @typedef {[x: number, y: number]} Square
  * @typedef {{ circle?: boolean, bg?: string, wallRight?: boolean, wallBottom?: boolean, void?: boolean }} Style
  * @typedef {{ i: number, dir: Dir, num: string, clue: string, cells: Square[], linked: number[] }} Word
@@ -32,6 +38,7 @@ import { WEEKDAYS } from './score.mjs';
  * existed have neither.
  * @typedef {object} Puzzle
  * @property {1} format
+ * @property {Kind} [kind]
  * @property {string} title
  * @property {string} author
  * @property {string} copyright
@@ -48,6 +55,7 @@ import { WEEKDAYS } from './score.mjs';
  *
  * What players' browsers get (publicPuzzle).
  * @typedef {object} PublicPuzzle
+ * @property {Kind} kind
  * @property {string} title
  * @property {string} author
  * @property {string} copyright
@@ -61,6 +69,8 @@ import { WEEKDAYS } from './score.mjs';
  */
 
 const FORMAT = 1;
+/** @type {Kind[]} */
+const KINDS = ['crossword', 'acrostic'];
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
 // Colors end up in a CSS custom property, so allow only plain color syntax.
@@ -88,6 +98,8 @@ export function validatePuzzle(p) {
 
   if (!p || typeof p !== 'object' || Array.isArray(p)) fail('not an object');
   if (p.format !== FORMAT) fail(`format must be ${FORMAT}`);
+  if (p.kind !== undefined && !KINDS.includes(p.kind)) fail('kind must be crossword or acrostic');
+  const acrostic = p.kind === 'acrostic';
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
   if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
   if (p.explanation !== undefined) text(p.explanation, NOTES_TEXT, 'explanation');
@@ -123,17 +135,20 @@ export function validatePuzzle(p) {
   if (!Array.isArray(p.words) || !p.words.length) fail('words must be a non-empty list');
   p.words.forEach((/** @type {any} */ word, /** @type {number} */ i) => {
     if (!word || word.i !== i) fail(`word ${i} must have i = ${i}`);
-    if (word.dir !== 'across' && word.dir !== 'down') fail(`word ${i} has bad dir`);
+    if (!isDir(word.dir) || (word.dir === 'acrostic' && !acrostic)) fail(`word ${i} has bad dir`);
     text(word.num, NUM_TEXT, `word ${i} num`);
     text(word.clue, CLUE_TEXT, `word ${i} clue`);
     if (!Array.isArray(word.cells) || !word.cells.length || !word.cells.every(isSquare)) fail(`word ${i} cells must be open squares`);
+    if (!Array.isArray(word.linked) || !word.linked.every((/** @type {any} */ j) => isInt(j, 0, p.words.length - 1))) fail(`word ${i} has bad linked`);
+    if (acrostic) return;
     const [dx, dy] = word.dir === 'across' ? [1, 0] : [0, 1];
     const [x0, y0] = word.cells[0];
     word.cells.forEach((/** @type {Square} */ [x, y], /** @type {number} */ k) => {
       if (x !== x0 + dx * k || y !== y0 + dy * k) fail(`word ${i} cells must run in a straight line`);
     });
-    if (!Array.isArray(word.linked) || !word.linked.every((/** @type {any} */ j) => isInt(j, 0, p.words.length - 1))) fail(`word ${i} has bad linked`);
   });
+  const problem = acrostic && acrosticProblem(p.solution, p.words);
+  if (problem) fail(problem);
   return p;
 }
 
@@ -145,7 +160,7 @@ export function validatePuzzle(p) {
 export function cleanPuzzle(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return p;
   return {
-    format: FORMAT, title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
+    format: FORMAT, ...(p.kind ? { kind: p.kind } : {}), title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     explanation: p.explanation ?? '',
     ...(p.difficulty ? { difficulty: p.difficulty } : {}),
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
@@ -164,7 +179,7 @@ export function cleanPuzzle(p) {
  */
 export function publicPuzzle(p) {
   return {
-    title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '', daily: p.daily ?? null,
+    kind: p.kind ?? 'crossword', title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '', daily: p.daily ?? null,
     w: p.w, h: p.h,
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,
