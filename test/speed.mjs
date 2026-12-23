@@ -33,8 +33,9 @@ const each = puzzle.kind === 'acrostic' ? 3 : 2;
 const [mine, pals, last, given] = [[0, each], [each, 2 * each], [2 * each, 2 * each + 1], [2 * each + 1]].map((of) => words.slice(...of).flat());
 puzzle.solution = puzzle.solution.map((row) => row.map((v) => v && 'A'));
 puzzle.preRevealed = given;
-// Its quotation too, which fills in as the solve is replayed.
-if (puzzle.kind === 'acrostic') puzzle.explanation = `“${puzzle.words.filter((w) => w.dir === 'across').map((w) => 'a'.repeat(w.cells.length)).join(' ')}”`;
+// Its quotation too, which fills in as the solve is replayed, with a comma on the
+// board after each word.
+if (puzzle.kind === 'acrostic') puzzle.explanation = `“${puzzle.words.filter((w) => w.dir === 'across').map((w) => 'a'.repeat(w.cells.length)).join(', ')}”`;
 
 // Presses from inside the page, at an even pace.
 const tapKeys = (page, n) => page.evaluate(async ([n, ms]) => {
@@ -43,6 +44,13 @@ const tapKeys = (page, n) => page.evaluate(async ([n, ms]) => {
     await new Promise((r) => setTimeout(r, ms));
   }
 }, [n, TAP_MS]);
+
+// To a square, along its word: in an acrostic its clue's answer, which a press on
+// the board may not go to.
+async function goTo(page, at) {
+  await square(page, ...at).click();
+  if (puzzle.kind === 'acrostic' && !/^Clue/.test(await page.locator('#entry').getAttribute('aria-label'))) await page.keyboard.press('Space');
+}
 
 async function round(browser, base) {
   const { roomId } = await (await createRoom(base, puzzle)).json();
@@ -89,11 +97,11 @@ async function round(browser, base) {
   await moment('start', async () => { await phase(me, 'playing'); await dealt(me); }, 300);
   await dealt(pal);
   await moment('typing', () => tapKeys(me, mine.length), 600);
-  await square(pal, ...pals[0]).click();
+  await goTo(pal, pals[0]);
   await moment('partner', async () => { for (let i = 0; i < pals.length; i++) { await pal.keyboard.press('a'); await pal.waitForTimeout(TAP_MS); } }, 600);
   await moment('pause', () => pal.click('#timer'), 1500);
   await moment('resume', () => pal.click('#timer'), 1500);
-  await square(me, ...last[0]).click();
+  await goTo(me, last[0]);
   await tapKeys(me, last.length - 1);
   await me.waitForTimeout(500);
   await moment('finish', async () => { await tapKeys(me, 1); await me.waitForFunction(() => document.body.hasAttribute('data-solved')); }, 3000);

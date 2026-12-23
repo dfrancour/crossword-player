@@ -9,7 +9,7 @@ import { COLORS } from '../core/room.mjs';
 import { createPainter } from './fx-paint.mjs';
 
 const TOKENS = {
-  bg: 'bg', line: 'grid-line', block: 'block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
+  bg: 'bg', line: 'grid-line', block: 'block', onBlock: 'on-block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
   ink: 'ink', num: 'num', wrong: 'wrong', right: 'right', circle: 'circle', accent: 'accent', muted: 'muted',
   playerInk: 'player-ink', pauseGround: 'pause-ground', pauseLine: 'pause-line',
 };

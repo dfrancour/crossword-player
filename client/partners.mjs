@@ -217,9 +217,9 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       at.key = key;
       hereEls.set(id, at);
       moves.push({ at, first: !had, p, k, rest, to: lis.map((li) => {
-        // An acrostic's list may be in two columns, the last clue in the second.
-        const end = /** @type {HTMLElement} */ (li.parentElement?.querySelector('li:last-of-type'));
-        return { list: li.parentElement, x: li.offsetLeft - end.offsetLeft, y: li.offsetTop };
+        // An acrostic's list may be in two columns, the first clue in the first.
+        const first = /** @type {HTMLElement} */ (li.parentElement?.querySelector('li'));
+        return { list: li.parentElement, x: li.offsetLeft - first.offsetLeft, y: li.offsetTop };
       }) });
     });
     for (const { at, first, p, k, rest, to } of moves) at.els.forEach((el, n) => {
@@ -228,7 +228,7 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       el.classList.toggle('rest', !!rest);
       el.hidden = k >= HERE_MAX;
       el.style.transition = again || first ? 'none' : '';
-      el.style.translate = `calc(${to[n].x}px - ${k} * var(--step, 13px)) ${to[n].y}px`;
+      el.style.translate = `calc(${to[n].x}px - ${k} * var(--step, 13px)) calc(${to[n].y}px + ${k} * var(--down, 0px))`;
       if (first) to[n].list?.append(el);
     });
     for (const [id, at] of hereEls) {

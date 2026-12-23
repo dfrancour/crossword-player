@@ -36,7 +36,7 @@ import { begin, finder, go } from './visit.mjs';
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
  * @import { ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
- * @import { Board, Cells as OpenCells, Edit, Trail, Typed } from './nav.mjs'
+ * @import { Board, Cells as OpenCells, Edit, Typed } from './nav.mjs'
  * @import { Home } from './nameplate.mjs'
  * @import { Reading } from './kinds.mjs'
  * @import { Cells, Now } from './page.mjs'
@@ -174,10 +174,10 @@ export function show(signal) {
     P = await res.json();
     if (signal.aborted) return;
     index();
-    row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); pressSquare(x, y, 'acrostic'); } });
+    row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); moveTo(nav.place(B, x, y, 'acrostic')); } });
     board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, row, now, calm, signal });
     clues = createClues({
-      $, puzzle: P, now, beside, calm, onTurn: toggleDir,
+      $, puzzle: P, now, calm, onTurn: toggleDir,
       onPick(word, inSheet, at) {
         // Never a turn, though the player may be there already: typing the clue
         // before it to its end goes on to this one's first square.
@@ -185,10 +185,6 @@ export function show(signal) {
         else selectWord(word);
         focusGrid();
         if (inSheet) sheets.close();
-      },
-      onSquare([x, y], dir) {
-        if (x !== cur.x || y !== cur.y || dir !== cur.dir) moveTo(nav.place(B, x, y, dir));
-        focusGrid();
       },
       // The arrows hand the keys back to the grid, so Space after one switches
       // direction rather than pressing it again.
@@ -339,22 +335,14 @@ export function show(signal) {
   const open = () => /** @type {OpenCells} */ (cells);
   const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
 
-  // An acrostic is set out on as if its first clue with a gap had been chosen, by
-  // someone who comes late too. Till then there's no trail.
+  // A player starts an acrostic at its first gap, when they come late or back too:
+  // their first letter is never typed over someone's.
+  let begun = false;
   function setOut() {
-    if (B.straight || trail || !snap?.started || snap.paused) return;
+    if (B.straight || begun || !snap?.started || snap.paused) return;
+    begun = true;
     cur = nav.begin(B, open()) ?? cur;
-    trail = nav.setOut(B, open(), cur, true);
     connection.moved();
-  }
-
-  // The player's own Check marked something in the word they're in: they're at its
-  // first gap, as if they'd just chosen it.
-  /** @param {Scope} at */
-  function checked(at) {
-    const word = curWord();
-    if (B.straight || !word) return;
-    if ((covered(at) ?? word.cells).some(([x, y]) => cells[y][x]?.chk === 'wrong' && wordOf(x, y, cur.dir) === word)) selectWord(word.i);
   }
 
   // Moves the cursor (entering a rebus being typed, if it leaves the square).
@@ -365,72 +353,46 @@ export function show(signal) {
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
     cur = next;
     jumpedFrom = null;
-    trail = B.straight ? null : nav.setOut(B, open(), cur);
     view.moved();
     connection.moved();
     render();
   }
 
+  // A square of the board pressed. In a crossword the one the player is on turns.
+  // An acrostic has a place for each way: on the board it's the quotation's, and
+  // never a turn, as typing may have brought them to that square already.
   /** @param {number} x @param {number} y */
   function clickCell(x, y) {
-    // The acrostic is gone along in its own row, not on the board.
-    pressSquare(x, y, cur.dir === 'acrostic' ? reading.turn.acrostic : cur.dir);
-  }
-  // A square pressed, wherever it's shown. The one the player is on turns.
-  /** @param {number} x @param {number} y @param {Dir} dir */
-  function pressSquare(x, y, dir) {
-    if (x === cur.x && y === cur.y && dir === cur.dir) toggleDir();
-    else moveTo(nav.place(B, x, y, dir));
+    if (!reading.onBoard && x === cur.x && y === cur.y) toggleDir();
+    else moveTo(nav.place(B, x, y, reading.onBoard ?? cur.dir));
   }
 
   function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
   /** @param {number} i */
-  function selectWord(i) { enter(nav.enterWord(B, open(), i)); }
-  // Into a word, wherever in it that is: it may be typed from its start.
-  /** @param {Cursor | null} next */
-  function enter(next) {
-    moveTo(next);
-    if (next && cur === next && !B.straight) trail = nav.setOut(B, open(), cur, true);
-  }
+  function selectWord(i) { moveTo(nav.enterWord(B, open(), i)); }
   // Which way the last move went through the clues, so the clue card can
   // slide in from that side: 1 for next, -1 for previous.
   let clueStep = 0;
   /** @param {number} delta */
-  function nextWord(delta) { clueStep = delta; enter(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
+  function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
   /** @param {number} dx @param {number} dy */
-  function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
+  function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy, open())); }
 
   // What a key did (from nav.mjs): its edits, then its move, drawn once for both.
-  // ways: which way each was typed, where a key can put in several.
-  /** @param {Typed & { ways?: Dir[], trail?: Trail }} typed */
-  function apply({ edits: typed, cur: next, ways, trail: after }) {
-    const { dir } = cur, way = (/** @type {number} */ k) => ways?.[k] ?? dir;
-    const each = [...new Set(typed.map((_, k) => way(k)))].map((to) => ({ to, list: typed.filter((_, k) => way(k) === to) }));
-    const filled = each.map(({ to, list }) => ({ to, squares: setEntries(list, to) }));
+  /** @param {Typed} typed */
+  function apply({ edits: typed, cur: next }) {
+    const { dir } = cur, filled = typed.length ? setEntries(typed, dir) : [];
     typing = true;
     if (next) moveTo(next);
-    else if (typed.length) {
-      // What's been emptied is typed in again as if it were typed over.
-      if (!B.straight) trail = { ...nav.setOut(B, open(), cur), over: true };
-      render();
-    }
+    else if (typed.length) render();
     typing = false;
-    if (after) trail = after;
-    for (const { to, list } of each) clues.ink(list.filter(([, , v]) => v).map(([x, y]) => ({ x, y, by: myColor })), to);
-    for (const { to, squares } of filled) clues.show(board.wash(squares, to));
+    board.wash(filled, dir);
   }
 
   let typing = false;           // what's being drawn is for a key that typed
-  // Where typing last jumped from into another of a crossword's words, until the
-  // cursor moves.
+  // Where typing last jumped from into another word, until the cursor moves.
   /** @type {Cursor | null} */
   let jumpedFrom = null;
-  // And in an acrostic, what typing knows of what came before (nav.mjs).
-  /** @type {Trail | null} */
-  let trail = null;
-  // Their own Check, till the squares it marked are here.
-  /** @type {Scope | null} */
-  let asked = null;
 
   /** @param {string} ch */
   function typeLetter(ch) {
@@ -439,20 +401,10 @@ export function show(signal) {
       if (rebus.length < 8) rebus += ch;
       return render();
     }
-    if (B.straight) {
-      const was = cur;
-      apply(nav.enter(B, open(), cur, ch));
-      // Typing that went on to another word: backspace from its start comes back.
-      if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
-    } else {
-      const typed = nav.typeAlong(B, open(), cur, ch, trail);
-      apply(typed);
-      if (typed.stepped) {
-        const [x, y] = typed.stepped;
-        board.step(typed.stepped);
-        clues.ink([{ x, y, by: myColor }], cur.dir);
-      }
-    }
+    const was = cur;
+    apply(nav.enter(B, open(), cur, ch));
+    // Typing that went on to another word: backspace from its start comes back.
+    if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
   }
 
   function backspace() {
@@ -461,7 +413,7 @@ export function show(signal) {
       rebus = rebus.slice(0, -1);
       return render();
     }
-    apply(B.straight ? nav.backspace(B, open(), cur, jumpedFrom) : nav.takeBack(B, open(), cur, trail, myColor));
+    apply(nav.backspace(B, open(), cur, jumpedFrom));
   }
 
   function clearCurrent() {
@@ -493,25 +445,19 @@ export function show(signal) {
   /** @param {Edit[]} list @param {Dir} dir @returns {Square[]} */
   function setEntries(list, dir) {
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
-    for (const op of edits.add(list, dir)) {
-      applyOp(cells, op, myColor);
-      connection.typed(op);
-    }
+    const op = edits.add(list, dir);
+    applyOp(cells, op, myColor);
+    connection.typed(op);
     return filled.map(([x, y]) => [x, y]);
-  }
-
-  // The squares a check covers, or null for them all.
-  /** @param {Scope} at @returns {Square[] | null} */
-  function covered(at) {
-    if (at.scope === 'puzzle') return null;
-    return (at.scope === 'word' && wordOf(at.x, at.y, at.dir)?.cells) || [[at.x, at.y]];
   }
 
   // Whether a check would look at anything: a letter typed in what it covers.
   /** @param {Scope['scope']} scope */
   function checkable(scope) {
     const typed = (/** @type {Cells[number][number]} */ c) => !!c?.v && !c.o;
-    return covered({ scope, ...cur })?.some(([x, y]) => typed(cells[y][x])) ?? cells.some((row) => row.some(typed));
+    if (scope === 'puzzle') return cells.some((row) => row.some(typed));
+    const over = (scope === 'word' && curWord()?.cells) || [[cur.x, cur.y]];
+    return over.some(([x, y]) => typed(cells[y][x]));
   }
 
   // ---------- networking ----------
@@ -622,8 +568,6 @@ export function show(signal) {
         if (prevCells && !msg.solved && msg.paused === wasPaused) {
           arrivals ??= prevCells;
           queueRender();
-          if (asked) checked(asked);
-          asked = null;
           call.heard(msg);
           keeper.remember(msg);
           break;
@@ -668,7 +612,6 @@ export function show(signal) {
         chat.handBack(msg.text);
         break;
       case 'event':
-        if (msg.kind === 'check' && msg.you) asked = msg;
         if (msg.kind === 'notQuite') {
           notify('The grid is full, but something isn’t right yet.', { color: msg.color, ms: 5000 });
           board.nearMiss(msg.last, msg.color);

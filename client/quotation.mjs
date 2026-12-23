@@ -1,7 +1,7 @@
 // What an acrostic was for: its quotation, as it was written, and who wrote it.
 // It heads the results. While the solve is replayed its letters come as they do
-// on the board, between the punctuation nobody had seen, and those of its
-// source as the acrostic's do.
+// on the board, between its punctuation, and those of its source as the
+// acrostic's do.
 
 import { lettersOf, takeQuote } from '../core/quotation.mjs';
 import { turnAt } from './replay.mjs';
@@ -46,15 +46,17 @@ export function createQuotation({ $, puzzle: P, now }) {
     let k = 0;
     /** @type {Said[] | null} */
     let word = null;
-    // With its accents, a letter may be more than one character.
+    // With its accents, a letter may be more than one character, and one like æ
+    // has two squares: it's there once the second is.
     for (const ch of says.normalize('NFC')) {
-      if (lettersOf(ch).length !== 1) {
+      const n = lettersOf(ch).length;
+      if (!n) {
         parts.append(ch);
-        k += lettersOf(ch).length;
         if (!/['’]/.test(ch)) word = null;
         continue;
       }
-      const i = document.createElement('i'), [x, y] = cells[k++];
+      k += n;
+      const i = document.createElement('i'), [x, y] = cells[k - 1];
       i.textContent = ch;
       parts.append(i);
       const letter = { el: i, x, y, in: false };

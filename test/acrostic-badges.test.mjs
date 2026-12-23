@@ -4,7 +4,7 @@ import { ACROSTIC_KINDS, acrosticBadgeSays } from '../core/acrostic-badges.mjs';
 import { KINDS } from '../core/badges.mjs';
 import { Room } from '../core/room.mjs';
 import { game } from './acrostic-games.mjs';
-import { sample, spelled } from './acrostics.mjs';
+import { long, sample, spelled } from './acrostics.mjs';
 
 // A solve of the sample by three players, a, b and c, through a real room. type
 // puts in the right letters, one a second, where they aren't already. busy is a
@@ -115,6 +115,13 @@ test('read ahead: the longest run has it, and what they read twice counts once',
   again.busy(run);
   for (const q of run) again.put(1, 'across', q, '');
   assert.equal(again.type(1, 'across', run).earned().b, undefined, 'wiped and typed again: they’re whoever’s they were');
+});
+
+test('read ahead: DON’T is one word, though its apostrophe has a square', () => {
+  const g = solve(long(17, 'We came late. “Don’t stay,” she’d said, and we never did find out what for.', 6));
+  g.type(1, 'across', g.quote('DON', 6)); // DON T STAY SHE D SAID
+  assert.equal(g.says('b'), 'Read 4 words ahead of the clues with nothing filled in');
+  assert.equal(g.earned().b.on.length, 16);
 });
 
 test('cold open: a long answer with none of its squares filled, a third of the grid in', () => {

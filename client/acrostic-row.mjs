@@ -21,6 +21,7 @@ import { turnAt } from './replay.mjs';
 const TURN = [170, 200]; // ms: a square's turn, away and in (fx-paint.mjs)
 const EASY = 27;         // px: in a smaller square the letter crowds the clue's
 const KEPT = 0.92;       // of the board's width, at least, with a second line under it
+const EASIER = 1.2;      // px more, and one line leaves all of the second's room to the board
 const BELOW = 0.5;       // squares: how far under the board the row is, for a wave to reach it
 
 /**
@@ -72,10 +73,16 @@ export function createRow({ $, puzzle: P, now, onPress }) {
 
   let lines = 0, cols = n, wide = 0;
   let laidIn = '';         // the window, and the board's width in it, that's for
-  // On so many lines, with the board as large as that leaves it. board: fits
-  // that, and says the width it shows in, in px, and the least a square may be.
-  /** @param {number} on @param {() => { across: number, least: number } | null} board */
-  function lay(on, board) {
+  // How tall that many lines are, next to the board's width.
+  /** @param {number} on */
+  const tall = (on) => on / Math.max(Math.ceil(n / on), P.w);
+  root.style.setProperty('--row-one', String(tall(1)));
+  // On so many lines, with the board as large as that leaves it, or as a height of
+  // so much (room) would. board: fits that, and says the width it shows in, in px,
+  // and the least a square may be.
+  /** @param {number} on @param {() => { across: number, least: number } | null} board @param {number} [room] */
+  function lay(on, board, room = tall(on)) {
+    root.style.setProperty('--row-room', String(room));
     if (on !== lines) {
       lines = on;
       cols = Math.ceil(n / lines);
@@ -84,17 +91,17 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     }
     // On a phone on its side it's beside the board, with a width of its own.
     const beside = getComputedStyle(wrap).getPropertyValue('--beside');
-    let room = board();
+    let fits = board();
     // The width it's given is its height too, which the board may have to make
     // way for, or may have.
-    for (let n = 0; room && n < 2; n++) {
-      const to = beside ? wrap.clientWidth : room.across;
+    for (let n = 0; fits && n < 2; n++) {
+      const to = beside ? wrap.clientWidth : fits.across;
       if (to === wide) break;
       wide = to;
       wrap.style.setProperty('--across', `${wide}px`);
-      room = board();
+      fits = board();
     }
-    return room && { ...room, size: wide / Math.max(cols, P.w) };
+    return fits && { ...fits, size: wide / Math.max(cols, P.w) };
   }
   // Two lines where one's squares are too small, or small and the board is
   // about as large over two. They're no larger than the board's on any.
@@ -104,12 +111,21 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     const within = (room) => `${root.clientWidth} ${root.clientHeight} ${room?.across}`;
     // Each try lays out the page. Most calls are the board's answer to the last.
     if (laidIn && within(board()) === laidIn) return;
+    // They're tried without what the board may give the clues (--give), which
+    // would have it go back and forth.
+    root.style.setProperty('--give', '0px');
     const one = lay(1, board);
-    let laid = one;
-    if (one && one.size < EASY && n > P.w) {
-      laid = lay(2, board);
-      if (laid && one.size >= one.least && laid.across < one.across * KEPT) laid = lay(1, board);
+    let on = 1, room = tall(1);
+    if (one && one.size < EASY + EASIER && n > P.w) {
+      const two = lay(2, board);
+      if (two && (one.size < one.least || two.across >= one.across * KEPT)) {
+        // Going from two to one, the board has the room little by little.
+        if (one.size < EASY) on = 2;
+        room = tall(2) + (tall(1) - tall(2)) * Math.max(0, one.size - EASY) / EASIER;
+      }
     }
+    root.style.removeProperty('--give');
+    const laid = lay(on, board, room);
     laidIn = laid ? within(laid) : '';
   }
 
@@ -159,7 +175,8 @@ export function createRow({ $, puzzle: P, now, onPress }) {
   function draw() {
     if (covered) return;
     const { word: w } = now;
-    drawCopies(squares, now, (s) => !!w && now.wordOf(s.x, s.y, w.dir) === w);
+    drawCopies(squares, now, 'acrostic', (s) => !!w && now.wordOf(s.x, s.y, w.dir) === w);
+    el.classList.toggle('typed', now.cur.dir === 'acrostic');
   }
 
   return {

@@ -68,12 +68,14 @@ export const DOMINO_WORD = 3; // letters in one, at least
 // steps: every letter put in or taken out, in order (Room.steps).
 // changes: when anything was done to the board, in seconds, in order: those,
 // and checks.
+// ends: words of the grid that are only the end of one, as the T of DON'T is
+// (wordEnds in quotation.mjs), and count as part of it.
 // Returns a Map of place in ids -> badge.
 /**
- * @param {{ words: Word[], cells: Cell[][], seconds: number, steps: Step[], changes: number[] }} solve
+ * @param {{ words: Word[], cells: Cell[][], seconds: number, steps: Step[], changes: number[], ends?: Set<number> }} solve
  * @returns {Map<number, Badge>}
  */
-export function acrosticBadges({ words, cells, seconds, steps, changes }) {
+export function acrosticBadges({ words, cells, seconds, steps, changes, ends = new Set() }) {
   const out = new Map();
   const past = read(words, cells, steps);
   // A history that doesn't end with the board as it is isn't this solve's.
@@ -81,7 +83,7 @@ export function acrosticBadges({ words, cells, seconds, steps, changes }) {
   /** @type {Record<AcrosticBadgeKind, () => Found[]>} */
   const found = {
     byline: () => bylines(words, past),
-    ahead: () => aheads(words, past),
+    ahead: () => aheads(words, past, ends),
     cold: () => colds(words, past),
     breakthrough: () => breakthroughs(words, past, seconds, changes),
     domino: () => dominoes(words, past),
@@ -210,9 +212,15 @@ function bylines(words, past) {
   });
 }
 
-/** @param {Word[]} words @param {Past} past @returns {Found[]} */
-function aheads(words, past) {
-  const quote = words.filter((w) => w.dir === 'across').map((w) => w.cells);
+/** @param {Word[]} words @param {Past} past @param {Set<number>} ends @returns {Found[]} */
+function aheads(words, past, ends) {
+  /** @type {Square[][]} */
+  const quote = [];
+  for (const { dir, i, cells } of words) {
+    if (dir !== 'across') continue;
+    if (ends.has(i) && quote.length) quote[quote.length - 1] = [...quote[quote.length - 1], ...cells];
+    else quote.push(cells);
+  }
   return past.goes.flatMap((go) => {
     if (go.dir !== 'across' || go.got.length < AHEAD_MIN) return [];
     const run = stretch(quote, go, AHEAD_EMPTY, past);

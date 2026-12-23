@@ -7,6 +7,7 @@ import { fitBoard } from './fit.mjs';
 import { clearGlows, glow } from './glow.mjs';
 import { readingOf } from './kinds.mjs';
 import { setHidden, setText } from './page.mjs';
+import { readPunctuation } from './punctuation.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
@@ -44,7 +45,7 @@ const NEAR = 3.6;        // squares, how far a near miss gets
  * @param {AbortSignal} how.signal
  */
 export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal }) {
-  const board = $('board'), reading = readingOf(P);
+  const board = $('board'), reading = readingOf(P), punctuation = readPunctuation(P);
   board.setAttribute('aria-label', reading.board);
   /** @type {(tag: string, className: string) => HTMLElement} */
   const make = (tag, className) => Object.assign(document.createElement(tag), { className });
@@ -84,6 +85,15 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       const n = make('span', 'n'), v = make('span', 'v');
       n.textContent = numAt[y][x];
       el.append(n, v);
+      const read = block && punctuation.at(x, y);
+      if (read) {
+        el.setAttribute('aria-label', punctuation.says(read));
+        const drawn = punctuation.drawn(read);
+        if (drawn.fit < 1) el.style.setProperty('--many', String(drawn.fit));
+        for (const side of /** @type {const} */ (['after', 'middle', 'before'])) {
+          if (drawn[side]) el.append(Object.assign(make('span', `p ${side}`), { textContent: drawn[side] }));
+        }
+      }
       el.dataset.x = String(x);
       el.dataset.y = String(y);
       row.append(el);
@@ -98,6 +108,9 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   board.append(tile);
   /** @type {Cursor | null} */
   let tileAt = null;
+  // In an acrostic, whether what's typed goes along a clue or the acrostic: then
+  // the board's marks are pale, and only the place typed in is lit in full.
+  const elsewhere = () => !!reading.onBoard && now.cur.dir !== reading.onBoard;
   // While typing several letters into one square, they show in a box over it.
   const box = make('div', 'rebus-box'), typed = document.createElement('span'), hint = make('span', 'hint');
   box.id = 'rebus-box';
@@ -127,14 +140,12 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   // one that dies away because something's wrong, and a wash would cheer it.
   // An acrostic's answer that the player has just typed (along: which way) stays
   // lit a while, as they're on to the next by then and its squares are all over
-  // the quotation. Returns those, for where else they're shown (clues.mjs).
+  // the quotation.
   /** @param {Square[]} filled @param {Dir} [along] */
   function wash(filled, along) {
     const { cells } = now;
-    /** @type {{ x: number, y: number, by: string | null }[]} */
-    const shown = [];
-    if (!filled.length || calm.matches || !now.lit) return shown;
-    if (cells.every((row) => row.every((c) => !c || c.v))) return shown;
+    if (!filled.length || calm.matches || !now.lit) return;
+    if (cells.every((row) => row.every((c) => !c || c.v))) return;
     /** @type {Set<Word>} */
     const full = new Set();
     for (const [x, y] of filled) for (const dir of /** @type {Dir[]} */ (['across', 'down', 'acrostic'])) {
@@ -150,10 +161,8 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         // They come one by one, and go together.
         const how = stays ? { ms: SHOWN_MS - delay, rise: 0.1, hold: 0.6 } : { ms: 520, hold: 0.25 };
         glow((w === row?.word ? row.squares[i] : squares[y][x]).el, by, { delay, peak: by ? 1 : GRAY_PEAK, ...how });
-        if (stays) shown.push({ x, y, by });
       });
     }
-    return shown;
   }
 
   return {
@@ -195,6 +204,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         tile.style.setProperty('--x', String(cur.x));
         tile.style.setProperty('--y', String(cur.y));
       }
+      if (row) board.classList.toggle('elsewhere', elsewhere());
       row?.draw();
     },
 
@@ -238,11 +248,6 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       return came;
     },
 
-    // A letter that was there already, and has just been typed again on the way
-    // past it (nav.mjs, typeAlong).
-    /** @param {Square} square */
-    step([x, y]) { if (!calm.matches) glow(squares[y][x].el, now.color, { ms: 380, hold: 0.3 }); },
-
     // A word someone named in the chat glows once, in their color, on everyone's
     // board: talking about a clue points at it. Without motion, all at once.
     /** @param {number} i @param {string | null} color */
@@ -284,23 +289,26 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
     // have its face ready (fx.mjs).
     /** @param {Look} colors */
     faces({ look, color, colors, mix }) {
-      const { cells, cur, word } = now, solved = !!now.snap?.solved;
+      const { cells, cur, word } = now, solved = !!now.snap?.solved, pale = elsewhere();
       /** @param {Square[] | undefined} list */
       const keys = (list) => new Set(list?.map(([x, y]) => y * P.w + x));
       const mine = keys(word?.dir === 'acrostic' ? [] : word?.cells), linked = keys(solved ? [] : word?.linked.flatMap((i) => P.words[i]?.cells ?? []));
       return {
-        cur: { x: cur.x, y: cur.y },
+        cur: { x: cur.x, y: cur.y, ring: pale || undefined },
         cells: cells.flatMap((row, y) => row.map((c, x) => {
           const st = styleAt(x, y), k = y * P.w + x, here = x === cur.x && y === cur.y;
-          if (!c) return { block: !st?.void, void: !!st?.void };
+          if (!c) {
+            const read = punctuation.at(x, y);
+            return { block: !st?.void, void: !!st?.void, ...read && { signs: punctuation.drawn(read) } };
+          }
           const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
           const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;
           return {
             n: numAt[y][x], v: c.v, base, lettered: reading.quoted || undefined, soft: (reading.quoted && !mine.has(k) && !here) || undefined,
-            bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? look.word : linked.has(k) ? look.linked : base,
+            bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? (pale ? mix(look.word, '70%', look.cell, 'srgb') : look.word) : linked.has(k) ? look.linked : base,
             was: solved && mine.has(k) ? look.word : undefined,
             solved: solved || undefined, own: by ? color(by) : undefined, tint: tint || undefined, given: c.o === 'pre' || undefined,
-            sel: (!solved && here) || undefined, here: here || undefined,
+            sel: (!solved && !pale && here) || undefined, here: here || undefined,
             mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
             circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,
           };

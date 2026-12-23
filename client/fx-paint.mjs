@@ -46,7 +46,7 @@ export function createPainter(canvas, surface, frame) {
   const ctx = canvas.getContext('2d');
   let g = null;            // the grid: w, h, sq1 and where each square is, in device pixels
   let look = null;         // colors
-  let cells = [];          // each square's face: { block, void, n, v, bg, plain, ... }
+  let cells = [];          // each square's face: { block, void, signs, n, v, bg, ... }
   let faces = null, fx = null; // the sheet, and its context
   let stale = new Set();   // faces to draw again
   let backs = null;        // the few backs there are: plain, the message's letters, and play
@@ -87,6 +87,16 @@ export function createPainter(canvas, surface, frame) {
     const s = g.sq1, low = lowIn(q);
     const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + (q.lettered ? 4 : 3) * low;
     text(c, q.v, size, 500, color, w / 2 + (q.lettered ? 2 * low : 0), baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
+  };
+  // An acrostic's punctuation, on the letters' line in a black square.
+  const signs = (c, q, w, h) => {
+    if (!q.signs) return;
+    const s = g.sq1, low = lowIn({ lettered: true }), size = s * 0.6 - 2 * low, top = s * 0.14 + 4 * low, y = baseline(c, size, 500, top, h - top);
+    const { after, middle, before, fit } = q.signs;
+    const put = (ch, x, align) => { if (ch) text(c, ch, s * 0.64 * fit, 600, look.onBlock, x, y, align, 0.03); };
+    put(after, s * 0.07, 'left');
+    put(middle, w / 2, 'center');
+    put(before, w - s * 0.07, 'right');
   };
   // An acrostic's squares each have a letter for one (lettered), quieter but in
   // the player's word (soft).
@@ -138,6 +148,7 @@ export function createPainter(canvas, surface, frame) {
     const { cw, ch, d } = g;
     c.fillStyle = q.void ? look.bg : q.block ? look.block : look.line;
     c.fillRect(-d, -d, cw + 2 * d, ch + 2 * d);
+    if (q.block && letters) signs(c, q, cw, ch);
     if (q.block || q.void) return;
     c.fillStyle = plain ? q.base : q.bg;
     c.fillRect(0, 0, cw, ch);
@@ -235,6 +246,7 @@ export function createPainter(canvas, surface, frame) {
     else return stampFace(i);
     // The shade is on the square, not on its letter.
     wash(look.pauseShade, shade);
+    if (q.block) signs(ctx, q, g.cw, g.ch);
     if (q.block || q.void) return;
     number(ctx, q, q.sel);
     letter(ctx, q, g.cw, g.ch, ink(q));
@@ -257,6 +269,15 @@ export function createPainter(canvas, surface, frame) {
   const tile = (x, y, alpha = 1, k = 1) => {
     if (alpha <= 0 || k <= 0) return;
     put(x, y, k);
+    if (g.cur.ring) {
+      const line = 3 * g.dpr;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = look.sel;
+      ctx.lineWidth = line;
+      ctx.strokeRect(line / 2 - 2 * g.dpr, line / 2 - 2 * g.dpr, g.cw + g.dpr, g.ch + g.dpr);
+      ctx.globalAlpha = 1;
+      return;
+    }
     const i = g.cw * 0.07, w = g.cw - 2 * i, h = g.ch - 2 * i;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = look.sel;
@@ -284,7 +305,7 @@ export function createPainter(canvas, surface, frame) {
     if (!q || q.block) return;
     tile(x, y, alpha);
     put(x, y);
-    number(ctx, q, true);
+    number(ctx, q, !g.cur.ring);
     letter(ctx, q, g.cw, g.ch, ink(q));
   };
 
@@ -338,6 +359,7 @@ export function createPainter(canvas, surface, frame) {
           ctx.globalAlpha = k;
           ctx.fillStyle = look.block;
           ctx.fillRect(0, 0, g.cw, g.ch);
+          signs(ctx, q, g.cw, g.ch);
           ctx.globalAlpha = 1;
           return;
         }

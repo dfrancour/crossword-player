@@ -7,6 +7,8 @@
 //   notes,                          optional; the constructor's note to solvers, plain text
 //   explanation,                    optional; the constructor's note for after the solve
 //                                   (it may give the theme away), plain text
+//   quoted,                         optional; whether an acrostic's quotation, at the head of
+//                                   the explanation, was in quotation marks of its own
 //   difficulty,                     optional; a weekday, 'Monday' to 'Sunday', as daily
 //                                   puzzles are graded. Sets a crossword's par (core/score.mjs)
 //   w, h,
@@ -24,6 +26,7 @@
 // sets it; it isn't part of what a client may send.
 import { acrosticProblem } from './acrostic.mjs';
 import { isDir } from './grid.mjs';
+import { punctuationOf } from './quotation.mjs';
 import { WEEKDAYS } from './score.mjs';
 
 /**
@@ -44,6 +47,7 @@ import { WEEKDAYS } from './score.mjs';
  * @property {string} copyright
  * @property {string} [notes]
  * @property {string} [explanation]
+ * @property {boolean} [quoted]
  * @property {string} [difficulty]
  * @property {string} [daily]
  * @property {number} w
@@ -52,6 +56,10 @@ import { WEEKDAYS } from './score.mjs';
  * @property {Record<string, Style>} styles
  * @property {Square[]} preRevealed
  * @property {Word[]} words
+ *
+ * A black square of an acrostic with punctuation in it (core/quotation.mjs):
+ * what goes with the word before it, with the word after it, or with both.
+ * @typedef {{ x: number, y: number, after?: string, middle?: string, before?: string }} Punctuation
  *
  * What players' browsers get (publicPuzzle).
  * @typedef {object} PublicPuzzle
@@ -65,6 +73,7 @@ import { WEEKDAYS } from './score.mjs';
  * @property {number} h
  * @property {boolean[][]} blocks
  * @property {Record<string, Style>} styles
+ * @property {Punctuation[]} [punctuation]  an acrostic's, if its quotation has any with a square
  * @property {Word[]} words
  */
 
@@ -73,7 +82,6 @@ const FORMAT = 1;
 const KINDS = ['crossword', 'acrostic'];
 export const ANSWER_RE = /^[A-Z0-9]{1,8}$/;
 export const MAX_SIZE = 50;
-export const EDIT_MAX = 32;        // squares the room takes in one edit
 // Colors end up in a CSS custom property, so allow only plain color syntax.
 const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\))$/;
 
@@ -104,6 +112,7 @@ export function validatePuzzle(p) {
   for (const k of ['title', 'author', 'copyright']) text(p[k], SHORT_TEXT, k);
   if (p.notes !== undefined) text(p.notes, NOTES_TEXT, 'notes');
   if (p.explanation !== undefined) text(p.explanation, NOTES_TEXT, 'explanation');
+  if (p.quoted !== undefined && typeof p.quoted !== 'boolean') fail('quoted must be true or false');
   if (p.difficulty !== undefined && !WEEKDAYS.includes(p.difficulty)) fail('difficulty must be a weekday');
 
   const { w, h } = p;
@@ -163,6 +172,7 @@ export function cleanPuzzle(p) {
   return {
     format: FORMAT, ...(p.kind ? { kind: p.kind } : {}), title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '',
     explanation: p.explanation ?? '',
+    ...(p.quoted ? { quoted: p.quoted } : {}),
     ...(p.difficulty ? { difficulty: p.difficulty } : {}),
     w: p.w, h: p.h, solution: p.solution, styles: p.styles, preRevealed: p.preRevealed,
     words: Array.isArray(p.words)
@@ -172,18 +182,21 @@ export function cleanPuzzle(p) {
 }
 
 // What players' browsers get: everything but the answers, and the
-// explanation, which the room sends once the puzzle is solved. Rooms made
-// before notes existed have none.
+// explanation, which the room sends once the puzzle is solved. Of an acrostic's
+// quotation, which is in that, they get the punctuation and where it goes. Rooms
+// made before notes existed have none.
 /**
  * @param {Puzzle} p
  * @returns {PublicPuzzle}
  */
 export function publicPuzzle(p) {
+  const punctuation = punctuationOf(p);
   return {
     kind: p.kind ?? 'crossword', title: p.title, author: p.author, copyright: p.copyright, notes: p.notes ?? '', daily: p.daily ?? null,
     w: p.w, h: p.h,
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,
+    ...(punctuation.length ? { punctuation } : {}),
     words: p.words.map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }

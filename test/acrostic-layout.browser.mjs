@@ -1,9 +1,11 @@
 // Where an acrostic's parts go in a real browser, window by window: the clues
-// and the whole quotation beside the board, or the quotation in the bar over
-// it, and what others' letters and outlines do there. How it's played is in
-// acrostic.browser.mjs. Part of `npm run test:board`.
+// beside the board, all in view where they can be, the bar over it, and what
+// others' letters and outlines do there. How it's played is in
+// acrostic.browser.mjs and acrostic-places.browser.mjs. Part of `npm run
+// test:board`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { acrosticWords } from '../core/acrostic.mjs';
 import { acrostic, long, sample } from './acrostics.mjs';
 import { boards, dealt, square } from './boards.mjs';
 
@@ -13,10 +15,14 @@ const words = (puzzle, dir) => puzzle.words.filter((w) => w.dir === dir);
 // The player on a square, going along the quotation.
 async function read(page, at) {
   await press(page, at);
-  if (/^Clue/.test(await label(page))) await page.keyboard.press('Space');
   assert.match(await label(page), /^A word of the quotation/);
 }
-const where = (page) => page.evaluate(() => document.querySelector('.passage')?.closest('#clues, #cluebar')?.id ?? null);
+// And along its clue's answer.
+async function answer(page, at) {
+  await read(page, at);
+  await page.keyboard.press('Space');
+  assert.match(await label(page), /^Clue/);
+}
 const box = (page, q) => page.locator(q).evaluate((e) => { const { top, bottom, left, right } = e.getBoundingClientRect(); return { top, bottom, left, right }; });
 // What washes or lands in someone's color, by the letter it's on.
 const inking = (page, q) => page.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getAnimations().length && e.style.getPropertyValue('--pc')).map((e) => [e.textContent, e.style.getPropertyValue('--pc')]), q);
@@ -24,82 +30,62 @@ const inking = (page, q) => page.evaluate((q) => [...document.querySelectorAll(q
 test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) => {
   const { b, pair } = await boards(t);
 
-  await t.test('beside the board: every clue, and the whole quotation under them', async () => {
+  await t.test('beside the board: every clue in view, as large as that lets them be', async () => {
     const puzzle = sample(), solution = ([x, y]) => puzzle.solution[y][x], quote = words(puzzle, 'across'), answers = words(puzzle, 'down');
     const [me, pal] = await pair(puzzle, { viewport: { width: 1440, height: 860 }, reducedMotion: 'no-preference' });
     await dealt(me);
-    assert.equal(await where(me), 'clues');
-    // Both whole, nothing scrolls, and no hole under a clue where the other column has one that wraps.
+    // Nothing scrolls, there's no hole under a clue where the other column has one
+    // that wraps, and each answer's squares are on one line, all of a size.
     const layout = () => me.evaluate(() => {
       const view = document.querySelector('.columns'), r = (e) => e.getBoundingClientRect();
       const lis = [...document.querySelectorAll('#down li')], left = Math.min(...lis.map((li) => r(li).left));
       const holes = [true, false].flatMap((first) => { const col = lis.filter((li) => (r(li).left === left) === first); return col.slice(1).map((li, k) => r(li).top - r(col[k].querySelector('.blanks')).bottom); });
-      return { scrolls: view.scrollHeight > view.clientHeight, end: Math.max(...lis.map((li) => r(li).bottom)), columns: new Set(lis.map((li) => r(li).left)).size, hole: Math.max(...holes.map(Math.abs)), size: parseFloat(getComputedStyle(lis[0]).fontSize) };
+      const broken = [...document.querySelectorAll('#down .blanks')].filter((e) => e.lastChild.offsetTop > e.firstChild.offsetTop).length;
+      return { scrolls: view.scrollHeight > view.clientHeight, end: Math.max(...lis.map((li) => r(li).bottom)), columns: new Set(lis.map((li) => r(li).left)).size, hole: Math.max(...holes.map(Math.abs)), size: parseFloat(getComputedStyle(lis[0]).fontSize), square: r(document.querySelector('#down .blanks i')).width, broken };
     });
     const wide = await layout();
-    assert.equal(wide.scrolls, false);
-    assert.equal(wide.columns, 2);
-    assert.ok(wide.hole < 8, `a gap of ${wide.hole}px in a column`);
-    const text = await box(me, '.passage');
-    assert.ok(text.top >= wide.end && text.bottom <= 860, 'the quotation is under the clues, all on the screen');
-    assert.equal(await me.locator('.passage').evaluate((e) => e.scrollHeight <= e.clientHeight + 1), true);
+    assert.deepEqual([wide.scrolls, wide.columns, wide.broken], [false, 2, 0]);
+    assert.ok(wide.hole < 10, `a gap of ${wide.hole}px in a column`);
+    assert.ok(wide.end <= 860 && wide.square >= 24);
 
     // Whichever way the player goes, the bar has their square's clue and its squares.
-    const bar = () => me.locator('#cluebar').evaluate((e) => [e.querySelector('.num').textContent, e.classList.contains('cross'), [...e.querySelectorAll('.blanks i')].findIndex((i) => i.classList.contains('sel'))]);
-    await press(me, answers[2].cells[3]);
+    const bar = () => me.locator('#cluebar').evaluate((e) => [e.querySelector('.num').textContent, e.classList.contains('cross'), [...e.querySelectorAll('.blanks i')].findIndex((i) => i.matches('.sel, .at'))]);
+    await answer(me, answers[2].cells[3]);
     assert.deepEqual(await bar(), ['C', false, 3]);
     await me.keyboard.press('Space');
     assert.match(await label(me), /^A word of the quotation/);
     assert.deepEqual(await bar(), ['C', true, 3]);
-    assert.equal(await where(me), 'clues');
     await me.locator('#acrostic .cell').nth(4).click();
     assert.deepEqual(await bar(), ['E', true, 0]);
-    // Pressed there, it's that clue. Pressed in the quotation, it's the
-    // quotation; pressed again, nothing.
-    await me.locator('#cluebar .blanks i').nth(1).click();
-    assert.match(await label(me), /^Clue E: .* Square 2 of/);
-    const at = me.locator('.passage > span').nth(5).locator('i').nth(2);
-    for (let i = 0; i < 2; i++) {
-      await at.click();
-      assert.match(await label(me), /^A word of the quotation\. Square 3 of 3, empty\./);
-    }
 
-    // A letter typed into an answer washes where it lands in the quotation, in
-    // its player's color. Along the quotation, it's where they're looking.
-    const mine = await me.evaluate(() => document.querySelector('#players [data-rename]').style.getPropertyValue('--pc'));
-    await press(me, answers[2].cells[0]);
-    if (!/^Clue/.test(await label(me))) await me.keyboard.press('Space');
+    // A partner's letter lands by its clue, in their color; the player's own is
+    // only there.
+    await answer(me, answers[2].cells[0]);
     await me.keyboard.type(solution(answers[2].cells[0]));
-    assert.deepEqual(await inking(me, '.passage i'), [[solution(answers[2].cells[0]), mine]]);
     assert.deepEqual(await inking(me, '#down .blanks i, #cluebar .blanks i'), []);
-    await read(me, quote[8].cells[0]);
-    await me.waitForTimeout(1000);
-    await me.keyboard.type(solution(quote[8].cells[0]));
-    assert.deepEqual(await inking(me, '.passage i'), []);
-    // A partner's lands by its clue as well.
+    const mine = await me.evaluate(() => document.querySelector('#players [data-rename]').style.getPropertyValue('--pc'));
     await press(pal, answers[6].cells[2]);
     await pal.keyboard.type(solution(answers[6].cells[2]));
     await me.waitForFunction(() => document.querySelectorAll('#down li:nth-child(7) .blanks i')[2].getAnimations().length > 0);
     const [[letter, theirs]] = await inking(me, '#down .blanks i');
     assert.equal(letter, solution(answers[6].cells[2]));
     assert.notEqual(theirs, mine);
-    assert.deepEqual(await inking(me, '.passage i'), [[letter, theirs]]);
+    // Their badge is by their own clue's letter, in either column.
+    for (const k of [7, 15]) {
+      await pal.locator(`#down li:nth-child(${k})`).click();
+      await me.waitForFunction((k) => {
+        const badge = document.querySelector('#down .here')?.getBoundingClientRect(), li = document.querySelector(`#down li:nth-child(${k})`).getBoundingClientRect();
+        return badge && Math.abs(badge.top - li.top) < 6 && badge.right <= li.left + 1 && li.left - badge.right < 6;
+      }, k);
+    }
 
-    // The chat takes the panel's lower part: the quotation goes to the bar while
-    // the player is going along it, and comes back with the room.
+    // The chat takes the panel's lower part, and the clues scroll over it; they're
+    // as they were once it's closed.
     await me.click('#chat-btn');
-    await me.waitForFunction(() => document.querySelector('#cluebar .passage'));
+    await me.waitForFunction(() => { const v = document.querySelector('.columns'); return v.scrollHeight > v.clientHeight; });
     await me.click('#chat-sheet .close');
-    await me.waitForFunction(() => document.querySelector('#clues > .passage'));
-
-    // Face down, none of it can be read.
-    await me.click('#timer');
-    await me.waitForFunction(() => document.body.dataset.phase === 'paused');
-    assert.equal(await where(me), 'clues');
-    assert.equal(await me.locator('.passage i').evaluateAll((all) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).length), 0);
-    await me.click('#timer');
-    await dealt(me);
-    await me.waitForFunction(() => document.querySelector('.passage i').checkVisibility({ visibilityProperty: true }));
+    await me.waitForFunction(() => document.querySelector('#clues').hasAttribute('data-whole'));
+    assert.deepEqual(await layout(), wide);
 
     // The type is larger in a larger window.
     await me.setViewportSize({ width: 2560, height: 1300 });
@@ -107,27 +93,61 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     const big = await layout();
     assert.equal(big.scrolls, false);
     assert.ok(big.size > 1.3 * wide.size);
-    // In narrow columns each answer's squares are still on one line.
-    await me.setViewportSize({ width: 1600, height: 1100 });
-    await me.waitForFunction(() => document.querySelector('.columns').clientWidth < 600);
-    await me.waitForTimeout(100);
-    assert.equal((await layout()).columns, 2);
-    assert.equal(await me.evaluate(() => [...document.querySelectorAll('#down .blanks')].filter((e) => e.lastChild.offsetTop > e.firstChild.offsetTop).length), 0);
-    // And in a small one the quotation is in the bar.
-    await me.setViewportSize({ width: 1280, height: 720 });
-    await me.waitForFunction(() => document.querySelector('#cluebar .passage'));
+  });
+
+  await t.test('the board has its size in a squarer window, and never jumps as one is resized', async () => {
+    const at = (page, width, height) => page.setViewportSize({ width, height }).then(() => page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+      return [document.querySelector('#board .cell').getBoundingClientRect().width, new Set([...document.querySelectorAll('#down li')].map((li) => li.offsetLeft)).size];
+    }));
+    // Two columns of clues where the board gives up little for them.
+    const [me] = await pair(sample(), { viewport: { width: 1440, height: 860 } });
+    await dealt(me);
+    for (const [width, height, least, columns] of [[1280, 720, 31, 2], [1440, 860, 41, 2], [1280, 960, 48, 1], [1440, 1000, 51, 1], [1600, 1100, 57, 1]]) {
+      const [square, on] = await at(me, width, height);
+      assert.ok(square > least && on === columns, `${width}x${height}: squares of ${square}, ${on} columns`);
+    }
+    // Through the clues going to one column, and the row to one line.
+    const [other] = await pair(long(), { viewport: { width: 1440, height: 860 } });
+    await dealt(other);
+    for (const [page, sizes] of [[me, Array.from({ length: 21 }, (_, i) => [1200 + 8 * i, 800])], [me, Array.from({ length: 21 }, (_, i) => [1280, 720 + 8 * i])], [other, Array.from({ length: 31 }, (_, i) => [1280, 780 + 8 * i])]]) {
+      let was = 0;
+      for (const [width, height] of sizes) {
+        const [square] = await at(page, width, height);
+        assert.ok(!was || Math.abs(square - was) < 2, `${width}x${height}: squares of ${square}, from ${was}`);
+        was = square;
+      }
+    }
+  });
+
+  await t.test('the clues are in one column where most answers would break in two', async () => {
+    const [me] = await pair(long(19, undefined, 16), { viewport: { width: 1440, height: 860 } });
+    await dealt(me);
+    const layout = () => me.evaluate(() => [new Set([...document.querySelectorAll('#down li')].map((li) => li.offsetLeft)).size, [...document.querySelectorAll('#down .blanks')].filter((e) => e.lastChild.offsetTop > e.firstChild.offsetTop).length]);
+    assert.deepEqual(await layout(), [1, 0]);
+    // The chat takes height, not width, so it's still one.
+    await me.click('#chat-btn');
+    await me.waitForTimeout(200);
+    assert.deepEqual(await layout(), [1, 0]);
+    await me.setViewportSize({ width: 1920, height: 1080 });
+    await me.waitForTimeout(200);
+    assert.deepEqual(await layout(), [2, 0]);
   });
 
   await t.test('a clue in full view stays where it is when it’s pressed', async () => {
     const [me] = await pair(long(), { viewport: { width: 1280, height: 720 } });
     await dealt(me);
-    // One that ends just over where the list fades out.
+    // One that ends just over where the list fades out, from the one before it:
+    // whenever the page is drawn, the list goes back to the player's own clue if
+    // that's out of view.
     const k = await me.evaluate(() => {
-      const view = document.querySelector('.columns'), end = () => view.getBoundingClientRect().bottom - 30;
-      const all = [...document.querySelectorAll('#down li')], bottom = (li) => li.getBoundingClientRect().bottom;
-      const k = all.findIndex((li) => bottom(li) > end());
-      view.scrollTop += bottom(all[k]) - end();
-      return k;
+      const end = document.querySelector('.columns').getBoundingClientRect().bottom - 30;
+      return [...document.querySelectorAll('#down li')].findIndex((li) => li.getBoundingClientRect().bottom > end);
+    });
+    await me.locator('#down li').nth(k - 1).click({ position: { x: 60, y: 10 } });
+    await me.locator('#down li').nth(k).evaluate((li) => {
+      const view = li.closest('.columns');
+      view.scrollTop += li.getBoundingClientRect().bottom - (view.getBoundingClientRect().bottom - 30);
     });
     const at = () => me.locator('.columns').evaluate((e) => e.scrollTop), was = await at();
     assert.ok(was > 0);
@@ -136,21 +156,20 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.equal(await at(), was);
   });
 
-  await t.test('in the bar it has the room there is, in whole lines, and nothing else moves', async () => {
-    const puzzle = sample(), quote = words(puzzle, 'across');
+  await t.test('nothing moves as the player goes from place to place', async () => {
+    const puzzle = long(), quote = words(puzzle, 'across'), answers = words(puzzle, 'down');
     const [me] = await pair(puzzle, { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
     await dealt(me);
-    const fixed = () => Promise.all(['#board', '.acrostic', '#kbd'].map((q) => box(me, q)));
-    const was = await fixed(), short = await box(me, '.cluebar');
-    await read(me, quote[20].cells[0]);
-    assert.deepEqual(await fixed(), was);
-    const tall = await box(me, '.cluebar');
-    assert.equal(tall.bottom, short.bottom);
-    assert.ok(tall.top < short.top && tall.top > was[1].bottom, `from ${short.top} to ${tall.top}, under ${was[1].bottom}`);
-    // All of this one fits.
-    assert.equal(await me.locator('.passage').evaluate((e) => e.scrollHeight - e.clientHeight), 0);
-    await me.keyboard.press('Space');
-    assert.deepEqual(await box(me, '.cluebar'), short);
+    const fixed = () => Promise.all(['#board', '.acrostic', '.cluebar', '#cluebar', '#kbd'].map((q) => box(me, q)));
+    const was = await fixed();
+    // The bar's squares are in one line of it, whatever the clue.
+    const across = async () => { const { top, bottom } = await box(me, '#cluebar .blanks'); return [top, bottom]; };
+    const at = await across();
+    for (const go of [() => read(me, quote[20].cells[0]), () => me.locator('#acrostic .cell').nth(7).click(), ...[3, 4, 7].map((k) => () => answer(me, answers[k].cells[0]))]) {
+      await go();
+      assert.deepEqual(await fixed(), was);
+      assert.deepEqual(await across(), at);
+    }
     // Face down, the row's lines are the board's.
     await me.click('#timer');
     await me.waitForFunction(() => document.body.dataset.phase === 'paused');
@@ -162,30 +181,22 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.ok(drawn && drawn.startsWith(line), `${drawn}, not ${line}`);
   });
 
-  await t.test('a word longer than a line goes on to the next, and the player’s square is always in view', async () => {
-    const puzzle = long(15, 'We heard about electroencephalograph and then nothing more of it was said by anyone at the table until the plates had been cleared away and the lamps were lit again in the hall.');
-    const word = words(puzzle, 'across').find((w) => w.cells.length === 21);
-    for (const height of [600, 844]) {
-      const [me] = await pair(puzzle, { viewport: { width: 360, height }, hasTouch: true, isMobile: true });
-      await dealt(me);
-      // The letters in the corners are small here, but can be read.
-      const corner = await me.locator('#board .cell .n').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-      assert.ok(corner >= 8, `${corner}px`);
-      await read(me, word.cells[0]);
-      // One at a time, as it's typed along.
-      for (const [x, y] of word.cells) {
-        await me.keyboard.type(puzzle.solution[y][x]);
-        await me.waitForTimeout(20);
-        const cut = await me.evaluate(() => {
-          const text = document.querySelector('.passage'), r = text.getBoundingClientRect();
-          const inside = (e) => { const s = e.getBoundingClientRect(); return [s.left >= r.left - 0.5 && s.right <= r.right + 0.5, Math.max(0, r.top - s.top), Math.max(0, s.bottom - r.bottom), s.height]; };
-          const all = [...text.querySelectorAll('i')].map(inside);
-          const sel = inside(text.querySelector('i.sel'));
-          return { wide: all.filter(([across]) => !across).length, sel: sel[1] + sel[2], part: all.filter(([, over, under, h]) => [over, under].some((c) => c > 1 && c < h - 1)).length };
-        });
-        assert.deepEqual({ ...cut, sel: cut.sel > 1 }, { wide: 0, sel: false, part: 0 });
-      }
+  await t.test('a long answer is whole in a phone’s bar, and the letters in the corners can be read', async () => {
+    const text = 'WEHEARDALOTOFITANDTHENNOMORE'.split(''), solution = [text.slice(0, 14), text.slice(14)], cells = (from, to) => text.map((_, i) => [i % 14, Math.floor(i / 14)]).slice(from, to);
+    const answers = [cells(0, 15), cells(15, 21), cells(21)].map((c, k) => ({ num: 'ABC'[k], clue: 'Where a letter from home might be waiting for you, long after it was written and sent (2)', cells: c }));
+    const [me] = await pair({ ...acrostic(), w: 14, h: 2, solution, words: acrosticWords(solution, answers) }, { viewport: { width: 360, height: 600 }, hasTouch: true, isMobile: true });
+    await dealt(me);
+    const bar = await box(me, '.cluebar');
+    for (const k of [0, 14]) {
+      const { left, right, top, bottom } = await box(me, `#cluebar .blanks i:nth-child(${k + 1})`);
+      assert.ok(left >= bar.left && right <= bar.right && top >= bar.top && bottom <= bar.bottom, `square ${k + 1}`);
+      assert.ok(right - left > 20, `${right - left}px`);
     }
+    // The clue, on as many lines as it needs, ends over them.
+    assert.ok((await box(me, '#cluebar .words')).bottom <= (await box(me, '#cluebar .blanks')).top + 1);
+    const [full] = await pair(long(15), { viewport: { width: 360, height: 600 }, hasTouch: true, isMobile: true });
+    const corner = await full.locator('#board .cell .n').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    assert.ok(corner >= 8, `${corner}px`);
   });
 
   await t.test('the row is on two lines where one’s squares would be small, if the board stays about as large', async () => {
@@ -237,10 +248,8 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     // On a scattered one each part is one of theirs, the one they're at if they're
     // at one, and what was round the last word has gone.
     const scattered = answers[3]; // THEM: four parts
-    await press(pal, scattered.cells[1]);
-    await pal.keyboard.press('Space');
-    await press(third, scattered.cells[2]);
-    await third.keyboard.press('Space');
+    await answer(pal, scattered.cells[1]);
+    await answer(third, scattered.cells[2]);
     await settled(4);
     const parts = await lines(), colors = new Set(parts.map((l) => l.by));
     assert.deepEqual(parts.map((l) => l.at).sort(), scattered.cells.map(String).sort());
@@ -254,45 +263,35 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     // Solved, each of theirs is only where they are, and the player's own is whole.
     for (const w of answers) for (const c of w.cells) { await press(me, c); await me.keyboard.type(solution(c)); }
     await me.waitForFunction(() => document.body.hasAttribute('data-solved'));
-    await press(me, answers[2].cells[0]);
-    if (!/^Clue/.test(await label(me))) await me.keyboard.press('Space');
+    await answer(me, answers[2].cells[0]);
     const mine = await me.evaluate(() => document.querySelector('#players [data-rename]').style.getPropertyValue('--pc'));
     const after = await lines();
     assert.deepEqual(after.filter((l) => l.by !== mine).map((l) => l.at).sort(), [scattered.cells[1], scattered.cells[2]].map(String).sort());
     assert.equal(after.filter((l) => l.by === mine).reduce((n, l) => n + l.squares, 0), answers[2].cells.length);
   });
 
-  await t.test('once it’s solved the quotation is in the results, and nowhere else while they’re up', async () => {
+  await t.test('once it’s solved the quotation is in the results, over the board their square’s clue', async () => {
     const puzzle = sample(), quote = words(puzzle, 'across');
     const pages = await pair(puzzle, { viewport: { width: 1920, height: 1400 } });
     const [me, pal] = pages;
     const errors = [];
     for (const page of pages) page.on('pageerror', (e) => errors.push(e.message));
     await pal.setViewportSize({ width: 1280, height: 720 });
-    assert.equal(await where(me), 'clues');
     // Both are going along it as it ends.
-    await read(me, quote[0].cells[0]);
     await read(pal, quote[8].cells[0]);
-    assert.equal(await where(pal), 'cluebar');
+    await read(me, quote[0].cells[0]);
     await me.keyboard.type(quote.flatMap((w) => w.cells).map(([x, y]) => puzzle.solution[y][x]).join(''));
     for (const page of pages) {
       await page.waitForFunction(() => document.querySelector('#done-quote')?.checkVisibility());
-      assert.equal(await where(page), null);
-      // Over the board is their square's clue; going along the quotation still.
-      await press(page, quote[8].cells[2]);
-      assert.match(await label(page), /^A word of the quotation/);
+      await read(page, quote[8].cells[2]);
       const clue = words(puzzle, 'down').find((w) => w.cells.some((c) => String(c) === String(quote[8].cells[2])));
       assert.deepEqual(await page.locator('#cluebar').evaluate((e) => [e.querySelector('.num').textContent, e.classList.contains('cross')]), [clue.num, true]);
     }
-    // The clues come back under the results where there's height for both.
+    // The clues come back under the results where there's height for both, and
+    // when they're closed.
     assert.equal(await me.locator('#down').isVisible(), true);
-    // Closed, it's all as it was during play; opened again, not.
-    for (const [page, place] of [[me, 'clues'], [pal, 'cluebar']]) {
-      await page.keyboard.press('Escape');
-      await page.waitForFunction((place) => document.querySelector('.passage')?.closest('#clues, #cluebar')?.id === place, place);
-      await page.click('#timer');
-      await page.waitForFunction(() => !document.querySelector('.passage'));
-    }
+    await pal.keyboard.press('Escape');
+    await pal.locator('#down').waitFor();
     assert.deepEqual(errors, []);
   });
 
@@ -303,13 +302,11 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     for (const w of answers) for (const [x, y] of w.cells) { await press(me, [x, y]); await me.keyboard.type(puzzle.solution[y][x]); }
     await me.waitForFunction(() => document.querySelector('#board.replaying'), null, { polling: 'raf' });
     assert.equal(await me.locator('#cluebar').isVisible(), false);
-    // Nor is there any of it in the text, but what the replay has got to.
-    assert.equal(await me.evaluate(() => [...document.querySelectorAll('.passage i')].filter((e) => e.checkVisibility({ visibilityProperty: true })).length), 0);
     await me.waitForFunction(() => !document.querySelector('.covered'));
     assert.equal(await me.locator('#cluebar').isVisible(), true);
 
     // Markup in it is only text, an accent is on its letter, and a "ß", which is
-    // two squares, is written whole.
+    // two squares, is one letter that comes with the second.
     const wrote = await me.evaluate(async () => {
       const { createQuotation } = await import('/static/quotation.mjs');
       const el = Object.fromEntries(['done-quote', 'done-quote-text', 'done-quote-source'].map((id) => [id, document.createElement('p')]));
@@ -317,8 +314,10 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
       const puzzle = { w: letters.length, words: [{ dir: 'across', cells }, { dir: 'acrostic', cells: cells.slice(0, 1) }] };
       const quotation = createQuotation({ $: (id) => el[id], puzzle, now: { cells: [letters.map((v) => ({ v }))] } });
       const rest = quotation.show('“Café, Fuß: <b>” — C\n\nMore.'), text = el['done-quote-text'];
-      return { rest, whole: text.querySelector('.sr-only').textContent, parts: text.lastChild.textContent, letters: [...text.querySelectorAll('i')].map((i) => i.textContent).join(''), bold: text.querySelectorAll('b').length };
+      const come = (t) => { quotation.replayAt(t); return [...text.querySelectorAll('.in')].map((i) => i.textContent).join(''); };
+      quotation.replay(letters.map((_, x) => [[100 * x, null]]));
+      return { rest, whole: text.querySelector('.sr-only').textContent, parts: text.lastChild.textContent, letters: [...text.querySelectorAll('i')].map((i) => i.textContent).join(''), bold: text.querySelectorAll('b').length, came: [550, 650, 750].map(come) };
     });
-    assert.deepEqual(wrote, { rest: 'More.', whole: '“Café, Fuß: <b>”', parts: '“Café, Fuß: <b>”', letters: 'CaféFub', bold: 0 });
+    assert.deepEqual(wrote, { rest: 'More.', whole: '“Café, Fuß: <b>”', parts: '“Café, Fuß: <b>”', letters: 'CaféFußb', bold: 0, came: ['CaféFu', 'CaféFu', 'CaféFuß'] });
   });
 });

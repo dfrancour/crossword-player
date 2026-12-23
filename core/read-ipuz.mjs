@@ -15,7 +15,7 @@
 
 import { acrosticWords } from './acrostic.mjs';
 import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from './format.mjs';
-import { withQuote } from './quotation.mjs';
+import { isQuoted, withQuote } from './quotation.mjs';
 import { WEEKDAYS, weekdayOf } from './score.mjs';
 
 /** @import { Dir, Puzzle, Square, Style, Word } from './format.mjs' */
@@ -128,7 +128,7 @@ function read(data) {
     words = findWords(solution, styles, labels, w, h);
     addClues(words, data);
   }
-  const explanation = paragraphs(data.explanation);
+  const explanation = paragraphs(data.explanation), quote = acrostic ? paragraphs(data['org.libipuz:quote']) : '';
 
   return {
     format: 1,
@@ -138,8 +138,9 @@ function read(data) {
     copyright: plain(data.copyright).slice(0, SHORT_TEXT),
     notes: [data.intro, data.notes].map(paragraphs).filter(Boolean).join('\n\n').slice(0, NOTES_TEXT),
     explanation: acrostic
-      ? withQuote(paragraphs(data['org.libipuz:quote']), paragraphs(data['org.libipuz:source']), explanation)
+      ? withQuote(quote, paragraphs(data['org.libipuz:source']), explanation)
       : explanation.slice(0, NOTES_TEXT),
+    ...(isQuoted(quote) ? { quoted: true } : {}),
     ...difficulty(data),
     w, h,
     solution,

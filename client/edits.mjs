@@ -7,7 +7,6 @@
 // last seq it took from each session, so an edit sent again after the socket
 // dropped, which the room took but whose ack was lost, isn't applied twice.
 
-import { EDIT_MAX } from '../core/format.mjs';
 import { isLocked } from '../core/grid.mjs';
 
 /**
@@ -25,18 +24,15 @@ export function createEdits(session = randomId()) {
   return {
     session,
     get pending() { return pending; },
-    // A new edit, waiting for its ack: as several, if it's of more squares than
-    // the room takes in one.
+    // A new edit, waiting for its ack.
     /**
      * @param {Op['cells']} cells
      * @param {Op['dir']} [dir]
      */
     add(cells, dir) {
-      /** @type {Op[]} */
-      const ops = [];
-      for (let i = 0; i < cells.length; i += EDIT_MAX) ops.push({ seq: ++seq, cells: cells.slice(i, i + EDIT_MAX), dir });
-      pending.push(...ops);
-      return ops;
+      const op = { seq: ++seq, cells, dir };
+      pending.push(op);
+      return op;
     },
     // The room has every edit up to n.
     /** @param {number} n */

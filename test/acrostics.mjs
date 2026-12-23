@@ -44,14 +44,14 @@ const CLUES = [
   'Not on the level', 'Kind of road a motorist would rather not meet after dark (2)', 'Uninvited, but there', 'Small change', 'It comes before the fall', 'Like most first drafts',
   'Winter visitor from the north', 'Said twice, it’s a comfort', 'One way to cross a river (2)',
 ];
-// said: something else for it to say.
-export function long(w = 19, said = SAID) {
+// said: something else for it to say. clues: fewer of them, with longer answers.
+export function long(w = 19, said = SAID, clues = 26) {
   const text = said.toUpperCase().match(/[A-Z]+/g)?.join(' ') ?? '';
   const line = [...text].map((c) => (c === ' ' ? null : c)), solution = [];
   while (line.length) { const row = line.splice(0, w); while (row.length < w) row.push(null); solution.push(row); }
   const open = solution.flatMap((row, y) => row.flatMap((v, x) => (v ? [[x, y]] : [])));
-  // Every 26th square, from each of the first 26, stirred.
-  const cells = Array.from({ length: 26 }, (_, k) => open.filter((_, i) => (i * 7 + Math.floor(i / 26)) % 26 === k));
+  // Every 26th square, from each of the first 26 (clues), stirred.
+  const cells = Array.from({ length: clues }, (_, k) => open.filter((_, i) => (i * 7 + Math.floor(i / clues)) % clues === k));
   return {
     format: 1, kind: 'acrostic', title: 'Long acrostic', author: 'Me', copyright: '',
     explanation: `“${said}” — Nobody, Nothing in Particular`, w, h: solution.length, solution, styles: {}, preRevealed: [],

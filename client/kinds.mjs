@@ -14,7 +14,8 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Record<Dir, Dir>} turn       the other way through a square
  * @property {Record<Dir, Dir[]>} onward   the words typing goes on to from a full one
  * @property {boolean} straight            whether words run in lines, so that an arrow can turn along one
- * @property {boolean} quoted              whether the grid is a quotation: read as text too, and over the results
+ * @property {Dir | null} onBoard          the way a press on the board goes, whichever the player was going. Null: that one, and a press on their own square turns
+ * @property {boolean} quoted              whether the grid is a quotation, which heads the results
  * @property {boolean} rebus               whether a square can have several letters
  * @property {string} record               what its fastest solve is a record for, if not for its size: "Fastest acrostic"
  * @property {(w: Word) => Square[]} marked  the squares that print a word's number, or its letter
@@ -24,7 +25,7 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {(w: Word) => string} spoken  and as a screen reader says it: "14 across"
  * @property {Naming} naming               how a chat message names a clue
  * @property {string} board                what a screen reader calls the grid
- * @property {string} turns                what a press on the clue bar does
+ * @property {string} turns                what a press on the clue bar does, where it turns the player
  * @property {Record<Dir, string> | null} key  what the key for that says, on a touch screen's keyboard: the way it goes. A crossword has a rebus key there
  */
 
@@ -39,6 +40,7 @@ const KINDS = {
     turn: { across: 'down', down: 'across', acrostic: 'across' },
     onward: { across: BOTH, down: BOTH, acrostic: BOTH },
     straight: true,
+    onBoard: null,
     quoted: false,
     rebus: true,
     record: '',
@@ -59,17 +61,18 @@ const KINDS = {
     // The acrostic is the only one of its kind: from there, on to the clues.
     onward: { across: ['across'], down: ['down'], acrostic: ['down'] },
     straight: false,
+    onBoard: 'across',
     quoted: true,
     rebus: false,
     record: 'acrostic',
-    spread: ['down', 'across'],
+    spread: ['down'],
     marked: (w) => (w.dir === 'down' ? w.cells : []),
     chip: (w) => (w.dir === 'down' ? w.num : w.dir === 'across' ? 'Quote' : 'Acrostic'),
     name: (w) => (w.dir === 'down' ? `clue ${w.num}` : w.dir === 'across' ? 'a word of the quotation' : 'the acrostic'),
     spoken: (w) => (w.dir === 'down' ? `Clue ${w.num}` : w.dir === 'across' ? 'A word of the quotation' : 'The acrostic'),
     naming: LETTERED,
     board: 'Quotation',
-    turns: 'Tap to switch between the clue and the quotation',
+    turns: '',
     key: { across: 'Clue', down: 'Quote', acrostic: 'Clue' },
   },
 };

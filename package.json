@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
     "check": "node hashes.mjs && wrangler types >/dev/null && tsc -p tsconfig.json && tsc -p tsconfig.client.json",
-    "test:board": "node --test test/board.browser.mjs test/acrostic.browser.mjs test/acrostic-layout.browser.mjs test/names.browser.mjs",
+    "test:board": "node --test test/board.browser.mjs test/acrostic.browser.mjs test/acrostic-places.browser.mjs test/acrostic-layout.browser.mjs test/acrostic-punctuation.browser.mjs test/names.browser.mjs",
     "speed": "node test/speed.mjs",
     "test:voice": "node --test test/voice.browser.mjs && node --test test/call.browser.mjs test/call-edges.browser.mjs"
   },

@@ -53,7 +53,7 @@ export function toIpuz(p) {
     copyright: html(p.copyright),
     ...(p.daily ? { date: `${p.daily.slice(5, 7)}/${p.daily.slice(8, 10)}/${p.daily.slice(0, 4)}` } : {}),
     ...(acrostic && p.difficulty ? { difficulty: p.difficulty } : {}),
-    ...(quote ? { 'org.libipuz:quote': html(quote) } : {}),
+    ...(quote ? { 'org.libipuz:quote': html(p.quoted ? `“${quote}”` : quote) } : {}),
     ...(source ? { 'org.libipuz:source': html(source) } : {}),
     dimensions: { width: p.w, height: p.h },
     block: '#',

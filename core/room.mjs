@@ -11,10 +11,11 @@
 // connections, persistence, clock and deferral, so the rules have no runtime
 // dependencies and are tested directly.
 
-import { ANSWER_RE, EDIT_MAX } from './format.mjs';
+import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
+import { wordEnds } from './quotation.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
 /**
@@ -531,7 +532,7 @@ export class Room {
    * @param {Cursor['dir']} [dir]
    */
   setEntries(conn, entries, dir) {
-    if (!this.playing() || !Array.isArray(entries) || entries.length > EDIT_MAX) return;
+    if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
     /** @type {Square | null} */
     let last = null;
     const who = this.placeOf(conn.identity), way = this.wayOf(dir);
@@ -963,7 +964,7 @@ export class Room {
     const changes = this.history?.map(([, t]) => Math.floor(t / 1000));
     if (kind === 'acrostic') {
       const steps = this.steps();
-      return steps && changes ? acrosticBadges({ words, cells: this.cells, seconds, steps, changes }) : new Map();
+      return steps && changes ? acrosticBadges({ words, cells: this.cells, seconds, steps, changes, ends: wordEnds(this.puzzle) }) : new Map();
     }
     return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck, changes });
   }

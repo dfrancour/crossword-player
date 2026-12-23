@@ -6,7 +6,7 @@ import { paint } from './common.mjs';
 import { clearGlows } from './glow.mjs';
 
 /**
- * @import { Square, Word } from '../core/format.mjs'
+ * @import { Dir, Square, Word } from '../core/format.mjs'
  * @import { Now } from './page.mjs'
  *
  * One of them: what holds its letter (v), its square on the board, and what it
@@ -14,11 +14,11 @@ import { clearGlows } from './glow.mjs';
  * @typedef {{ el: HTMLElement, v: HTMLElement, x: number, y: number, look: number, text: string, own: string }} Copy
  */
 
-const INK_MS = 900;    // a letter that has just come, till it's like the rest
-const SHOWN_MS = 1500; // and an answer the player has gone on from
+const INK_MS = 900; // a letter that has just come, till it's like the rest
 
-// Their classes, by their bit in a look: the board's.
-const LOOKS = ['sel', 'word', 'wrong', 'right', 'revealed'];
+// Their classes, by their bit in a look: the board's, and the player's square
+// where they aren't typing (at).
+const LOOKS = ['sel', 'word', 'wrong', 'right', 'revealed', 'at'];
 
 /** @type {(el: HTMLElement, v: HTMLElement, square: Square) => Copy} */
 export const copyOf = (el, v, [x, y]) => ({ el, v, x, y, look: 0, text: '', own: '' });
@@ -37,17 +37,19 @@ function unlight({ el, v }) {
   for (const a of v.getAnimations()) a.cancel();
 }
 
-// inWord: for those lit with the rest of the player's word, whether one is in it.
-/** @param {Copy[]} copies @param {Now} now @param {(copy: Copy) => boolean} [inWord] */
-export function drawCopies(copies, { cells, cur, snap }, inWord) {
+// dir: the way they're typed along. The yellow square is only among those the
+// player is typing in; in the others it's marked. inWord: for those lit with the
+// rest of the player's word, whether one is in it.
+/** @param {Copy[]} copies @param {Now} now @param {Dir} dir @param {(copy: Copy) => boolean} [inWord] */
+export function drawCopies(copies, { cells, cur, snap }, dir, inWord) {
   const solved = !!snap?.solved;
   for (const copy of copies) {
     const c = cells[copy.y][copy.x];
     if (!c) continue;
     if (copy.text && !c.v) unlight(copy);
     setLetter(copy, c.v);
-    const here = copy.x === cur.x && copy.y === cur.y;
-    const look = (here ? 1 : 0) | (!here && inWord?.(copy) ? 2 : 0) | (c.chk === 'wrong' ? 4 : 0) | (c.chk === 'right' ? 8 : 0) | (c.o === 'revealed' ? 16 : 0);
+    const here = copy.x === cur.x && copy.y === cur.y, sel = here && cur.dir === dir;
+    const look = (sel ? 1 : 0) | (!sel && inWord?.(copy) ? 2 : 0) | (here && !sel ? 32 : 0) | (c.chk === 'wrong' ? 4 : 0) | (c.chk === 'right' ? 8 : 0) | (c.o === 'revealed' ? 16 : 0);
     const changed = copy.look ^ look;
     if (changed) {
       copy.look = look;
@@ -63,35 +65,19 @@ export function drawCopies(copies, { cells, cur, snap }, inWord) {
   }
 }
 
-// Letters that have just come, in the color of whoever typed them: each square
-// washes in its tint (docs/player-colors.md). lands: and the letter itself comes
-// in the color, as a partner's does on the board.
-/**
- * @param {Copy[]} copies
- * @param {{ x: number, y: number, by: string | null }[]} came
- * @param {boolean} [lands]
- */
-export function inkCopies(copies, came, lands = false) {
+// Letters that have just come, landing in the color of whoever typed them, as a
+// partner's does on the board (docs/player-colors.md).
+/** @param {Copy[]} copies @param {{ x: number, y: number, by: string | null }[]} came */
+export function inkCopies(copies, came) {
   for (const { x, y, by } of came) for (const copy of copies) {
     if (copy.x !== x || copy.y !== y) continue;
-    const wash = { background: 'var(--pc-tint)', ...(lands && { color: 'var(--pc)' }) };
+    const wash = { background: 'var(--pc-tint)', color: 'var(--pc)' };
     paint(copy.v, by);
-    copy.v.animate([{ ...wash, opacity: lands ? 0 : 1 }, { ...wash, opacity: 1, offset: 0.2 }, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: INK_MS });
+    copy.v.animate([{ ...wash, opacity: 0 }, { ...wash, opacity: 1, offset: 0.2 }, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: INK_MS });
   }
 }
 
-// A whole answer, each letter in the tint of whoever typed it, or gray.
-/** @param {Copy[]} copies @param {{ x: number, y: number, by: string | null }[]} squares */
-export function showCopies(copies, squares) {
-  for (const { x, y, by } of squares) for (const copy of copies) {
-    if (copy.x !== x || copy.y !== y) continue;
-    paint(copy.v, by);
-    const wash = { background: by ? 'var(--pc-tint)' : 'var(--hover)' };
-    copy.v.animate([wash, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: SHOWN_MS });
-  }
-}
-
-// A word's squares in a line, small. A screen reader has its letters from the
+// A word's squares in a line. A screen reader has its letters from the
 // board and the entry's label.
 /** @param {Word} word @returns {{ el: HTMLElement, copies: Copy[] }} */
 export function blanks(word) {

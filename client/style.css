@@ -36,6 +36,7 @@
   --wall: oklch(18% 0.008 220); /* bars between squares */
   --cell: #ffffff;
   --block: oklch(18% 0.008 220);
+  --on-block: oklch(88% 0.01 220); /* an acrostic's punctuation */
   --word: oklch(92% 0.05 310);
   --sel: oklch(89% 0.14 92);
   /* Letters, checks and numbers on the selected square, and the clue numbers. */
@@ -104,7 +105,7 @@
   :root:not([data-theme="light"]) {
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-    --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
+    --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
     --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310); --on-word: var(--accent-hover);
     --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
@@ -126,7 +127,7 @@
 :root[data-theme="dark"] {
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-  --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --thumb-cell: oklch(42% 0.012 220);
+  --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
   --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310); --on-word: var(--accent-hover);
   --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
   --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
@@ -2080,6 +2081,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 
 /* A clue's letter is in the corner of every square: gray, but for those of the
    player's own word. */
+[data-kind="acrostic"] { --pale: color-mix(in srgb, var(--word) 70%, var(--cell)); }
 [data-kind="acrostic"] .cell .n { color: var(--muted); font-weight: 600; }
 [data-kind="acrostic"] .cell:is(.word, .sel) .n { color: var(--num); }
 /* It's one of the two things a square says, so in a small square it's as large
@@ -2092,113 +2094,122 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 [data-kind="acrostic"] .cell .v { --low: var(--drop); padding-top: calc(var(--sq1) * 0.14 + 4 * var(--drop)); padding-left: calc(4 * var(--drop)); }
 [data-kind="acrostic"] .cell.wrong .v { background-position: calc(50% + var(--sq1) * 0.06 + 2 * var(--drop)) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--drop)); }
 
-/* An answer's squares, by its clue: the board's own, small, and as they stand
-   there. --blank is one's side. */
+/* Its punctuation, in the black squares: on the letters' own line, a little
+   larger and heavier than they are, as a comma is small and it's light on dark.
+   Against the word it goes with, or in the middle if that's both, and smaller
+   where there are many of them (--many).
+   client/fx-paint.mjs draws it the same. */
+.cell .p {
+  --size: calc(var(--sq1) * 0.64 * var(--many, 1));
+  position: absolute; inset: 0; display: flex; align-items: center;
+  /* The letter's, less what the larger type would lower the line by. */
+  padding: calc(var(--sq1) * 0.14 + 4 * var(--drop) - 0.72 * (var(--size) - var(--sq1) * 0.6 + 2 * var(--drop))) calc(var(--sq1) * 0.07) 0;
+  color: var(--on-block); font-size: var(--size); font-weight: 600; line-height: 1; letter-spacing: 0.03em; white-space: pre;
+  pointer-events: none;
+}
+.cell .p.middle { justify-content: center; }
+.cell .p.before { justify-content: flex-end; }
+
+/* Only where the player is typing is anything lit in full: along the quotation, on
+   the board. Along a clue or the acrostic, their answer's squares on it are
+   pale, and their own is a ring, as it is by the clue and in the row when
+   they're typing on the board (.at). It's over the lines round the square, clear
+   of the letters in it, which can be small. */
+:where(body:not([data-solved])) .board.elsewhere .cell:is(.word, .sel) { background: var(--pale); }
+:where(body:not([data-solved])) .board.elsewhere .cell.sel { color: var(--ink); --num: var(--ink); --wrong: inherit; --right: inherit; }
+.board.elsewhere .tile::before { inset: -2px; border-radius: 0; background: none; box-shadow: inset 0 0 0 3px var(--sel); }
+[data-kind="acrostic"]:not([data-solved]) :is(.elsewhere .cell.sel, .acrostic .cell.at) .n { top: calc(var(--sq1) * 0.07 - var(--drop)); left: calc(var(--sq1) * 0.09); }
+
+/* An answer's squares, by its clue: the board's own, as they stand there.
+   --blank is one's side, never less than a mouse or a finger finds. A press
+   just over or under one, or between two, is for it (::after). */
 @property --blank { syntax: "<length>"; inherits: true; initial-value: 0px; }
-.blanks { display: flex; flex-wrap: wrap; gap: 3px 1px; margin-top: 4px; --blank: 1.135em; }
+.blanks {
+  display: flex; flex-wrap: wrap; gap: 4px 1px; margin-top: 4px; --blank: max(24px, 1.65em);
+  -webkit-user-select: none; user-select: none; touch-action: manipulation;
+}
 .blanks i {
   display: grid; place-items: center; width: var(--blank); height: var(--blank); margin: 0;
   background: var(--cell); box-shadow: 0 0 0 1px var(--grid-line); color: var(--ink);
-  font: normal 500 calc(var(--blank) * 0.76) / 1 var(--font-grid);
+  font: normal 500 calc(var(--blank) * 0.68) / 1 var(--font-grid);
   contain: size layout style; /* a letter coming or going is nothing to what's round it */
 }
+/* In whole pixels, so the lines between them are all as thick. */
+@supports (width: round(down, 1px, 1px)) { .blanks i { width: round(down, var(--blank), 1px); height: round(down, var(--blank), 1px); } }
+.blanks i::after { content: ""; position: absolute; inset: -4px -0.5px; }
+.blanks i.word { background: var(--word); }
+@media (hover: hover) { .blanks i:hover { background: color-mix(in srgb, var(--sel) 42%, var(--cell)); } }
 .blanks i.sel { background: var(--sel); color: var(--sel-ink); }
 .blanks i.wrong { color: var(--wrong); }
 .blanks i.revealed { color: var(--right); }
 .blanks i.sel.wrong { color: var(--sel-wrong); }
 .blanks i.sel.revealed { color: var(--sel-right); }
+/* The player's square where they aren't typing: a mark, not the tile. */
+.blanks i.at { z-index: 1; box-shadow: 0 0 0 1px var(--sel), inset 0 0 0 2px var(--sel), inset 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
 [data-solved] .blanks i { background: var(--cell); color: var(--ink); }
 [data-solved] .blanks i.owned { background: var(--own-tint); }
 [data-solved] .blanks i.revealed { color: var(--right); }
 /* A badge lit on the board is the only color on the page. */
 [data-spot] .clues .blanks i.owned { background: var(--cell); }
-[data-solved] .blanks i.sel { box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
+[data-solved] .blanks i:is(.sel, .at) { box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
 
-/* The bar holds a clue of two lines over its answer, which is always whole: a
-   long one's squares are smaller, and a clue still too long scrolls over it. */
-[data-kind="acrostic"] .app { --clue-h: calc(3 * var(--clue-line) + 14px); }
-[data-kind="acrostic"] .cluebar .text { max-height: calc(3 * var(--clue-line) + 8px); container-type: inline-size; }
+/* The bar holds a clue of two lines over its answer, large, which is always
+   whole and in one place, whatever the clue: a long one begins further left and
+   ends further right, under the arrows (--out), before its squares get smaller. A clue
+   still too long scrolls over it. */
+[data-kind="acrostic"] .app { --chip-w: calc(var(--clue-size) * 1.2); --blank-max: calc(var(--clue-size) * 1.6); --clue-h: calc(2 * var(--clue-line) + var(--blank-max) + 16px); }
+[data-kind="acrostic"] .cluebar .text { max-height: none; height: calc(var(--clue-h) - 8px); overflow: visible; container-type: inline-size; }
+[data-kind="acrostic"] .cluebar button { align-self: start; height: calc(2 * var(--clue-line) + 6px); }
+[data-kind="acrostic"] .cluebar .clue { height: 100%; grid-template-rows: minmax(0, 1fr) auto; align-items: center; }
+[data-kind="acrostic"] .cluebar .num { margin: 0; padding: 0; width: var(--chip-w); text-align: center; }
 .cluebar .blanks {
-  grid-column: 2; flex-wrap: nowrap; margin-top: 3px; padding: 1px 1px 2px;
-  --blank: min(1.187em, (100cqi - 2.6em) / var(--len) - 1px);
+  --out: 32px; --lead: calc(var(--chip-w) + 8px);
+  --blank: min(var(--blank-max), (100cqi + 2 * var(--out)) / var(--len) - 1px);
+  --over: calc(var(--len) * (var(--blank) + 1px) - (100cqi - var(--lead) + var(--out)));
+  grid-column: 1 / -1; flex-wrap: nowrap; margin: 0; padding: 1px 1px 3px;
+  translate: calc(var(--lead) - max(0px, var(--over))) 0;
 }
-.cluebar .num + .blanks { margin-top: 0; }
-[data-kind="acrostic"] .cluebar .text[data-fit="3"] { overflow: hidden; }
-[data-kind="acrostic"] .cluebar .text[data-fit="3"] .clue { height: calc(3 * var(--clue-line) + 8px); grid-template-rows: minmax(0, 1fr) auto; }
-.cluebar .text[data-fit="3"] .words { overflow-y: auto; }
+[data-kind="acrostic"] .cluebar .text[data-fit="3"] .words { max-height: 100%; overflow-y: auto; }
+.cluebar .blanks i { flex: none; }
+/* In the phone's sheet they go on under the badges' margin. */
+.clue-sheet .blanks { margin-right: -24px; }
 /* The clue of a square the player has come to another way: its letter is
    marked as it is in the list, in the word's color. */
 .cluebar .cross .num { background: var(--word); color: var(--ink); }
 [data-solved] .cluebar .cross .num { background: var(--me-tint, var(--word)); color: var(--ink); }
+@media (max-width: 899px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { body:not([data-solved]) .cluebar:has(> .cross) { background: var(--quiet); } }
 /* As the solve ends, with its letters lifting off the board and coming again,
    there's nothing here to read. */
 [data-kind="acrostic"] .cluebar:has(> .covered) { visibility: hidden; opacity: 0; }
 
-/* The quotation as text, each letter in a place of its own whether it's there
-   yet or not (client/passage.mjs). Going along it, the player's word is in
-   squares, as an answer is; the rest are on the page. A word too long for a
-   line goes on to the next. */
-@property --pitch { syntax: "<length>"; inherits: true; initial-value: 0px; }
-.passage {
-  --blank: 1.04em; --pitch: calc(var(--blank) + 0.36em); /* from one line to the next */
-  position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 0.62em; cursor: pointer;
-}
-.passage > span { display: flex; flex-wrap: wrap; gap: 0.36em 1px; padding: 0.18em 1px; }
-.passage i {
-  display: grid; place-items: center; box-sizing: border-box; width: calc(var(--blank) * 0.86); height: var(--blank);
-  font: inherit; font-weight: 500; line-height: 1; contain: size layout style;
-  box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--ink) 50%, transparent);
-}
-.passage i:not(:empty) { box-shadow: none; }
-.passage .on i { background: var(--cell); box-shadow: 0 0 0 1px var(--grid-line); }
-.passage i.wrong { color: var(--wrong); }
-.passage i.revealed { color: var(--right); }
-.passage i.sel { background: var(--sel); color: var(--sel-ink); }
-.passage i.sel.wrong { color: var(--sel-wrong); }
-.passage i.sel.revealed { color: var(--sel-right); }
-[data-solved] .passage .on i.owned { background: var(--own-tint); }
-[data-solved] .passage i.sel { background: none; color: inherit; box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
-/* In the bar over the board, while the player goes along it: a few lines, or
-   more where there's room for the bar to grow up into (--lines, --more). It
-   scrolls to be read, a whole line at a time. */
-.cluebar .passage {
-  height: calc(var(--lines, 3) * var(--pitch)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-  scroll-snap-type: y proximity;
-}
-.cluebar .passage::-webkit-scrollbar { display: none; }
-.cluebar .passage i { scroll-snap-align: start; scroll-margin-top: 0.18em; }
-.cluebar:has(.passage) { height: calc(var(--clue-h) + var(--more, 0px)); margin-top: calc(0px - var(--more, 0px)); }
-[data-kind="acrostic"] .cluebar .text:has(.passage) { max-height: none; }
-
 /* The clues are gone through again and again, so as many as can be are in
-   view: in two columns where there's the width, each filled without regard to
-   the other. --list is their size, in rem, the largest that shows them all
+   view: in two columns where there's the width, for most answers too (data-single),
+   each filled without regard to the other. --list is their size, in rem, the largest that shows them all
    (client/clues.mjs, settle), and then nothing scrolls or fades (data-whole). */
-[data-kind="acrostic"] .main > .clues { grid-template-columns: minmax(0, 1fr); container-type: inline-size; font-size: calc(var(--list, 0.92) * 1rem); }
+[data-kind="acrostic"] .main > .clues { grid-template-columns: minmax(0, 1fr); container-type: inline-size; font-size: calc(var(--list, 0.88) * 1rem); }
 [data-kind="acrostic"] .main > .clues li { font-size: 1em; }
+/* Partners' badges are in the gap before each column (--gutter), by their own
+   clue's letter, one under another, and the clues and their squares have all of
+   the width. */
 .columns {
-  position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  --gutter: 18px;
+  position: relative; min-height: 0; padding-left: var(--gutter); overflow-y: auto; overscroll-behavior: contain;
   --fade-top: 6px; --fade-end: 20px;
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
 }
 .main .columns > ol { overflow: visible; mask-image: none; padding-bottom: 22px; }
-.columns li { break-inside: avoid; }
-/* In narrow columns the squares are a little smaller, all of them, where that
-   keeps the longest answer on one line. */
-@container (min-width: 34em) {
-  .columns > ol { columns: 2; column-gap: 1.35em; }
-  .columns .blanks { --blank: clamp(0.86em, ((100cqi - 1.35em) / 2 - 2.1em - 34px) / var(--longest) - 1px, 1.135em); }
+.columns li { break-inside: avoid; grid-template-columns: 1.6em minmax(0, 1fr); padding: 3px 2px 5px 4px; line-height: 1.25; }
+.columns li b { padding-right: 0.65em; line-height: 1.45; }
+.columns li::before { --pc: calc(4px + 1.04em - var(--nw, 1.15) * 0.43em); --pt: calc(3px + (1.25em - var(--ph)) / 2); }
+.columns .here { top: 3px; left: calc(var(--gutter) * -0.96); right: auto; }
+/* As large as keeps the longest answer on one line. */
+.columns .blanks { margin-top: 3px; --blank: clamp(24px, (100cqi - var(--gutter) - 1.6em - 6px) / var(--longest) - 1px, 1.65em); }
+@container (min-width: 590px) {
+  .clues:not([data-single]) .columns > ol { columns: 2; column-gap: var(--gutter); }
+  .clues:not([data-single]) .columns .blanks { --blank: clamp(24px, (50cqi - var(--gutter) - 1.6em - 6px) / var(--longest) - 1px, 1.65em); }
 }
 [data-whole] .columns { overflow: hidden; mask-image: none; }
-[data-whole] .columns > ol { padding-bottom: 6px; }
-/* The whole of the quotation under them: where an answer's letters land. */
-.main > .clues > .passage { --blank: 1.08em; margin-top: 6px; padding: 0.7em 4px 0; border-top: 1px solid var(--border); font-size: 1.12em; }
-.clues > .passage i { width: calc(var(--blank) * 0.8); }
-.clues > .passage i.word { background: var(--word); }
-.clues > .passage i.sel { background: var(--sel); }
-[data-solved] .clues > .passage i:is(.word, .sel) { background: none; }
-[data-solved] .clues > .passage .on i.owned { background: var(--own-tint); }
-[data-phase="paused"] .clues > .passage { visibility: hidden; }
+[data-whole] .columns > ol { padding-bottom: 4px; }
 /* One list, and nothing else it could be: no name over it, and all the height. */
 [data-kind="acrostic"] .main > .clues:not(:has(> .note:not([hidden]))) section:not(.note) > h2 { display: none; }
 [data-kind="acrostic"] .main > .clues section:not(.note) { grid-template-rows: auto minmax(0, 1fr); }
@@ -2242,10 +2253,9 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   [data-kind="acrostic"][data-below] .results { grid-template-rows: auto auto 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .passage, .columns { scroll-behavior: smooth; }
+  .columns { scroll-behavior: smooth; }
   .cluebar .clue[data-from="here"] { animation: none; }
   [data-kind="acrostic"] .cluebar:has(> .covered) { transition: opacity 200ms, visibility 200ms; }
-  .cluebar .passage { animation: clue-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; --from: 0, 4px; }
 }
 
 /* The acrostic: a little board of its own, in squares as large as the board's
@@ -2266,6 +2276,14 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 .acrostic .cell.sel { background: var(--sel); }
+/* Typed along, it's all lit, and framed in the same color. Otherwise it only
+   shows whose first letter the player's answer has. */
+:where(body:not([data-solved])) .acrostic.typed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+:where(body:not([data-solved])) .acrostic:not(.typed) .cell.word { background: var(--pale); }
+.acrostic .cell.at { overflow: visible; }
+.acrostic .cell.at::after { content: ""; position: absolute; z-index: 1; inset: -2px; box-shadow: inset 0 0 0 3px var(--sel); pointer-events: none; }
+[data-solved] .acrostic .cell.at::after { inset: 0; box-shadow: inset 0 0 0 1.5px var(--me, var(--accent)); }
+[data-solved] .acrostic:is(.spot, .covered) .cell.at::after { box-shadow: none; }
 [data-solved] .acrostic .cell:is(.word, .sel) { background: var(--cell); }
 [data-solved] .acrostic .cell.owned { background: var(--own-tint); }
 [data-solved] .acrostic.spot .cell:not(.on) { background: var(--cell); }
@@ -2300,19 +2318,26 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 }
 
 @media (min-width: 900px) {
-  /* The board as tall as leaves room for the row, which hangs from it. */
+  /* The board as tall as leaves room for the row, which hangs from it (--full).
+     Two columns of clues are 652px: a board that's in their way by a little
+     (--short) makes room for them, up to --give. By more, it's the only place to
+     read the quotation, and the clues are in one: it has its size back, not all
+     at once, or it would jump as a window is resized. */
   [data-kind="acrostic"] .board-col {
-    --fit: min(calc((100cqh - var(--clue-h) - var(--clue-gap) - 16px) / (var(--h) / var(--w) + var(--row-lines, 1) / max(var(--row-cols, 1), var(--w)))), calc(100cqw - 24px - var(--panel-min)));
+    --tall: calc(100cqh - var(--clue-h) - var(--clue-gap) - 16px); --one: calc(1 / max(var(--row-cols, 1), var(--w)));
+    --full: calc(var(--tall) / (var(--h) / var(--w) + var(--row-room, var(--one))));
+    --short: calc(var(--tall) / (var(--h) / var(--w) + var(--row-one, var(--one))) + 24px + 652px - 100cqw);
+    --fit: min(calc(var(--full) - max(0px, min(var(--short), 2 * var(--give, 48px) - var(--short)))), calc(100cqw - 24px - var(--panel-min)));
     grid-template-rows: auto minmax(0, calc(max(var(--fit), var(--need)) * var(--h) / var(--w) + var(--clue-gap) + 4px)) auto;
-    grid-template-areas: "clue" "board" "acrostic";
+    grid-template-areas: "clue" "board" "acrostic"; grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
   [data-kind="acrostic"] .main > .clues { grid-template-rows: minmax(0, 1fr) auto; }
   [data-kind="acrostic"] .main > .clues:has(> .note:not([hidden])) { grid-template-rows: auto minmax(0, 1fr) auto; }
   /* A tall window has room for larger type everywhere, not only for a larger board. */
   [data-kind="acrostic"] .app { --clue-size: clamp(1.22rem, 1.9vh, 1.75rem); }
-  [data-kind="acrostic"] .main { grid-template-columns: auto minmax(var(--panel-min), max(760px, 88cqh)); }
-  [data-kind="acrostic"] .main > .clues .here { --s: calc(var(--list, 0.92) * 1.22rem); --step: calc(var(--s) * 0.72); width: var(--s); height: var(--s); font-size: calc(var(--s) * 0.53); }
+  [data-kind="acrostic"] .main { --panel-min: clamp(280px, 100vw - 860px, 340px); grid-template-columns: auto minmax(var(--panel-min), max(900px, 104cqh)); column-gap: 16px; }
+  [data-kind="acrostic"] .main > .clues .here { --s: min(calc(var(--gutter) - 1px), calc(var(--list, 0.88) * 1.22rem)); --step: 0px; --down: calc(var(--s) * 0.72); width: var(--s); height: var(--s); font-size: calc(var(--s) * 0.53); }
 }
 @media (max-width: 899px) {
   [data-kind="acrostic"] .main {
