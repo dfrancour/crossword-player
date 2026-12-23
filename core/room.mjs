@@ -13,6 +13,7 @@
 
 import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
+import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
@@ -65,6 +66,10 @@ import { difficultyOf, groupScore } from './score.mjs';
  *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string, dir: Cursor['dir'] | null]
  *   | [kind: 'check' | 'reveal', t: number, by: number, asked: Scope]
  * )} Change
+ *
+ * One square's new letter, from the history: a set, or a square a reveal filled,
+ * which is by nobody and no way.
+ * @typedef {{ t: number, x: number, y: number, v: string, by: number | null, dir: Dir | null }} Step
  *
  * A check or reveal as asked for: the scope, and the cursor it's around.
  * @typedef {Cursor & { scope: Scope['scope'] }} ScopeAsked
@@ -605,25 +610,30 @@ export class Room {
     if (letters) for (const c of to) c.send({ t: 'history', letters });
   }
 
-  // The history as the letters it put on the board, with each square a reveal
-  // filled as one of its own.
   /** @returns {Letter[] | null} */
   letters() {
+    return this.steps()?.map(({ t, x, y, v }) => [t, x, y, v]) ?? null;
+  }
+
+  // The history as the letters it put on the board, with each square a reveal
+  // filled as one of its own.
+  /** @returns {Step[] | null} */
+  steps() {
     if (!this.history) return null;
     const { solution, preRevealed } = this.puzzle;
     const board = new Map(preRevealed.map(([x, y]) => [`${x},${y}`, solution[y][x]]));
-    /** @type {Letter[]} */
+    /** @type {Step[]} */
     const out = [];
-    const put = (/** @type {Letter} */ l) => { board.set(`${l[1]},${l[2]}`, l[3]); out.push(l); };
+    const put = (/** @type {Step} */ s) => { board.set(`${s.x},${s.y}`, s.v); out.push(s); };
     for (const change of this.history) {
       if (change[0] === 'set') {
-        const [, t, , x, y, v] = change;
-        put([t, x, y, v]);
+        const [, t, by, x, y, v, dir] = change;
+        put({ t, x, y, v, by, dir });
       } else if (change[0] === 'reveal') {
         const [, t, , asked] = change;
         for (const [x, y] of this.scopeCells(/** @type {ScopeAsked} */ (asked))) {
           const v = /** @type {string} */ (solution[y][x]);
-          if (board.get(`${x},${y}`) !== v) put([t, x, y, v]);
+          if (board.get(`${x},${y}`) !== v) put({ t, x, y, v, by: null, dir: null });
         }
       }
     }
@@ -910,7 +920,8 @@ export class Room {
   //   squares:  the squares players had to fill (given ones belong to nobody)
   //   players:  each player who solved squares, and how many, most first;
   //             with the squares a reveal filled, they add up to squares.
-  //             And any badge they earned (core/badges.mjs)
+  //             And any badge they earned (core/badges.mjs, or an
+  //             acrostic's core/acrostic-badges.mjs)
   //   score:    the group's score (core/score.mjs)
   //   wrong:    wrong letters typed
   //   checks:   checks that looked at a letter
@@ -941,17 +952,19 @@ export class Room {
     };
   }
 
-  // An acrostic has none: these are for how a crossword is solved, and its own
-  // are still to be designed (docs/acrostics.md).
+  // An acrostic's are its own, and are all in its history: without it, none.
   /**
    * @param {number} seconds
    * @param {Square | null} last
    * @returns {Map<number, Badge>}
    */
   badges(seconds, last) {
-    if (this.puzzle.kind === 'acrostic') return new Map();
-    const { w, h, words } = this.puzzle;
+    const { w, h, words, kind } = this.puzzle;
     const changes = this.history?.map(([, t]) => Math.floor(t / 1000));
+    if (kind === 'acrostic') {
+      const steps = this.steps();
+      return steps && changes ? acrosticBadges({ words, cells: this.cells, seconds, steps, changes }) : new Map();
+    }
     return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck, changes });
   }
 
