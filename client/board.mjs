@@ -279,7 +279,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
           const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
           const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;
           return {
-            n: numAt[y][x], v: c.v, base, bold: !reading.straight || undefined, soft: (!reading.straight && !mine.has(k) && !here) || undefined,
+            n: numAt[y][x], v: c.v, base, lettered: reading.quoted || undefined, soft: (reading.quoted && !mine.has(k) && !here) || undefined,
             bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? look.word : linked.has(k) ? look.linked : base,
             was: solved && mine.has(k) ? look.word : undefined,
             solved: solved || undefined, own: by ? color(by) : undefined, tint: tint || undefined, given: c.o === 'pre' || undefined,

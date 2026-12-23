@@ -2082,6 +2082,15 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 [data-kind="acrostic"] .cell .n { color: var(--muted); font-weight: 600; }
 [data-kind="acrostic"] .cell:is(.word, .sel) .n { color: var(--num); }
 
+/* It's one of the two things a square says, so in a small square it's as large
+   as it can be over the letter, which sits a little lower and to the right.
+   client/fx-paint.mjs draws them the same. */
+@property --drop { syntax: "<length>"; inherits: true; initial-value: 0px; } /* worked out once for them all */
+[data-kind="acrostic"] :is(.board, .acrostic) { --drop: clamp(0px, (30px - var(--in) / var(--w)) * 100, var(--in) / var(--w) * 0.03); }
+[data-kind="acrostic"] .cell .n { top: calc(var(--sq1) * 0.05 - var(--drop)); font-size: max(calc(var(--sq1) * 0.25), min(9px, calc(var(--sq1) * 0.4))); }
+[data-kind="acrostic"] .cell.sel .n { top: calc(var(--sq1) * 0.1 - var(--drop)); }
+[data-kind="acrostic"] .cell .v { --low: var(--drop); padding-top: calc(var(--sq1) * 0.14 + 4 * var(--drop)); padding-left: calc(4 * var(--drop)); }
+[data-kind="acrostic"] .cell.wrong .v { background-position: calc(50% + var(--sq1) * 0.06 + 2 * var(--drop)) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--drop)); }
 /* An answer's squares, by its clue: the board's own, small, and as they stand
    there. --blank is one's side. */
 @property --blank { syntax: "<length>"; inherits: true; initial-value: 0px; }

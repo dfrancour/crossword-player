@@ -80,19 +80,22 @@ export function createPainter(canvas, surface, frame) {
     }
     return top + (height - size) / 2 + (size - m.a - m.b) / 2 + m.a;
   };
+  // How much lower a letter is, and smaller, in a small square (style.css).
+  const lowIn = (q) => Math.max(0, Math.min(g.sq1 * (q.lettered ? 0.03 : 0.02), (30 * g.dpr - g.sq1) * 100));
   const letter = (c, q, w, h, color = q.ink) => {
     if (!q.v) return;
-    const s = g.sq1, low = Math.max(0, Math.min(s * 0.02, (30 * g.dpr - s) * 100));
-    const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + 3 * low;
-    text(c, q.v, size, 500, color, w / 2, baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
+    const s = g.sq1, low = lowIn(q);
+    const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + (q.lettered ? 4 : 3) * low;
+    text(c, q.v, size, 500, color, w / 2 + (q.lettered ? 2 * low : 0), baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
   };
-  // An acrostic's letters are in every square, and quieter (soft).
+  // An acrostic's squares each have a letter for one (lettered), quieter but in
+  // the player's word (soft).
   const numInk = (q) => (q.soft ? look.muted : q.solved ? look.ink : look.num);
   const number = (c, q, sel, color = sel ? look.selInk : numInk(q)) => {
     if (!q.n) return;
-    const s = g.sq1, size = Math.max(s * 0.25, Math.min(7 * g.dpr, s * 0.32));
-    const inset = sel || q.here;
-    text(c, q.n, size, q.bold ? 600 : 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, s * (inset ? 0.1 : 0.05), size), 'left', -0.02);
+    const s = g.sq1, size = Math.max(s * 0.25, q.lettered ? Math.min(9 * g.dpr, s * 0.4) : Math.min(7 * g.dpr, s * 0.32));
+    const inset = sel || q.here, top = s * (inset ? 0.1 : 0.05) - (q.lettered ? lowIn(q) : 0);
+    text(c, q.n, size, q.lettered ? 600 : 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, top, size), 'left', -0.02);
   };
   // What's drawn on a square besides its letter and number.
   const marks = (c, q, w, h) => {
@@ -108,8 +111,8 @@ export function createPainter(canvas, surface, frame) {
     if (q.wallR) c.fillRect(w - s * 0.06, 0, s * 0.06, h);
     if (q.wallB) c.fillRect(0, h - s * 0.06, w, s * 0.06);
     if (q.mark === 'wrong') {
-      const box = s * 0.56, low = Math.max(0, Math.min(s * 0.02, (30 * g.dpr - s) * 100));
-      const x = (w - box) * 0.5 + s * 0.06, y = (h - box) * 0.5 + s * 0.1 + 1.5 * low;
+      const box = s * 0.56, low = lowIn(q);
+      const x = (w - box) * 0.5 + s * 0.06 + (q.lettered ? 2 * low : 0), y = (h - box) * 0.5 + s * 0.1 + 1.5 * low;
       c.save();
       c.beginPath();
       c.rect(x, y, box, box);
