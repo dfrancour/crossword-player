@@ -113,6 +113,56 @@ test('clues can name words by first square, and unnumbered clues fill in order',
   assert.equal(word(p, 'down', '3').clue, 'Second down');
 });
 
+// A B C      every square of the top row and the left column starts a word, so
+// D E F      a clue read one square off lands on another word
+// G H I
+function counted(from, extra = {}) {
+  const at = (n, dir, cells) => ({ number: n, clue: `${n} ${dir}`, cells: cells.map(([x, y]) => [x + from, y + from]), ...extra });
+  const line = [0, 1, 2];
+  return ipuz({
+    puzzle: [[1, 2, 3], [4, { cell: 5, style: { barred: 'TL' } }, 0], [6, 0, 0]],
+    solution: [['A', 'B', 'C'], ['D', 'E', 'F'], ['G', 'H', 'I']],
+    clues: {
+      Across: [at(1, 'across', line.map((x) => [x, 0])), at(5, 'across', [[1, 1], [2, 1]]), at(6, 'across', line.map((x) => [x, 2]))],
+      Down: [at(1, 'down', line.map((y) => [0, y])), at(3, 'down', line.map((y) => [2, y])), at(5, 'down', [[1, 1], [1, 2]])],
+    },
+  });
+}
+
+test('clues land on their words whether squares are counted from 0 or 1', () => {
+  for (const from of [0, 1]) {
+    const p = parse(counted(from));
+    assert.deepEqual(p.words.map((w) => w.clue), p.words.map((w) => `${w.num} ${w.dir}`), `from ${from}`);
+    // Without numbers there are only the squares to go by.
+    const bare = parse(counted(from, { number: undefined }));
+    assert.deepEqual(bare.words.map((w) => w.clue), p.words.map((w) => w.clue), `from ${from}, no numbers`);
+  }
+});
+
+test('an arrowword’s clues go to their squares, not the block they’re printed in', () => {
+  const p = parse(ipuz({
+    kind: ['http://ipuz.org/crossword/arrowword#1'],
+    puzzle: [[0, 0, 0], [0, '#', 0], [0, 0, 0]],
+    clues: {
+      Across: [{ clue: 'Taxi', cells: [[0, 2], [1, 2], [2, 2]], location: [0, 0] }],
+      Down: [{ clue: 'Pull', cells: [[2, 0], [2, 1], [2, 2]], location: [0, 0] }],
+    },
+  }));
+  assert.deepEqual(p.words.map((w) => w.clue), ['', '', 'Pull', 'Taxi']);
+});
+
+test('refuses a file none of whose clues fit the grid', () => {
+  const clues = { Clues: [{ label: 'A', clue: 'Scattered', cells: [[0, 0], [2, 1], [1, 2]] }] };
+  assert.throws(() => parse(ipuz({ kind: ['http://ipuz.org/crossword#1', 'http://ipuz.org/acrostic#1'], clues })), /clues .* don’t fit its grid/);
+  assert.equal(parse(ipuz({ clues: {} })).words.length, 4, 'one with no clues at all still opens');
+});
+
+test('downloads count squares from 0, as the format does', () => {
+  const [one, five] = toIpuz(parse(ipuz())).clues.Across;
+  assert.deepEqual(one.cells, [[0, 0], [1, 0], [2, 0]]);
+  assert.deepEqual(five.cells, [[0, 2], [1, 2], [2, 2]]);
+});
+
 test('falls back to standard numbering when the grid has no numbers', () => {
   const p = parse(ipuz({ puzzle: [[0, 0, 0], [0, '#', 0], [0, 0, 0]] }));
   assert.deepEqual(p.words.map((w) => w.num), ['1', '1', '2', '3']);

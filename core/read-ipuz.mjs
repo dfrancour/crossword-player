@@ -211,13 +211,14 @@ function addClues(words, data) {
     const dir = key.split(':')[0].trim().toLowerCase();
     if (byDir[dir] && Array.isArray(list)) byDir[dir].push(...list);
   }
-  // A clue names its word by first square ([column, row], counted from 1) or by number.
+  const base = countedFrom(words, byDir);
+  // A clue names its word by first square ([column, row]) or by number.
   /** @type {(dir: string, ref: any) => Word | null} */
   const find = (dir, ref) => {
     if (!ref) return null;
-    const start = ref.location ?? ref.cells?.[0];
-    if (Array.isArray(start)) {
-      const [x, y] = [start[0] - 1, start[1] - 1];
+    const start = startOf(ref);
+    if (start) {
+      const [x, y] = [start[0] - base, start[1] - base];
       const w = words.find((w) => w.dir === dir && w.cells[0][0] === x && w.cells[0][1] === y);
       if (w) return w;
     }
@@ -237,6 +238,10 @@ function addClues(words, data) {
 
   /** @type {[Word, any][]} */
   const pending = [];
+  let asked = 0;
+  for (const list of Object.values(data.clues ?? {})) {
+    if (Array.isArray(list)) asked += list.filter((entry) => String(readClue(entry).clue ?? '').trim()).length;
+  }
   for (const dir of DIRS) {
     const inDir = words.filter((w) => w.dir === dir);
     for (const entry of byDir[dir]) {
@@ -251,6 +256,8 @@ function addClues(words, data) {
       pending.push([word, c]);
     }
   }
+  // An acrostic tagged as a crossword too, say, whose clues don't run in lines.
+  if (asked && !words.some((w) => w.clue)) throw new Error('The clues in this .ipuz file don’t fit its grid.');
   // Cross-references and continuations, once every word has its own clue.
   for (const [word, c] of pending) {
     for (const ref of /** @type {any[]} */ ([]).concat(c.continued ?? [])) {
@@ -264,6 +271,39 @@ function addClues(words, data) {
       if (other) link(word, other);
     }
   }
+}
+
+// The first square a clue gives for its word, as the file counts squares.
+// location comes second: in an arrowword it's the block the clue is printed in.
+/**
+ * @param {any} ref
+ * @returns {[number, number] | null}
+ */
+function startOf(ref) {
+  const start = ref.cells?.[0] ?? ref.location;
+  return Array.isArray(start) ? [Number(start[0]), Number(start[1])] : null;
+}
+
+// Whether the file counts columns and rows from 0 or 1. The format means 0,
+// but its own examples count from 1, and so do some files, our older downloads
+// among them. It's whichever puts more clues on the first square of a word
+// with their number, and 0 if neither does better.
+/**
+ * @param {Word[]} words
+ * @param {Record<string, unknown[]>} byDir
+ */
+function countedFrom(words, byDir) {
+  const fits = [0, 0];
+  for (const dir of DIRS) for (const entry of byDir[dir]) {
+    const c = readClue(entry), start = startOf(c);
+    if (!start) continue;
+    const num = c.number ?? c.numbers?.[0] ?? c.label;
+    for (const base of [0, 1]) {
+      const w = words.find((w) => w.dir === dir && w.cells[0][0] === start[0] - base && w.cells[0][1] === start[1] - base);
+      if (w && (num === undefined || num === null || w.num === String(num))) fits[base]++;
+    }
+  }
+  return fits[1] > fits[0] ? 1 : 0;
 }
 
 /**

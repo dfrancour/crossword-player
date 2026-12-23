@@ -42,7 +42,7 @@ export function toIpuz(p) {
   const clues = { Across: [], Down: [] };
   for (const w of p.words) {
     /** @type {{ number: string, clue: string, cells: number[][], references?: object[] }} */
-    const clue = { number: w.num, clue: w.clue, cells: w.cells.map(([x, y]) => [x + 1, y + 1]) };
+    const clue = { number: w.num, clue: w.clue, cells: w.cells };
     if (w.linked.length) {
       clue.references = w.linked.map((j) => ({ direction: DIR_NAMES[p.words[j].dir], number: p.words[j].num }));
     }
