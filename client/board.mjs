@@ -27,6 +27,7 @@ import { setHidden, setText } from './page.mjs';
 const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
 
 const STEP_MS = 45;      // a wash or a glow, from one square of a word to the next
+const SHOWN_MS = 1500;   // an answer the player has gone on from
 const GRAY_PEAK = 0.36;  // nobody's color is stronger than a player's
 const INKED_MS = 800;    // someone else's letter landing (style.css)
 const NEAR = 3.6;        // squares, how far a near miss gets
@@ -124,21 +125,33 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   // the word is full, not that it's right. filled: the squares that were empty.
   // Not for the last of them all: what comes then is the solve's wave, or the
   // one that dies away because something's wrong, and a wash would cheer it.
-  /** @param {Square[]} filled */
-  function wash(filled) {
+  // An acrostic's answer that the player has just typed (along: which way) stays
+  // lit a while, as they're on to the next by then and its squares are all over
+  // the quotation. Returns those, for where else they're shown (clues.mjs).
+  /** @param {Square[]} filled @param {Dir} [along] */
+  function wash(filled, along) {
     const { cells } = now;
-    if (!filled.length || calm.matches || !now.lit) return;
-    if (cells.every((row) => row.every((c) => !c || c.v))) return;
+    /** @type {{ x: number, y: number, by: string | null }[]} */
+    const shown = [];
+    if (!filled.length || calm.matches || !now.lit) return shown;
+    if (cells.every((row) => row.every((c) => !c || c.v))) return shown;
     /** @type {Set<Word>} */
     const full = new Set();
     for (const [x, y] of filled) for (const dir of /** @type {Dir[]} */ (['across', 'down', 'acrostic'])) {
       const w = now.wordOf(x, y, dir);
       if (w?.cells.every(([u, v]) => cells[v][u]?.v)) full.add(w);
     }
-    for (const w of full) w.cells.forEach(([x, y], i) => {
-      const c = cells[y][x], by = c?.o ? null : c?.by;
-      glow((w === row?.word ? row.squares[i] : squares[y][x]).el, by, { delay: i * STEP_MS, peak: by ? 1 : GRAY_PEAK, ms: 520, hold: 0.25 });
-    });
+    for (const w of full) {
+      const stays = !!row && along === 'down' && w.dir === along;
+      w.cells.forEach(([x, y], i) => {
+        const c = cells[y][x], by = (!c?.o && c?.by) || null, delay = i * STEP_MS;
+        // They come one by one, and go together.
+        const how = stays ? { ms: SHOWN_MS - delay, rise: 0.1, hold: 0.6 } : { ms: 520, hold: 0.25 };
+        glow((w === row?.word ? row.squares[i] : squares[y][x]).el, by, { delay, peak: by ? 1 : GRAY_PEAK, ...how });
+        if (stays) shown.push({ x, y, by });
+      });
+    }
+    return shown;
   }
 
   return {

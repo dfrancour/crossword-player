@@ -17,42 +17,37 @@ import { readingOf } from './kinds.mjs';
  * @import { Cursor, SnapshotCell } from '../core/protocol.mjs'
  * @typedef {ReturnType<typeof makeBoard>} Board
  * Typed without the nulls for blocks: these only reach open squares.
- * @typedef {Pick<SnapshotCell, 'v' | 'o' | 'chk'>[][]} Cells
+ * @typedef {Pick<SnapshotCell, 'v' | 'o' | 'chk' | 'by'>[][]} Cells
  * @typedef {[x: number, y: number, v: string]} Edit
  * @typedef {{ edits: Edit[], cur: Cursor | null }} Typed
  *
  * What typing along an acrostic knows of what came before, till the player
  * moves the cursor themselves (typeAlong):
- *   passed   the squares it has gone past, as they had letters, and those that
- *            may still be typed, before what goes in where the cursor is
- *   stepped  the letters of those before them that have been, since the last
- *            letter that went in
- *   gap      the cursor was put on a gap; if not, on a letter, to type over it
- *            and those after it
- *   known    how many letters there already they have typed again, one way or
- *            the other: with two, it's the whole word they're typing
- *   full     the answer is, and the next letter is the next one's; passed are
- *            what comes after its last gap
- *   skips    the player types only what's missing
- *   undo     what backspace takes back: where the last key found things, and
- *            what it put where, and what goes back there (back)
- * @typedef {{ passed: Square[], stepped: string[], gap: boolean, known: number,
- *   full: boolean, skips: boolean, undo: { cur: Cursor, trail: Trail, put: Edit[], back: Edit[] } | null }} Trail
+ *   way     the filled squares between the last letter that went in and the
+ *           cursor, any of which may be typed again
+ *   starts  where in that they may begin: at its beginning, and at each word's
+ *   spots   where in it they may have got to
+ *   run     the letters of it typed since
+ *   gaps    they fill the gaps, and type no letter that's there
+ *   over    they went to this square, letter and all, to type over it
+ *   undo    what backspace takes back: where the last key found things, and
+ *           what it put where
+ * @typedef {{ way: Square[], starts: number[], spots: number[], run: string, gaps: boolean,
+ *   over: boolean, undo: { cur: Cursor, trail: Trail, put: Edit[] } | null }} Trail
  */
 
 // What moving around needs to know about a puzzle: its shape, its words, the
 // word at each square, the other way through one (turn), whether arrows turn
 // along the words (straight), the clues in the order they're listed (order),
-// for a word each way, those that typing goes on to and backspace back to, and
-// the ways it stays on a word it has filled (stays).
+// and for a word each way, those that typing goes on to and backspace back to.
 /** @param {Pick<PublicPuzzle, 'w' | 'h' | 'blocks' | 'words'> & { kind?: PublicPuzzle['kind'] }} puzzle */
 export function makeBoard(puzzle) {
-  const { w, h, blocks, words } = puzzle, { clued, onward, stays, turn, straight } = readingOf(puzzle);
+  const { w, h, blocks, words } = puzzle, { clued, onward, turn, straight } = readingOf(puzzle);
   /** @type {(dirs: Dir[]) => number[]} */
   const inDirs = (dirs) => dirs.flatMap((dir) => words.filter((word) => word.dir === dir).map((word) => word.i));
   /** @type {Record<Dir, number[]>} */
   const after = { across: inDirs(onward.across), down: inDirs(onward.down), acrostic: inDirs(onward.acrostic) };
-  return { w, h, blocks, words, turn, straight, stays, wordAt: wordIndex(w, h, words), order: inDirs(clued), after };
+  return { w, h, blocks, words, turn, straight, wordAt: wordIndex(w, h, words), order: inDirs(clued), after };
 }
 
 /** @type {(b: Board, x: number, y: number) => boolean} */
@@ -113,17 +108,16 @@ function placeIn(b, order, cur) {
   return at >= 0 ? at : Math.max(0, order.findIndex((i) => posIn(b.words[i], cur.x, cur.y) >= 0));
 }
 
-// The next (delta 1) or previous (-1) word of a list that has a gap, the
-// cursor's own last; null if none has one.
+// The next (delta 1) or previous (-1) word of a list that has a gap, from a
+// place in it, whose own word is last; null if none has one.
 /**
  * @param {Board} b
  * @param {number[]} order
  * @param {Cells} cells
- * @param {Cursor} cur
+ * @param {number} start
  * @param {number} delta
  */
-function nextGapWord(b, order, cells, cur, delta) {
-  const start = placeIn(b, order, cur);
+function nextGapWord(b, order, cells, start, delta) {
   for (let step = 1; step <= order.length; step++) {
     const i = order[(start + delta * step + order.length * 2) % order.length];
     if (b.words[i].cells.some(gapIn(cells))) return enterWord(b, cells, i);
@@ -141,10 +135,9 @@ function nextGapWord(b, order, cells, cur, delta) {
  * @param {number} delta
  */
 export function nextWord(b, cells, cur, delta) {
-  const { order } = b;
-  const next = nextGapWord(b, order, cells, cur, delta);
+  const { order } = b, start = placeIn(b, order, cur);
+  const next = nextGapWord(b, order, cells, start, delta);
   if (next) return next;
-  const start = placeIn(b, order, cur);
   return enterWord(b, cells, order[(start + delta + order.length) % order.length]);
 }
 
@@ -176,8 +169,8 @@ export function arrow(b, cur, dx, dy) {
 // After typing in a square: the word's next gap, wrapping round to its
 // start. If that filled the word's last gap, the next word with a gap: the next
 // clue, or from a word of an acrostic's quotation, the next of those.
-// An acrostic's answer is stayed on, to see where its letters went, and its
-// quotation is read forwards: it never goes back to the start of a word.
+// An acrostic's quotation is read forwards: it never goes back to the start of a
+// word.
 // With no gap to go to, the word's next square, or stay at its end; along the
 // quotation, on to the next word.
 /**
@@ -193,8 +186,9 @@ export function advance(b, cells, cur, filledGap) {
   const gap = gapIn(cells), reads = !b.straight && cur.dir === 'across';
   const target = word.cells.slice(i + 1).find(gap) || (!reads && word.cells.slice(0, i).find(gap));
   if (target) return place(b, target[0], target[1], cur.dir);
-  if (filledGap && b.stays.includes(cur.dir)) return null;
-  const next = filledGap && nextGapWord(b, b.after[cur.dir], cells, cur, 1);
+  // From the acrostic, to the first clue, whichever square of it was last.
+  const order = b.after[cur.dir], start = cur.dir === 'acrostic' ? -1 : placeIn(b, order, cur);
+  const next = filledGap && nextGapWord(b, order, cells, start, 1);
   if (next) return next;
   if (i < word.cells.length - 1) return place(b, word.cells[i + 1][0], word.cells[i + 1][1], cur.dir);
   // The quotation is read on from word to word.
@@ -238,25 +232,33 @@ export function enter(b, cells, cur, value, move = true) {
   return { edits, cur: next };
 }
 
-// The squares of an acrostic from one to another further on that typing goes
-// past: the rest of the word, and in the quotation, every word on the way, round
-// to its start again if need be.
-/** @type {(b: Board, from: Cursor, to: Cursor) => Square[]} */
+// The filled squares an acrostic's typing goes past, from one to the next gap
+// (or, with none left, to the end of the word), and where in them a word starts:
+// the rest of the word; in the quotation, every full word on the way; and those
+// before the gap in its own.
+/** @type {(b: Board, from: Cursor, to: Cursor | null) => { way: Square[], starts: number[] }} */
 function between(b, from, to) {
-  const word = wordOf(b, from), next = wordOf(b, to);
-  if (!word || !next) return [];
-  const i = posIn(word, from.x, from.y), j = posIn(next, to.x, to.y);
-  if (word === next && j > i) return word.cells.slice(i + 1, j);
-  const over = [];
-  if (from.dir === 'across') {
-    const order = b.after.across, k = order.indexOf(word.i), n = order.indexOf(next.i);
-    for (let at = (k + 1) % order.length; at !== n; at = (at + 1) % order.length) over.push(...b.words[order[at]].cells);
+  const word = wordOf(b, from), next = to && wordOf(b, to);
+  if (!word) return { way: [], starts: [] };
+  const i = posIn(word, from.x, from.y) + 1, j = to && next ? posIn(next, to.x, to.y) : 0;
+  if (word === next && j >= i) return { way: word.cells.slice(i, j), starts: [] };
+  const way = word.cells.slice(i), starts = [];
+  if (next && from.dir === 'across') {
+    const order = b.after.across, end = order.indexOf(next.i);
+    for (let at = (order.indexOf(word.i) + 1) % order.length; at !== end; at = (at + 1) % order.length) {
+      starts.push(way.length);
+      way.push(...b.words[order[at]].cells);
+    }
   }
-  return [...word.cells.slice(i + 1), ...over, ...next.cells.slice(0, j)];
+  if (next) {
+    starts.push(way.length);
+    way.push(...next.cells.slice(0, j));
+  }
+  return { way, starts };
 }
 
-export const PAUSE_MS = 1500; // after which a letter isn't more of an answer that's full
-const WHOLE = 2;              // letters typed again, before a player is typing all of a word
+/** @type {Pick<Trail, 'starts' | 'spots' | 'run'>} */
+const ANEW = { starts: [0], spots: [0], run: '' };
 
 // The trail of a player who has just come to a square. entered: they chose its
 // word, not the square, and may type the letters before its first gap.
@@ -267,132 +269,112 @@ const WHOLE = 2;              // letters typed again, before a player is typing 
  * @returns {Trail}
  */
 export function setOut(b, cells, cur, entered = false) {
-  const gap = gapIn(cells)([cur.x, cur.y]), word = wordOf(b, cur);
-  const passed = entered && gap && word ? word.cells.slice(0, posIn(word, cur.x, cur.y)) : [];
-  return { passed, stepped: [], gap, known: 0, full: false, skips: false, undo: null };
+  const over = !gapIn(cells)([cur.x, cur.y]), word = wordOf(b, cur);
+  const way = entered && !over && word ? word.cells.slice(0, posIn(word, cur.x, cur.y)) : [];
+  return { way, ...ANEW, gaps: false, over, undo: null };
 }
 
-// Types a letter along an acrostic. Its letters come from two sides, so a word
-// is often half there by the time it's guessed. Whoever then types all of it
-// means the letters that are there too, and whoever reads the board as they go
-// types only what's missing. So a letter that's the next of those typing has
-// gone past is stepped over (stepped) and changes nothing. If the one after
-// isn't the next of them, the player was filling the gaps: it goes in, after any
-// that had been taken for theirs, and nothing is stepped over from there on. A
-// letter by itself between two gaps can't be told from the next gap's, and is
-// stepped over; typed again, it goes in.
+// Types a letter along an acrostic. Its letters come from two sides, so a word is
+// often half there by the time it's guessed. Some then type all of it, some stop
+// once it's full, and some type only what's missing. So:
 //
-// On from an answer that's full, whoever filled it, typing goes to the next.
-// What comes after its last gap may still be typed first, but not once there
-// has been a pause (paused): by then the player is on to the next clue.
+//   A letter goes in the cursor's square, which is the next gap, unless it's the
+//   next of those there already on the way to it. Then it's stepped over, and
+//   nothing changes. The way may be taken up at the start of any word on it.
+//
+//   Once a letter fits nowhere on the way, those stepped over were for the gaps,
+//   and go in, before it. A player who goes from one gap to the next in a word
+//   without typing the letters between is filling gaps, and nothing is stepped
+//   over from there on. (Anyone may begin a word at its first gap.)
+//
+// Only a square that the player went to is typed over, and then those after it,
+// one by one, till a gap or the word's end.
 /**
  * @param {Board} b
  * @param {Cells} cells
  * @param {Cursor} cur
  * @param {string} letter
- * @param {Trail | null} trail  as this last returned it, or backspace or setOut
- * @returns {Typed & { at: Cursor, trail: Trail, stepped: Square | null }}
+ * @param {Trail | null} trail  as this last returned it, or takeBack or setOut
+ * @returns {Typed & { ways: Dir[], trail: Trail, stepped: Square | null }}  ways: which way each letter was typed
  */
-export function typeAlong(b, cells, cur, letter, trail, paused = false) {
+export function typeAlong(b, cells, cur, letter, trail) {
   const was = trail ?? setOut(b, cells, cur);
   /** @type {Edit[]} */
   const edits = [];
-  /** @type {Edit[]} */
-  const back = [];
+  /** @type {Dir[]} */
+  const ways = [];
   let at = cur, t = was, now = cells;
   /** @type {Square | null} */
   let stepped = null;
-  if (t.full && paused) t = { ...t, passed: [], stepped: [], skips: t.skips || (t.passed.length > 0 && !t.known) };
+  const inGap = () => gapIn(now)([at.x, at.y]);
 
-  /** @param {Cursor} from */
-  const after = (from) => { const cs = wordOf(b, from)?.cells ?? []; return cs.slice(posIn({ cells: cs }, from.x, from.y) + 1); };
-  // Puts a letter where the cursor is, and goes on: to the next square if it's
-  // typing over letters, or to the next gap.
-  /** @param {string} l */
-  function put(l) {
-    const typed = enter(b, now, at, l), known = t.known + (t.gap ? 0 : 1);
-    edits.push(...typed.edits);
-    now = withEdits(now, typed.edits);
-    stepped = null;
-    const to = t.gap ? typed.cur : follow(b, at) ?? advance(b, now, at, true);
-    const gap = !!to && gapIn(now)([to.x, to.y]), passed = !to ? after(at) : t.gap ? between(b, at, to) : [];
-    t = {
-      passed, stepped: [], gap, known, skips: t.skips, undo: null,
-      full: !to && b.stays.includes(at.dir) && !wordOf(b, at)?.cells.some(gapIn(now)),
-    };
+  // On to the next gap. With none left the cursor stays.
+  /** @param {Trail} from */
+  function goOn(from) {
+    const next = advance(b, now, at, true), to = next && gapIn(now)([next.x, next.y]) ? next : null;
+    const { way, starts } = between(b, at, to), more = starts.map((k) => from.way.length + k);
+    t = { ...from, way: [...from.way, ...way], starts: [...from.starts, ...more], spots: [...from.spots, ...more], over: from.over && !to };
     at = to ?? at;
   }
   /** @param {string} l */
+  function put(l) {
+    const typed = enter(b, now, at, l, false);
+    edits.push(...typed.edits);
+    ways.push(...typed.edits.map(() => at.dir));
+    now = withEdits(now, typed.edits);
+    const word = wordOf(b, at), next = t.over && word?.cells[posIn(word, at.x, at.y) + 1];
+    if (next && !gapIn(now)(next)) at = { ...at, x: next[0], y: next[1] };
+    else goOn({ ...t, way: [], ...ANEW });
+  }
+  /** @param {string} l */
   function type(l) {
-    const word = wordOf(b, at), gap = gapIn(now);
-    if (t.full && word?.cells.some(gap)) {
-      // It isn't any more: a letter has been taken out, or marked wrong.
-      if (!gap([at.x, at.y])) at = enterWord(b, now, word.i) ?? at;
-      t = { ...setOut(b, now, at), skips: t.skips };
-    } else if (t.gap && !gap([at.x, at.y])) {
-      // Someone else has filled the square the cursor was put on.
-      const to = advance(b, now, at, true), here = /** @type {Square} */ ([at.x, at.y]);
-      const passed = [...t.passed, here, ...(to ? between(b, at, to) : after(at))];
-      t = { ...t, passed, gap: !!to, full: !to && b.stays.includes(at.dir) };
-      at = to ?? at;
+    if (t.over) return put(l);
+    // Someone else has filled the cursor's square, or a letter has been taken out
+    // since there were no gaps.
+    if (!inGap()) goOn({ ...t, way: [...t.way, [at.x, at.y]] });
+    const { way, starts, spots, run } = t, end = way.length;
+    const on = t.gaps ? [] : spots.filter((k) => k < end && now[way[k][1]][way[k][0]].v === l).map((k) => k + 1);
+    if (on.length) {
+      stepped = way[on[0] - 1];
+      // From the end of a word they may go on to any after it.
+      const later = starts.filter((k) => on.some((j) => j < k && starts.includes(j)));
+      t = { ...t, spots: [...new Set([...on, ...later])], run: run + l };
+    } else if (inGap()) {
+      const there = spots.includes(end), letters = there ? [l] : [...run, l];
+      const word = wordOf(b, at), first = way[starts.at(-1) ?? 0]; // of those before the gap in its word
+      if (!there && word && first && posIn(word, ...first) > 0) t = { ...t, gaps: true };
+      put(letters[0]);
+      letters.slice(1).forEach(type);
     }
-    const [next, ...rest] = t.passed;
-    // Whether what typing went past is all of what comes before the cursor in
-    // its word, which they may have begun at its start or at the gap; and whether
-    // they've yet to begin (fresh).
-    const begun = wordOf(b, at), pos = begun && !t.full ? posIn(begun, at.x, at.y) : -1;
-    const first = t.passed.length <= pos && t.stepped.length + t.passed.length >= pos, fresh = first && t.passed.length === pos;
-    if (next && !t.skips && now[next[1]][next[0]].v === l) {
-      t = { ...t, passed: rest, stepped: [...t.stepped, l], known: t.known + 1 };
-      stepped = next;
-      return;
-    }
-    if (next && !fresh && t.known >= WHOLE) {
-      // They're typing all of it, and have another letter for this one.
-      const [x, y] = next, had = now[y][x].v;
-      at = { ...at, x, y };
-      t = { ...t, gap: false, full: false };
-      put(l);
-      back.push([x, y, had]);
-      return;
-    }
-    const on = t.full && nextGapWord(b, b.after[at.dir], now, at, 1);
-    // Those stepped over were for the gaps, if what they were part of has more.
-    const letters = [...(next && !fresh ? t.stepped : []), l];
-    if (next && !first) t = { ...t, skips: true };
-    if (on) {
-      at = on;
-      t = { ...setOut(b, now, at, true), skips: t.skips, known: t.known };
-    } else put(/** @type {string} */ (letters.shift()));
-    for (const each of letters) type(each);
   }
 
   type(letter);
   const moved = at.x !== cur.x || at.y !== cur.y || at.dir !== cur.dir;
-  return { edits, cur: moved ? at : null, at, stepped, trail: { ...t, undo: { cur, trail: was, put: edits, back } } };
+  const did = moved || stepped || edits.length;
+  return { edits, ways, cur: moved ? at : null, stepped, trail: did ? { ...t, undo: { cur, trail: was, put: edits } } : was };
 }
 
-// The next square, whatever is in it: of the word, or on along the quotation.
-/** @type {(b: Board, cur: Cursor) => Cursor | null} */
-function follow(b, cur) {
-  const word = wordOf(b, cur), order = b.after.across;
-  const to = word?.cells[posIn(word, cur.x, cur.y) + 1] ?? (cur.dir === 'across' && word ? b.words[order[order.indexOf(word.i) + 1]]?.cells[0] : null);
-  return to ? place(b, ...to, cur.dir) : null;
-}
-
-// Takes back the last key typed along an acrostic: what it put is emptied, if
-// it's there still, or has its letter again where the player hadn't gone to
-// change it. What it stepped over stays, as it was there already.
+// Backspace along an acrostic takes back the last key, whatever it did. With none
+// to take back it's as in a crossword, but someone else's letter (not by) that the
+// player hadn't gone to is only gone to.
 /**
+ * @param {Board} b
  * @param {Cells} cells
+ * @param {Cursor} cur
  * @param {Trail | null} trail
- * @returns {Typed & { trail: Trail } | null}  null if there's none to take back
+ * @param {string | null} [by]
+ * @returns {Typed & { trail: Trail }}
  */
-export function undo(cells, trail) {
-  if (!trail?.undo) return null;
-  const { cur, trail: was, put, back } = trail.undo;
-  const still = put.filter(([x, y, v]) => cells[y][x].v === v && !isLocked(cells[y][x]));
-  return { edits: still.map(([x, y]) => [x, y, back.find(([u, v]) => u === x && v === y)?.[2] ?? '']), cur, trail: was };
+export function takeBack(b, cells, cur, trail, by) {
+  if (trail?.undo) {
+    const { put, ...was } = trail.undo;
+    const still = put.filter(([x, y, v]) => cells[y][x].v === v && !isLocked(cells[y][x]));
+    return { edits: still.map(([x, y]) => [x, y, '']), ...was };
+  }
+  const { edits, cur: to } = backspace(b, cells, cur);
+  const out = !to && trail?.over ? edits : edits.filter(([x, y]) => cells[y][x].by === by);
+  const next = setOut(b, withEdits(cells, out), to ?? cur);
+  return { edits: out, cur: to, trail: { ...next, over: next.over || !to } };
 }
 
 // Empties the cursor's square; if it's already empty (or locked), steps back

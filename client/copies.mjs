@@ -13,7 +13,8 @@ import { paint } from './common.mjs';
  * @typedef {{ el: HTMLElement, v: HTMLElement, x: number, y: number, look: number, text: string, own: string }} Copy
  */
 
-const INK_MS = 900; // a letter that has just come, till it's like the rest
+const INK_MS = 900;    // a letter that has just come, till it's like the rest
+const SHOWN_MS = 1500; // and an answer the player has gone on from
 
 // Their classes, by their bit in a look: the board's.
 const LOOKS = ['sel', 'word', 'wrong', 'right', 'revealed'];
@@ -67,6 +68,17 @@ export function inkCopies(copies, came, lands = false) {
     const wash = { background: 'var(--pc-tint)', ...(lands && { color: 'var(--pc)' }) };
     paint(copy.v, by);
     copy.v.animate([{ ...wash, opacity: lands ? 0 : 1 }, { ...wash, opacity: 1, offset: 0.2 }, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: INK_MS });
+  }
+}
+
+// A whole answer, each letter in the tint of whoever typed it, or gray.
+/** @param {Copy[]} copies @param {{ x: number, y: number, by: string | null }[]} squares */
+export function showCopies(copies, squares) {
+  for (const { x, y, by } of squares) for (const copy of copies) {
+    if (copy.x !== x || copy.y !== y) continue;
+    paint(copy.v, by);
+    const wash = { background: by ? 'var(--pc-tint)' : 'var(--hover)' };
+    copy.v.animate([wash, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: SHOWN_MS });
   }
 }
 

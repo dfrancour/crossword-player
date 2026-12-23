@@ -13,7 +13,6 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Record<Dir, string>} lists   what each list of clues is called
  * @property {Record<Dir, Dir>} turn       the other way through a square
  * @property {Record<Dir, Dir[]>} onward   the words typing goes on to from a full one
- * @property {Dir[]} stays                 the ways a word that typing has filled is stayed on till the next letter
  * @property {boolean} straight            whether words run in lines, so that an arrow can turn along one
  * @property {boolean} quoted              whether the grid is a quotation: read as text too, and over the results
  * @property {boolean} rebus               whether a square can have several letters
@@ -39,7 +38,6 @@ const KINDS = {
     lists: { across: 'Across', down: 'Down', acrostic: '' },
     turn: { across: 'down', down: 'across', acrostic: 'across' },
     onward: { across: BOTH, down: BOTH, acrostic: BOTH },
-    stays: [],
     straight: true,
     quoted: false,
     rebus: true,
@@ -60,7 +58,6 @@ const KINDS = {
     turn: { across: 'down', down: 'across', acrostic: 'down' },
     // The acrostic is the only one of its kind: from there, on to the clues.
     onward: { across: ['across'], down: ['down'], acrostic: ['down'] },
-    stays: ['down', 'acrostic'],
     straight: false,
     quoted: true,
     rebus: false,

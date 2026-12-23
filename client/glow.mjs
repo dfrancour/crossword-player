@@ -12,9 +12,9 @@ const live = new Set();
 /**
  * @param {HTMLElement} el
  * @param {string | null | undefined} color  a player's, or gray for nobody's
- * @param {{ delay?: number, peak?: number, ms?: number, hold?: number, ring?: boolean }} [how]  hold: how far in it starts to go. ring: a line in the color itself, over its own tint
+ * @param {{ delay?: number, peak?: number, ms?: number, rise?: number, hold?: number, ring?: boolean }} [how]  rise, hold: how far in it's all there, and starts to go. ring: a line in the color itself, over its own tint
  */
-export function glow(el, color, { delay = 0, peak = 1, ms = 700, hold = 0.55, ring = false } = {}) {
+export function glow(el, color, { delay = 0, peak = 1, ms = 700, rise = 0.25, hold = 0.55, ring = false } = {}) {
   const s = document.createElement('s');
   s.className = ring ? 'glow ring' : color ? 'glow' : 'glow gray';
   s.setAttribute('aria-hidden', 'true');
@@ -27,7 +27,7 @@ export function glow(el, color, { delay = 0, peak = 1, ms = 700, hold = 0.55, ri
     s.style.setProperty('--y', el.dataset.y ?? '');
   }
   (layer || el).append(s);
-  const a = s.animate([{ opacity: 0, easing: 'ease-out' }, { opacity: peak, offset: 0.25 }, { opacity: peak, offset: hold, easing: 'ease-in-out' }, { opacity: 0 }], { duration: ms, delay });
+  const a = s.animate([{ opacity: 0, easing: 'ease-out' }, { opacity: peak, offset: rise }, { opacity: peak, offset: hold, easing: 'ease-in-out' }, { opacity: 0 }], { duration: ms, delay });
   live.add(a);
   a.onfinish = a.oncancel = () => { live.delete(a); s.remove(); };
 }

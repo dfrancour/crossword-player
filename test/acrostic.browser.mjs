@@ -53,19 +53,20 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
       assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
     }
 
-    // Along the row, which is stayed on when it's full. The next letter goes on
-    // to the clues, where a filled answer is stayed on too, and typing all of
-    // the next one steps over the letter it had.
+    // Along the row, and once it's full, on to the first clue with a gap; from
+    // there to the next, where typing all of it steps over the letter it had.
     await row(me, 1).click();
     assert.equal(await label(me), 'The acrostic. Square 2 of 5, empty.');
     await pal.locator('#acrostic .pword').waitFor();
-    await me.keyboard.type('AITH');
-    assert.equal(await label(me), 'The acrostic. Square 5 of 5, H.');
+    await me.keyboard.type('AIT');
+    assert.equal(await label(me), 'The acrostic. Square 5 of 5, empty.');
     assert.equal(await me.locator('#board .cell.word').count(), 0, 'only its own square is lit on the board');
+    await me.keyboard.type('H');
+    assert.equal(await label(me), 'Clue A: In favor of. Square 3 of 3, empty.');
     await me.keyboard.type('R');
-    assert.equal(await label(me), 'Clue A: In favor of. Square 3 of 3, R.');
+    assert.equal(await label(me), 'Clue B: Chatbot’s field. Square 2 of 2, empty.');
     await me.keyboard.type('AI');
-    assert.equal(await label(me), 'Clue B: Chatbot’s field. Square 2 of 2, I.');
+    assert.equal(await label(me), 'Clue C: Bury. Square 2 of 5, empty.');
     assert.equal(await me.locator('#acrostic .v').allTextContents().then((v) => v.join('')), 'FAITH');
     // The same press again turns to the square's answer.
     await row(me, 1).click();
@@ -111,6 +112,14 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await me.locator('.passage i').evaluateAll((all) => all.filter((e) => e.getAnimations().length).length), 1);
     await me.keyboard.type('NTER');
     assert.deepEqual([await on(me, 2), await on(me, 3)], ['INTER', '....']);
+    // Its squares stay lit on the board, in the quotation too, with the player
+    // on the next: over the one that fills it, those of the R stepped over last.
+    assert.match(await label(me), /^Clue D/);
+    await me.waitForTimeout(1000);
+    assert.equal(await lit(), 5);
+    assert.equal(await me.locator('.passage i').evaluateAll((all) => all.filter((e) => e.getAnimations().length).length), 5);
+    await me.waitForTimeout(700);
+    assert.equal(await lit(), 0);
 
     // Backspace takes back what was typed, and no more: the R was there.
     for (let n = 0; n < 5; n++) await me.keyboard.press('Backspace');
@@ -139,6 +148,17 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     await put(hike.cells[3]);
     await me.keyboard.type('EF');
     assert.deepEqual([await on(me, 4), await on(me, 0)], ['HIKE', 'F..']);
+
+    // Stopped as soon as it's full, and then all of the next, which has its T: a
+    // partner finishes the first while the player waits.
+    for (const c of inter.cells.slice(2, 5)) { await square(me, ...c).click(); if (!/^Clue/.test(await label(me))) await me.keyboard.press('Space'); await me.keyboard.press('Delete'); }
+    for (const c of them.cells.slice(1)) { await square(me, ...c).click(); if (!/^Clue/.test(await label(me))) await me.keyboard.press('Space'); await me.keyboard.press('Delete'); }
+    assert.deepEqual([await on(me, 2), await on(me, 3)], ['IN...', 'T...']);
+    await blank(me, 2, 2).click();
+    await me.keyboard.type('T');
+    await put(inter.cells[3]); await put(inter.cells[4]);
+    await me.keyboard.type('THEM');
+    assert.deepEqual([await on(me, 2), await on(me, 3)], ['INTER', 'THEM']);
 
     // The room is told which way each letter was typed: one that goes on from the
     // acrostic, full, to a clue is that clue's.

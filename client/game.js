@@ -383,19 +383,23 @@ export function show(signal) {
   function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
   // What a key did (from nav.mjs): its edits, then its move, drawn once for both.
-  // at: where, if that isn't where the player was.
-  /** @param {Typed & { at?: Cursor }} typed */
-  function apply({ edits: typed, cur: next, at = cur }) {
-    const filled = typed.length ? setEntries(typed, at.dir) : [];
+  // ways: which way each was typed, where a key can put in several.
+  /** @param {Typed & { ways?: Dir[], trail?: Trail }} typed */
+  function apply({ edits: typed, cur: next, ways, trail: after }) {
+    const { dir } = cur, way = (/** @type {number} */ k) => ways?.[k] ?? dir;
+    const each = [...new Set(typed.map((_, k) => way(k)))].map((to) => ({ to, list: typed.filter((_, k) => way(k) === to) }));
+    const filled = each.map(({ to, list }) => ({ to, squares: setEntries(list, to) }));
     typing = true;
     if (next) moveTo(next);
     else if (typed.length) {
-      if (!B.straight) trail = nav.setOut(B, open(), cur);
+      // What's been emptied is typed in again as if it were typed over.
+      if (!B.straight) trail = { ...nav.setOut(B, open(), cur), over: true };
       render();
     }
     typing = false;
-    board.wash(filled);
-    if (typed.length) clues.ink(typed.filter(([, , v]) => v).map(([x, y]) => ({ x, y, by: myColor })), at.dir);
+    if (after) trail = after;
+    for (const { to, list } of each) clues.ink(list.filter(([, , v]) => v).map(([x, y]) => ({ x, y, by: myColor })), to);
+    for (const { to, squares } of filled) clues.show(board.wash(squares, to));
   }
 
   let typing = false;           // what's being drawn is for a key that typed
@@ -403,11 +407,9 @@ export function show(signal) {
   // cursor moves.
   /** @type {Cursor | null} */
   let jumpedFrom = null;
-  // And in an acrostic, what typing knows of what came before (nav.mjs), and
-  // when the last letter was typed.
+  // And in an acrostic, what typing knows of what came before (nav.mjs).
   /** @type {Trail | null} */
   let trail = null;
-  let typedAt = 0;
 
   /** @param {string} ch */
   function typeLetter(ch) {
@@ -422,14 +424,12 @@ export function show(signal) {
       // Typing that went on to another word: backspace from its start comes back.
       if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
     } else {
-      const t = performance.now(), typed = nav.typeAlong(B, open(), cur, ch, trail, t - typedAt > nav.PAUSE_MS);
-      typedAt = t;
+      const typed = nav.typeAlong(B, open(), cur, ch, trail);
       apply(typed);
-      trail = typed.trail;
       if (typed.stepped) {
         const [x, y] = typed.stepped;
         board.step(typed.stepped);
-        clues.ink([{ x, y, by: myColor }], typed.at.dir);
+        clues.ink([{ x, y, by: myColor }], cur.dir);
       }
     }
   }
@@ -440,10 +440,7 @@ export function show(signal) {
       rebus = rebus.slice(0, -1);
       return render();
     }
-    // Along an acrostic it takes back what was typed, key by key, while there's any.
-    const undone = nav.undo(open(), trail);
-    apply(undone ?? nav.backspace(B, open(), cur, jumpedFrom));
-    if (undone) trail = undone.trail;
+    apply(B.straight ? nav.backspace(B, open(), cur, jumpedFrom) : nav.takeBack(B, open(), cur, trail, myColor));
   }
 
   function clearCurrent() {

@@ -4,7 +4,7 @@
 // for the whole of both, or in the bar while the player goes along it. The
 // results have it as it was written, and then it's only there.
 
-import { blanks, drawCopies, inkCopies, pressedBlank } from './copies.mjs';
+import { blanks, drawCopies, inkCopies, pressedBlank, showCopies } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
 import { createPassage } from './passage.mjs';
 
@@ -353,6 +353,13 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
       inkCopies(barCopies, came, true);
       if (listed) inkCopies(copies[0], came, true);
       if (!$('clue-sheet').hidden) inkCopies(copies[1], came, true);
+    },
+
+    // An answer the player has gone on from, in the quotation, as on the board
+    // (board.mjs, wash).
+    /** @param {{ x: number, y: number, by: string | null }[]} squares */
+    show(squares) {
+      if (squares.length && passage?.el.isConnected) showCopies(passage.copies, squares);
     },
 
     // Brings the current clue into view beside the board.
