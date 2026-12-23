@@ -17,14 +17,18 @@
 // the square it turned on, and on, the squares around it. A corner badge
 // names its corner (where) and its bounds (zone, [x, y, w, h]). Squares are
 // [x, y]. Revealed squares count for nobody.
+//
+// These are a crossword's. An acrostic has its own: acrostic-badges.mjs.
 
 import { PRE_REVEALED, TYPED } from './grid.mjs';
 
 /**
- * @import { Square, Word } from './format.mjs'
+ * @import { AcrosticBadgeKind } from './acrostic-badges.mjs'
+ * @import { Dir, Square, Word } from './format.mjs'
  * @import { Cell } from './room.mjs'
  * @typedef {'found' | 'unstuck' | 'marquee' | 'corner' | 'assist'} BadgeKind
- * @typedef {{ kind: BadgeKind, key: Square[], on: Square[], where?: string, zone?: number[], quiet?: number }} Badge
+ * n, had and dir are an acrostic's (acrostic-badges.mjs).
+ * @typedef {{ kind: BadgeKind | AcrosticBadgeKind, key: Square[], on: Square[], where?: string, zone?: number[], quiet?: number, n?: number, had?: number, dir?: Dir }} Badge
  * A badge with its player, p, a place in ids.
  * @typedef {Badge & { p: number }} Earned
  * A square that isn't given: who solved it (s) and when (t).
@@ -106,6 +110,16 @@ function foundIt(cells, last, stuck) {
   return [{ p: c.by, kind: 'found', key: [last], on: [] }];
 }
 
+// The longest quiet between things done, and when it ended.
+/** @param {number[]} done seconds, in order */
+export function lull(done) {
+  let quiet = 0, end = 0;
+  for (let i = 1; i < done.length; i++) {
+    if (done[i] - done[i - 1] > quiet) { quiet = done[i] - done[i - 1]; end = done[i]; }
+  }
+  return { quiet, end };
+}
+
 /**
  * @param {Credit[]} squares
  * @param {number} seconds
@@ -115,10 +129,7 @@ function foundIt(cells, last, stuck) {
 function unstuck(squares, seconds, changes) {
   const times = /** @type {(Credit & { t: number })[]} */ (squares.filter((q) => q.t != null)).sort((a, b) => a.t - b.t);
   const done = changes ?? times.map((q) => q.t);
-  let quiet = 0, end = 0;
-  for (let i = 1; i < done.length; i++) {
-    if (done[i] - done[i - 1] > quiet) { quiet = done[i] - done[i - 1]; end = done[i]; }
-  }
+  const { quiet, end } = lull(done);
   if (quiet < Math.max(QUIET_MIN, QUIET_SHARE * seconds)) return [];
   const first = times.find((q) => q.t >= end);
   // Typing again and getting nowhere isn't unstuck, and nor is a reveal.
@@ -220,8 +231,7 @@ export function badgeSays({ kind, key, on, zone, quiet }, { words, cells }) {
   if (kind === 'found') return `Fixed the last mistake${name ? `, in ${name}` : ''}`;
   if (kind === 'unstuck') {
     // A room solved before badges said how long doesn't have it.
-    const lull = quiet ? span(quiet) : 'long';
-    return `Broke ${/^(8|11-|18-)/.test(lull) ? 'an' : 'a'} ${lull} lull${name ? ` at ${name}` : ''}`;
+    return `${brokeLull(quiet)}${name ? ` at ${name}` : ''}`;
   }
   if (kind === 'marquee') return `Solved all ${on.length} squares of ${name}`;
   if (kind === 'assist') {
@@ -232,6 +242,12 @@ export function badgeSays({ kind, key, on, zone, quiet }, { words, cells }) {
   let all = 0;
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (cells[y][x] && !given([x, y])) all++;
   return on.length === all ? `Solved all ${all} squares in this corner` : `Solved ${on.length} of the ${all} squares in this corner`;
+}
+
+/** @param {number} [quiet] seconds */
+export function brokeLull(quiet) {
+  const long = quiet ? span(quiet) : 'long';
+  return `Broke ${/^(8|11-|18-)/.test(long) ? 'an' : 'a'} ${long} lull`;
 }
 
 // "90-second", or from two minutes "4-minute".

@@ -139,4 +139,29 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await me.locator('#done-quote i.in').count(), 18 + 5);
     assert.equal(await me.locator('#done-note-text').textContent(), 'It’s Latin.');
   });
+
+  await t.test('badges are for what only an acrostic has, and light their squares on the board and in the row', async () => {
+    const puzzle = sample(), acrostic = puzzle.words.at(-1), inRow = new Set(acrostic.cells.map(String));
+    const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });
+    await row(me, 0).click();
+    await me.keyboard.type(acrostic.cells.map(([x, y]) => puzzle.solution[y][x]).join(''));
+    await pal.waitForFunction((n) => [...document.querySelectorAll('.acrostic .v')].filter((v) => v.textContent).length === n, inRow.size);
+    // The rest by reading it, from the first square there's nothing in: typing
+    // goes on past what's there.
+    const rest = puzzle.words.filter((w) => w.dir === 'across').flatMap((w) => w.cells).filter((q) => !inRow.has(String(q)));
+    await square(pal, ...rest[0]).click();
+    if (/^Clue/.test(await label(pal))) await pal.keyboard.press('Space');
+    await pal.keyboard.type(rest.map(([x, y]) => puzzle.solution[y][x]).join(''));
+
+    await me.locator('.stamp').nth(1).waitFor();
+    assert.deepEqual((await me.locator('.stamp').allTextContents()).sort(), ['Byline', 'Read ahead']);
+    const lit = () => me.evaluate(() => ['#board .cell.on', '.acrostic .cell.on'].map((q) => document.querySelectorAll(q).length));
+    await me.locator('.stamp', { hasText: 'Byline' }).click();
+    assert.equal(await me.locator('#badgebar').textContent(), 'Got 19 letters of the acrostic with nothing filled in');
+    assert.deepEqual(await lit(), [19, 19]);
+    await me.locator('.stamp', { hasText: 'Read ahead' }).click();
+    assert.match(await me.locator('#badgebar').textContent(), /^Read \d+ words ahead of the clues with \d+ of \d+ letters filled in$/);
+    // Each has a mark of its own on the page.
+    assert.ok(await me.evaluate(() => [...document.querySelectorAll('.stamp use, #badgebar use')].every((u) => document.querySelector(u.getAttribute('href')))));
+  });
 });

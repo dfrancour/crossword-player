@@ -15,6 +15,7 @@ import { showTime } from './page.mjs';
 import { readingOf } from './kinds.mjs';
 import { createQuotation } from './quotation.mjs';
 import { replayTurns } from './replay.mjs';
+import { ACROSTIC_KINDS, acrosticBadgeSays } from '../core/acrostic-badges.mjs';
 import { KINDS, badgeSays } from '../core/badges.mjs';
 
 /**
@@ -34,6 +35,7 @@ const RUN = 11;    // recent scores beside this one
 const LAND = 1450; // ms: until the last of the thrown letters have landed
 const AWARD = 900; // ms: from one badge to the next
 const SCORE = 520; // ms: the score counting up
+const ORDER = [...KINDS, ...ACROSTIC_KINDS]; // a game has one or the other's
 
 /**
  * @param {object} how
@@ -153,7 +155,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     // Badges, in the order they're given out. Lighting one dims the grid but
     // for its squares. A pressed one also says what it was for, where the clue
     // is, and stays lit; while they're given out they come too fast to read.
-    const awards = /** @type {Award[]} */ (rows.filter((r) => r.badge)).sort((a, b) => KINDS.indexOf(a.badge.kind) - KINDS.indexOf(b.badge.kind));
+    const awards = /** @type {Award[]} */ (rows.filter((r) => r.badge)).sort((a, b) => ORDER.indexOf(a.badge.kind) - ORDER.indexOf(b.badge.kind));
     /** @type {HTMLElement | null} */
     let zone = null;
     /** @type {Award | null} */
@@ -320,7 +322,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     const bar = $('badgebar');
     bar.hidden = !r;
     if (!r) return;
-    const says = badgeSays(r.badge, { words: puzzle.words, cells: now.cells });
+    const says = puzzle.kind === 'acrostic' ? acrosticBadgeSays(r.badge, puzzle) : badgeSays(r.badge, { words: puzzle.words, cells: now.cells });
     const icon = document.createElement('span');
     icon.className = 'mark';
     if (r.badge.where) icon.dataset.where = r.badge.where;
@@ -501,6 +503,7 @@ function playerRow(p, total) {
 /** @type {Record<Badge['kind'], [label: string | null, tilt: number]>} */
 const BADGE = {
   found: ['Found it', -2.4], unstuck: ['Unstuck', 1.8], assist: ['Assist', -1.2], marquee: ['Marquee', 1.5], corner: [null, -2.1],
+  byline: ['Byline', -1.8], ahead: ['Read ahead', 1.4], cold: ['Cold open', -2.2], breakthrough: ['Breakthrough', 1.2], domino: ['Domino', -1.5],
 };
 /** @param {Badge} b */
 function badgeStamp(b) {

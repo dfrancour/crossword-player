@@ -48,7 +48,19 @@ The quotation and its source (`core/quotation.mjs`) are kept at the head of the 
 
 The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords': a finished solve says `kind: 'acrostic'` for that, and a room's summary says its kind.
 
-There are no badges yet. A crossword's don't fit: the answers are all about as long and one person fills most of them (Marquee), a corner's letters belong to clues from all over (corner), and an answer's last square is often filled from the quotation by someone who never saw the clue (Assist). An acrostic needs its own, for the things only it has: an answer found with nothing to go on, the quotation read ahead of the clues, the author guessed. The room keeps what they need: `history` says who typed each letter, when, and whether they were going along an answer, the quotation or the acrostic.
+Badges are its own (`core/acrostic-badges.mjs`). A crossword's don't fit: the answers are all about as long and one person fills most of them (Marquee), a corner's letters belong to clues from all over (corner), and an answer's last square is often filled from the quotation by someone who never saw the clue (Assist). These are for the ways there are into an acrostic, and for what one person's letters do for another. A player gets at most one, the first here that they earned; a game gives each to one player at most, whoever did it best of those with nothing better. None in a solo game.
+
+| | For | Says |
+|---|---|---|
+| **Byline** | 5 letters or more of the acrostic, typed right along its row in one go, with a third of it still empty. The name is enough: it needn't be the title too | Got 7 letters of the acrostic with 5 of its 19 filled in |
+| **Read ahead** | the longest run read along the quotation in one go: 3 words and 15 letters or more, with two thirds of it empty when they began | Read 5 words ahead of the clues with 3 of 24 letters filled in |
+| **Cold open** | an answer of 7 letters or more typed from its clue with none of its squares filled, once a third of the grid was. As a solve begins every clue is like that; by then everyone has looked at it and left it | Got clue K with 79 squares filled in, none of them its own |
+| **Breakthrough** | the first 4 letters or more after the solve's longest quiet, if that was two minutes and a tenth of the solve, and if the board then moved: 15 letters by anyone in two minutes, or all that were left | Broke a 4-minute lull with clue K, and 17 more squares followed |
+| **Domino** | an answer whose letters were the first in 2 or more of the quotation's words, of 3 letters or more, that others then began on and finished by reading, all in a minute and a half | Opened up 2 empty words with clue K |
+
+They come from the room's `history`, which says who typed each letter, when, and whether they were going along an answer, the quotation or the acrostic. "In one go" is with no more than 30 seconds between letters. A room without the whole of its history has no badges. A letter counts for whoever first typed it right, and a revealed one for nobody.
+
+The numbers are guesses, set on made-up solves (`test/acrostic-games.mjs`): four in five of those have a badge, most of them one, and none is in half of them. Set them from the first real ones. How a word was got can't be seen, only that it was empty, had an answer's letters, and was then read.
 
 Daily puzzles are crosswords: the Worker refuses to open an acrostic as one.
 
@@ -79,7 +91,7 @@ Each piece lands on `main` whole, with its tests. The reader lands last, or with
 | | What | Where | Status |
 |---|---|---|---|
 | 1 | The kind, its words and their rules, `dir` in rooms | `core/acrostic.mjs`, `format.mjs`, `grid.mjs`, `room.mjs` | done |
-| 2 | Reading and writing the file; badges, par and records; the link's picture; errors | `core/`, `worker/` | next |
+| 2 | Reading and writing the file; par and records; the link's picture; errors | `core/`, `worker/` | next |
 | 3 | The player: squares, clues, acrostic row, moving, partners, results | `client/` | next |
 | 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, a review with fresh eyes | | after 2 and 3 |
 | 5 | Deploy, and a first solve with friends of a puzzle nobody here has seen | | the owner's call |
