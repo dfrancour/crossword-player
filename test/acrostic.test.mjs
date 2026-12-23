@@ -36,4 +36,31 @@ test('what an acrostic can’t be', () => {
   assert.throws(broken((p, word) => { word('down').cells[2] = [0, 0]; }), /in two answers/);
   assert.throws(broken((p, word) => { word('acrostic').cells.reverse(); }), /first square of each answer/);
   assert.throws(broken((p) => { p.words.pop(); }), /one acrostic word/);
+  assert.throws(broken((p, word) => { word('down').cells.pop(); }), /in an answer/);
+});
+
+test('an upload can’t break the server, whatever it says is an acrostic', () => {
+  const upload = (change) => () => { const p = acrostic(); change(p, p.words); validatePuzzle(cleanPuzzle(JSON.parse(JSON.stringify(p)))); };
+  const invalid = /^Error: invalid puzzle: /;
+  for (const dir of ['__proto__', 'constructor', 'toString', 'Down', '', null, ['down'], {}]) {
+    assert.throws(upload((p, words) => { words[0].dir = dir; }), invalid, JSON.stringify(dir));
+  }
+  for (const kind of ['__proto__', 'constructor', ['acrostic'], {}, 1]) assert.throws(upload((p) => { p.kind = kind; }), invalid, JSON.stringify(kind));
+  for (const num of [null, 1, {}, 'ABCDEFGHI']) assert.throws(upload((p, words) => { words[0].num = num; }), invalid, JSON.stringify(num));
+  for (const cells of [[], null, 'AB', [[7, 0]], [[0, 4]], [[-1, 0]], [[0.5, 0]], [['0', 0]], [[1, 0]], [[0, 0, 0]], [null], { length: 1 }]) {
+    for (const i of [0, 5, 10]) assert.throws(upload((p, words) => { words[i].cells = cells; }), invalid, JSON.stringify(cells));
+  }
+  // As much as an upload can carry: the same square, answer or acrostic over and over.
+  assert.throws(upload((p, words) => { words[0].cells = Array(40_000).fill([6, 1]); }), /in two answers/);
+  assert.throws(upload((p, words) => { words[5].cells = Array(40_000).fill([0, 0]); }), /reading order/);
+  assert.throws(upload((p, words) => { words[10].cells = Array(40_000).fill([6, 1]); }), /first square of each answer/);
+  for (const i of [0, 5, 10]) {
+    assert.throws(upload((p, words) => { while (words.length < 3000) words.push({ ...words[i], i: words.length }); }), invalid);
+  }
+});
+
+test('a letter that’s the name of something every object has is only a letter', () => {
+  const p = acrostic();
+  p.words[0].num = 'toString';
+  assert.equal(validatePuzzle(cleanPuzzle(p)).words[0].num, 'toString');
 });

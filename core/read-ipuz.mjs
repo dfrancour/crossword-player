@@ -1,15 +1,19 @@
-// Reads .ipuz crosswords (ipuz.org, versions 1 and 2) into the puzzle format
-// (format.mjs): in the browser for a file someone opens, whose puzzle the
-// server then validates, and in the Worker for a daily puzzle, whose answers
-// the browser doesn't get.
+// Reads .ipuz crosswords and acrostics (ipuz.org, versions 1 and 2) into the
+// puzzle format (format.mjs): in the browser for a file someone opens, whose
+// puzzle the server then validates, and in the Worker for a daily puzzle,
+// whose answers the browser doesn't get.
 //
 // Supports blocks, omitted squares, rebus answers, given letters, circles,
 // shading, bars, linked ("continued") and cross-referenced clues,
 // enumerations, the intro and notes shown to solvers, and the explanation
-// shown once the puzzle is solved. Other kinds of ipuz
-// puzzle, diagramless crosswords and directions other than across and down
-// aren't supported.
+// shown once the puzzle is solved. Other kinds of ipuz puzzle, diagramless
+// crosswords and directions other than across and down aren't supported.
+//
+// An acrostic (docs/acrostics.md) has the same grid, but its answers' squares
+// come from its clues. Its quotation and source go at the head of the
+// explanation, which players get only once it's solved.
 
+import { acrosticWords } from './acrostic.mjs';
 import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from './format.mjs';
 import { WEEKDAYS, weekdayOf } from './score.mjs';
 
@@ -31,8 +35,25 @@ export function parseIpuz(text) {
     throw new Error('This isn’t a .puz or .ipuz file.');
   }
   if (!data || typeof data !== 'object') throw new Error('This isn’t a .puz or .ipuz file.');
+  try {
+    return read(data);
+  } catch (/** @type {any} */ e) {
+    // The errors thrown here are plain Errors, for the player to read. Any
+    // other is from tripping on something no .ipuz file should have.
+    if (e?.constructor === Error) throw e;
+    throw new Error('This .ipuz file is damaged.');
+  }
+}
+
+/**
+ * @param {any} data
+ * @returns {Puzzle}
+ */
+function read(data) {
   const kinds = [].concat(data.kind ?? []).map(String);
-  if (!kinds.some((k) => k.includes('ipuz.org/crossword'))) throw new Error('Only crossword .ipuz files are supported.');
+  // One tagged as a crossword too is still an acrostic: its clues don't run in lines.
+  const acrostic = kinds.some((k) => k.includes('ipuz.org/acrostic'));
+  if (!acrostic && !kinds.some((k) => k.includes('ipuz.org/crossword'))) throw new Error('Only crossword and acrostic .ipuz files are supported.');
   if (kinds.some((k) => k.includes('diagramless'))) throw new Error('Diagramless puzzles aren’t supported.');
 
   const w = data.dimensions?.width, h = data.dimensions?.height;
@@ -97,16 +118,26 @@ export function parseIpuz(text) {
     else if (solution[y][x] === null) styles[key] = { void: true };
   }
 
-  const words = findWords(solution, styles, labels, w, h);
-  addClues(words, data);
+  /** @type {Word[]} */
+  let words;
+  if (acrostic) {
+    words = acrosticWords(solution, readAnswers(data, solution, labels));
+  } else {
+    words = findWords(solution, styles, labels, w, h);
+    addClues(words, data);
+  }
+  const explanation = paragraphs(data.explanation);
 
   return {
     format: 1,
+    ...(acrostic ? { kind: 'acrostic' } : {}),
     title: plain(data.title).slice(0, SHORT_TEXT) || 'Untitled',
     author: plain(data.author).slice(0, SHORT_TEXT),
     copyright: plain(data.copyright).slice(0, SHORT_TEXT),
     notes: [data.intro, data.notes].map(paragraphs).filter(Boolean).join('\n\n').slice(0, NOTES_TEXT),
-    explanation: paragraphs(data.explanation).slice(0, NOTES_TEXT),
+    explanation: acrostic
+      ? withQuote(paragraphs(data['org.libipuz:quote']), paragraphs(data['org.libipuz:source']), explanation)
+      : explanation.slice(0, NOTES_TEXT),
     ...difficulty(data),
     w, h,
     solution,
@@ -204,7 +235,6 @@ function findWords(solution, styles, labels, w, h) {
  * @param {any} data
  */
 function addClues(words, data) {
-  const showEnums = data.showenumerations === true;
   /** @type {Record<string, unknown[]>} */
   const byDir = { across: [], down: [] };
   for (const [key, list] of Object.entries(data.clues ?? {})) {
@@ -250,13 +280,10 @@ function addClues(words, data) {
       const names = c.number ?? c.numbers ?? c.label ?? c.location ?? c.cells;
       const word = find(dir, c) ?? (names === undefined ? inDir.find((w) => !w.clue) : null);
       if (!word) continue;
-      let text = String(c.clue ?? '').trim();
-      if (showEnums && c.enumeration) text += ` (${plain(c.enumeration)})`;
-      word.clue = text.slice(0, CLUE_TEXT);
+      word.clue = clueText(c, data);
       pending.push([word, c]);
     }
   }
-  // An acrostic tagged as a crossword too, say, whose clues don't run in lines.
   if (asked && !words.some((w) => w.clue)) throw new Error('The clues in this .ipuz file don’t fit its grid.');
   // Cross-references and continuations, once every word has its own clue.
   for (const [word, c] of pending) {
@@ -304,6 +331,96 @@ function countedFrom(words, byDir) {
     }
   }
   return fits[1] > fits[0] ? 1 : 0;
+}
+
+// An acrostic's answers, in the order the file lists its clues. Each has its
+// letter, its clue and its squares, and between them they have every open
+// square once.
+/**
+ * @param {any} data
+ * @param {(string | null)[][]} solution
+ * @param {(string | null)[][]} labels  what the file prints in each square: its
+ *   number in the quotation, its clue's letter, or both ("12B")
+ * @returns {{ num: string, clue: string, cells: Square[] }[]}
+ */
+function readAnswers(data, solution, labels) {
+  /** @type {(x: number, y: number) => boolean} */
+  const open = (x, y) => typeof solution[y]?.[x] === 'string';
+  const squares = solution.flat().filter((v) => v !== null).length;
+  // The clues are in a list named Clues, or Clues: and a title. The quotation
+  // may be there too, as a clue for every square, or in a list of zones.
+  const entries = Object.entries(data.clues ?? {})
+    .filter(([name, list]) => Array.isArray(list) && !/^\s*zones\s*(:|$)/i.test(name))
+    .flatMap(([, list]) => /** @type {unknown[]} */ (list).map(readClue))
+    .filter((c) => !/^\[quote\]$/i.test(plain(c.clue)));
+  const clues = entries
+    .map((c) => ({ c, name: plain(c.label ?? c.number ?? c.numbers?.[0]).slice(0, NUM_TEXT), at: squaresOf(c.cells) }))
+    .filter(({ at }) => at.length && !(at.length === squares && entries.length > 1));
+  if (!clues.length) throw new Error('This acrostic doesn’t say which squares its clues fill, so it can’t be played.');
+
+  // Whether squares are counted from 0 or 1 (see countedFrom): whichever puts
+  // more of them on open squares, and on ones printed with their clue's letter.
+  const letterAt = (/** @type {number} */ x, /** @type {number} */ y) => labels[y][x]?.match(/[a-z]+/i)?.[0].toUpperCase();
+  const fits = [0, 1].map((base) => {
+    let n = 0;
+    for (const { name, at } of clues) for (const [x, y] of at) {
+      if (!open(x - base, y - base)) continue;
+      n += letterAt(x - base, y - base) === name.toUpperCase() ? 2 : 1;
+    }
+    return n;
+  });
+  const base = fits[1] > fits[0] ? 1 : 0;
+
+  const answers = clues.map(({ c, name, at }, i) => {
+    /** @type {Square[]} */
+    const cells = at.map(([x, y]) => [x - base, y - base]);
+    // A clue without a letter has the one printed in its squares, or the next
+    // in the alphabet, which goes on from Z with AA.
+    const num = name || ((open(...cells[0]) && letterAt(...cells[0])) || String.fromCharCode(65 + i % 26).repeat(Math.floor(i / 26) + 1));
+    return { num: num.slice(0, NUM_TEXT), clue: clueText(c, data), cells };
+  });
+  const all = answers.flatMap(({ cells }) => cells);
+  if (!all.every(([x, y]) => open(x, y)) || new Set(all.map(String)).size !== all.length || all.length !== squares) {
+    throw new Error('The clues in this .ipuz file don’t fit its grid.');
+  }
+  return answers;
+}
+
+// A clue's squares as the file gives them. One that isn't a square is on none.
+/**
+ * @param {unknown} cells
+ * @returns {Square[]}
+ */
+function squaresOf(cells) {
+  return Array.isArray(cells) ? cells.map((c) => (Array.isArray(c) ? [Number(c[0]), Number(c[1])] : [NaN, NaN])) : [];
+}
+
+// An acrostic's explanation: its quotation and source on a line of their own,
+// “…” — source, or whichever of them there is, then the file's explanation.
+// All plain text. The writer (ipuz.mjs) takes it apart again.
+/**
+ * @param {string} quote
+ * @param {string} source
+ * @param {string} explanation
+ */
+export function withQuote(quote, source, explanation) {
+  /** @type {(s: string) => string} */
+  const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+  // Some files have the quotation in quotation marks already.
+  const said = oneLine(quote).replace(/^["“]([^"“”]*)["”]$/, '$1');
+  const line = [said && `“${said}”`, oneLine(source) && `— ${oneLine(source)}`].filter(Boolean).join(' ');
+  return [line, explanation].filter(Boolean).join('\n\n').slice(0, NOTES_TEXT).trim();
+}
+
+// A clue as it's shown, with its enumeration where the file asks for that.
+/**
+ * @param {any} c  from readClue
+ * @param {any} data
+ */
+function clueText(c, data) {
+  let text = String(c.clue ?? '').trim();
+  if (data.showenumerations === true && c.enumeration) text += ` (${plain(c.enumeration)})`;
+  return text.slice(0, CLUE_TEXT);
 }
 
 /**

@@ -8,7 +8,7 @@
 //   explanation,                    optional; the constructor's note for after the solve
 //                                   (it may give the theme away), plain text
 //   difficulty,                     optional; a weekday, 'Monday' to 'Sunday', as daily
-//                                   puzzles are graded. Sets the solve's par (core/score.mjs)
+//                                   puzzles are graded. Sets a crossword's par (core/score.mjs)
 //   w, h,
 //   solution: [[answer | null]],    row-major; null = block. Answers are 1-8 of A-Z/0-9
 //                                   (more than one = rebus square)

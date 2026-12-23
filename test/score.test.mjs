@@ -28,6 +28,14 @@ test('the score is pace against par, on a log scale, with help adding time', () 
   assert.equal(groupScore({ seconds: 0, squares: 0 }), 0);
 });
 
+test('an acrostic’s par is its own, whatever its difficulty', () => {
+  assert.equal(par(190, null, 'acrostic'), 1900);
+  assert.equal(par(190, 'Monday', 'acrostic'), 1900);
+  assert.equal(groupScore({ seconds: 1900, squares: 190, difficulty: 'Saturday', kind: 'acrostic' }), 100);
+  assert.equal(groupScore({ seconds: 950, squares: 190, kind: 'acrostic' }), 140);
+  assert.equal(par(187, 'Monday', 'crossword'), par(187, 'Monday'));
+});
+
 test('difficulty is a weekday, kept by cleanPuzzle', () => {
   const p = {
     format: 1, title: 'T', author: '', copyright: '', w: 1, h: 1, solution: [['A']], styles: {}, preRevealed: [],

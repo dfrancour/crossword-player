@@ -679,6 +679,20 @@ test('summary and the public puzzle carry a daily room’s date', () => {
   assert.equal(new Room(puzzle()).summary().daily, null);
 });
 
+test('a crossword takes no acrostic direction', async () => {
+  const room = new Room(puzzle());
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  start(room, a);
+  room.handle(a, { t: 'cursor', x: 0, y: 0, dir: 'acrostic' });
+  assert.equal(a.cursor, undefined);
+  room.handle(a, { t: 'set', cells: [[1, 0, 'A']], dir: 'acrostic' });
+  assert.equal(room.history[0][6], null);
+  room.handle(a, { t: 'check', scope: 'word', x: 0, y: 0, dir: 'acrostic' });
+  assert.equal(b.inbox.findLast((m) => m.kind === 'check').dir, 'across');
+  assert.equal(room.cells[0][1].chk, 'right');
+});
+
 test('the explanation reaches players only once the puzzle is solved', () => {
   const room = new Room({ ...puzzle(), explanation: 'It was cats all along' });
   const a = conn('a');

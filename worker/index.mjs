@@ -212,6 +212,7 @@ async function createDailyRoom(env, request, date, call) {
   let puzzle;
   try {
     puzzle = validatePuzzle(cleanPuzzle(parseIpuz(got.text)));
+    if (puzzle.kind === 'acrostic') throw new Error('an acrostic, and daily puzzles are crosswords');
   } catch (/** @type {any} */ e) {
     console.error(`daily ${date}: ${e.message}`);
     return json(503, { error: 'That puzzle can’t be opened right now.' });
@@ -278,16 +279,17 @@ async function roomPage(request, env, roomId) {
   ]);
   const rewriter = new HTMLRewriter();
   if (info) {
-    const title = info.title || 'Crossword';
+    const kind = info.kind === 'acrostic' ? 'Acrostic' : 'Crossword';
+    const title = info.title || kind;
     const day = info.daily && new Date(`${info.daily}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    const heading = /crossword/i.test(title) ? title : `${title} · Crossword`;
+    const heading = title.toLowerCase().includes(kind.toLowerCase()) ? title : `${title} · ${kind}`;
     const description = ['Solve it together', day || info.author].filter(Boolean).join(' · ');
     rewriter
       .on('title', { element(e) { e.setInnerContent(title); } })
       .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', heading); } })
       .on('meta[name="description"], meta[property="og:description"]', { element(e) { e.setAttribute('content', description); } })
       .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', `${SITE}/r/${roomId}/grid.png`); } })
-      .on('meta[property="og:image:alt"]', { element(e) { e.setAttribute('content', 'Crossword grid'); } });
+      .on('meta[property="og:image:alt"]', { element(e) { e.setAttribute('content', `${kind} grid`); } });
   }
   const res = page(request, file, rewriter, info ? 200 : 404);
   res.headers.set('X-Robots-Tag', 'noindex');

@@ -79,7 +79,7 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
   kind,                                    # optional; 'acrostic' (docs/acrostics.md), else a crossword
   notes,                                   # optional; shown to solvers as plain text
   explanation,                             # optional; shown once the puzzle is solved
-  difficulty,                              # optional; 'Monday' to 'Sunday': sets the solve's par
+  difficulty,                              # optional; 'Monday' to 'Sunday': sets a crossword's par
   solution: [[answer or null]],            # row-major; null = block; A-Z/0-9, 1-8 chars
   styles: { "x,y": { circle, bg, wallRight, wallBottom, void } },
   preRevealed: [[x, y]],
@@ -88,7 +88,9 @@ The server accepts this JSON and nothing else; `core/format.mjs` has the full ru
 
 The `.puz` reader handles the notepad, rebus squares, circled squares, version 2 (UTF-8) text and scrambled solutions. Bad file checksums are ignored.
 
-The `.ipuz` reader handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, the intro and notes (joined into one note), and the explanation, and the difficulty: the file's own when it names a weekday, else the weekday of its date. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+The `.ipuz` reader opens crosswords and acrostics. It handles crosswords from ipuz versions 1 and 2: rebus answers, given letters, omitted squares, circles, shading, bars (which split words), linked ("continued") and cross-referenced clues, and enumerations, the intro and notes (joined into one note), and the explanation, and the difficulty: the file's own when it names a weekday, else the weekday of its date. Words come from the grid; clues attach to them by number or by first square. Accented answers lose their accents.
+
+An acrostic's clues need to say which squares they fill, counted from 0 or 1. Its words come from those and the grid, and its quotation and source go at the head of the explanation, so they stay on the server until it's solved. `docs/acrostics.md` has the file's fields.
 
 Neither reader supports diagramless puzzles.
 

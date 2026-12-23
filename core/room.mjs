@@ -17,7 +17,7 @@ import { badges } from './badges.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
 /**
- * @import { Puzzle, Square } from './format.mjs'
+ * @import { Dir, Puzzle, Square } from './format.mjs'
  * @import { Origin } from './grid.mjs'
  * @import { Badge } from './badges.mjs'
  * @import { Announced, ChatMessage, ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
@@ -59,8 +59,8 @@ import { difficultyOf, groupScore } from './score.mjs';
  * One change to the board, in the history the constructor below describes. t
  * is ms into the solve, on its clock, and by a place in ids. set is one
  * square's new letter, '' when emptied, and dir which way its player was going,
- * so which clue it was for (null if their page didn't say); check and reveal
- * are what was asked for.
+ * so which clue it was for, or in an acrostic whether it was for one (null if
+ * their page didn't say); check and reveal are what was asked for.
  * @typedef {(
  *   | [kind: 'set', t: number, by: number, x: number, y: number, v: string, dir: Cursor['dir'] | null]
  *   | [kind: 'check' | 'reveal', t: number, by: number, asked: Scope]
@@ -513,8 +513,9 @@ export class Room {
    * @param {Cursor} cursor
    */
   setCursor(conn, { x, y, dir }) {
-    if (!this.isCell(x, y) || !isDir(dir)) return;
-    conn.cursor = { x, y, dir };
+    const way = this.wayOf(dir);
+    if (!this.isCell(x, y) || !way) return;
+    conn.cursor = { x, y, dir: way };
     this.cursorsDue.add(conn);
     this.queueSend();
   }
@@ -528,7 +529,7 @@ export class Room {
     if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
     /** @type {Square | null} */
     let last = null;
-    const who = this.placeOf(conn.identity), way = isDir(dir) ? dir : null;
+    const who = this.placeOf(conn.identity), way = this.wayOf(dir);
     for (const e of entries) {
       if (!Array.isArray(e)) continue;
       const [x, y, raw] = e;
@@ -562,8 +563,8 @@ export class Room {
     }
     if (any) {
       this.tally.checks++;
-      this.record(['check', this.elapsed(), this.placeOf(conn.identity), scopeOf(msg)]);
-      this.announce(conn, { kind: 'check', ...scopeOf(msg) });
+      this.record(['check', this.elapsed(), this.placeOf(conn.identity), this.scopeOf(msg)]);
+      this.announce(conn, { kind: 'check', ...this.scopeOf(msg) });
     }
     this.changed(true);
   }
@@ -585,8 +586,8 @@ export class Room {
       last = [x, y];
     }
     if (last) {
-      this.record(['reveal', this.elapsed(), this.placeOf(conn.identity), scopeOf(msg)]);
-      this.announce(conn, { kind: 'reveal', ...scopeOf(msg) });
+      this.record(['reveal', this.elapsed(), this.placeOf(conn.identity), this.scopeOf(msg)]);
+      this.announce(conn, { kind: 'reveal', ...this.scopeOf(msg) });
     }
     this.afterGridChange(last);
   }
@@ -831,6 +832,16 @@ export class Room {
     return isInteger(x) && isInteger(y) && !!this.cells[y]?.[x];
   }
 
+  // A direction as a player sent it, or null for one this puzzle has no words
+  // in: only an acrostic has an acrostic to go along.
+  /**
+   * @param {unknown} dir
+   * @returns {Dir | null}
+   */
+  wayOf(dir) {
+    return isDir(dir) && (dir !== 'acrostic' || this.puzzle.kind === 'acrostic') ? dir : null;
+  }
+
   allCells() {
     /** @type {Square[]} */
     const out = [];
@@ -849,10 +860,22 @@ export class Room {
     if (!this.isCell(x, y)) return [];
     if (scope === 'square') return [[x, y]];
     if (scope === 'word') {
-      const idx = this.wordAt[isDir(dir) ? dir : 'across'][y][x];
+      const idx = this.wordAt[this.wayOf(dir) ?? 'across'][y][x];
       return idx >= 0 ? this.puzzle.words[idx].cells : [[x, y]];
     }
     return [];
+  }
+
+  // What a check or reveal covered, for telling the others: the cell and
+  // direction only where they matter. scopeCells has already vetted them.
+  /**
+   * @param {ScopeAsked} asked
+   * @returns {Scope}
+   */
+  scopeOf({ scope, x, y, dir }) {
+    if (scope === 'puzzle') return { scope };
+    if (scope === 'square') return { scope, x, y };
+    return { scope: 'word', x, y, dir: this.wayOf(dir) ?? 'across' };
   }
 
   // last: the square changed last, where the solve ends if this ends it.
@@ -891,6 +914,7 @@ export class Room {
   //   score:    the group's score (core/score.mjs)
   //   wrong:    wrong letters typed
   //   checks:   checks that looked at a letter
+  //   kind:     'acrostic' for one, else left out
   // The identities in players stay in the room: see solvedFor.
   /**
    * @param {number} seconds
@@ -908,11 +932,12 @@ export class Room {
       if (c.s == null) unsolved++;
       else if (c.h) checked++;
     }
-    const difficulty = difficultyOf(this.puzzle);
-    const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty });
+    const difficulty = difficultyOf(this.puzzle), { kind } = this.puzzle;
+    const score = groupScore({ seconds, squares, revealed: unsolved, checked, difficulty, kind });
     return {
       revealedSquares: revealed.length, revealed, squares, players: this.shares(this.badges(seconds, last)), score, difficulty,
       wrong: this.tally.wrong, checks: this.tally.checks,
+      ...(kind === 'acrostic' && { kind }),
     };
   }
 
@@ -1030,7 +1055,7 @@ export class Room {
     const grid = progressGrid(this.cells);
     const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
     const { title, author, w, h } = this.puzzle;
-    return { title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+    return { kind: this.puzzle.kind ?? 'crossword', title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
   }
 
   // The solve so far, or as it finished, for looking at how the puzzle played:
@@ -1168,18 +1193,6 @@ export function randomId(size = 8) {
  */
 function grid(w, h, fill) {
   return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
-}
-
-// What a check or reveal covered, for telling the others: the cell and
-// direction only where they matter. scopeCells has already vetted them.
-/**
- * @param {ScopeAsked} asked
- * @returns {Scope}
- */
-function scopeOf({ scope, x, y, dir }) {
-  if (scope === 'puzzle') return { scope };
-  if (scope === 'square') return { scope, x, y };
-  return { scope: 'word', x, y, dir: isDir(dir) ? dir : 'across' };
 }
 
 /**

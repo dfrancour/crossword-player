@@ -36,6 +36,18 @@ export function acrosticWords(solution, answers) {
   ].map((word, i) => ({ i, ...word }));
 }
 
+// The words that have clues: an acrostic's answers, or every word of a
+// crossword. Only an acrostic has an acrostic word, so the words say which
+// they are.
+/**
+ * @template {Pick<Word, 'dir'>} T
+ * @param {T[]} words
+ * @returns {T[]}
+ */
+export function clueWords(words) {
+  return words.some(({ dir }) => dir === 'acrostic') ? words.filter(({ dir }) => dir === 'down') : words;
+}
+
 // What's wrong with an acrostic's words, or null. Each is a word with squares
 // in the grid already (validatePuzzle).
 /**
@@ -60,6 +72,7 @@ export function acrosticProblem(solution, words) {
   const answers = inDir('down'), used = covered('down');
   if (!answers.length) return 'an acrostic needs clues';
   if (new Set(used).size !== used.length) return 'a square is in two answers';
+  if (used.length !== open) return 'every square must be in an answer';
   const rows = inDir('acrostic');
   if (rows.length !== 1) return 'an acrostic needs one acrostic word';
   if (rows[0].cells.map(place).join() !== answers.map(({ cells }) => place(cells[0])).join()) return 'the acrostic must be the first square of each answer';

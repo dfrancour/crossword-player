@@ -17,7 +17,7 @@
 //   4010  the room was deleted (deleted comes first, if a player did it)
 
 /**
- * @import { Dir, Square } from './format.mjs'
+ * @import { Dir, Kind, Square } from './format.mjs'
  * @import { Badge } from './badges.mjs'
  */
 
@@ -158,6 +158,8 @@
  * @property {SolvedPlayer[]} [players]
  * @property {number} [score]
  * @property {string | null} [difficulty]
+ * @property {Kind} [kind]     only an acrostic's says, so its records can be kept
+ *   apart from crosswords'
  * @property {number} [wrong]
  * @property {number} [checks]
  *

@@ -6,6 +6,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { dayBefore, today } from '../core/daily.mjs';
+import { toIpuz } from '../core/ipuz.mjs';
+import { acrostic } from './acrostics.mjs';
 import { dailyIpuz, fakeRepo, publish } from './repo.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 
@@ -73,6 +75,10 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   // A puzzle that can't be read is refused, without using up a room.
   repo.files.set('puzzles/2026/2026-01-07.ipuz', dailyIpuz('2026-01-07', { solution: [['C', 'A', '?']] }));
   assert.equal((await open('2026-01-07')).status, 503);
+
+  // Nor is an acrostic: daily puzzles are crosswords.
+  repo.files.set('puzzles/2026/2026-01-05.ipuz', JSON.stringify(toIpuz(acrostic())));
+  assert.equal((await open('2026-01-05')).status, 503);
 
   // The repository goes down: the saved copies carry on, and only every so often is it asked again.
   repo.down = true;

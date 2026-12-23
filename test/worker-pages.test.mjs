@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseIpuz } from '../core/read-ipuz.mjs';
+import { acrostic } from './acrostics.mjs';
 import { connect } from './sockets.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 
@@ -105,6 +107,19 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   ({ body } = await get(`/r/${plain.roomId}`));
   assert.equal(meta(body, 'property="og:title"'), 'Sunday Crossword');
   assert.equal(meta(body, 'property="og:description"'), 'Solve it together');
+
+  // An acrostic says it's one, and its answers and explanation stay behind.
+  const sent = { ...acrostic(), title: 'Therefore', explanation: '“I think, therefore I am” — Faith' };
+  const made = await (await createRoom(w.base, sent)).json();
+  ({ body } = await get(`/r/${made.roomId}`));
+  assert.equal(meta(body, 'property="og:title"'), 'Therefore · Acrostic');
+  assert.equal(meta(body, 'property="og:image:alt"'), 'Acrostic grid');
+  assert.equal((await get(`/r/${made.roomId}/grid.png`)).res.status, 200);
+  const pub = (await get(`/api/room/${made.roomId}`)).body, sum = (await get(`/api/room/${made.roomId}/summary`)).body;
+  assert.equal(JSON.parse(pub).kind, 'acrostic');
+  assert.equal(JSON.parse(sum).kind, 'acrostic');
+  for (const told of [body, pub, sum]) assert.ok(!/I think|Faith/.test(told));
+  assert.deepEqual(parseIpuz((await get(`/api/room/${made.roomId}/ipuz`)).body), { ...sent, notes: '' });
 
   // No room: the player, which says so, as a 404.
   for (const id of ['A'.repeat(22), 'short']) {

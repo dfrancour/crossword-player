@@ -1,10 +1,13 @@
 // The picture in a room's link preview: its puzzle's grid, empty, as a PNG
 // (link previews don't take SVG). 1-Across is in the word color, with the
 // selected square's yellow tile set into its first square, where a new
-// player's cursor starts.
+// player's cursor starts. In an acrostic it's clue A's answer, whose squares
+// are all over the grid.
 // It comes from the puzzle alone, never the solve, so it's the same for as
 // long as the room is there. The grid keeps to the middle of the picture, as
 // some apps crop previews to a square.
+
+import { clueWords } from '../core/acrostic.mjs';
 
 /** @import { PublicPuzzle } from '../core/format.mjs' */
 
@@ -55,7 +58,8 @@ export function gridImage({ w, h, blocks, styles, words }) {
   each((x, y, sx, sy) => {
     if (!styles[`${x},${y}`]?.void) rect(sx - FRAME, sy - FRAME, size + 2 * FRAME, size + 2 * FRAME, INK);
   });
-  const first = words.find((word) => word.dir === 'across') ?? words[0];
+  const clued = clueWords(words);
+  const first = clued.find((word) => word.dir === 'across') ?? clued[0];
   const word = new Set(first?.cells.map(([x, y]) => `${x},${y}`));
   each((x, y, sx, sy) => {
     if (!open(x, y)) return;

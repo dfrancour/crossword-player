@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, inflateSync } from 'node:zlib';
+import { publicPuzzle } from '../core/format.mjs';
+import { acrostic } from './acrostics.mjs';
 import { gridImage, HEIGHT, WIDTH } from '../worker/grid-image.mjs';
 
 // Reads a PNG as gridImage writes it: (x, y) -> '#rrggbb'.
@@ -54,6 +56,14 @@ test('the picture is the grid, with 1-Across as the cursor has it', async () => 
   assert.equal(edge(2, 1), INK, 'a bar');
   assert.equal(edge(0, 1), INK, 'the frame');
   assert.equal(at(5, 5), BG);
+});
+
+test('an acrostic’s picture has clue A’s answer, wherever its squares are', async () => {
+  // Seven by four, so squares of 78 pixels.
+  const at = read(await gridImage(publicPuzzle(acrostic())));
+  const square = ([x, y]) => at(327 + x * 78 + 38, 159 + y * 78 + 38);
+  assert.deepEqual([[6, 1], [0, 2], [1, 2]].map(square), [SEL, WORD, WORD]);
+  assert.deepEqual([[0, 0], [2, 0], [3, 0]].map(square), [CELL, CELL, CELL], 'the quotation’s first words');
 });
 
 test('a grid of any shape keeps to the middle of the picture', async () => {

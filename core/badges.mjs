@@ -17,7 +17,11 @@
 // the square it turned on, and on, the squares around it. A corner badge
 // names its corner (where) and its bounds (zone, [x, y, w, h]). Squares are
 // [x, y]. Revealed squares count for nobody.
+//
+// In an acrostic a word is an answer, never a word of the quotation or the
+// acrostic itself; a corner is still a quarter of the grid.
 
+import { clueWords } from './acrostic.mjs';
 import { PRE_REVEALED, TYPED } from './grid.mjs';
 
 /**
@@ -51,7 +55,8 @@ export const CORNER_SHARE = 0.85;
  * @param {{ w: number, h: number, words: Word[], cells: Cell[][], seconds: number, last: Square | null, stuck?: Square[], changes?: number[] }} solve
  * @returns {Map<number, Badge>}
  */
-export function badges({ w, h, words, cells, seconds, last, stuck = [], changes }) {
+export function badges({ w, h, words: all, cells, seconds, last, stuck = [], changes }) {
+  const words = clueWords(all);
   const squares = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = cells[y][x];
@@ -197,8 +202,8 @@ function corners(w, h, squares) {
 }
 
 // What a badge was for, as the solve had it: "Broke a 4-minute lull at
-// 23-Across". cells: as badges takes them; only when (t) and where from (o)
-// are read.
+// 23-Across", or "at clue D" in an acrostic. cells: as badges takes them; only
+// when (t) and where from (o) are read.
 /**
  * @param {Badge} badge
  * @param {{ words: Word[], cells: ({ o?: string, t?: number | null } | null)[][] }} solve
@@ -213,10 +218,11 @@ export function badgeSays({ kind, key, on, zone, quiet }, { words, cells }) {
   const lit = new Set(on.map(String));
   /** @type {(word: Word) => number} */
   const holds = (word) => word.cells.filter((q) => lit.has(String(q))).length;
-  const [word] = words
+  const [word] = clueWords(words)
     .filter((w) => key.every((k) => w.cells.some((q) => String(q) === String(k))))
     .sort((a, b) => holds(b) - holds(a));
-  const name = word && `${word.num}-${word.dir === 'across' ? 'Across' : 'Down'}`;
+  const acrostic = words.some((w) => w.dir === 'acrostic');
+  const name = word && (acrostic ? `clue ${word.num}` : `${word.num}-${word.dir === 'across' ? 'Across' : 'Down'}`);
   if (kind === 'found') return `Fixed the last mistake${name ? `, in ${name}` : ''}`;
   if (kind === 'unstuck') {
     // A room solved before badges said how long doesn't have it.

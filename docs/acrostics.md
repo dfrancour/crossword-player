@@ -36,9 +36,15 @@ There are no settings for any of this, and no words on the page explaining it.
 | `across` | a word of the quotation: no letter or clue |
 | `acrostic` | the first square of each answer, one word |
 
-Where the game means "a word with a clue", it means `down` in an acrostic. Badges count only those.
+Every open square is in one answer and one word of the quotation; the server refuses an acrostic where one isn't.
 
-The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords'.
+Where the game means "a word with a clue", it means `down` in an acrostic (`clueWords`). Badges count only those, and call one "clue D"; a corner is still a quarter of the grid. A link's picture has clue A's answer lit, and its title says Acrostic.
+
+The quotation and its source are kept at the head of the puzzle's `explanation`, on a line of their own, `“…” — source`, or whichever of them the file has. The room already sends that only once it's solved, and they're stored nowhere else.
+
+The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords': a finished solve says `kind: 'acrostic'` for that, and a room's summary says its kind.
+
+Daily puzzles are crosswords: the Worker refuses to open an acrostic as one.
 
 ## The file
 
@@ -51,11 +57,14 @@ An ipuz v2 acrostic, as [libipuz](https://libipuz.org/ipuz-spec.html) and GNOME 
 | `clues` | `{ "Clues": [{ "label": "A", "clue": "…", "cells": [[column, row], …] }] }`, `cells` in the answer's order, counted from 0. Beside them, as libipuz writes it for other apps, `"Zones:Quote": [{ "clue": "[QUOTE]", "cells": […] }]`, every square in reading order |
 | `org.libipuz:quote` | the quotation as written |
 | `org.libipuz:source` | what the first letters spell, as written: `Mark Twain, Roughing It` |
-| `title`, `author`, `copyright`, `notes`, `explanation`, `difficulty`, `date` | as in a crossword |
+| `title`, `author`, `copyright`, `notes`, `explanation`, `difficulty`, `date` | as in a crossword. A download has the difficulty but not the date, which rooms don't keep |
 
 - Every open square is in one answer. The last row is filled out with blocks.
 - A row's end doesn't end a word, so a word that ends there needs a block at the start of the next row.
-- Files from elsewhere differ: a list named `Clues:Clues`, no `[QUOTE]` or one among the clues, cells with only a number or only a letter, squares counted from 1, no quote or source. The reader takes them all.
+- Files from elsewhere differ: a list named `Clues:Clues`, no `[QUOTE]` or one among the clues, cells with only a number or only a letter, squares counted from 1, no quote or source. The reader takes them all. Clues can also come without letters: they get the one in their squares, or the next in the alphabet.
+- Where squares are counted from is whichever of 0 and 1 puts more of the clues' squares on open ones, and on ones with their clue's letter.
+- A file whose clues don't say their squares can't be played, nor one whose answers leave a square out or share one. A file tagged as both an acrostic and a crossword is read as an acrostic.
+- A download has the quote and source when the explanation starts with them for certain: the quotation spells the grid or, without one, the source spells the acrostic. Otherwise that line stays in the `explanation`. It opens as the same puzzle either way.
 
 ## Work
 
