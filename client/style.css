@@ -2235,7 +2235,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 .acrostic:is(.covered, .spot) > :is(.flag, .pword) { opacity: 0; }
 
 /* Paused: face down with the board, and its letters hidden outright. */
-.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--word); box-shadow: 0 0 0 1px var(--pause-line); opacity: 0; pointer-events: none; }
+.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--word); opacity: 0; pointer-events: none; }
 .acrostic .back::after { content: ""; position: absolute; inset: 14%; border: 1px solid color-mix(in oklab, var(--accent) 12%, transparent); border-radius: 12%; }
 [data-phase="paused"] .acrostic .back { opacity: 1; }
 [data-phase="paused"] .acrostic:not(.turning) .cell > :is(.n, .v) { visibility: hidden; }
@@ -2272,6 +2272,9 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   }
   .acrostic-wrap { margin: 4px auto 12px; }
   /* Solved, it stays with the board, and the results are under it. */
+/* The lines between them are the board's then. They change at once, halfway
+   through the turn (late: not yet), as one by one takes far more drawing. */
+:is([data-phase="paused"] .acrostic:not(.late), [data-phase="playing"] .acrostic.late) .cell { box-shadow: 0 0 0 1px var(--pause-line); }
   [data-kind="acrostic"][data-results] .main { grid-template-rows: minmax(0, max-content) auto minmax(208px, 1fr); grid-template-areas: "board" "acrostic" "done"; }
   [data-kind="acrostic"] .results { grid-area: 3 / 1 / -1 / -1; }
   [data-kind="acrostic"] .badgebar { grid-area: 3 / 1 / -1 / -1; }
