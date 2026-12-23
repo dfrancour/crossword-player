@@ -22,6 +22,7 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Naming} naming               how a chat message names a clue
  * @property {string} board                what a screen reader calls the grid
  * @property {string} turns                what a press on the clue bar does
+ * @property {Record<Dir, string> | null} key  what the key for that says, on a touch screen's keyboard: the way it goes. A crossword has a rebus key there
  */
 
 /** @type {Dir[]} */
@@ -43,6 +44,7 @@ const KINDS = {
     naming: NUMBERED,
     board: 'Crossword grid',
     turns: 'Tap to switch direction',
+    key: null,
   },
   acrostic: {
     clued: ['down'],
@@ -59,6 +61,7 @@ const KINDS = {
     naming: LETTERED,
     board: 'Quotation',
     turns: 'Tap to switch between the clue and the quotation',
+    key: { across: 'Clue', down: 'Quote', acrostic: 'Clue' },
   },
 };
 

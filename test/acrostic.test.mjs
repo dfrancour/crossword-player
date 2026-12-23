@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPuzzle, publicPuzzle, validatePuzzle } from '../core/format.mjs';
 import { wordIndex } from '../core/grid.mjs';
+import { takeQuote, withQuote } from '../core/quotation.mjs';
 import { acrostic, answers, spelled } from './acrostics.mjs';
 
 test('an acrostic’s words: its answers, the quotation’s, and the acrostic', () => {
@@ -37,6 +38,17 @@ test('what an acrostic can’t be', () => {
   assert.throws(broken((p, word) => { word('acrostic').cells.reverse(); }), /first square of each answer/);
   assert.throws(broken((p) => { p.words.pop(); }), /one acrostic word/);
   assert.throws(broken((p, word) => { word('down').cells.pop(); }), /in an answer/);
+});
+
+test('a quotation and source are taken out of the explanation only if they spell the puzzle', () => {
+  const grid = 'ITHINKTHEREFOREIAM', firsts = 'FAITH';
+  /** @type {(quote: string, source: string, more?: string) => void} */
+  const back = (quote, source, more = '') => assert.deepEqual(takeQuote(withQuote(quote, source, more), grid, firsts), { quote, source, explanation: more });
+  back('I think, therefore I am.', 'Faith', 'More.\n\nAnd more.');
+  back('“I think”, therefore I am', 'Someone');
+  back('', 'Faith');
+  assert.deepEqual(takeQuote('“I thought.” — Faith', grid, firsts), { quote: '', source: '', explanation: '“I thought.” — Faith' });
+  assert.deepEqual(takeQuote(null, grid, firsts), { quote: '', source: '', explanation: '' });
 });
 
 test('an upload can’t break the server, whatever it says is an acrostic', () => {

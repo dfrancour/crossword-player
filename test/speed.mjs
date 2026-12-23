@@ -33,6 +33,8 @@ const each = puzzle.kind === 'acrostic' ? 3 : 2;
 const [mine, pals, last, given] = [[0, each], [each, 2 * each], [2 * each, 2 * each + 1], [2 * each + 1]].map((of) => words.slice(...of).flat());
 puzzle.solution = puzzle.solution.map((row) => row.map((v) => v && 'A'));
 puzzle.preRevealed = given;
+// Its quotation too, which fills in as the solve is replayed.
+if (puzzle.kind === 'acrostic') puzzle.explanation = `“${puzzle.words.filter((w) => w.dir === 'across').map((w) => 'a'.repeat(w.cells.length)).join(' ')}”`;
 
 // Presses from inside the page, at an even pace.
 const tapKeys = (page, n) => page.evaluate(async ([n, ms]) => {

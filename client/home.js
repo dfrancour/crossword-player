@@ -39,7 +39,7 @@ export function show(signal) {
     $('status').textContent = '';
     busy(true);
     try {
-      if (file.size > 1024 * 1024) throw new Error('That file is too large to be a crossword.');
+      if (file.size > 1024 * 1024) throw new Error('That file is too large to be a puzzle.');
       const bytes = await file.arrayBuffer();
       const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
       const call = callOn(); // it goes on there

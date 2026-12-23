@@ -6,6 +6,7 @@
 // squares across as there are clues, or on two lines where they'd be too small.
 
 import { copyOf, drawCopies, setLetter } from './copies.mjs';
+import { turnAt } from './replay.mjs';
 
 /**
  * @import { PublicPuzzle, Square } from '../core/format.mjs'
@@ -200,9 +201,8 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     replayAt(t) {
       squares.forEach((s, k) => {
         const list = turns[s.y * P.w + s.x];
-        // As the board's are found (fx-paint.mjs). A given letter has none.
-        let j = list ? list.length - 1 : 0;
-        while (list && j >= 0 && list[j][0] >= t) j--;
+        // A given letter has none.
+        const j = list ? turnAt(list, t) : 0;
         if (shown[k] === j) return;
         const first = shown[k] === undefined;
         shown[k] = j;

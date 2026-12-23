@@ -89,8 +89,8 @@ export function createPartners({ board, row, lists, clueEls, now }) {
   // On the board. An outline in their color goes around their word, or around
   // each stretch of it where its squares are here and there. With more than a
   // few people in, those would be boxes all over the board, and each is
-  // outlined only in the stretch they're at. Fill is
-  // kept for the player's own word, so another's never reads as theirs, and
+  // outlined only in the stretch they're at; and so is everyone else once it's
+  // solved, when the board is a picture of who solved what. Fill is kept for the player's own word, so another's never reads as theirs, and
   // shows on top of it. Everyone on the same word shares one outline, in equal
   // lengths of their colors that slide to make room, and more than four on a
   // square are three and a count. Someone on the acrostic is on its row
@@ -102,8 +102,8 @@ export function createPartners({ board, row, lists, clueEls, now }) {
     const live = new Set();
     /** @type {Map<string, { el: HTMLElement, p: SnapshotPlayer }[]>} */
     const onSquare = new Map();   // the badges on each square
-    /** @type {Map<Word, SVGSVGElement[][]>} */
-    const onWord = new Map();     // and each player's outlines around each word
+    /** @type {Map<string, SVGSVGElement[]>} */
+    const onPart = new Map();     // and the outlines around each word, or each part of a scattered one
     const crowd = (snap?.players ?? []).filter((p) => !p.you && p.cursor).length > WHOLE_MAX;
     for (const p of snap?.players ?? []) {
       const cursor = p.you ? snap?.solved && now.cur : p.cursor;
@@ -127,13 +127,13 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       }
 
       const at = (/** @type {Square[]} */ cells) => cells.some(([x, y]) => x === cursor.x && y === cursor.y);
-      const parts = !w ? [] : inRow ? row.stretches : stretchesOf(w).filter((cells) => !crowd || p.you || at(cells)).map((cells) => {
+      const parts = !w ? [] : inRow ? row.stretches : stretchesOf(w).filter((cells) => p.you || at(cells) || !(crowd || snap?.solved)).map((cells) => {
         const [x0, y0] = cells[0], [x1, y1] = cells[cells.length - 1];
         return { x: x0, y: y0, cols: x1 - x0 + 1, rows: y1 - y0 + 1 };
       });
       // One outline is theirs from word to word, and glides. The parts of a
       // scattered one have nowhere to glide to: they're there, or gone.
-      const boxes = parts.map((part, k) => {
+      parts.forEach((part, k) => {
         const key = parts.length > 1 ? `${id} ${w?.i} ${k}` : id;
         live.add(key);
         let box = wordEls.get(key);
@@ -145,9 +145,8 @@ export function createPartners({ board, row, lists, clueEls, now }) {
         }
         color(box, p.color);
         for (const [name, value] of Object.entries(part)) put(box, `--${name}`, value);
-        return box;
+        addTo(onPart, `${w?.i} ${part.x},${part.y}`, box);
       });
-      if (w) addTo(onWord, w, boxes);
     }
     for (const on of onSquare.values()) on.forEach(({ el, p }, k) => {
       const last = FLAGS_MAX - 1, rest = on.length > FLAGS_MAX && k === last ? on.length - last : 0;
@@ -157,13 +156,11 @@ export function createPartners({ board, row, lists, clueEls, now }) {
       put(el, '--k', Math.min(k, last));
       put(el, '--n', Math.min(on.length, FLAGS_MAX));
     });
-    for (const on of onWord.values()) on.forEach((boxes, i) => {
-      for (const box of boxes) {
-        box.classList.toggle('shared', on.length > 1);
-        // Laid out as it starts, so it's seen to grow from there.
-        if (fresh.delete(box)) box.getBoundingClientRect();
-        share(box, 100 / on.length, (100 * i) / on.length);
-      }
+    for (const on of onPart.values()) on.forEach((box, i) => {
+      box.classList.toggle('shared', on.length > 1);
+      // Laid out as it starts, so it's seen to grow from there.
+      if (fresh.delete(box)) box.getBoundingClientRect();
+      share(box, 100 / on.length, (100 * i) / on.length);
     });
     for (const [id, el] of flagEls) if (!live.has(id)) { el.remove(); flagEls.delete(id); }
     for (const [id, el] of wordEls) if (!live.has(id)) {
@@ -215,7 +212,9 @@ export function createPartners({ board, row, lists, clueEls, now }) {
         el.classList.toggle('rest', !!rest);
         el.hidden = k >= HERE_MAX;
         el.style.transition = again || first ? 'none' : '';
-        el.style.translate = `${-13 * k}px ${lis[n].offsetTop}px`;
+        // An acrostic's list may be in two columns, the last clue in the second.
+        const li = lis[n], end = /** @type {HTMLElement} */ (li.parentElement?.querySelector('li:last-of-type'));
+        el.style.translate = `${li.offsetLeft - end.offsetLeft - 13 * k}px ${li.offsetTop}px`;
       });
     });
     for (const [id, at] of hereEls) {

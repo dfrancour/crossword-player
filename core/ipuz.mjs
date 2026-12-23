@@ -4,7 +4,7 @@
 // file it was opened from, so a room opened from a .puz downloads as .ipuz too.
 // read-ipuz.mjs reads the result back unchanged.
 
-import { withQuote } from './read-ipuz.mjs';
+import { takeQuote } from './quotation.mjs';
 
 /** @import { Puzzle, Square, Style, Word } from './format.mjs' */
 
@@ -41,7 +41,9 @@ export function toIpuz(p) {
     solution.push(answers);
   }
 
-  const { quote, source, explanation } = acrostic ? takeQuote(p) : { quote: '', source: '', explanation: p.explanation };
+  const { quote, source, explanation } = acrostic
+    ? takeQuote(p.explanation, spelled(p, quoteSquares(p)), spelled(p, p.words.find((w) => w.dir === 'acrostic')?.cells ?? []))
+    : { quote: '', source: '', explanation: p.explanation };
   /** @type {Record<string, unknown>} */
   const out = {
     version: 'http://ipuz.org/v2',
@@ -93,6 +95,9 @@ function numberedClues(p) {
 /** @param {Puzzle} p */
 const quoteSquares = (p) => p.words.filter((w) => w.dir === 'across').flatMap((w) => w.cells).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 
+/** @type {(p: Puzzle, cells: Square[]) => string} */
+const spelled = (p, cells) => cells.map(([x, y]) => p.solution[y][x]).join('');
+
 // What's printed in an acrostic's: the square's number in the quotation and
 // its clue's letter, "12B".
 /** @param {Puzzle} p */
@@ -110,36 +115,6 @@ function letteredClues(p) {
     Clues: p.words.filter((w) => w.dir === 'down').map((w) => ({ label: w.num, clue: w.clue, cells: w.cells })),
     'Zones:Quote': [{ clue: '[QUOTE]', cells: quoteSquares(p) }],
   };
-}
-
-// An acrostic's quotation and source, out of the explanation, where the reader
-// put them (withQuote). The room keeps nothing else to say what they are, so
-// they're only taken for them when they spell the grid: the quotation all of
-// it or, with no quotation, the source the acrostic. And only when the reader
-// would put them back just as they were. If not, it all stays the explanation.
-/**
- * @param {Puzzle} p
- * @returns {{ quote: string, source: string, explanation: string }}
- */
-function takeQuote(p) {
-  const all = p.explanation ?? '';
-  const [line] = all.split('\n\n', 1);
-  const explanation = all.slice(line.length + 2);
-  /** @type {(cells: Square[]) => string} */
-  const spelled = (cells) => cells.map(([x, y]) => p.solution[y][x]).join('');
-  /** @type {(s: string) => string} */
-  const letters = (s) => s.normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-  const grid = spelled(quoteSquares(p));
-  // The quotation may have quotation marks in it, so its end is wherever it's spelled.
-  for (let end = line.indexOf('”'); end > 0; end = line.indexOf('”', end + 1)) {
-    const quote = line.slice(1, end), source = line.slice(end + 1).replace(/^ — /, '');
-    if (letters(quote) === grid && withQuote(quote, source, explanation) === all) return { quote, source, explanation };
-  }
-  const source = line.replace(/^— /, '');
-  const acrostic = p.words.find((w) => w.dir === 'acrostic')?.cells ?? [];
-  if (letters(source) === spelled(acrostic) && withQuote('', source, explanation) === all) return { quote: '', source, explanation };
-  return { quote: '', source: '', explanation: all };
 }
 
 // A name for the downloaded file: the title (after the date, for a daily

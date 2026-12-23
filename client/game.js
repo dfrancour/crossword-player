@@ -230,7 +230,7 @@ export function show(signal) {
       },
     });
     keys = createKeys({
-      $, signal,
+      $, signal, turns: !!reading.key,
       playing: () => !!snap?.started, busy: () => sheets.busy, inRebus: () => rebus !== null,
       on: { letter: typeLetter, back: backspace, clear: clearCurrent, arrow, next: nextWord, turn: toggleDir, rebus: toggleRebus },
       onKey: () => results.unlight(),
@@ -415,7 +415,8 @@ export function show(signal) {
   }
 
   function toggleRebus() {
-    if (!canEdit()) return;
+    // An acrostic's squares have a letter each.
+    if (!canEdit() || reading.key) return;
     if (rebus === null) {
       const c = cells[cur.y][cur.x];
       if (!c || isLocked(c)) return;
@@ -729,7 +730,7 @@ export function show(signal) {
     setText($('paused-title'), snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused');
     const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
     if ($('timer').title !== does) $('timer').title = does;
-    setText($('rebus-key'), rebus !== null ? 'Enter' : 'Rebus');
+    setText($('mode-key'), reading.key?.[cur.dir] ?? (rebus !== null ? 'Enter' : 'Rebus'));
     tickClock();
   }
 

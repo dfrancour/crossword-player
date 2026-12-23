@@ -4,6 +4,8 @@ Status: being built, started 2026-12-22. Nothing on the site opens one yet.
 
 An acrostic is a quotation in a grid, and a list of lettered clues. Each letter of the quotation belongs to one clue's answer, so a letter written in either place is in both. The answers' first letters, in order, spell who wrote it and where.
 
+It's a format of its own here, not a crossword with odd clues: each part of the page is made for how one is solved, which is going round and round the clues, and reading the quotation as it comes. It keeps a crossword's parts only where they serve that.
+
 It suits solving together: there's always another clue to try, any answer helps everywhere in the quotation, and people good at clues and people good at guessing sentences help each other.
 
 Two repositories, joined only by the file:
@@ -16,13 +18,14 @@ Two repositories, joined only by the file:
 ## Playing one
 
 - **The grid** is the quotation, read row by row. A word runs over the end of a row onto the next, and only a block ends it. Each square has its clue's letter in the corner, and no number.
-- **The clues** are one list, A onwards, each with its answer's squares under it, which show the letters as they stand. A press on one goes there, and only the board's own squares turn the player when pressed again. They never show where an answer's words break: how many words there are is in the clue's own text, as "(3)", when its maker says so.
+- **The clues** are gone round again and again, so as many as can be are in view: beside the board, in two columns where there's the width, the full height of the page and with no name over them. They're one list, A onwards, each with its answer's squares under it, which show the letters as they stand. A press on one goes there, and only the board's own squares turn the player when pressed again. They never show where an answer's words break: how many words there are is in the clue's own text, as "(3)", when its maker says so.
+- **The quotation as text.** While the player goes along the quotation, the bar over the board has three lines of it as it stands, each word whole whatever row it's on, theirs in squares. It scrolls, and a press on a letter goes there. On a touch screen the key at the bottom left turns between that and the clue: Quote, Clue. (A crossword has its Rebus key there. A square of an acrostic has one letter.)
 - **The acrostic** is a row of squares under the board (two lines of them where one would be too small to press), the first letter of each answer, labeled A onwards. It can be typed in like anything else. It doesn't show where the author ends and the title begins.
 - **Moving.** The player is on an answer, a word of the quotation, or the acrostic. Typing goes along it, and on to the next when it's full, as in a crossword; from the acrostic, on to the clues. Space, or a press on the same square, turns between the answer and the quotation; from the acrostic it goes to that square's answer. Arrows go to the next square that way on the board; along the acrostic, left and right follow the row. Tab goes through the clues, from the one the player's square is in. While someone types a word of the quotation the list of clues stays where it is: each letter is another clue's.
 - **Checking and revealing** take a square, the word the player is on (answer, word of the quotation, or the acrostic) or the puzzle.
 - **Other players** are where they are, as in a crossword: a badge on their square and by their clue, and an outline around each run of their answer's squares. With more than three others in the room that would be boxes all over the grid, so each is outlined only where they are. Someone on the acrostic is outlined there, in its row.
 - **In the chat**, "clue D" is a link to it, as "14A" is in a crossword. A letter by itself isn't.
-- **Once it's solved**, the quotation is shown as it was written, with its source. The row's letters go and come again with the board's in the replay.
+- **Once it's solved**, the results begin with what it was all for: the quotation as it was written, set to be read, and who wrote it. As the solve is replayed its letters come as they did on the board and in the row, between the punctuation nobody had seen. On a phone it's under the board, the score stays in view below it, and the list comes up to the players for their badges. A badge lit on the board is lit in the quotation too. Others' outlines are only on their own square then, as the board is a picture.
 - Answers stay on the server while people solve. That goes for the quotation and its source too.
 
 There are no settings for any of this, and no words on the page explaining it.
@@ -41,7 +44,7 @@ Every open square is in one answer and one word of the quotation; the server ref
 
 Where the game means "a word with a clue", it means `down` in an acrostic (`clueWords`). A link's picture has clue A's answer lit, and its title says Acrostic.
 
-The quotation and its source are kept at the head of the puzzle's `explanation`, on a line of their own, `“…” — source`, or whichever of them the file has. The room already sends that only once it's solved, and they're stored nowhere else.
+The quotation and its source (`core/quotation.mjs`) are kept at the head of the puzzle's `explanation`, on a line of their own, `“…” — source`, or whichever of them the file has. The room already sends that only once it's solved, and they're stored nowhere else.
 
 The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords': a finished solve says `kind: 'acrostic'` for that, and a room's summary says its kind.
 

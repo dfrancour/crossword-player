@@ -15,6 +15,7 @@
 
 import { acrosticWords } from './acrostic.mjs';
 import { ANSWER_RE, CLUE_TEXT, MAX_SIZE, NOTES_TEXT, NUM_TEXT, SHORT_TEXT } from './format.mjs';
+import { withQuote } from './quotation.mjs';
 import { WEEKDAYS, weekdayOf } from './score.mjs';
 
 /** @import { Dir, Puzzle, Square, Style, Word } from './format.mjs' */
@@ -395,23 +396,6 @@ function squaresOf(cells) {
   return Array.isArray(cells) ? cells.map((c) => (Array.isArray(c) ? [Number(c[0]), Number(c[1])] : [NaN, NaN])) : [];
 }
 
-// An acrostic's explanation: its quotation and source on a line of their own,
-// “…” — source, or whichever of them there is, then the file's explanation.
-// All plain text. The writer (ipuz.mjs) takes it apart again.
-/**
- * @param {string} quote
- * @param {string} source
- * @param {string} explanation
- */
-export function withQuote(quote, source, explanation) {
-  /** @type {(s: string) => string} */
-  const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
-  // Some files have the quotation in quotation marks already.
-  const said = oneLine(quote).replace(/^["“]([^"“”]*)["”]$/, '$1');
-  const line = [said && `“${said}”`, oneLine(source) && `— ${oneLine(source)}`].filter(Boolean).join(' ');
-  return [line, explanation].filter(Boolean).join('\n\n').slice(0, NOTES_TEXT).trim();
-}
-
 // A clue as it's shown, with its enumeration where the file asks for that.
 /**
  * @param {any} c  from readClue
@@ -449,7 +433,7 @@ const ENTITIES = {
 /** @param {unknown} v */
 function plain(v) {
   return String(v ?? '')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<[^<>]*>/g, '')
     .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (m, dec, hex, name) => {
       if (name) return ENTITIES[name.toLowerCase()] ?? m;
       const n = dec ? Number(dec) : parseInt(hex, 16);

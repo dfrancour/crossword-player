@@ -47,3 +47,11 @@ export function replayTurns(squares, letters, { w, h, seconds, full }) {
   }
   return out;
 }
+
+// Which of a square's turns it's at, t ms in: -1 before the first.
+/** @param {Turn[]} turns @param {number} t */
+export function turnAt(turns, t) {
+  let j = turns.length - 1;
+  while (j >= 0 && turns[j][0] >= t) j--;
+  return j;
+}

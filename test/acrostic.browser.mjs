@@ -4,15 +4,15 @@
 // moving are nav.test.mjs's. Part of `npm run test:board` (board.browser.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acrostic } from './acrostics.mjs';
+import { acrostic, sample } from './acrostics.mjs';
 import { boards, square } from './boards.mjs';
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const row = (page, k) => page.locator('#acrostic .cell').nth(k);
 const blank = (page, clue, k) => page.locator(`#down li:nth-child(${clue + 1}) .blanks i`).nth(k);
 const label = (page) => page.locator('#entry').getAttribute('aria-label');
-// The letters that can be seen: on the board, by the clues and in the row.
-const letters = (page) => page.evaluate(() => [...document.querySelectorAll('.cell .v, .blanks i, .acrostic .n')]
+// The letters that can be seen: on the board, by the clues, in the row and in the quotation.
+const letters = (page) => page.evaluate(() => [...document.querySelectorAll('.cell .v, .blanks i, .passage i, .done-quote i, .acrostic .n')]
   .filter((e) => e.textContent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length);
 const says = (page, el, text) => page.waitForFunction(([el, text]) => el.textContent === text, [el, text]);
 
@@ -40,6 +40,10 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     // Space turns to the quotation, and pressing a clue's square goes there.
     await me.keyboard.press('Space');
     assert.equal(await label(me), 'A word of the quotation. Square 8 of 9, empty.');
+    // There the bar has it as running text, whole words, and a square of it is pressed.
+    assert.deepEqual(await me.locator('#cluebar .passage > span').evaluateAll((all) => all.map((e) => [e.childElementCount, e.className])), [[1, ''], [5, ''], [9, 'on'], [1, ''], [2, '']]);
+    await me.locator('#cluebar .passage > span').nth(1).locator('i').nth(2).click();
+    assert.equal(await label(me), 'A word of the quotation. Square 3 of 5, empty.');
     await blank(me, 2, 3).click();
     assert.equal(await label(me), 'Clue C: Bury. Square 4 of 5, empty.');
     // Pressed again, there or over the board, it's still that clue: a player may
@@ -71,8 +75,32 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await me.locator('#chat-log .ref').count(), 1);
   });
 
+  await t.test('a full-size one: every clue in view, and still while the quotation is typed', async () => {
+    const full = sample(), quote = full.words.filter((w) => w.dir === 'across');
+    const [me, pal] = await pair(full, { viewport: { width: 1280, height: 720 } });
+    // In two columns, each clue's squares clear of the end of the list.
+    const [list, last] = [await me.locator('#down').boundingBox(), await me.locator('#down li').evaluateAll((all) => Math.max(...all.map((li) => li.getBoundingClientRect().bottom)))];
+    assert.ok(last <= list.y + list.height, `the last clue ends at ${last}, the list at ${list.y + list.height}`);
+
+    // In a window too short for that, the list doesn't move for each letter,
+    // nor for the room's answer to it.
+    await pal.setViewportSize({ width: 1000, height: 560 });
+    const [x, y] = quote[0].cells[0];
+    await square(pal, x, y).click();
+    await pal.keyboard.press('Space');
+    const top = () => pal.evaluate(() => document.querySelector('#down').scrollTop);
+    const before = await top();
+    for (const w of quote.slice(0, 4)) for (const [x, y] of w.cells) {
+      await pal.keyboard.type(full.solution[y][x]);
+      await says(me, await square(me, x, y).locator('.v').elementHandle(), full.solution[y][x]);
+      await pal.waitForTimeout(40);
+      assert.equal(await top(), before);
+    }
+  });
+
   await t.test('it all fits a phone, goes face down at a pause, and is replayed as it ends', async () => {
-    const [me, pal] = await pair(puzzle, { ...PHONE, reducedMotion: 'no-preference' });
+    const said = 'I think, therefore I am.';
+    const [me, pal] = await pair({ ...puzzle, explanation: `“${said}” — Faith\n\nIt’s Latin.` }, { ...PHONE, reducedMotion: 'no-preference' });
     await me.waitForFunction(() => !document.body.hasAttribute('data-dealing'));
     const boxes = await me.evaluate(() => ['#board', '.acrostic', '.cluebar', '#kbd'].map((q) => {
       const { top, bottom, left, right } = document.querySelector(q).getBoundingClientRect();
@@ -82,6 +110,12 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
       assert.ok(left >= 0 && right <= 390 && bottom <= 844, `${i} is on the screen`);
       if (i) assert.ok(top >= boxes[i - 1].bottom - 1, `${i} is under the last`);
     });
+
+    // The keys have one to turn between the clue and the quotation.
+    await me.locator('#mode-key', { hasText: 'Quote' }).tap();
+    assert.match(await label(me), /^A word of the quotation/);
+    await me.locator('#mode-key', { hasText: 'Clue' }).tap();
+    assert.match(await label(me), /^Clue A/);
 
     await me.keyboard.type('FOR');
     assert.ok(await letters(me));
@@ -98,5 +132,11 @@ test('an acrostic in a browser', { timeout: 120_000 }, async (t) => {
     }
     await me.waitForFunction(() => !document.querySelector('.covered'));
     assert.equal(await me.locator('.acrostic .cell.owned').count(), 5);
+    // The quotation heads the results, whole again, over what else there is to say.
+    assert.equal(await me.locator('#done-quote-text .sr-only').textContent(), `“${said}”`);
+    assert.equal(await me.locator('#done-quote-text > [aria-hidden]').textContent(), `“${said}”`);
+    assert.equal(await me.locator('#done-quote-source > [aria-hidden]').textContent(), 'Faith');
+    assert.equal(await me.locator('#done-quote i.in').count(), 18 + 5);
+    assert.equal(await me.locator('#done-note-text').textContent(), 'It’s Latin.');
   });
 });

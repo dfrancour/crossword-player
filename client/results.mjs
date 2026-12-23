@@ -13,6 +13,7 @@
 import { fmtTime, fullSize, initials, noteRecords, paint, recentScores } from './common.mjs';
 import { showTime } from './page.mjs';
 import { readingOf } from './kinds.mjs';
+import { createQuotation } from './quotation.mjs';
 import { replayTurns } from './replay.mjs';
 import { KINDS, badgeSays } from '../core/badges.mjs';
 
@@ -52,6 +53,7 @@ const SCORE = 520; // ms: the score counting up
  */
 export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, beside, calm, bring, onShown, focus }) {
   const board = $('board'), { w, h } = puzzle, one = readingOf(puzzle).clued.length < 2;
+  const quotation = puzzle.kind === 'acrostic' ? createQuotation({ $, puzzle, now }) : null;
   /** @type {ReturnType<typeof build> | null} */
   let result = null;
 
@@ -60,10 +62,12 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     onShown(s.at);
     const title = s.revealedSquares ? 'Finished' : 'Solved';
     $('done-title').textContent = title;
-    // The constructor's note: the room sends it only once the puzzle is solved.
-    $('done-note').hidden = !now.snap?.explanation;
-    $('done-note-text').textContent = now.snap?.explanation ?? '';
     result?.finish();
+    // The constructor's note: the room sends it only once the puzzle is solved.
+    // An acrostic's begins with its quotation, which has a place of its own.
+    const explanation = now.snap?.explanation ?? '', note = quotation ? quotation.show(explanation) : explanation;
+    $('done-note').hidden = !note;
+    $('done-note-text').textContent = note;
     result = build(s);
     $('results').hidden = false;
     $('results').scrollTop = 0;
@@ -161,7 +165,9 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       zone?.remove();
       zone = null;
       board.classList.toggle('spot', !!r);
-      row?.light(r && [...r.badge.on, ...r.badge.key]);
+      const lit = r && [...r.badge.on, ...r.badge.key];
+      row?.light(lit);
+      quotation?.light(lit);
       for (const a of awards) {
         a.stamp.classList.toggle('lit', a === r);
         a.stamp.setAttribute('aria-pressed', String(a === r));
@@ -185,7 +191,12 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     const told = (/** @type {boolean} */ yes) => body.toggleAttribute('data-told', yes);
     // after: ms, for the thrown letters to land first.
     const award = (/** @type {number} */ after) => {
-      awards.forEach((r, i) => later(after + i * AWARD, () => { r.show(true); spot(r); }));
+      awards.forEach((r, i) => later(after + i * AWARD, () => {
+        // On a phone an acrostic's quotation may have the players out of view.
+        if (quotation) r.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        r.show(true);
+        spot(r);
+      }));
       later(after + awards.length * AWARD, () => { spot(null); told(true); });
     };
     for (const r of awards) {
@@ -241,6 +252,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       board.classList.remove('replaying', 'wave', 'covered');
       fx.clear();
       row?.clear();
+      quotation?.clear();
     };
     // again: from the wave that lifts the letters off, which the first time has
     // just been.
@@ -248,21 +260,24 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       stop();
       spot(null);
       told(false);
+      turns = replayTurns(solves.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), now.letters, { w, h, seconds: s.seconds, full: replayMs });
       $('thrown').replaceChildren();
       for (const r of awards) r.hide();
       score.set(0);
       showAt(0);
+      quotation?.replay(turns);
       if (again) later(liftLetters(s, true), fill);
       else fill();
     };
+    // The solve in about two and a half seconds, longer for a bigger grid; then
+    // the score counts up.
+    const replayMs = Math.min(3200, Math.max(1600, 1100 + solves.length * 6.5));
+    /** @type {ReturnType<typeof replayTurns>} */
+    let turns = [];
     const fill = () => {
       board.classList.add('replaying', 'covered');
       board.classList.remove('wave');
-      // The solve in about two and a half seconds, longer for a bigger grid;
-      // then the score counts up.
-      const replayMs = Math.min(3200, Math.max(1600, 1100 + solves.length * 6.5));
       const t0 = performance.now() + 250;
-      const turns = replayTurns(solves.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), now.letters, { w, h, seconds: s.seconds, full: replayMs });
       // The last square pops as the score starts counting: the solve lands.
       fx.play({ k: 'replay', t0: performance.timeOrigin + t0, turns, full: replayMs, last: s.last && { x: s.last[0], y: s.last[1] }, ms: replayMs + SCORE });
       row?.replay(turns);
@@ -272,8 +287,9 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
         if (e < replayMs) {
           showAt(Math.max(0, e / replayMs));
           row?.replayAt(e);
+          quotation?.replayAt(e);
         } else {
-          if (!filled) { filled = true; showAt(1); row?.replayAt(Infinity); }
+          if (!filled) { filled = true; showAt(1); row?.replayAt(Infinity); quotation?.replayAt(Infinity); }
           const k = Math.min(1, (e - replayMs) / SCORE);
           score.set(1 - (1 - k) ** 3);
           if (k >= 1) {

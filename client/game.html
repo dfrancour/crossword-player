@@ -50,7 +50,9 @@
 <link rel="modulepreload" href="/static/notices.mjs">
 <link rel="modulepreload" href="/static/page.mjs">
 <link rel="modulepreload" href="/static/partners.mjs">
+<link rel="modulepreload" href="/static/passage.mjs">
 <link rel="modulepreload" href="/static/pause.mjs">
+<link rel="modulepreload" href="/static/quotation.mjs">
 <link rel="modulepreload" href="/static/refs.mjs">
 <link rel="modulepreload" href="/static/replay.mjs">
 <link rel="modulepreload" href="/static/results.mjs">
@@ -63,6 +65,7 @@
 <link rel="modulepreload" href="/static/voice-controls.mjs">
 <link rel="modulepreload" href="/static/voice.mjs">
 <link rel="modulepreload" href="/core/acrostic.mjs">
+<link rel="modulepreload" href="/core/quotation.mjs">
 <link rel="modulepreload" href="/core/grid.mjs">
 <link rel="modulepreload" href="/core/room.mjs">
 <link rel="modulepreload" href="/core/format.mjs">
@@ -199,6 +202,11 @@
     <!-- Once it's solved: beside the board, or under it where the clue and the keys were. -->
     <section class="results" id="results" aria-labelledby="done-title" hidden>
       <h2 class="sr-only" id="done-title">Solved</h2>
+      <!-- An acrostic's (client/quotation.mjs). -->
+      <figure class="done-quote" id="done-quote" hidden>
+        <blockquote id="done-quote-text"></blockquote>
+        <figcaption id="done-quote-source"></figcaption>
+      </figure>
       <div class="score-box" id="done-scorebox">
         <div class="done-num" id="done-num">
           <strong class="score" id="done-score"></strong>

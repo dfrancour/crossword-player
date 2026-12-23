@@ -3,6 +3,7 @@
 
 import { blanks, drawCopies, pressedBlank } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
+import { createPassage } from './passage.mjs';
 
 /**
  * @import { PublicPuzzle, Square, Word } from '../core/format.mjs'
@@ -48,6 +49,7 @@ export function bring(li) {
  */
 export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNext }) {
   const bar = $('cluebar'), entry = $('entry'), reading = readingOf(P);
+  const passage = P.kind === 'acrostic' ? createPassage(P) : null;
   bar.title = reading.turns;
   // The lists beside the board, then the sheet's.
   const lists = ['', 'sheet-'].flatMap((where) => reading.clued.map((dir) => $(where + dir)));
@@ -65,6 +67,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   const copies = [];       // the squares under each clue in the lists
 
   const clued = P.words.filter((w) => reading.clued.includes(w.dir));
+  // For a list wide enough to go in two columns (style.css), down one and then the other.
+  if (lists.length === 2) for (const list of lists) list.style.setProperty('--rows', String(Math.ceil(clued.length / 2)));
   for (const w of clued) {
     els.set(w.i, [w.dir, `sheet-${w.dir}`].map((id) => {
       const li = document.createElement('li');
@@ -112,8 +116,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
     });
   }
   bar.addEventListener('click', (e) => {
-    const k = pressedBlank(e);
-    if (k !== null && shown) onSquare(shown.cells[k]);
+    const k = pressedBlank(e), at = passage?.pressed(e) ?? (k !== null && shown ? shown.cells[k] : null);
+    if (at) onSquare(at);
     else onTurn();
   });
   $('prev-clue').addEventListener('click', () => onNext(-1));
@@ -127,12 +131,15 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   function fit() {
     const clue = /** @type {HTMLElement | null} */ (bar.firstElementChild);
     bar.dataset.fit = '0';
-    if (!clue) return;
+    if (!clue || clue === passage?.el) return;
     for (let f = 1; f <= 3 && clue.offsetHeight > bar.clientHeight + (barCopies.length ? 0 : 4); f++) bar.dataset.fit = String(f);
   }
   // A narrower bar wraps the clue onto more lines, and it was fitted in the
   // device's font if the page's own came late.
-  new ResizeObserver(fit).observe(bar);
+  new ResizeObserver(() => {
+    fit();
+    if (shown && bar.firstElementChild === passage?.el) passage.show(shown, false);
+  }).observe(bar);
   document.fonts?.ready.then(fit);
 
   // Built only when the clue changes, so its entrance plays once per clue.
@@ -145,6 +152,15 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   /** @param {Word} w @param {number} toward */
   function drawBar(w, toward) {
     if (shown === w) return;
+    if (passage && w.dir === 'across') {
+      const there = bar.firstElementChild === passage.el;
+      shown = w;
+      bar.dataset.w = String(w.i);
+      barCopies = [];
+      if (!there) bar.replaceChildren(passage.el);
+      fit();
+      return passage.show(w, there);
+    }
     const step = toward || (shown?.dir === w.dir ? Math.sign(w.i - shown.i) : 0);
     shown = w;
     bar.dataset.w = String(w.i);
@@ -167,6 +183,10 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
     bar.replaceChildren(clue);
     fit();
   }
+
+  /** @type {Now['cur'] | null} */
+  let seen = null;         // where the player was when this was last drawn
+  let stays = false;       // and whether they typed their way there
 
   const current = () => (now.word ? els.get(now.word.i) : undefined);
 
@@ -200,7 +220,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
       drawCopies(copies, now);
       if (w) {
         drawBar(w, toward);
-        drawCopies(barCopies, now);
+        if (passage && w.dir === 'across') passage.draw(now);
+        else drawCopies(barCopies, now);
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
         const here = cells[cur.y][cur.x]?.v || 'empty';
@@ -209,8 +230,9 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
         if (entry.getAttribute('aria-label') !== label) entry.setAttribute('aria-label', label);
       }
       // Each letter of an acrostic's quotation is another clue's: typed along,
-      // the list would jump with every one.
-      const follow = typing && !reading.straight ? [w] : [w, cross];
+      // the list would jump with every one, or with the room's answer to it.
+      if (cur !== seen) { seen = cur; stays = typing && !reading.straight; }
+      const follow = stays ? [w] : [w, cross];
       return follow.flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
     },
 

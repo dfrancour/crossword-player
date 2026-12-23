@@ -17,6 +17,7 @@
 /**
  * @param {object} how
  * @param {Find} how.$
+ * @param {boolean} how.turns  whether the keys on the page have one to switch direction, in place of the rebus one
  * @param {AbortSignal} how.signal
  * @param {() => boolean} how.playing  whether the grid is there to be typed in
  * @param {() => boolean} how.busy     whether the keys are for something else
@@ -24,7 +25,7 @@
  * @param {Typing} how.on
  * @param {() => void} how.onKey       a key did something
  */
-export function createKeys({ $, signal, playing, busy, inRebus, on, onKey }) {
+export function createKeys({ $, turns, signal, playing, busy, inRebus, on, onKey }) {
   const entry = /** @type {HTMLInputElement} */ ($('entry')), pad = $('kbd');
 
   // Not while the on-screen keyboard is up: the phone's own would open too.
@@ -109,7 +110,7 @@ export function createKeys({ $, signal, playing, busy, inRebus, on, onKey }) {
     for (const ch of r) {
       const b = document.createElement('button');
       b.type = 'button';
-      if (ch === '*') { b.textContent = 'Rebus'; b.className = 'wide'; b.dataset.key = 'rebus'; b.id = 'rebus-key'; }
+      if (ch === '*') { b.textContent = 'Rebus'; b.className = 'wide'; b.dataset.key = turns ? 'turn' : 'rebus'; b.id = 'mode-key'; }
       else if (ch === '<') { b.textContent = '⌫'; b.className = 'wide'; b.dataset.key = 'back'; b.setAttribute('aria-label', 'Backspace'); }
       else { b.textContent = ch; b.dataset.key = ch; }
       row.append(b);
@@ -123,6 +124,7 @@ export function createKeys({ $, signal, playing, busy, inRebus, on, onKey }) {
     e.preventDefault();
     if (k === 'back') on.back();
     else if (k === 'rebus') on.rebus();
+    else if (k === 'turn') on.turn();
     else on.letter(k);
   });
   pad.hidden = !matchMedia('(pointer: coarse)').matches;

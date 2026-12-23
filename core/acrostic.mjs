@@ -62,6 +62,7 @@ export function acrosticProblem(solution, words) {
   /** @type {(dir: Dir) => Word[]} */
   const inDir = (dir) => words.filter((word) => word.dir === dir);
 
+  if (solution.flat().some((v) => v !== null && [...v].length > 1)) return 'each square of an acrostic has one letter';
   for (const { i, cells } of inDir('across')) {
     if (cells.some((c, k) => place(c) !== place(cells[0]) + k)) return `word ${i} cells must run on in reading order`;
   }
