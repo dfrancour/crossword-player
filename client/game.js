@@ -346,7 +346,8 @@ export function show(signal) {
     if (!next || endDeal) return;
     if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
     cur = next;
-    jumpedFrom = trail = null;
+    jumpedFrom = null;
+    trail = B.straight ? null : nav.setOut(B, open(), cur);
     view.moved();
     connection.moved();
     render();
@@ -366,12 +367,18 @@ export function show(signal) {
 
   function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
   /** @param {number} i */
-  function selectWord(i) { moveTo(nav.enterWord(B, open(), i)); }
+  function selectWord(i) { enter(nav.enterWord(B, open(), i)); }
+  // Into a word, wherever in it that is: it may be typed from its start.
+  /** @param {Cursor | null} next */
+  function enter(next) {
+    moveTo(next);
+    if (next && cur === next && !B.straight) trail = nav.setOut(B, open(), cur, true);
+  }
   // Which way the last move went through the clues, so the clue card can
   // slide in from that side: 1 for next, -1 for previous.
   let clueStep = 0;
   /** @param {number} delta */
-  function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
+  function nextWord(delta) { clueStep = delta; enter(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
   /** @param {number} dx @param {number} dy */
   function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy)); }
 
@@ -380,22 +387,27 @@ export function show(signal) {
   /** @param {Typed & { at?: Cursor }} typed */
   function apply({ edits: typed, cur: next, at = cur }) {
     const filled = typed.length ? setEntries(typed, at.dir) : [];
-    trail = null;
     typing = true;
     if (next) moveTo(next);
-    else if (typed.length) render();
+    else if (typed.length) {
+      if (!B.straight) trail = nav.setOut(B, open(), cur);
+      render();
+    }
     typing = false;
     board.wash(filled);
     if (typed.length) clues.ink(typed.filter(([, , v]) => v).map(([x, y]) => ({ x, y, by: myColor })), at.dir);
   }
 
   let typing = false;           // what's being drawn is for a key that typed
-  // Where typing last jumped from into another word, until the cursor moves.
+  // Where typing last jumped from into another of a crossword's words, until the
+  // cursor moves.
   /** @type {Cursor | null} */
   let jumpedFrom = null;
-  // And what it has gone past in an acrostic, or filled (nav.mjs).
+  // And in an acrostic, what typing knows of what came before (nav.mjs), and
+  // when the last letter was typed.
   /** @type {Trail | null} */
   let trail = null;
+  let typedAt = 0;
 
   /** @param {string} ch */
   function typeLetter(ch) {
@@ -404,10 +416,14 @@ export function show(signal) {
       if (rebus.length < 8) rebus += ch;
       return render();
     }
-    const was = cur;
-    if (B.straight) apply(nav.enter(B, open(), cur, ch));
-    else {
-      const typed = nav.typeAlong(B, open(), cur, ch, trail);
+    if (B.straight) {
+      const was = cur;
+      apply(nav.enter(B, open(), cur, ch));
+      // Typing that went on to another word: backspace from its start comes back.
+      if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
+    } else {
+      const t = performance.now(), typed = nav.typeAlong(B, open(), cur, ch, trail, t - typedAt > nav.PAUSE_MS);
+      typedAt = t;
       apply(typed);
       trail = typed.trail;
       if (typed.stepped) {
@@ -416,8 +432,6 @@ export function show(signal) {
         clues.ink([{ x, y, by: myColor }], typed.at.dir);
       }
     }
-    // Typing that went on to another word: backspace from its start comes back.
-    if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
   }
 
   function backspace() {
@@ -426,7 +440,10 @@ export function show(signal) {
       rebus = rebus.slice(0, -1);
       return render();
     }
-    apply(nav.backspace(B, open(), cur, jumpedFrom));
+    // Along an acrostic it takes back what was typed, key by key, while there's any.
+    const undone = nav.undo(open(), trail);
+    apply(undone ?? nav.backspace(B, open(), cur, jumpedFrom));
+    if (undone) trail = undone.trail;
   }
 
   function clearCurrent() {
