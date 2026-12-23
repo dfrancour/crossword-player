@@ -115,7 +115,7 @@ Each piece lands on `main` whole, with its tests. The reader lands last, or with
 | 1 | The kind, its words and their rules, `dir` in rooms | `core/acrostic.mjs`, `format.mjs`, `grid.mjs`, `room.mjs` | done |
 | 2 | Reading and writing the file; badges, par and records; the link's picture; errors | `core/`, `worker/` | done |
 | 3 | The player: squares, clues, acrostic row, the quotation, moving, partners, results | `client/` | done |
-| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, reviews with fresh eyes | | under way |
+| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, reviews with fresh eyes | | done |
 | 5 | Deploy, and a first solve with friends of a puzzle nobody here has seen | | the owner's call |
 
 Later, once people have enjoyed a few: where they appear on the home page and how often, which also needs `crossbot-puzzles` to take them.
