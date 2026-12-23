@@ -1,7 +1,8 @@
 // The clues: the lists beside the board and in the phone's sheet, and the bar
 // over the board with the current one. An acrostic's quotation as text is here
 // too (passage.mjs), as it goes with either: under its clues, where there's room
-// for the whole of both, or in the bar while the player goes along it.
+// for the whole of both, or in the bar while the player goes along it. The
+// results have it as it was written, and then it's only there.
 
 import { blanks, drawCopies, inkCopies, pressedBlank } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
@@ -159,10 +160,10 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   let barCopies = [];      // its squares there
   // It's the player's own word or, where that has no clue, the clue of their
   // square, whose name is quieter then, as it is in the list. Going along the
-  // quotation it's the quotation, unless that has a place of its own.
+  // quotation it's the quotation, unless that's to be read somewhere else.
   /** @param {Word} w @param {number} toward @param {boolean} typing */
   function drawBar(w, toward, typing) {
-    const reads = !!passage && !whole && w.dir === 'across';
+    const reads = !!passage && !whole && !told() && w.dir === 'across';
     const has = !passage || reads || w.dir === 'down' ? w : now.wordOf(now.cur.x, now.cur.y, 'down') ?? w;
     if (passage) {
       bar.classList.toggle('cross', has !== w);
@@ -208,6 +209,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
 
   // ---------- the quotation's place ----------
 
+  const told = () => !$('results').hidden; // the results have it
   let whole = false;       // it's under the clues, all of it
   let listed = false;      // the clues are beside the board
   /** @type {number | null} */
@@ -231,7 +233,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
   // Beside the board the clues are as large as they can be with the quotation
   // whole under them, or, if there isn't the room even for the smallest, without
   // it, and it goes to the bar. This lays the page out again for each size it
-  // tries, so it's only for a new window or font, not for what's typed.
+  // tries, so it's only for a new window or font, or the results coming or going,
+  // not for what's typed.
   function settle() {
     if (!passage) return;
     const panel = $('clues'), view = /** @type {HTMLElement} */ (lists[0].parentElement);
@@ -250,10 +253,11 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
       return lo < sizes.length && fits(sizes[lo]);
     };
     panel.toggleAttribute('data-whole', listed);
-    whole = listed;
+    whole = listed && !told();
+    if (was && !whole) passage.el.remove();
     if (listed) {
-      panel.append(passage.el);
-      if (!largest(SIZES)) {
+      if (whole) panel.append(passage.el);
+      if (!whole || !largest(SIZES)) {
         whole = false;
         passage.el.remove();
         if (!largest(SIZES.filter((s) => s >= SIZE))) {
@@ -261,7 +265,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
           panel.removeAttribute('data-whole');
         }
       }
-    } else if (was) passage.el.remove();
+    }
     const { word: w, cur } = now;
     if (!w || !now.cells[cur.y]?.[cur.x]) return;
     if (whole !== was || bar.firstElementChild === passage.el) shown = null;
@@ -279,6 +283,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onSquare, onNex
     const seen = new ResizeObserver(settle);
     for (const el of [$('clues'), /** @type {HTMLElement} */ (bar.closest('.main'))]) seen.observe(el);
     document.fonts?.ready.then(settle);
+    new MutationObserver(settle).observe($('results'), { attributeFilter: ['hidden'] });
   }
 
   /** @type {Now['cur'] | null} */

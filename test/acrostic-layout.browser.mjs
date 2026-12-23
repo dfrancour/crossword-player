@@ -252,3 +252,37 @@ test('an acrostic’s parts, window by window', { timeout: 120_000 }, async (t) 
     assert.deepEqual(wrote, { rest: 'More.', whole: '“Café, Fuß: <b>”', parts: '“Café, Fuß: <b>”', letters: 'CaféFub', bold: 0 });
   });
 });
+  await t.test('once it’s solved the quotation is in the results, and nowhere else while they’re up', async () => {
+    const puzzle = sample(), quote = words(puzzle, 'across');
+    const pages = await pair(puzzle, { viewport: { width: 1920, height: 1400 } });
+    const [me, pal] = pages;
+    const errors = [];
+    for (const page of pages) page.on('pageerror', (e) => errors.push(e.message));
+    await pal.setViewportSize({ width: 1280, height: 720 });
+    assert.equal(await where(me), 'clues');
+    // Both are going along it as it ends.
+    await read(me, quote[0].cells[0]);
+    await read(pal, quote[8].cells[0]);
+    assert.equal(await where(pal), 'cluebar');
+    await me.keyboard.type(quote.flatMap((w) => w.cells).map(([x, y]) => puzzle.solution[y][x]).join(''));
+    for (const page of pages) {
+      await page.waitForFunction(() => document.querySelector('#done-quote')?.checkVisibility());
+      assert.equal(await where(page), null);
+      // Over the board is their square's clue; going along the quotation still.
+      await press(page, quote[8].cells[2]);
+      assert.match(await label(page), /^A word of the quotation/);
+      const clue = words(puzzle, 'down').find((w) => w.cells.some((c) => String(c) === String(quote[8].cells[2])));
+      assert.deepEqual(await page.locator('#cluebar').evaluate((e) => [e.querySelector('.num').textContent, e.classList.contains('cross')]), [clue.num, true]);
+    }
+    // The clues come back under the results where there's height for both.
+    assert.equal(await me.locator('#down').isVisible(), true);
+    // Closed, it's all as it was during play; opened again, not.
+    for (const [page, place] of [[me, 'clues'], [pal, 'cluebar']]) {
+      await page.keyboard.press('Escape');
+      await page.waitForFunction((place) => document.querySelector('.passage')?.closest('#clues, #cluebar')?.id === place, place);
+      await page.click('#timer');
+      await page.waitForFunction(() => !document.querySelector('.passage'));
+    }
+    assert.deepEqual(errors, []);
+  });
+
