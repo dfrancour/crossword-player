@@ -267,6 +267,9 @@ export class Room {
     const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((/** @type {any} */ q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
     this.history = Array.isArray(s.history) ? s.history : this.started ? null : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
+    // Its players have been told already.
+    const { full, correct } = this.filled();
+    this.wasFullAndWrong = full && !correct;
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -889,15 +892,21 @@ export class Room {
     return { scope: 'word', x, y, dir: this.wayOf(dir) ?? 'across' };
   }
 
+  // Whether every square has a letter, and every letter is right.
+  filled() {
+    let correct = true;
+    for (const [x, y] of this.allCells()) {
+      const v = this.cells[y][x].v;
+      if (!v) return { full: false, correct: false };
+      if (v !== this.puzzle.solution[y][x]) correct = false;
+    }
+    return { full: true, correct };
+  }
+
   // last: the square changed last, where the solve ends if this ends it.
   /** @param {Square | null} last */
   afterGridChange(last = null) {
-    let full = true, correct = true;
-    for (const [x, y] of this.allCells()) {
-      const v = this.cells[y][x].v;
-      if (!v) { full = false; correct = false; break; }
-      if (v !== this.puzzle.solution[y][x]) correct = false;
-    }
+    const { full, correct } = this.filled();
     if (full && correct) {
       this.updateClock();
       const seconds = Math.floor(this.elapsed() / 1000);

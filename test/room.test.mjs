@@ -243,6 +243,16 @@ test('full but wrong grid sends one notQuite event', () => {
   type(room, a, ALL.map(([x, y, v]) => [x, y, x === 0 && y === 0 ? 'Z' : v]), 1);
   type(room, a, [[2, 2, 'D']], 2);
   assert.equal(a.inbox.filter((m) => m.kind === 'notQuite').length, 1);
+  // Nor again from the room rebuilt from storage, until it has been put right or emptied.
+  const again = new Room(puzzle(), { saved: JSON.parse(JSON.stringify(room.serialize())) });
+  const b = conn('a');
+  again.join(b);
+  const told = () => b.inbox.filter((m) => m.kind === 'notQuite').length;
+  type(again, b, [[0, 0, 'Y']], 1);
+  assert.equal(told(), 0);
+  type(again, b, [[0, 0, '']], 2);
+  type(again, b, [[0, 0, 'Z']], 3);
+  assert.equal(told(), 1);
 });
 
 test('notQuite says where the last letter went and whose it was, not where the mistake is', () => {
