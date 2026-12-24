@@ -38,7 +38,7 @@ One column, every section on the same edges, and each puzzle on the page once.
 
 - **The lead puzzle** is the newest one. It's that puzzle's row (`client/rows.mjs`), larger, on a tile that presses as a whole, and it always has a button: *Play today's puzzle* when it's today's in San Francisco and unplayed, then *Resume*, then *Results*. Today's has no date on it, since its button says so. An older one (a late or missed day) keeps its date under its title, as Yesterday when that's so, and its button says only *Play*, so it's never mislabeled. Once this browser has a room for it, it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
 - **Every puzzle is the same row** (`client/rows.mjs`), in the recent list, the archive and Your puzzles: its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`), title and byline, then the room: progress, clock and who's there while it's unfinished, the time once it's solved. A daily puzzle without a room says Play.
-- **Recent puzzles** is the six before it, and **All puzzles**, a last row under them, goes to `/puzzles`: every one, newest first, grouped by month. The home page never lists more than seven. A puzzle's date stays on the right of its row whatever its room is doing.
+- **Recent puzzles** is the six before it, and **All puzzles**, a last row under them, goes to `/puzzles`: every crossword, newest first, grouped by month. The home page never lists more than seven. A puzzle's date stays on the right of its row whatever its room is doing.
 - **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its progress and clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
@@ -61,12 +61,22 @@ browser ── POST /api/daily/<date> ─────► Worker          └─�
 
 After that the room has its own copy. A later correction, withdrawal or GitHub outage doesn't touch a solve in progress.
 
+### A day's acrostic
+
+Added 2026-12-24. A day has a crossword, and can have an [acrostic](acrostics.md) too. Until crossbot-puzzles has one, the home page looks as it did without them.
+
+- **Home.** Acrostics have a section of their own, **Acrostics**, between the crosswords and *Your puzzles*: the newest in a tile like the day's crossword, then the two before it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. The crosswords stay on top, the newest and three more instead of six, so that the acrostic is on a phone's first screen; *Recent puzzles* is then *Recent crosswords*, and the buttons say *Play today's crossword* and *Play today's acrostic*.
+- **Each kind has its archive**: `/puzzles` for crosswords and `/acrostics`, both `client/puzzles.js`, reached from *All crosswords* and *All acrostics* on the home page. In a list of both, *Your puzzles*, an acrostic says it's one, with its letters: "Tue, Dec 22 · Acrostic · 187 letters".
+- **Rooms** already record their `kind`. A daily puzzle is matched to this browser's rooms by date and kind. A room without a kind, from before there were acrostics, is a crossword.
+- **The index** has them in a list of its own, `acrostics`, beside `puzzles` and with the same fields. A site that doesn't know that list ignores it, so publishing one can't break an older version. The files are at `acrostics/YYYY/YYYY-MM-DD.ipuz`.
+- **Each stands alone.** An acrostic that's late, withdrawn or unreadable does nothing to the day's crossword. A crossword in an acrostic's file, or the other way round, is refused as unreadable. An index is up to date once it has today's crossword; the acrostic is published after it, and shows up at the next check.
+
 ### Reading crossbot-puzzles
 
 Its README is the reference. The player relies on:
 
-- `index.json`: `{ schema_version: 1, puzzles: [{ date, title, author, difficulty, width, height, blocks }] }`, newest first, no answers. `title` never carries the date. `blocks` is the grid's shape, row by row, `#` for a block and `.` for a square: the same letters as a room's grid, so it draws with the same code. The player doesn't use `difficulty`.
-- `puzzles/YYYY/YYYY-MM-DD.ipuz`, worked out from the date.
+- `index.json`: `{ schema_version: 1, puzzles: [{ date, title, author, difficulty, width, height, blocks }] }`, newest first, no answers, and once there's an acrostic `acrostics`, a list like it. `title` never carries the date. `blocks` is the grid's shape, row by row, `#` for a block and `.` for a square: the same letters as a room's grid, so it draws with the same code. The player doesn't use `difficulty`.
+- `puzzles/YYYY/YYYY-MM-DD.ipuz` and `acrostics/YYYY/YYYY-MM-DD.ipuz`, worked out from the date.
 
 `DAILY_SOURCE`, a Worker variable, holds the base address (`https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main`). Moving to GitHub Pages or R2 is a change to it alone.
 
@@ -74,7 +84,7 @@ Its README is the reference. The player relies on:
 
 `worker/daily.mjs`, one instance for the whole site, like `Quota`. It's the only thing that talks to GitHub.
 
-- **`list()`** returns every entry; the Worker cuts it to the newest 7 for the home page. **`puzzle(date)`** returns that day's `.ipuz` text, or null if the saved index doesn't list the date, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
+- **`list()`** returns every entry; the Worker cuts it to the newest 7 crosswords and 3 acrostics for the home page. **`puzzle(date, kind)`** returns that day's crossword's or acrostic's `.ipuz` text, or says it's missing if the saved index doesn't list it, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
 - **Freshness.** A copy checked in the last 5 minutes is served as is. An older one is checked first, with `If-None-Match` and a 3-second limit, and the request waits: on a quiet site, serving the old copy while refreshing would show the morning's first visitor yesterday's puzzle. Puzzles come out once a day, though, so an index that already lists today's is served at once and checked after the request. The Worker draws the home page with the list in it, and this keeps that page from waiting on GitHub.
 - **Failure.** Timeout, error status, not JSON, unknown `schema_version`: keep and serve the saved copy, log it, and don't try again for a minute (or `DAILY_FRESH_SECONDS`, if that's shorter, as in the tests). With no saved copy, the list is empty and a puzzle is "unavailable right now, try again in a minute".
 - **Storage.** The index and each puzzle that has been opened, with their ETags, written only when they change. A puzzle the index stops listing is deleted. When each was last checked stays in memory; losing it costs one 304.
@@ -87,9 +97,10 @@ A new puzzle shows up at most about 10 minutes after it's pushed: GitHub's 5 and
 
 | | |
 |---|---|
-| `GET /api/daily` | `{ today, puzzles: [{ date, title, author, width, height, blocks }], more }`: the newest 7, and whether there are others. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
+| `GET /api/daily` | `{ today, puzzles: [{ kind, date, title, author, width, height, blocks }], more }`: the newest 7 crosswords and 3 acrostics, a day's crossword before its acrostic. `more`, `{ crossword, acrostic }`, is whether there are others of each. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
 | `GET /api/daily/all` | `{ today, puzzles }`: every one, for the archive |
 | `POST /api/daily/<YYYY-MM-DD>` | opens a room: `201 { roomId }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
+| `POST /api/daily/<YYYY-MM-DD>/acrostic` | the same for that day's acrostic |
 
 `POST /api/rooms` is unchanged, so uploads are unaffected.
 
@@ -145,7 +156,7 @@ Migration `v4` can't be undone by reverting the commit, like the earlier ones.
 ## Tests
 
 - `core/daily.mjs` (`test/daily.test.mjs`): good, partly bad, empty and unknown-version indexes; real dates; the date in San Francisco around midnight, in winter and summer.
-- The Worker, against a fake repository (`test/worker-daily.test.mjs`): nothing published; list and open; the newest seven and the rest; a listed day without its file; a date not listed and one that doesn't exist; `If-None-Match`; an unreadable puzzle; the repository down (saved copies served, asked again only every so often); a restart; a new puzzle and a withdrawn one; an index of an unknown version; no source at all.
+- The Worker, against a fake repository (`test/worker-daily.test.mjs`): nothing published; list and open; the newest seven and the rest; a listed day without its file; a date not listed and one that doesn't exist; `If-None-Match`; an unreadable puzzle; the repository down (saved copies served, asked again only every so often); a restart; a new puzzle and a withdrawn one; a day's acrostic beside its crossword, opened, mistaken for it and withdrawn; an index of an unknown version; no source at all.
 - Rooms: `daily` is set by the server, ignored in an upload and null on old rooms; `explanation` is absent from `publicPuzzle`, `summary()` and unsolved snapshots, and present once solved.
 - By hand (done 2026-12-02 in Chromium, against a fake repository of Crossbot's example puzzle): no puzzles, Play, Resume, Solved, the solved screen's note, the archive, phone and desktop, light and dark. Not yet: a late day, Safari, a real phone.
 
@@ -157,7 +168,7 @@ All of it is built. With an empty repository the site looks as it does now, so i
 
 - **Limits.** Daily rooms count against the same limits as uploads: 30 a day per address and 1000 for the site. A school or a mobile network sharing one address could reach 30. Raise `ROOMS_PER_ADDRESS_PER_DAY` if people hit it.
 - **Two friends who both press Play** get two rooms. Sharing the link is still how people meet.
-- **A browser remembers 30 rooms**, so an old one can fall back to *Play*.
+- **A browser remembers 400 rooms** (`MAX_ROOMS`), over half a year of both puzzles a day, so a very old one can fall back to *Play*.
 
 ## Decided
 

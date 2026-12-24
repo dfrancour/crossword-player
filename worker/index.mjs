@@ -6,7 +6,8 @@
 //
 // Routes:
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
-//   GET  /puzzles          every daily puzzle
+//   GET  /puzzles          every daily crossword
+//   GET  /acrostics        every daily acrostic
 //   GET  /my-puzzles       every room this browser has played
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
@@ -17,7 +18,7 @@
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
-//   GET  /api/daily        { today, puzzles: the newest RECENT, more } (core/daily.mjs)
+//   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
 //                          ?call=, as for /api/rooms
@@ -25,13 +26,13 @@
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
-//   GET  /robots.txt, /sitemap.xml   for search engines: the home page and /puzzles
+//   GET  /robots.txt, /sitemap.xml   for search engines: the home page and the archives
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
 //
-// Search engines get the home page and /puzzles only: rooms, the API and
+// Search engines get the home page and the archives only: rooms, the API and
 // client/'s pages as files are noindex (a room's link is what lets you in).
 
-import { RECENT, today } from '../core/daily.mjs';
+import { newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
@@ -43,7 +44,7 @@ import { readText } from './read-text.mjs';
 import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
 
 /**
- * @import { DailyEntry } from '../core/daily.mjs'
+ * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
  * @import { Puzzle } from '../core/format.mjs'
  */
 
@@ -56,7 +57,7 @@ const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
 const MAX_REPORT = 4 * 1024;
-const PAGES = ['game', 'home', 'puzzles', 'mine'];
+const PAGES = ['game', 'home', 'puzzles', 'acrostics', 'mine'];
 const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
@@ -114,8 +115,8 @@ async function route(request, env) {
   const p = url.pathname;
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
-  const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
-  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1], callId(url.searchParams.get('call')));
+  const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})(\/acrostic)?$/);
+  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1], day[2] ? 'acrostic' : 'crossword', callId(url.searchParams.get('call')));
   if (p === '/api/log' && request.method === 'POST') return clientError(request, env, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
@@ -123,6 +124,7 @@ async function route(request, env) {
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return dailyPage(request, env, '/client/index.html', false);
   if (p === '/puzzles') return dailyPage(request, env, '/client/puzzles.html', true);
+  if (p === '/acrostics') return dailyPage(request, env, '/client/acrostics.html', true);
   // Its list is the browser's own, so there's nothing in it for a search engine.
   if (p === '/my-puzzles') {
     const res = page(request, await pageFile(request, env, '/client/mine.html'));
@@ -201,20 +203,21 @@ async function createRoom(request, env, call) {
  * @param {Env} env
  * @param {Request} request
  * @param {string} date
+ * @param {DailyKind} kind
  * @param {string | null} call
  */
-async function createDailyRoom(env, request, date, call) {
+async function createDailyRoom(env, request, date, kind, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
-  const got = await daily(env).puzzle(date);
-  if (got.missing) return json(404, { error: 'There’s no puzzle for that day.' });
+  const got = await daily(env).puzzle(date, kind);
+  if (got.missing) return json(404, { error: `There’s no ${kind === 'acrostic' ? 'acrostic' : 'puzzle'} for that day.` });
   if (got.unavailable) return json(503, { error: 'That puzzle isn’t available right now. Try again in a minute.' });
   let puzzle;
   try {
     puzzle = validatePuzzle(cleanPuzzle(parseIpuz(got.text)));
-    if (puzzle.kind === 'acrostic') throw new Error('an acrostic, and daily puzzles are crosswords');
+    if ((puzzle.kind ?? 'crossword') !== kind) throw new Error(`not ${kind === 'acrostic' ? 'an acrostic' : 'a crossword'}`);
   } catch (/** @type {any} */ e) {
-    console.error(`daily ${date}: ${e.message}`);
+    console.error(`daily ${kind} ${date}: ${e.message}`);
     return json(503, { error: 'That puzzle can’t be opened right now.' });
   }
   return openRoom(env, key, { ...puzzle, daily: date }, call);
@@ -237,16 +240,19 @@ async function dailyList(env, all) {
   } catch (e) {
     console.error('daily list:', e);
   }
-  /** @type {{ today: string, puzzles: DailyEntry[], more?: boolean }} */
-  const body = { today: today(), puzzles: all ? puzzles : puzzles.slice(0, RECENT) };
-  if (!all) body.more = puzzles.length > RECENT;
+  /** @type {{ today: string, puzzles: DailyEntry[], more?: Record<DailyKind, boolean> }} */
+  const body = { today: today(), puzzles: all ? puzzles : newestFew(puzzles) };
+  if (!all) {
+    const more = (/** @type {DailyKind} */ kind) => puzzles.filter((p) => p.kind === kind).length > RECENT[kind];
+    body.more = { crossword: more('crossword'), acrostic: more('acrostic') };
+  }
   return body;
 }
 
 /** @type {(env: Env, all: boolean) => Promise<Response>} */
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
-// The home page comes with the newest puzzles in it and /puzzles with them all,
+// The home page comes with the newest puzzles in it and the archives with them all,
 // so their scripts can draw them as soon as they run rather than fetch them first.
 /**
  * @param {Request} request
@@ -366,12 +372,13 @@ function robots() {
   return text(`User-agent: *\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`, 'text/plain');
 }
 
-// The home page and /puzzles, both changed last by the newest daily puzzle.
+// The home page and the archives, each changed last by the newest puzzle in it.
 /** @param {Env} env */
 async function sitemap(env) {
-  const newest = (await dailyList(env, false)).puzzles[0]?.date;
-  const entry = (/** @type {string} */ path) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
-  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/')}${entry('/puzzles')}</urlset>\n`, 'application/xml');
+  const { puzzles } = await dailyList(env, false);
+  const last = (/** @type {DailyKind} */ kind) => puzzles.find((p) => p.kind === kind)?.date;
+  const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/puzzles', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}</urlset>\n`, 'application/xml');
 }
 
 /**

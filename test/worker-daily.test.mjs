@@ -8,7 +8,7 @@ import path from 'node:path';
 import { dayBefore, today } from '../core/daily.mjs';
 import { toIpuz } from '../core/ipuz.mjs';
 import { acrostic } from './acrostics.mjs';
-import { dailyIpuz, fakeRepo, publish } from './repo.mjs';
+import { dailyIpuz, fakeRepo, indexOf, publish } from './repo.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
 
 const FRESH_MS = 1000; // DAILY_FRESH_SECONDS, below
@@ -30,7 +30,7 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   // Nothing published yet: an empty list, and nothing to open.
   const empty = await list();
   assert.deepEqual(empty.puzzles, []);
-  assert.equal(empty.more, false);
+  assert.deepEqual(empty.more, { crossword: false, acrostic: false });
   assert.match(empty.today, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal((await open('2026-01-02')).status, 404);
 
@@ -40,8 +40,8 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   await settle();
   const recent = await list();
   assert.deepEqual(recent.puzzles.map((p) => p.date), dates.slice(0, 7), 'the newest seven');
-  assert.equal(recent.more, true);
-  assert.deepEqual(recent.puzzles[1], { date: '2026-01-08', title: 'Puzzle for 2026-01-08', author: 'Crossbot', width: 3, height: 1, blocks: '...' });
+  assert.deepEqual(recent.more, { crossword: true, acrostic: false });
+  assert.deepEqual(recent.puzzles[1], { kind: 'crossword', date: '2026-01-08', title: 'Puzzle for 2026-01-08', author: 'Crossbot', width: 3, height: 1, blocks: '...' });
   assert.equal((await list(true)).puzzles.length, 9);
 
   // Opening one makes a room with the date, and the answers and the
@@ -77,7 +77,7 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   repo.files.set('puzzles/2026/2026-01-07.ipuz', dailyIpuz('2026-01-07', { solution: [['C', 'A', '?']] }));
   assert.equal((await open('2026-01-07')).status, 503);
 
-  // Nor is an acrostic: daily puzzles are crosswords.
+  // Nor is an acrostic in a crossword's place.
   repo.files.set('puzzles/2026/2026-01-05.ipuz', JSON.stringify(toIpuz(acrostic())));
   assert.equal((await open('2026-01-05')).status, 503);
 
@@ -159,7 +159,7 @@ test('the home page comes with the newest puzzles and /puzzles with them all, an
   assert.equal(res.headers.get('etag'), null);
   ({ data } = await page());
   assert.equal(data.puzzles.length, 7);
-  assert.equal(data.more, true);
+  assert.deepEqual(data.more, { crossword: true, acrostic: false });
   repo.files.set('index.json', index('Ends </script><b>here'));
   await settle();
   for (let i = 0; i < 100 && await every() !== 2; i++) await new Promise((r) => setTimeout(r, 100));
@@ -181,6 +181,67 @@ test('the home page comes with the newest puzzles and /puzzles with them all, an
     title = (await (await fetch(`${w.base}/api/daily`)).json()).puzzles[0].title;
   }
   assert.equal(title, 'Corrected', 'checked after');
+});
+
+test('a day’s acrostic: listed after its crossword, and opened beside it', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const repo = await fakeRepo();
+  t.after(() => repo.close());
+  const w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
+  t.after(() => w.stop());
+  const open = (at) => fetch(`${w.base}/api/daily/${at}`, { method: 'POST' });
+  const room = async (res) => {
+    assert.equal(res.status, 201);
+    const { roomId } = await res.json();
+    return { roomId, text: await (await fetch(`${w.base}/api/room/${roomId}`)).text() };
+  };
+
+  const dates = Array.from({ length: 9 }, (_, i) => `2026-01-${String(9 - i).padStart(2, '0')}`);
+  publish(repo, dates, { acrostics: ['2026-01-09', '2026-01-02'] });
+  const { puzzles, more } = await (await fetch(`${w.base}/api/daily`)).json();
+  assert.deepEqual(puzzles.map((p) => `${p.date} ${p.kind}`).slice(0, 3), ['2026-01-09 crossword', '2026-01-09 acrostic', '2026-01-08 crossword']);
+  assert.equal(puzzles.length, 9, 'the newest seven crosswords, and both acrostics');
+  assert.deepEqual(more, { crossword: true, acrostic: false });
+  assert.ok((await (await fetch(`${w.base}/sitemap.xml`)).text()).includes('/acrostics</loc><lastmod>2026-01-09<'));
+  assert.match(await (await fetch(`${w.base}/acrostics`)).text(), /<h1[^>]*>All acrostics<.*Acrostic for 2026-01-02/s);
+  assert.equal((await (await fetch(`${w.base}/api/daily/all`)).json()).puzzles.length, 11);
+
+  // Both open for the one date, and the quotation stays on the server.
+  const crossword = JSON.parse((await room(await open('2026-01-09'))).text);
+  assert.equal(crossword.title, 'Puzzle for 2026-01-09');
+  const { roomId, text } = await room(await open('2026-01-09/acrostic'));
+  const pub = JSON.parse(text);
+  assert.deepEqual([pub.kind, pub.daily, pub.title], ['acrostic', '2026-01-09', 'Acrostic for 2026-01-09']);
+  assert.equal(pub.solution, undefined);
+  assert.doesNotMatch(text, /think, therefore|Faith/);
+  assert.match(await (await fetch(`${w.base}/r/${roomId}`)).text(), /<meta property="og:title" content="Acrostic for 2026-01-09">/);
+
+  assert.equal((await open('2026-01-08/acrostic')).status, 404, 'a day with only a crossword');
+  repo.files.set('acrostics/2026/2026-01-02.ipuz', dailyIpuz('2026-01-02'));
+  assert.equal((await open('2026-01-02/acrostic')).status, 503, 'a crossword in its place');
+
+  // Withdrawn by itself: the crossword stays.
+  publish(repo, dates, { acrostics: ['2026-01-02'] });
+  await settle();
+  assert.equal((await open('2026-01-09/acrostic')).status, 404);
+  assert.equal((await open('2026-01-09')).status, 201);
+  // Its saved copy went with it: listed again without its file, there's nothing to open.
+  repo.files.delete('acrostics/2026/2026-01-09.ipuz');
+  repo.files.set('index.json', indexOf(dates, ['2026-01-09']));
+  await settle();
+  assert.equal((await open('2026-01-09/acrostic')).status, 503);
+
+  // A day whose acrostic came out first is still waiting for its crossword, so
+  // the index is checked before it's used, not after.
+  const day = today();
+  repo.files.set('index.json', indexOf([dayBefore(day)], [day]));
+  await settle();
+  const first = async () => (await (await fetch(`${w.base}/api/daily`)).json()).puzzles[0];
+  assert.deepEqual([(await first()).kind, (await first()).date], ['acrostic', day]);
+  repo.files.set('index.json', indexOf([day, dayBefore(day)], [day]));
+  await settle();
+  assert.deepEqual([(await first()).kind, (await first()).date], ['crossword', day]);
 });
 
 test('no daily source: no puzzles, and uploads work as before', { timeout: 60_000 }, async (t) => {

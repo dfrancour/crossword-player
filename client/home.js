@@ -5,7 +5,7 @@ import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from './puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
-import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
+import { dailyInPage, fetchDaily, isAcrostic, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
@@ -230,12 +230,12 @@ export function show(signal) {
   }
 
   // label is the element that will say Opening….
-  async function play(date, label) {
+  async function play(p, label) {
     if (opening) return;
     $('status').textContent = '';
     busy(true, label);
     try {
-      const room = await openDaily(date, callOn());
+      const room = await openDaily(p, callOn());
       if (!signal.aborted) go(room);
     } catch (e) {
       $('status').textContent = e.message;
@@ -243,20 +243,36 @@ export function show(signal) {
     }
   }
 
-  // The newest puzzle leads the page.
+  // The puzzles the page shows. Once there are acrostics they have a shelf of
+  // their own, and there are fewer crosswords over it, so that it isn't far down.
+  function dailyShown() {
+    const puzzles = daily?.puzzles ?? [];
+    const acrostics = puzzles.filter(isAcrostic);
+    const crosswords = puzzles.filter((p) => !isAcrostic(p));
+    return { acrostics, crosswords: acrostics.length ? crosswords.slice(0, 4) : crosswords };
+  }
+
+  // The newest crossword leads the page, and the newest acrostic its shelf.
   function renderDaily() {
-    const [lead, ...recent] = daily?.puzzles ?? [];
-    $('lead').hidden = !lead;
+    const { crosswords: [crossword, ...recent], acrostics: [acrostic, ...older] } = dailyShown();
+    $('lead').hidden = !crossword;
     $('recent-shelf').hidden = !recent.length;
-    if (!lead) return;
+    $('acrostic-shelf').hidden = !acrostic;
+    $('acrostics').hidden = !older.length;
+    if (!crossword && !acrostic) return;
 
     // While one is opening, leave them be: it says so.
     if (!opening) {
-      const { today } = daily;
-      $('lead').replaceChildren(dailyLead(lead, today, play));
-      $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play)));
+      const { today } = daily, mine = rooms();
+      $('recent-title').textContent = acrostic ? 'Recent crosswords' : 'Recent puzzles';
+      $('all-puzzles-label').textContent = acrostic ? 'All crosswords' : 'All puzzles';
+      if (crossword) $('lead').replaceChildren(dailyLead(crossword, today, play, mine, acrostic ? 'crossword' : 'puzzle'));
+      $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play, mine)));
+      if (acrostic) $('acrostic-lead').replaceChildren(dailyLead(acrostic, today, play, mine, 'acrostic'));
+      $('acrostics').replaceChildren(...older.map((p) => dailyRow(p, today, play, mine)));
     }
-    $('all-puzzles').hidden = !daily.more;
+    $('all-puzzles').hidden = !daily.more.crossword && 1 + recent.length === daily.puzzles.filter((p) => !isAcrostic(p)).length;
+    $('all-acrostics').hidden = !daily.more.acrostic;
   }
 
   // ---------- your rooms ----------
@@ -284,8 +300,9 @@ export function show(signal) {
   // Unfinished rooms, latest first. The solved ones are on /my-puzzles, with these.
   function render() {
     // A daily puzzle shown above stands for its room, so that room isn't listed again.
-    const shown = new Set((daily?.puzzles ?? []).map((p) => stateFor(p.date).room?.id).filter(Boolean));
-    const list = rooms().filter((r) => !shown.has(r.id));
+    const all = rooms();
+    const shown = new Set(Object.values(dailyShown()).flat().map((p) => stateFor(p, all).room?.id).filter(Boolean));
+    const list = all.filter((r) => !shown.has(r.id));
     const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
     const day = daily?.today ?? today();
     // Forgetting one is on /my-puzzles.
@@ -293,7 +310,7 @@ export function show(signal) {
     // With none, the way to upload one is the whole of the shelf; with some,
     // it's beside the shelf's name.
     const none = !active.length;
-    $('all-mine').hidden = rooms().length <= active.length;
+    $('all-mine').hidden = all.length <= active.length;
     $('mine').hidden = none;
     $('open').hidden = none;
     $('open-first').hidden = !none;

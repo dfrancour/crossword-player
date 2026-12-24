@@ -5,7 +5,7 @@
 // without a room is a button to open one; on the lead it says Play.
 
 import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom, sizeOf } from './common.mjs';
-import { DAILY_AUTHOR, dayLabel, el, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
+import { DAILY_AUTHOR, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -85,33 +85,44 @@ function scoreMark(score) {
 // ---------- rows ----------
 
 // What tells this puzzle from the rest: the date, then an author or a size
-// only when it isn't the usual one. An acrostic's size is its letters.
-export function byline({ date, author, w, h, kind, grid }, today) {
+// only when it isn't the usual one. An acrostic's size is its letters, and a
+// daily one says it's one, as its day has a crossword too, unless the list is
+// only of them (apart).
+export function byline({ date, author, w, h, kind, grid }, today, apart = false) {
   return [
     date && shortDate(date, today),
     author && !(date && author === DAILY_AUTHOR) && `By ${author}`,
+    date && isAcrostic({ kind }) && !apart && 'Acrostic',
     w && h && !(w === 15 && h === 15 && kind !== 'acrostic') ? sizeOf({ w, h, kind, grid }) : '',
   ].filter(Boolean).join(' · ');
 }
 
 // A day's puzzle (from the index). Pressing it goes to this browser's room for
-// it, or opens a new one with open(date, label), label being the element that
+// it, or opens a new one with open(p, label), label being the element that
 // says Play on the lead and nothing in a row, until it says Opening….
-export function dailyRow(p, today, open) {
-  return el('li', 'row', [dailyLink(p, today, open)]);
+// mine: this browser's rooms, read once for the whole list.
+export function dailyRow(p, today, open, mine) {
+  return el('li', 'row', [dailyLink(p, today, open, mine)]);
 }
 
-// The newest puzzle, at the top of the home page: the same as its row, larger,
+// The newest puzzle of its kind, on the home page: the same as its row, larger,
 // and always with a button that says what pressing it does. Today's says so
 // on that button, in place of its date; an older one keeps its date, as
-// Yesterday when that's so.
-export function dailyLead(p, today, open) {
+// Yesterday when that's so. what: what the button calls it.
+export function dailyLead(p, today, open, mine, what = 'puzzle') {
   const isToday = p.date === today;
-  const main = dailyLink(p, today, open, isToday ? 'Play today’s puzzle' : 'Play');
+  const main = dailyLink(p, today, open, mine, isToday ? `Play today’s ${what}` : 'Play');
   main.classList.add('lead-link');
+  const state = stateFor(p, mine);
   if (!main.querySelector('.row-state')) {
-    main.append(el('span', 'row-state', stateFor(p.date).kind === 'solved' ? 'Results' : 'Resume'));
+    main.append(el('span', 'row-state', state.kind === 'solved' ? 'Results' : 'Resume'));
   }
+  // It's called what its button says, for those who say it to press it.
+  main.setAttribute('aria-label', [
+    `${main.querySelector('.row-state').textContent}: ${p.title}`,
+    `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
+    state.kind !== 'play' && stateLabel(state).replace('Resume · ', ''),
+  ].filter(Boolean).join('. '));
   const line = main.querySelector('.row-detail');
   const date = shortDate(p.date, today);
   if (isToday) {
@@ -123,19 +134,19 @@ export function dailyLead(p, today, open) {
   return main;
 }
 
-function dailyLink(p, today, open, say = '') {
-  const state = stateFor(p.date);
+function dailyLink(p, today, open, mine, say = '') {
+  const state = stateFor(p, mine);
   const r = state.room;
   const main = link({
     title: p.title,
-    line: byline({ date: p.date, author: p.author, w: p.width, h: p.height }, today),
+    line: byline({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind, grid: p.blocks }, today, true),
     room: r,
     picture: r?.w && r?.h ? thumb(r) : p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : null,
     href: roomHref(state),
-    open: (label) => open(p.date, label),
+    open: (label) => open(p, label),
     say,
   });
-  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}: ${p.title}. ${stateLabel(state)}`);
+  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${stateLabel(state)}`);
   return main;
 }
 

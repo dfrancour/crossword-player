@@ -4,7 +4,7 @@
 // while GitHub is down or refusing, and checks each file at most once every
 // DAILY_FRESH_SECONDS (5 minutes), however many visitors there are.
 //
-// Puzzles come out once a day, so an index that already lists today's is
+// Crosswords come out once a day, so an index that already lists today's is
 // served at once, and checked after the request when it's due: the home page
 // is drawn with it and shouldn't wait on GitHub. One that doesn't, and any
 // puzzle file, is checked before it's used, the caller waiting up to WAIT_MS
@@ -22,7 +22,7 @@ const RETRY_MS = 60_000;            // after a failure, serve what's saved this 
 const MAX_BYTES = { index: 1024 * 1024, puzzle: 256 * 1024 };
 
 /**
- * @import { DailyEntry } from '../core/daily.mjs'
+ * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
  * @typedef {Env & { DAILY_FRESH_SECONDS?: string }} DailyEnv
  * @typedef {{ body: string | null, etag: string | null, checkedAt: number, failedAt: number, pending: Promise<void> | null }} DailyFile
  * @typedef {DailyFile & { body: string }} Copy  one with a copy
@@ -46,7 +46,7 @@ export class Daily extends DurableObject {
 
   // Every puzzle the index lists, newest first (core/daily.mjs readIndex).
   async list() {
-    const f = await this.file(INDEX, 'index', (body) => this.entries(body)[0]?.date >= today());
+    const f = await this.file(INDEX, 'index', (body) => this.entries(body).some((e) => e.kind === 'crossword' && e.date >= today()));
     return f ? this.entries(f.body) : [];
   }
 
@@ -56,12 +56,15 @@ export class Daily extends DurableObject {
     return this.parsedIndex.entries;
   }
 
-  // A day's .ipuz text: { text }, { missing } if the index doesn't list the
-  // date, or { unavailable } if it can't be had right now.
-  /** @param {string} date */
-  async puzzle(date) {
-    if (!isDate(date) || !(await this.list()).some((e) => e.date === date)) return { missing: true };
-    const f = await this.file(puzzlePath(date), 'puzzle');
+  // The .ipuz text of a day's crossword or acrostic: { text }, { missing } if
+  // the index doesn't list it, or { unavailable } if it can't be had right now.
+  /**
+   * @param {string} date
+   * @param {DailyKind} kind
+   */
+  async puzzle(date, kind) {
+    if (!isDate(date) || !(await this.list()).some((e) => e.date === date && e.kind === kind)) return { missing: true };
+    const f = await this.file(puzzlePath(date, kind), 'puzzle');
     return f ? { text: f.body } : { unavailable: true };
   }
 
@@ -138,8 +141,9 @@ export class Daily extends DurableObject {
    * @param {DailyEntry[]} after
    */
   async forgetWithdrawn(before, after) {
-    const listed = new Set(after.map((e) => e.date));
-    const gone = before.filter((e) => !listed.has(e.date)).map((e) => puzzlePath(e.date));
+    const at = (/** @type {DailyEntry} */ e) => puzzlePath(e.date, e.kind);
+    const listed = new Set(after.map(at));
+    const gone = before.map(at).filter((path) => !listed.has(path));
     for (const k of gone) this.files.delete(k);
     for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
   }

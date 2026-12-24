@@ -387,7 +387,8 @@ a.row-link:hover { background: var(--hover); }
 
 /* Today's puzzle: its row (client/rows.mjs), larger, on the page with no
    frame, and all of it presses. Play is a button's shape, not a button: the
-   one filled thing on the page. */
+   one filled thing on the page. The newest acrostic has the same on its shelf. */
+.shelf > .lead { margin-top: 8px; }
 .lead[hidden] { display: none; }
 /* Today's is one tile to press, in the fill the buttons have; it
    hangs as far as the lists' rows do, so its picture keeps the column. */
@@ -414,6 +415,11 @@ a.row-link:hover { background: var(--hover); }
   .lead .thumb-box { width: 64px; height: 64px; }
   .lead .row-title { font-size: var(--t-xl); line-height: 1.25; }
   .lead .row-state { flex-basis: 100%; }
+}
+/* "Play today's crossword" leaves a title no room until the page is wider. */
+@media (min-width: 480px) and (max-width: 599px) {
+  .home:has(#acrostic-shelf:not([hidden])) .lead .row-link { flex-wrap: wrap; row-gap: 8px; }
+  .home:has(#acrostic-shelf:not([hidden])) .lead .row-state { flex-basis: 100%; }
 }
 
 /* A day's puzzle not played yet: the whole row is the button. Opening…

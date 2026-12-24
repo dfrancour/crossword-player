@@ -1,6 +1,6 @@
 # Acrostics
 
-Status: the site opens an acrostic file and plays it, since 2026-12. No daily puzzle is one, and what's left is under [Work](#work).
+Status: the site opens an acrostic file and plays it, since 2026-12. A day can have one beside its crossword ([daily-puzzles.md](daily-puzzles.md#a-days-acrostic)); none is published yet. What's left is under [Work](#work).
 
 An acrostic is a quotation in a grid, and a list of lettered clues. Each letter of the quotation belongs to one clue's answer, so a letter written in either place is in both. The answers' first letters, in order, spell who wrote it and where.
 

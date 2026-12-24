@@ -94,7 +94,9 @@ export function progress(grid) {
  * @property {boolean} [gone]
  */
 
-const MAX_ROOMS = 30;
+// Over half a year of a crossword and an acrostic a day. The whole list is read
+// and written at once (about 1 ms for this many), and the browser keeps 5 MB.
+const MAX_ROOMS = 400;
 
 /** @returns {RoomRecord[]} */
 export function rooms() {

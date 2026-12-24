@@ -7,7 +7,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 | | Token | It's for |
 | --- | --- | --- |
 | **Square** | none | The puzzle's own structure: the board and its frame, the wordmark, a puzzle's small picture, a row under the pointer, the lines on the page. |
-| **Soft** | `--soft` (4px) | Anything pressed: buttons, the tools in the player's bar, keys, the clue above the board, today's puzzle on the home page, a field typed in. |
+| **Soft** | `--soft` (4px) | Anything pressed: buttons, the tools in the player's bar, keys, the clue above the board, today's puzzle and the newest acrostic on the home page, a field typed in. |
 | | `--chip` (3px) | A small mark on something soft: a clue's number, a count. |
 | | `--float` (6px) | What floats over the page: menus, sheets, dialogs. |
 | **Round** | `50%` | People: badges, a partner's flag, an empty seat. And the puzzle's own circled squares. |
@@ -21,7 +21,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 - A control has no outline. It's a fill a little off the page, `--quiet`, and a little darker under the pointer. The one of a few that's chosen is `--raised`, on a `--quiet` track.
 - On a menu, sheet or dialog `--quiet` is mixed from that surface, so a control still shows on it in dark mode.
 - Nothing on the page has a shadow. `--shadow` is only for what floats over it.
-- The accent, purple, is for the one thing to press: Play, Start puzzle. A page has one.
+- The accent, purple, is for the one thing to press: Play, Start puzzle. A page has one; the home page has one for each kind of puzzle.
 
 ## Lines
 

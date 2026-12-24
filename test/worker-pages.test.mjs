@@ -142,8 +142,8 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.deepEqual(JSON.parse(body), { error: 'Not found.' });
   assert.equal(res.headers.get('x-robots-tag'), 'noindex');
 
-  // The home page and /puzzles are for search engines; the pages as files aren't.
-  for (const p of ['/', '/puzzles']) {
+  // The home page and the archives are for search engines; the pages as files aren't.
+  for (const p of ['/', '/puzzles', '/acrostics']) {
     ({ res, body } = await get(p));
     assert.equal(res.headers.get('x-robots-tag'), null, p);
     assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png', p);

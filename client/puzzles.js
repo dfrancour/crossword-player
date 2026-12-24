@@ -1,7 +1,8 @@
-// The archive: every daily puzzle, newest first, by month. Each row goes to
-// this browser's room for that day, showing how it's going, or opens a new one.
+// The archive of crosswords (/puzzles) or of acrostics (/acrostics): every daily
+// one, newest first, by month. The page says which it is. Each row goes to
+// this browser's room for that puzzle, showing how it's going, or opens a new one.
 
-import { applyTheme } from './common.mjs';
+import { applyTheme, rooms } from './common.mjs';
 import { dailyInPage, el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
 import { dailyRow, refreshRooms } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
@@ -14,6 +15,7 @@ export function show(signal) {
   applyTheme();
   listTrips(signal);
 
+  const { kind } = document.querySelector('.archive').dataset;
   let daily = dailyInPage(); // { today, puzzles }; fetched below if it isn't in the page
   let opening = false;
 
@@ -29,16 +31,16 @@ export function show(signal) {
   }
 
   function list() {
-    $('status').textContent = daily.puzzles.length ? '' : 'No puzzles yet.';
+    $('status').textContent = daily.puzzles.some((p) => p.kind === kind) ? '' : `No ${kind}s yet.`;
     render();
   }
 
-  async function play(date, label) {
+  async function play(p, label) {
     if (opening) return;
     opening = true;
     label.textContent = 'Opening…';
     try {
-      const room = await openDaily(date, callOn());
+      const room = await openDaily(p, callOn());
       if (!signal.aborted) go(room);
     } catch (e) {
       $('status').textContent = e.message;
@@ -49,15 +51,16 @@ export function show(signal) {
 
   function render() {
     if (!daily) return;
+    const mine = rooms();
     const months = new Map(); // "YYYY-MM" -> puzzles, newest first
-    for (const p of daily.puzzles) {
+    for (const p of daily.puzzles.filter((p) => p.kind === kind)) {
       const m = p.date.slice(0, 7);
       if (!months.has(m)) months.set(m, []);
       months.get(m).push(p);
     }
     $('months').replaceChildren(...[...months].map(([m, list]) => el('section', 'shelf', [
       el('h2', null, fmtDate(`${m}-01`, { month: 'long', year: 'numeric' })),
-      el('ul', 'rows', list.map((p) => dailyRow(p, daily.today, play))),
+      el('ul', 'rows', list.map((p) => dailyRow(p, daily.today, play, mine))),
     ])));
   }
 

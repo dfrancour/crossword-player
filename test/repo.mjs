@@ -1,6 +1,8 @@
 // A stand-in for the puzzle repository's raw files. files: path -> text;
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { toIpuz } from '../core/ipuz.mjs';
+import { acrostic } from './acrostics.mjs';
 
 // down: answer everything with a 500. held: a list, for answers to wait in till
 // they're called; dropped: how many were given up on meanwhile.
@@ -39,11 +41,18 @@ export const dailyIpuz = (date, extra = {}) => JSON.stringify({
   clues: { Across: [[1, 'Pet']], Down: [] },
   ...extra,
 });
-export const indexOf = (dates) => JSON.stringify({
+// acrostics: the dates that also have one (acrostics.mjs).
+export const indexOf = (dates, acrostics = []) => JSON.stringify({
   schema_version: 1,
   puzzles: dates.map((date) => ({ date, title: `Puzzle for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 3, height: 1, blocks: '...' })),
+  ...(acrostics.length && {
+    acrostics: acrostics.map((date) => ({ date, title: `Acrostic for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 7, height: 4, blocks: '.#....' + '.#......' + '...#.#.' + '.######' })),
+  }),
 });
-export const publish = (repo, dates, { files = dates } = {}) => {
-  repo.files.set('index.json', indexOf(dates));
+export const publish = (repo, dates, { files = dates, acrostics = [] } = {}) => {
+  repo.files.set('index.json', indexOf(dates, acrostics));
+  for (const d of acrostics) {
+    repo.files.set(`acrostics/${d.slice(0, 4)}/${d}.ipuz`, JSON.stringify(toIpuz({ ...acrostic(), title: `Acrostic for ${d}`, explanation: '“I think, therefore I am.” — Faith' })));
+  }
   for (const d of files) repo.files.set(`puzzles/${d.slice(0, 4)}/${d}.ipuz`, dailyIpuz(d));
 };
