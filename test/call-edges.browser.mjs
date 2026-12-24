@@ -130,6 +130,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
       await Promise.all([hears(a2), hears(b)]);
       await a.waitForFunction(() => !window.micOn());
       assert.equal(await b.locator('#notice span:text-is("Ann joined voice.")').count(), 0, 'she never left');
+      await b.waitForSelector('#chat-log .m a:text-is("Two")', { state: 'attached' }); // she's the first there
       assert.equal(await a.textContent('#rejoin span'), 'You’re in voice in another tab.', 'and now the other way round');
       await close(a, b);
     }),
@@ -170,8 +171,28 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
       await close(a, b);
     }),
 
-    t.test('going to a room that was there already is said to nobody', async () => {
+    t.test('the first to come to a room by its link can be followed there', async () => {
       const one = await room(), two = await room({ title: 'Two' });
+      const a = await player('Ann', one), b = await player('Bo', one);
+      await Promise.all([a, b].map(joinVoice));
+      await hears(b);
+      await a.click('.back');
+      await a.waitForSelector('.home');
+      await go(a, two);
+      await b.waitForSelector('#notice span:has-text("Ann opened Two")');
+      await sleep(500);
+      await b.click('#notice');
+      await b.waitForFunction(() => document.querySelectorAll('#seats li').length === 2);
+      assert.equal(new URL(b.url()).pathname, two);
+      await Promise.all([hears(a), hears(b)]);
+      assert.deepEqual([await label(a), await label(b)], ['Mute', 'Mute']);
+      assert.equal(await b.evaluate(() => peerConnections.length), 1, 'the same call throughout');
+      await close(a, b);
+    }),
+
+    t.test('going to a room someone has been in already is said to nobody', async () => {
+      const one = await room(), two = await room({ title: 'Two' });
+      await close(await player('Mum', two));
       const a = await player('Ann', one), b = await player('Bo', one), c = await player('Cy', one);
       await Promise.all([a, b, c].map(joinVoice));
       await Promise.all([hears(b, 2), hears(c, 2)]);

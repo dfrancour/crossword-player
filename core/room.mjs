@@ -204,6 +204,10 @@ export class Room {
     this.voiceAt = now(); // when someone was last in voice here, or it was opened
     // Whether it was opened by someone in a call that hasn't heard of it: see news.
     this.unannounced = call !== null;
+    // Or, opened by nobody in a call (an upload by a program, say), whether it's
+    // still only its first player's, who hasn't left since coming in: it's then
+    // theirs as if they had opened it, and goes with the call they're in.
+    this.unclaimed = call === null;
     /** @type {ChatMessage[]} */
     this.chat = [];
     this.wasFullAndWrong = false;
@@ -256,6 +260,7 @@ export class Room {
     if (CALL_RE.test(s.call ?? '')) this.call = s.call;
     this.voiceAt = Number(s.voiceAt) || 0;
     this.unannounced = !!s.unannounced;
+    this.unclaimed = !!s.unclaimed;
     this.chat = Array.isArray(s.chat) ? s.chat.slice(-CHAT_KEEP) : [];
     for (const [identity, idx] of Object.entries(s.colors ?? {})) {
       if (isInteger(idx) && idx >= 0 && idx < COLORS.length) this.colorOf.set(identity, idx);
@@ -295,6 +300,7 @@ export class Room {
       call: this.call,
       voiceAt: this.voiceAt,
       unannounced: this.unannounced,
+      unclaimed: this.unclaimed,
       chat: this.chat,
       colors: Object.fromEntries(this.colorOf),
       names: Object.fromEntries(this.nameOf),
@@ -353,6 +359,7 @@ export class Room {
     conn.color = COLORS[idx];
     this.nameOf.set(conn.identity, conn.name);
     this.placeOf(conn.identity);
+    if (this.ids.length > 1) this.unclaimed = false;
     conn.peer = this.peerOf.get(conn.identity) ?? randomId();
     this.peerOf.set(conn.identity, conn.peer);
     conn.voice = null; // a new connection isn't in voice until its page says so
@@ -409,6 +416,7 @@ export class Room {
   leave(conn) {
     if (this.conns.delete(conn)) {
       this.noteLeft(conn);
+      this.unclaimed = false;
       if (!this.conns.size) this.callOff();
     }
     this.updateClock();
@@ -746,16 +754,18 @@ export class Room {
     this.addChat({ at: now, name: conn.name, color: conn.color, text: clean });
   }
 
-  // The title of a room someone has just opened from a call, for the others in
-  // it to hear of: once, and only for that call and whoever opened it, who is
-  // the first to come in.
+  // The title of a room someone in a call has just opened, or is the first to
+  // come to, for the others in the call to hear of: once, and only of the first
+  // to come in. A room opened from a call is news only to that one; any other
+  // takes up its first player's, as if it had been opened from there.
   /**
    * @param {string} call
    * @param {string} identity
    */
   news(call, identity) {
-    if (!this.unannounced || call !== this.call || identity !== this.ids[0]) return null;
-    this.unannounced = false;
+    if (identity !== this.ids[0] || !(this.unclaimed || (this.unannounced && call === this.call))) return null;
+    this.call = call;
+    this.unannounced = this.unclaimed = false;
     this.onChange();
     return this.puzzle.title;
   }

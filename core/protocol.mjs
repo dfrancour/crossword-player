@@ -201,7 +201,8 @@
  * )} CallServerMessage
  * call: everyone in it, sent whenever that changes.
  * event: someone else joined or left.
- * opened: someone else has opened a room for another puzzle, and is in it.
+ * opened: someone else has opened a room for another puzzle, or is the first to
+ *   come to one, and is in it.
  * turn: relay credentials, which last expiresIn ms (null: no end).
  *
  * voice is null only for you, before you're in; until then there's nobody else.

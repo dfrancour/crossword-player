@@ -1054,10 +1054,6 @@ test('someone opening another room is said in the chat', () => {
 
 test('a room is news once, of whoever opened it, to the call they opened it from', () => {
   const again = (r) => new Room(puzzle(), { saved: JSON.parse(JSON.stringify(r.serialize())) });
-  const own = new Room(puzzle());
-  own.join(conn('a'));
-  assert.equal(own.news(own.call, 'a'), null, 'opened by someone in no call');
-
   const room = new Room(puzzle(), { call: OTHER });
   assert.equal(room.news(OTHER, 'a'), null, 'nobody has come in');
   room.join(conn('a')); room.join(conn('b'));
@@ -1067,6 +1063,35 @@ test('a room is news once, of whoever opened it, to the call they opened it from
   assert.equal(next.news(OTHER, 'a'), puzzle().title);
   assert.equal(next.news(OTHER, 'a'), null);
   assert.equal(again(next).news(OTHER, 'a'), null);
+});
+
+test('a room opened from no call is news of its first player, and takes up their call', () => {
+  const again = (r) => new Room(puzzle(), { saved: JSON.parse(JSON.stringify(r.serialize())) });
+  const room = again(new Room(puzzle()));
+  assert.equal(room.news(OTHER, 'a'), null, 'nobody has come in');
+  room.join(conn('a'));
+  assert.equal(room.news(OTHER, 'b'), null, 'b isn’t here');
+  assert.equal(room.news(OTHER, 'a'), puzzle().title);
+  assert.equal(room.voiceCall(), OTHER);
+  assert.equal(room.news(OTHER, 'a'), null, 'once');
+  assert.equal(again(room).news('z'.repeat(22), 'a'), null);
+
+  // Their own page again, from another tab, is no leaving.
+  const tabs = new Room(puzzle());
+  tabs.join(conn('a')); tabs.join(conn('a'));
+  assert.equal(tabs.news(OTHER, 'a'), puzzle().title);
+
+  const shared = new Room(puzzle()), b = conn('b'), { call } = shared;
+  shared.join(conn('a')); shared.join(b);
+  shared.leave(b);
+  assert.equal(shared.news(OTHER, 'a'), null, 'someone else has been in');
+  assert.equal(shared.call, call);
+
+  const old = new Room(puzzle()), a = conn('a');
+  old.join(a);
+  old.leave(a);
+  old.join(conn('a'));
+  assert.equal(again(old).news(OTHER, 'a'), null, 'a has been before');
 });
 
 test('players who have left are listed as away, by name and color', () => {

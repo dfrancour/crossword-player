@@ -115,10 +115,11 @@ export class CallObject extends DurableObject {
     return done; // a promise while asking for TURN credentials, so the object waits for it
   }
 
-  // Someone in voice has come to a room. If they've opened it, the rooms the
-  // others are in say so in their chats, for them to follow, and the call to
-  // whoever is out of one. With no others, it's the room they've come from.
-  // Going to a room that was there already is nobody's business: it may be
+  // Someone in voice has come to a room. If they've opened it, or are the first
+  // to come to it, the rooms the others are in say so in their chats, for them
+  // to follow, and the call to whoever is out of one. With no others, it's the
+  // room they've come from.
+  // Going to a room someone has been in already is nobody's business: it may be
   // other people's. The page says where it is, but whether that's a new room,
   // and its title, come from the room.
   /**
