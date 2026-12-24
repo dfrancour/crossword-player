@@ -387,9 +387,8 @@ a.row-link:hover { background: var(--hover); }
 
 /* Today's puzzle: its row (client/rows.mjs), larger, on the page with no
    frame, and all of it presses. Play is a button's shape, not a button: the
-   one filled thing on the page. The newest acrostic has the same on its shelf,
-   under the heading. */
-.shelf > h2 + .lead { margin-top: 8px; }
+   one filled thing on the page. The newest acrostic has the same on its shelf. */
+.shelf > .lead { margin-top: 8px; }
 /* Today's is one tile to press, in the fill the buttons have; it
    hangs as far as the lists' rows do, so its picture keeps the column. */
 .lead .row-link {

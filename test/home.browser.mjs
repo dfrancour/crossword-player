@@ -34,14 +34,14 @@ const names = (page, at) => page.$$eval(at, (e) => e.map((x) => x.getAttribute('
 
 test('with only crosswords there’s no section for acrostics', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, []);
-  assert.deepEqual(await sections(page), ['Your puzzles']);
+  assert.deepEqual(await sections(page), ['Crosswords', 'Your puzzles']);
   assert.deepEqual(await names(page, '.lead-link'), [`Play today’s puzzle: Puzzle for ${days[0]}. Today`]);
   assert.equal(await page.locator('#recent .row').count(), 6);
 });
 
 test('acrostics have their own section, and keep their rooms in it', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0], days[4], days[8], days[11]]);
-  assert.deepEqual(await sections(page), ['Acrostics', 'Your puzzles']);
+  assert.deepEqual(await sections(page), ['Crosswords', 'Acrostics', 'Your puzzles']);
   assert.deepEqual(await names(page, '.lead-link'), [
     `Play today’s crossword: Puzzle for ${days[0]}. Today`,
     `Play today’s acrostic: Acrostic for ${days[0]}. Today, acrostic`,

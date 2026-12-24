@@ -252,8 +252,7 @@ export function show(signal) {
     return { acrostics, crosswords: acrostics.length ? crosswords.slice(0, 4) : crosswords };
   }
 
-  // The newest of each kind leads its shelf. The crosswords are the page's own,
-  // so theirs has no heading.
+  // The newest of each kind leads its shelf.
   function renderDaily() {
     const { crosswords: [crossword, ...recent], acrostics: [acrostic, ...older] } = dailyShown();
     $('crossword-shelf').hidden = !crossword;
