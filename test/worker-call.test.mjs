@@ -69,7 +69,7 @@ test('a puzzle opened by someone in voice, from the archive or a file, carries o
     await c.closed;
     return call;
   };
-  const daily = (qs = '') => fetch(`${w.base}/api/daily/2026-01-08${qs}`, { method: 'POST' });
+  const daily = (qs = '') => fetch(`${w.base}/api/daily/crossword/2026-01-08${qs}`, { method: 'POST' });
   const file = (qs = '') => fetch(`${w.base}/api/rooms${qs}`, { method: 'POST', body: JSON.stringify(puzzle) });
   for (const open of [daily, file]) {
     assert.equal(await callOf(await open(`?call=${CALL}`)), CALL);

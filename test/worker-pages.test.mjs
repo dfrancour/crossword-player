@@ -143,7 +143,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.equal(res.headers.get('x-robots-tag'), 'noindex');
 
   // The home page and the archives are for search engines; the pages as files aren't.
-  for (const p of ['/', '/puzzles', '/acrostics']) {
+  for (const p of ['/', '/crosswords', '/acrostics']) {
     ({ res, body } = await get(p));
     assert.equal(res.headers.get('x-robots-tag'), null, p);
     assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png', p);
@@ -156,7 +156,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.ok(body.includes('Sitemap: https://crossword.dfrancour.dev/sitemap.xml'));
   ({ res, body } = await get('/sitemap.xml'));
   assert.match(res.headers.get('content-type'), /^application\/xml/);
-  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://crossword.dfrancour.dev/', 'https://crossword.dfrancour.dev/puzzles']);
+  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://crossword.dfrancour.dev/', 'https://crossword.dfrancour.dev/crosswords']);
 
   // Icons where clients look for them, and the files the pages point to.
   for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/preview.png']) {

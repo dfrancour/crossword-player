@@ -130,7 +130,7 @@ test('a call goes on from page to page', { timeout: 90_000 }, async (t) => {
     const at = new URL(a.url()).pathname;
     const c = await player('Cy', at);
     await a.click('.back');
-    await a.click('#all-puzzles');
+    await a.click('#all-crosswords');
     await a.waitForSelector('.archive .row');
     await a.waitForSelector(bar);
     await c.click('#voice-btn');

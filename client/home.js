@@ -256,7 +256,7 @@ export function show(signal) {
   function renderDaily() {
     const { crosswords: [crossword, ...recent], acrostics: [acrostic, ...older] } = dailyShown();
     $('crossword-shelf').hidden = !crossword;
-    $('recent').hidden = !recent.length;
+    $('crosswords').hidden = !recent.length;
     $('acrostic-shelf').hidden = !acrostic;
     $('acrostics').hidden = !older.length;
     if (!crossword && !acrostic) return;
@@ -264,13 +264,12 @@ export function show(signal) {
     // While one is opening, leave them be: it says so.
     if (!opening) {
       const { today } = daily, mine = rooms();
-      $('all-puzzles-label').textContent = acrostic ? 'All crosswords' : 'All puzzles';
-      if (crossword) $('lead').replaceChildren(dailyLead(crossword, today, play, mine, acrostic ? 'crossword' : 'puzzle'));
-      $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play, mine)));
-      if (acrostic) $('acrostic-lead').replaceChildren(dailyLead(acrostic, today, play, mine, 'acrostic'));
+      if (crossword) $('crossword-lead').replaceChildren(dailyLead(crossword, today, play, mine));
+      $('crosswords').replaceChildren(...recent.map((p) => dailyRow(p, today, play, mine)));
+      if (acrostic) $('acrostic-lead').replaceChildren(dailyLead(acrostic, today, play, mine));
       $('acrostics').replaceChildren(...older.map((p) => dailyRow(p, today, play, mine)));
     }
-    $('all-puzzles').hidden = !daily.more.crossword && 1 + recent.length === daily.puzzles.filter((p) => !isAcrostic(p)).length;
+    $('all-crosswords').hidden = !daily.more.crossword && 1 + recent.length === daily.puzzles.filter((p) => !isAcrostic(p)).length;
     $('all-acrostics').hidden = !daily.more.acrostic;
   }
 

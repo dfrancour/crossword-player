@@ -139,7 +139,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
       await Promise.all([a, b].map(joinVoice));
       await hears(b);
       await a.click('.back');
-      await a.click('#all-puzzles');
+      await a.click('#all-crosswords');
       await a.waitForSelector('.archive .row');
       await a.locator('.archive .row button', { hasText: '2026-01-03' }).click();
       await a.waitForSelector('#seats li');
@@ -191,7 +191,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
   const home = async (p) => { await p.click('.back'); await p.waitForSelector('.home'); };
   // A daily puzzle, from the archive, wherever they are.
   const open = async (p, date) => {
-    await go(p, '/puzzles');
+    await go(p, '/crosswords');
     await p.locator('.archive .row button', { hasText: date }).click();
     await p.waitForSelector('#seats li');
   };
@@ -416,7 +416,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
     await sleep(800); // for the other pages to load
     const held = [];
     let slow = true;
-    await a.route((url) => url.origin === base && ['/', '/puzzles', one, two].includes(url.pathname), (r) => { if (slow) held.push(r); else r.continue(); });
+    await a.route((url) => url.origin === base && ['/', '/crosswords', one, two].includes(url.pathname), (r) => { if (slow) held.push(r); else r.continue(); });
     let answer;
     await a.route(`**/api/room/${two.slice(3)}`, (r) => { answer = () => r.continue(); });
     await a.click('.back');
@@ -427,14 +427,14 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
     answer();
     await a.waitForFunction(() => /Two$/.test(document.title));
     // Off again before the last has come up: where they were going last.
-    await go(a, '/puzzles');
+    await go(a, '/crosswords');
     await sleep(100);
     await go(a, one);
     await a.waitForSelector('#seats li');
     await sleep(1200);
     assert.equal(new URL(a.url()).pathname, one);
     assert.equal(await a.locator('.archive').count(), 0);
-    await go(a, '/puzzles');
+    await go(a, '/crosswords');
     await sleep(100);
     await a.goBack();
     await sleep(1500);
@@ -474,7 +474,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
       const at = await room(), a = await player('Ann', at);
       await joinVoice(a);
       await home(a);
-      await go(a, '/puzzles');
+      await go(a, '/crosswords');
       await a.waitForSelector('.archive .row');
       const mute = `${BAR} button[aria-label="Mute"]`;
       await a.focus(mute);

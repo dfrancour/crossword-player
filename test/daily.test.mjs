@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayBefore, isDate, newestFew, puzzlePath, readIndex, today } from '../core/daily.mjs';
+import { dayBefore, isDate, newestFew, readIndex, today } from '../core/daily.mjs';
 
 test('dates are real days written YYYY-MM-DD', () => {
   assert.ok(isDate('2026-12-03'));
@@ -8,8 +8,6 @@ test('dates are real days written YYYY-MM-DD', () => {
   for (const s of ['2026-02-29', '2026-13-01', '2026-1-3', '20261203', '../index', '', null, 20261203]) assert.ok(!isDate(s), String(s));
   assert.equal(dayBefore('2026-03-01'), '2026-02-28');
   assert.equal(dayBefore('2027-01-01'), '2026-12-31');
-  assert.equal(puzzlePath('2026-12-03'), 'puzzles/2026/2026-12-03.ipuz');
-  assert.equal(puzzlePath('2026-12-03', 'acrostic'), 'acrostics/2026/2026-12-03.ipuz');
 });
 
 test('today turns over at midnight in San Francisco, through daylight saving', () => {
@@ -19,51 +17,56 @@ test('today turns over at midnight in San Francisco, through daylight saving', (
   assert.equal(today(new Date('2026-07-04T07:00:00Z')), '2026-07-04');
 });
 
+const at = (kind, date, rest = {}) => ({ kind, date, path: `puzzles/${kind}/${date}.ipuz`, title: 'T', ...rest });
+
 test('reads an index, skipping what it can’t use', () => {
   const list = readIndex({
-    schema_version: 1,
+    schema_version: 2,
     puzzles: [
-      { date: '2026-12-01', title: ' Older ', author: 'Crossbot', difficulty: 'Tuesday', width: 15, height: 15, extra: 1 },
-      { date: '2026-12-03', title: 'Rock ’n’ Roll', author: 'Crossbot', width: 3, height: 2, blocks: '#....#' },
-      { date: '2026-11-29', title: 'Wrong shape', width: 3, height: 2, blocks: '#...#' },
-      { date: '2026-11-28', title: 'Not blocks', width: 3, height: 2, blocks: '#..x.#' },
-      { date: '2026-12-01', title: 'Same day again' },
-      { date: '2026-02-30', title: 'No such day' },
-      { date: '2026-12-02', title: '' },
-      { date: '2026-12-02' },
+      at('crossword', '2026-12-01', { title: ' Older ', author: 'Crossbot', difficulty: 'Tuesday', width: 15, height: 15, extra: 1 }),
+      at('crossword', '2026-12-03', { title: 'Rock ’n’ Roll', author: 'Crossbot', width: 3, height: 2, blocks: '#....#' }),
+      at('crossword', '2026-11-29', { title: 'Wrong shape', width: 3, height: 2, blocks: '#...#' }),
+      at('crossword', '2026-11-28', { title: 'Not blocks', width: 3, height: 2, blocks: '#..x.#' }),
+      at('crossword', '2026-12-01', { title: 'Same day again' }),
+      at('crossword', '2026-02-30', { title: 'No such day' }),
+      at('crossword', '2026-12-02', { title: '' }),
+      at('crossword', '2026-12-02', { title: undefined }),
+      at('sudoku', '2026-12-02'),
+      at(undefined, '2026-12-02'),
+      ...[undefined, '../secret.ipuz', '/puzzles/a.ipuz', 'https://example.com/a.ipuz', 'puzzles//a.ipuz', 'index.json', 'a.ipuz?b'].map((path) => at('crossword', '2026-12-02', { path })),
       null,
-      { date: '2026-11-30', title: 'Odd sizes', width: 0, height: '15' },
+      at('crossword', '2026-11-30', { title: 'Odd sizes', width: 0, height: '15' }),
     ],
   });
+  const read = (date, rest) => ({ kind: 'crossword', date, path: `puzzles/crossword/${date}.ipuz`, author: '', width: 3, height: 2, blocks: null, ...rest });
   assert.deepEqual(list, [
-    { kind: 'crossword', date: '2026-12-03', title: 'Rock ’n’ Roll', author: 'Crossbot', width: 3, height: 2, blocks: '#....#' },
-    { kind: 'crossword', date: '2026-12-01', title: 'Older', author: 'Crossbot', width: 15, height: 15, blocks: null },
-    { kind: 'crossword', date: '2026-11-30', title: 'Odd sizes', author: '', width: null, height: null, blocks: null },
-    { kind: 'crossword', date: '2026-11-29', title: 'Wrong shape', author: '', width: 3, height: 2, blocks: null },
-    { kind: 'crossword', date: '2026-11-28', title: 'Not blocks', author: '', width: 3, height: 2, blocks: null },
+    read('2026-12-03', { title: 'Rock ’n’ Roll', author: 'Crossbot', blocks: '#....#' }),
+    read('2026-12-01', { title: 'Older', author: 'Crossbot', width: 15, height: 15 }),
+    read('2026-11-30', { title: 'Odd sizes', width: null, height: null }),
+    read('2026-11-29', { title: 'Wrong shape' }),
+    read('2026-11-28', { title: 'Not blocks' }),
   ]);
-  assert.deepEqual(readIndex({ schema_version: 1, puzzles: [] }), []);
+  assert.deepEqual(readIndex({ schema_version: 2, puzzles: [] }), []);
 });
 
-test('reads a day’s acrostic after its crossword', () => {
-  const at = (date, title) => ({ date, title });
+test('reads a day’s acrostic after its crossword, whichever is listed first', () => {
   const list = readIndex({
-    schema_version: 1,
-    puzzles: [at('2026-12-03', 'C3'), at('2026-12-01', 'C1')],
-    acrostics: [at('2026-12-01', 'A1'), at('2026-12-02', 'A2'), at('2026-12-03', 'A3'), at('2026-12-03', 'Again')],
+    schema_version: 2,
+    puzzles: [
+      at('acrostic', '2026-12-03', { title: 'A3' }), at('crossword', '2026-12-03', { title: 'C3' }), at('acrostic', '2026-12-03', { title: 'Again' }),
+      at('crossword', '2026-12-01', { title: 'C1' }), at('acrostic', '2026-12-01', { title: 'A1' }), at('acrostic', '2026-12-02', { title: 'A2' }),
+    ],
   });
   assert.deepEqual(list.map((p) => [p.kind, p.title]), [
     ['crossword', 'C3'], ['acrostic', 'A3'], ['acrostic', 'A2'], ['crossword', 'C1'], ['acrostic', 'A1'],
   ]);
-  assert.equal(readIndex({ schema_version: 1, puzzles: [at('2026-12-03', 'C3')], acrostics: 'none' }).length, 1);
 });
 
 test('the home page’s few are counted by kind, however far apart the acrostics are', () => {
   const day = (n) => `2026-12-${String(n).padStart(2, '0')}`;
   const list = readIndex({
-    schema_version: 1,
-    puzzles: Array.from({ length: 20 }, (_, i) => ({ date: day(28 - i), title: 'C' })),
-    acrostics: [20, 15, 10, 5].map((n) => ({ date: day(n), title: 'A' })),
+    schema_version: 2,
+    puzzles: [...Array.from({ length: 20 }, (_, i) => at('crossword', day(28 - i))), ...[20, 15, 10, 5].map((n) => at('acrostic', day(n)))],
   });
   const few = newestFew(list);
   assert.deepEqual(few.filter((p) => p.kind === 'crossword').map((p) => p.date), [28, 27, 26, 25, 24, 23, 22].map(day));
@@ -71,9 +74,9 @@ test('the home page’s few are counted by kind, however far apart the acrostics
 });
 
 test('an index of another version, or not an index, reads as nothing', () => {
-  assert.equal(readIndex({ schema_version: 2, puzzles: [] }), null);
+  assert.equal(readIndex({ schema_version: 1, puzzles: [] }), null);
   assert.equal(readIndex({ puzzles: [] }), null);
-  assert.equal(readIndex({ schema_version: 1 }), null);
+  assert.equal(readIndex({ schema_version: 2 }), null);
   assert.equal(readIndex([]), null);
   assert.equal(readIndex(null), null);
 });

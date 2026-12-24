@@ -108,10 +108,10 @@ export function dailyRow(p, today, open, mine) {
 // The newest puzzle of its kind, on the home page: the same as its row, larger,
 // and always with a button that says what pressing it does. Today's says so
 // on that button, in place of its date; an older one keeps its date, as
-// Yesterday when that's so. what: what the button calls it.
-export function dailyLead(p, today, open, mine, what = 'puzzle') {
+// Yesterday when that's so.
+export function dailyLead(p, today, open, mine) {
   const isToday = p.date === today;
-  const main = dailyLink(p, today, open, mine, isToday ? `Play today’s ${what}` : 'Play');
+  const main = dailyLink(p, today, open, mine, isToday ? `Play today’s ${p.kind}` : 'Play');
   main.classList.add('lead-link');
   const state = stateFor(p, mine);
   if (!main.querySelector('.row-state')) {

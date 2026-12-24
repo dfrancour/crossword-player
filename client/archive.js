@@ -1,4 +1,4 @@
-// The archive of crosswords (/puzzles) or of acrostics (/acrostics): every daily
+// The archive of crosswords (/crosswords) or of acrostics (/acrostics): every daily
 // one, newest first, by month. The page says which it is. Each row goes to
 // this browser's room for that puzzle, showing how it's going, or opens a new one.
 

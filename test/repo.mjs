@@ -41,18 +41,23 @@ export const dailyIpuz = (date, extra = {}) => JSON.stringify({
   clues: { Across: [[1, 'Pet']], Down: [] },
   ...extra,
 });
+// Where a puzzle's file is, as the repository has them.
+export const pathOf = (date, kind = 'crossword') => `puzzles/${kind}/${date.slice(0, 4)}/${date}.ipuz`;
+const SHAPES = {
+  crossword: { width: 3, height: 1, blocks: '...' },
+  acrostic: { width: 7, height: 4, blocks: '.#....' + '.#......' + '...#.#.' + '.######' },
+};
+export const entry = (date, title, kind = 'crossword') => ({ kind, date, path: pathOf(date, kind), title, author: 'Crossbot', difficulty: 'Monday', ...SHAPES[kind] });
+export const indexText = (puzzles) => JSON.stringify({ schema_version: 2, puzzles });
 // acrostics: the dates that also have one (acrostics.mjs).
-export const indexOf = (dates, acrostics = []) => JSON.stringify({
-  schema_version: 1,
-  puzzles: dates.map((date) => ({ date, title: `Puzzle for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 3, height: 1, blocks: '...' })),
-  ...(acrostics.length && {
-    acrostics: acrostics.map((date) => ({ date, title: `Acrostic for ${date}`, author: 'Crossbot', difficulty: 'Monday', width: 7, height: 4, blocks: '.#....' + '.#......' + '...#.#.' + '.######' })),
-  }),
-});
+export const indexOf = (dates, acrostics = []) => indexText([
+  ...dates.map((date) => entry(date, `Puzzle for ${date}`)),
+  ...acrostics.map((date) => entry(date, `Acrostic for ${date}`, 'acrostic')),
+]);
 export const publish = (repo, dates, { files = dates, acrostics = [] } = {}) => {
   repo.files.set('index.json', indexOf(dates, acrostics));
   for (const d of acrostics) {
-    repo.files.set(`acrostics/${d.slice(0, 4)}/${d}.ipuz`, JSON.stringify(toIpuz({ ...acrostic(), title: `Acrostic for ${d}`, explanation: '“I think, therefore I am.” — Faith' })));
+    repo.files.set(pathOf(d, 'acrostic'), JSON.stringify(toIpuz({ ...acrostic(), title: `Acrostic for ${d}`, explanation: '“I think, therefore I am.” — Faith' })));
   }
-  for (const d of files) repo.files.set(`puzzles/${d.slice(0, 4)}/${d}.ipuz`, dailyIpuz(d));
+  for (const d of files) repo.files.set(pathOf(d), dailyIpuz(d));
 };

@@ -1,6 +1,6 @@
 // @ts-nocheck: not typed yet (tsconfig.client.json)
 // Crossbot's daily puzzles in the browser, for the home page and the archives
-// (/puzzles and /acrostics): the list, what this browser has done with each day's puzzle, and
+// (/crosswords and /acrostics): the list, what this browser has done with each day's puzzle, and
 // opening one. The Worker reads the puzzles and opens the rooms
 // (docs/daily-puzzles.md); the answers never come here.
 
@@ -60,7 +60,7 @@ export function roomHref(state) {
 // throws an Error to show.
 // call: the voice call this browser is in, if any, which goes on there.
 export async function openDaily({ date, kind }, call = null) {
-  const res = await fetch(`/api/daily/${encodeURIComponent(date)}${isAcrostic({ kind }) ? '/acrostic' : ''}${call ? `?call=${call}` : ''}`, { method: 'POST' });
+  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.roomId) throw new Error(body.error || 'Couldn’t open that puzzle.');
   return `/r/${body.roomId}`;

@@ -6,7 +6,7 @@
 //
 // Routes:
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
-//   GET  /puzzles          every daily crossword
+//   GET  /crosswords       every daily crossword
 //   GET  /acrostics        every daily acrostic
 //   GET  /my-puzzles       every room this browser has played
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
@@ -20,7 +20,7 @@
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
-//   POST /api/daily/<date> opens a room for that day's puzzle -> { roomId }
+//   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId }
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
@@ -32,7 +32,7 @@
 // Search engines get the home page and the archives only: rooms, the API and
 // client/'s pages as files are noindex (a room's link is what lets you in).
 
-import { newestFew, RECENT, today } from '../core/daily.mjs';
+import { KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
@@ -57,7 +57,7 @@ const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
 const MAX_REPORT = 4 * 1024;
-const PAGES = ['game', 'home', 'puzzles', 'acrostics', 'mine'];
+const PAGES = ['game', 'home', 'crosswords', 'acrostics', 'mine'];
 const DEFAULT_ROOMS_PER_DAY = 1000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
 
@@ -115,15 +115,16 @@ async function route(request, env) {
   const p = url.pathname;
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
-  const day = p.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})(\/acrostic)?$/);
-  if (day && request.method === 'POST') return createDailyRoom(env, request, day[1], day[2] ? 'acrostic' : 'crossword', callId(url.searchParams.get('call')));
+  const day = p.match(/^\/api\/daily\/([a-z]+)\/(\d{4}-\d{2}-\d{2})$/);
+  const kind = KINDS.find((k) => k === day?.[1]);
+  if (day && kind && request.method === 'POST') return createDailyRoom(env, request, day[2], kind, callId(url.searchParams.get('call')));
   if (p === '/api/log' && request.method === 'POST') return clientError(request, env, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
   if (p === '/') return dailyPage(request, env, '/client/index.html', false);
-  if (p === '/puzzles') return dailyPage(request, env, '/client/puzzles.html', true);
+  if (p === '/crosswords') return dailyPage(request, env, '/client/crosswords.html', true);
   if (p === '/acrostics') return dailyPage(request, env, '/client/acrostics.html', true);
   // Its list is the browser's own, so there's nothing in it for a search engine.
   if (p === '/my-puzzles') {
@@ -210,7 +211,7 @@ async function createDailyRoom(env, request, date, kind, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
   const got = await daily(env).puzzle(date, kind);
-  if (got.missing) return json(404, { error: `There’s no ${kind === 'acrostic' ? 'acrostic' : 'puzzle'} for that day.` });
+  if (got.missing) return json(404, { error: `There’s no ${kind} for that day.` });
   if (got.unavailable) return json(503, { error: 'That puzzle isn’t available right now. Try again in a minute.' });
   let puzzle;
   try {
@@ -228,6 +229,7 @@ const callId = (id) => (typeof id === 'string' && CALL_RE.test(id) ? id : null);
 
 // The newest puzzles for the home page, or all of them for the archive. No
 // puzzles, or none to be had, is an empty list: the site works without them.
+// Where their files are, answers and all, isn't something a page needs.
 /**
  * @param {Env} env
  * @param {boolean} all
@@ -240,8 +242,8 @@ async function dailyList(env, all) {
   } catch (e) {
     console.error('daily list:', e);
   }
-  /** @type {{ today: string, puzzles: DailyEntry[], more?: Record<DailyKind, boolean> }} */
-  const body = { today: today(), puzzles: all ? puzzles : newestFew(puzzles) };
+  /** @type {{ today: string, puzzles: Omit<DailyEntry, 'path'>[], more?: Record<DailyKind, boolean> }} */
+  const body = { today: today(), puzzles: (all ? puzzles : newestFew(puzzles)).map(({ path, ...entry }) => entry) };
   if (!all) {
     const more = (/** @type {DailyKind} */ kind) => puzzles.filter((p) => p.kind === kind).length > RECENT[kind];
     body.more = { crossword: more('crossword'), acrostic: more('acrostic') };
@@ -378,7 +380,7 @@ async function sitemap(env) {
   const { puzzles } = await dailyList(env, false);
   const last = (/** @type {DailyKind} */ kind) => puzzles.find((p) => p.kind === kind)?.date;
   const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
-  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/puzzles', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}</urlset>\n`, 'application/xml');
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}</urlset>\n`, 'application/xml');
 }
 
 /**

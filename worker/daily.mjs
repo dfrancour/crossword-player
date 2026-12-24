@@ -12,7 +12,7 @@
 // the morning's first visitor yesterday's puzzle.
 
 import { DurableObject } from 'cloudflare:workers';
-import { isDate, puzzlePath, readIndex, today } from '../core/daily.mjs';
+import { readIndex, today } from '../core/daily.mjs';
 import { readText } from './read-text.mjs';
 
 const INDEX = 'index.json';
@@ -63,8 +63,9 @@ export class Daily extends DurableObject {
    * @param {DailyKind} kind
    */
   async puzzle(date, kind) {
-    if (!isDate(date) || !(await this.list()).some((e) => e.date === date && e.kind === kind)) return { missing: true };
-    const f = await this.file(puzzlePath(date, kind), 'puzzle');
+    const entry = (await this.list()).find((e) => e.date === date && e.kind === kind);
+    if (!entry) return { missing: true };
+    const f = await this.file(entry.path, 'puzzle');
     return f ? { text: f.body } : { unavailable: true };
   }
 
@@ -141,9 +142,8 @@ export class Daily extends DurableObject {
    * @param {DailyEntry[]} after
    */
   async forgetWithdrawn(before, after) {
-    const at = (/** @type {DailyEntry} */ e) => puzzlePath(e.date, e.kind);
-    const listed = new Set(after.map(at));
-    const gone = before.map(at).filter((path) => !listed.has(path));
+    const listed = new Set(after.map((e) => e.path));
+    const gone = before.map((e) => e.path).filter((path) => !listed.has(path));
     for (const k of gone) this.files.delete(k);
     for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
   }

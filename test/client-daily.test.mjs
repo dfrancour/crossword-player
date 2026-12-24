@@ -28,5 +28,5 @@ test('each opens at its own address', async (t) => {
   });
   assert.equal(await openDaily({ date, kind: 'crossword' }), '/r/r');
   await openDaily({ date, kind: 'acrostic' }, 'c');
-  assert.deepEqual(asked, [`POST /api/daily/${date}`, `POST /api/daily/${date}/acrostic?call=c`]);
+  assert.deepEqual(asked, [`POST /api/daily/crossword/${date}`, `POST /api/daily/acrostic/${date}?call=c`]);
 });
