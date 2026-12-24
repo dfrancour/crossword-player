@@ -181,6 +181,10 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
     await go('ArrowDown', /^A word of the quotation\. Square 4 of 9/);
     await go('ArrowDown', /^A word of the quotation\. Square 1 of 1/);
     await go('ArrowLeft', /^A word of the quotation\. Square 9 of 9/);
+    // And over the end of a row, on along the word and back.
+    await square(me, ...therefore.cells[5]).click();
+    await go('ArrowRight', /^A word of the quotation\. Square 7 of 9/);
+    await go('ArrowLeft', /^A word of the quotation\. Square 6 of 9/);
     // Tab and Enter, through the quotation's words with a gap: the first, I, and the last, AM, are full.
     await square(me, 0, 0).click();
     await me.keyboard.type('I');

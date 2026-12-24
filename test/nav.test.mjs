@@ -215,6 +215,16 @@ test('an acrostic: arrows go by where the player is', () => {
   // On the board, to the next square, still along the quotation.
   assert.deepEqual(nav.arrow(ab, at(0, 0, 'across'), 1, 0, blank()), at(2, 0, 'across'));
   assert.deepEqual(nav.arrow(ab, at(2, 0, 'across'), 0, 1, blank()), at(2, 1, 'across'));
+  // Left and right as it's read, over the ends of rows and the blocks there.
+  for (const [from, to] of [[[6, 0], [1, 1]], [[6, 1], [0, 2]], [[6, 2], [0, 3]]]) {
+    assert.deepEqual(nav.arrow(ab, at(...from, 'across'), 1, 0, blank()), at(...to, 'across'));
+    assert.deepEqual(nav.arrow(ab, at(...to, 'across'), -1, 0, blank()), at(...from, 'across'));
+  }
+  // Not round from the quotation's end to its start, nor up and down off the board.
+  assert.equal(nav.arrow(ab, at(0, 3, 'across'), 1, 0, blank()), null);
+  assert.equal(nav.arrow(ab, at(0, 0, 'across'), -1, 0, blank()), null);
+  assert.equal(nav.arrow(ab, at(2, 0, 'across'), 0, -1, blank()), null);
+  assert.equal(nav.arrow(ab, at(0, 3, 'across'), 0, 1, blank()), null);
   // Along an answer, over its ends into the next one's first square or the last
   // of the one before; and to the clue before or after, full or not, at its first gap.
   assert.deepEqual(nav.arrow(ab, at(...INTER[1], 'down'), 1, 0, blank()), at(...INTER[2], 'down'));

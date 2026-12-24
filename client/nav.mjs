@@ -141,9 +141,10 @@ export function nextWord(b, cells, cur, delta) {
 // An arrow across the cursor's direction turns it first (where a word runs
 // that way); along it, moves to the next open square, jumping over blocks. In
 // an acrostic it goes by where the player is: from square to square of the
-// quotation on the board; left and right along an answer, whose squares are in a
-// line by its clue, and on into the clue after or before; up or down from it to
-// that clue, at its first gap (cells: to find it); along the acrostic, to its ends.
+// quotation on the board, left and right over the ends of its rows, as it's read;
+// left and right along an answer, whose squares are in a line by its clue, and on
+// into the clue after or before; up or down from it to that clue, at its first gap
+// (cells: to find it); along the acrostic, to its ends.
 /**
  * @param {Board} b
  * @param {Cursor} cur
@@ -165,7 +166,13 @@ export function arrow(b, cur, dx, dy, cells) {
   if (b.straight && along !== cur.dir && b.wordAt[along][cur.y][cur.x] >= 0) return place(b, cur.x, cur.y, along);
   // Up or down off the acrostic's row is onto the board.
   const dir = cur.dir === 'acrostic' ? 'across' : cur.dir;
-  for (let x = cur.x + dx, y = cur.y + dy; x >= 0 && y >= 0 && x < b.w && y < b.h; x += dx, y += dy) {
+  for (let x = cur.x + dx, y = cur.y + dy; y >= 0 && y < b.h; x += dx, y += dy) {
+    if (x < 0 || x >= b.w) {
+      if (b.straight) return null;
+      // Off the end of a row of the quotation, onto the one it's read on to.
+      y += dx;
+      x = dx > 0 ? 0 : b.w - 1;
+    }
     if (isCell(b, x, y)) return place(b, x, y, dir);
   }
   return null;
