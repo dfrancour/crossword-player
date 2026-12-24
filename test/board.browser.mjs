@@ -5,7 +5,7 @@
 // nothing of the puzzle shows in the lobby or while it's paused, that a press
 // on a notice stays on it and the icons beside it can still be pressed, that a
 // solve ends with its letters back and the clues under the results, that a
-// badge pressed there says what it was for, and
+// badge pressed there says what it was for, that a dialog keeps the keys, and
 // that a puzzle's picture grows into its board, though never a hidden one's.
 // Layout can't run in Node, so this and names.browser.mjs are the only
 // automated checks of it. They need a browser, from `npx playwright-core
@@ -180,6 +180,32 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     await me.evaluate(() => window.sockets[0].close());
     await me.waitForFunction(() => window.sockets[1]?.heard);
     assert.equal(await me.locator('#results').isVisible(), false);
+  });
+
+  await t.test('a dialog has the keys to itself, and gives them back', async () => {
+    const [me] = await pair(5, { viewport: { width: 1440, height: 800 } });
+    const focused = () => me.evaluate(() => document.activeElement.id || document.activeElement.dataset.menu);
+    const more = me.locator('[data-menu="more-menu"]'), item = me.locator('[data-act="delete"]'), dialog = me.locator('#confirm-modal');
+    await more.focus();
+    await me.keyboard.press('Enter');
+    await item.focus();
+    await me.keyboard.press('Enter');
+    await dialog.waitFor();
+    assert.equal(await focused(), 'confirm-no');
+    // Never to anything on the page behind.
+    for (let i = 0; i < 6; i++) {
+      await me.keyboard.press('Tab');
+      assert.ok(await me.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#confirm-modal')), `Tab ${i + 1}`);
+    }
+    await me.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await focused(), 'more-menu', 'back where it was asked');
+    // Asked with the mouse, the keys go to the grid after.
+    await more.click();
+    await item.click();
+    await me.locator('#confirm-no').click();
+    await me.keyboard.type('Q');
+    assert.equal(await square(me, 0, 0).locator('.v').textContent(), 'Q');
   });
 
   await t.test('a pressed badge says what it was for, until something else is pressed', async () => {

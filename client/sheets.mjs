@@ -20,8 +20,29 @@ export function createSheets({ $, body, signal, naming }) {
   // Dims the page behind a sheet or a dialog, and behind a dialog the chat too,
   // which otherwise stands above the dimming.
   function dim() {
-    $('scrim').classList.toggle('over', all('.modal').some((m) => !m.hidden));
+    const top = all('.modal').filter((m) => !m.hidden).at(-1) ?? null;
+    $('scrim').classList.toggle('over', !!top);
     $('scrim').hidden = !over();
+    keepTo(top);
+  }
+
+  /** @type {HTMLElement | null} */
+  let dialog = null;            // the one that's up
+  /** @type {Element | null} */
+  let before = null;            // what had the focus when it came
+
+  // While a dialog is up nothing behind it can be reached, by Tab or a screen
+  // reader either. The focus goes to its first button, the one that changes
+  // nothing if there's a choice, and back to where it was afterwards.
+  /** @param {HTMLElement | null} top */
+  function keepTo(top) {
+    if (top && !dialog) before = document.activeElement;
+    for (const el of all('.app, .sheet, .plate, .modal')) el.inert = !!top && el !== top;
+    if (top === dialog) return;
+    dialog = top;
+    const to = /** @type {HTMLElement | null} */ (top ? top.querySelector('button, a') : before);
+    if (to?.getClientRects().length) to.focus({ preventScroll: true });
+    if (!top) before = null;
   }
 
   // Those over the page: chat under the clues stays until it's closed itself.

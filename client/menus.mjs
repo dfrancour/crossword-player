@@ -56,11 +56,14 @@ export function createMenus({ $, body, signal, roomId, sheets, pointless, onPoin
   download.addEventListener('click', () => { $('more-menu').hidden = true; });
 
   for (const b of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.menu [data-act]'))) {
-    b.addEventListener('click', async () => {
-      /** @type {HTMLElement} */ (b.closest('.menu')).hidden = true;
+    b.addEventListener('click', async (e) => {
+      const menu = /** @type {HTMLElement} */ (b.closest('.menu'));
+      menu.hidden = true;
       const { act = '', confirm, confirmMore, confirmYes = '' } = b.dataset;
       if (act === 'check' && pointless(scope)) return onPointless();
       const asked = scope; // which can be changed with the question up
+      // Pressed from the keyboard, which comes back here from the question.
+      if (confirm && !e.detail) openerOf(menu).focus();
       if (confirm && !(await sheets.confirm(confirm, { more: confirmMore, yes: confirmYes, danger: b.classList.contains('danger') }))) return;
       if (act === 'theme') turnTheme();
       else acts[act]?.(asked);

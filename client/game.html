@@ -267,7 +267,7 @@
 
 <div class="scrim" id="scrim" hidden></div>
 
-<div class="modal" id="confirm-modal" hidden role="dialog" aria-labelledby="confirm-text" aria-describedby="confirm-more">
+<div class="modal" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-text" aria-describedby="confirm-more">
   <h2 id="confirm-text"></h2>
   <p id="confirm-more" hidden></p>
   <div class="actions">
@@ -288,12 +288,12 @@
   </div>
 </main>
 
-<div class="modal" id="error-modal" hidden role="dialog" aria-labelledby="error-text">
+<div class="modal" id="error-modal" hidden role="dialog" aria-modal="true" aria-labelledby="error-text">
   <h2 id="error-text"></h2>
   <div class="actions"><a class="btn primary" href="/">Open a puzzle</a></div>
 </div>
 
-<div class="modal" id="replaced-modal" hidden role="dialog" aria-labelledby="replaced-text">
+<div class="modal" id="replaced-modal" hidden role="dialog" aria-modal="true" aria-labelledby="replaced-text">
   <h2 id="replaced-text">This puzzle is open in another tab.</h2>
   <div class="actions"><button class="btn primary" type="button" id="use-here">Use here</button></div>
 </div>
