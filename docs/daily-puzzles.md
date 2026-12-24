@@ -22,7 +22,8 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
  Crosswords
  ────────────────────────────────────────────────────────────
  ▦▦▦  Working Titles
- ▦▦▦  ━━━━━━━━━━━━━━━━━━━━  30%  4:12            [ Resume ]
+ ▦▦▦  Today
+ ▦▦▦  ━━━━━━━━━━━━━━━━━━━━  30%  4:12
  ▦▦▦  ● Ann is solving now
 
  ▦ Round Trips                                    Tue, Dec 1
@@ -37,7 +38,7 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 
 One column, every section on the same edges, and each puzzle on the page once.
 
-- **The lead puzzle** is the newest one. It's that puzzle's row (`client/rows.mjs`), larger, on a tile that presses as a whole, and it always has a button: *Play today's crossword* when it's today's in San Francisco and unplayed, then *Resume*, then *Results*. Today's has no date on it, since its button says so. An older one (a late or missed day) keeps its date under its title, as Yesterday when that's so, and its button says only *Play*, so it's never mislabeled. Once this browser has a room for it, it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
+- **The lead puzzle** is the newest one. It's that puzzle's row (`client/rows.mjs`), larger, on a tile that presses as a whole, and until this browser has a room for it, it has a button: *Play today's crossword* when it's today's in San Francisco. Today's then has no date on it, since its button says so. An older one (a late or missed day) keeps its date under its title, as Yesterday when that's so, and its button says only *Play*, so it's never mislabeled. Once this browser has a room for it, the button is gone, since a puzzle already started needn't call for attention; today's says Today under its title, and it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
 - **Every puzzle is the same row** (`client/rows.mjs`), in the recent list, the archive and Your puzzles: its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`), title and byline, then the room: progress, clock and who's there while it's unfinished, the time once it's solved. A daily puzzle without a room says Play.
 - **The recent puzzles** are the six before it, right under it, all under the heading **Crosswords**: the wordmark is the site's name, not theirs. **All crosswords**, a last row under them, goes to `/crosswords`: every crossword, newest first, grouped by month. The home page never lists more than seven. A puzzle's date stays on the right of its row whatever its room is doing.
 - **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its progress and clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.

@@ -70,7 +70,9 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
   await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('acrostic'));
   await page.goto(new URL('/', page.url()).href);
   await page.waitForSelector(`#acrostic-lead a[href="${room}"]`);
-  assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Resume');
+  assert.equal(await page.locator('#acrostic-lead .row-state').count(), 0, 'no button once it has a room');
+  assert.match(await page.textContent('#acrostic-lead .row-detail'), /^Today · /);
+  assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Today, acrostic: Acrostic for .*\. Resume · 0%$/);
   assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play today’s crossword/);
   assert.equal(await page.locator('#mine .row').count(), 0);
 });

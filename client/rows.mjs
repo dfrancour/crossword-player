@@ -106,26 +106,26 @@ export function dailyRow(p, today, open, mine) {
 }
 
 // The newest puzzle of its kind, on the home page: the same as its row, larger,
-// and always with a button that says what pressing it does. Today's says so
-// on that button, in place of its date; an older one keeps its date, as
-// Yesterday when that's so.
+// with a Play button until this browser has a room for it. Today's says so on
+// that button, in place of its date; without the button, and on an older one,
+// the date stays, as Today or Yesterday when that's so.
 export function dailyLead(p, today, open, mine) {
   const isToday = p.date === today;
   const main = dailyLink(p, today, open, mine, isToday ? `Play today’s ${p.kind}` : 'Play');
   main.classList.add('lead-link');
-  const state = stateFor(p, mine);
-  if (!main.querySelector('.row-state')) {
-    main.append(el('span', 'row-state', state.kind === 'solved' ? 'Results' : 'Resume'));
+  const button = main.querySelector('.row-state');
+  if (button) {
+    // It's called what its button says, for those who say it to press it.
+    const state = stateFor(p, mine);
+    main.setAttribute('aria-label', [
+      `${button.textContent}: ${p.title}`,
+      `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
+      state.kind !== 'play' && stateLabel(state),
+    ].filter(Boolean).join('. '));
   }
-  // It's called what its button says, for those who say it to press it.
-  main.setAttribute('aria-label', [
-    `${main.querySelector('.row-state').textContent}: ${p.title}`,
-    `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
-    state.kind !== 'play' && stateLabel(state).replace('Resume · ', ''),
-  ].filter(Boolean).join('. '));
   const line = main.querySelector('.row-detail');
   const date = shortDate(p.date, today);
-  if (isToday) {
+  if (button && isToday) {
     line.textContent = line.textContent.split(' · ').filter((part) => part !== date).join(' · ');
     if (!line.textContent) line.remove();
   } else {

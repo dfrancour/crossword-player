@@ -21,7 +21,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 - A control has no outline. It's a fill a little off the page, `--quiet`, and a little darker under the pointer. The one of a few that's chosen is `--raised`, on a `--quiet` track.
 - On a menu, sheet or dialog `--quiet` is mixed from that surface, so a control still shows on it in dark mode.
 - Nothing on the page has a shadow. `--shadow` is only for what floats over it.
-- The accent, purple, is for the one thing to press: Play, Start puzzle. A page has one; the home page has one for each kind of puzzle.
+- The accent, purple, is for the one thing to press: Play, Start puzzle. A page has one; the home page has one for each kind of puzzle, until it's started.
 
 ## Lines
 
