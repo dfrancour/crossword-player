@@ -252,11 +252,12 @@ export function show(signal) {
     return { acrostics, crosswords: acrostics.length ? crosswords.slice(0, 4) : crosswords };
   }
 
-  // The newest crossword leads the page, and the newest acrostic its shelf.
+  // The newest of each kind leads its shelf. The crosswords are the page's own,
+  // so theirs has no heading.
   function renderDaily() {
     const { crosswords: [crossword, ...recent], acrostics: [acrostic, ...older] } = dailyShown();
-    $('lead').hidden = !crossword;
-    $('recent-shelf').hidden = !recent.length;
+    $('crossword-shelf').hidden = !crossword;
+    $('recent').hidden = !recent.length;
     $('acrostic-shelf').hidden = !acrostic;
     $('acrostics').hidden = !older.length;
     if (!crossword && !acrostic) return;
@@ -264,7 +265,6 @@ export function show(signal) {
     // While one is opening, leave them be: it says so.
     if (!opening) {
       const { today } = daily, mine = rooms();
-      $('recent-title').textContent = acrostic ? 'Recent crosswords' : 'Recent puzzles';
       $('all-puzzles-label').textContent = acrostic ? 'All crosswords' : 'All puzzles';
       if (crossword) $('lead').replaceChildren(dailyLead(crossword, today, play, mine, acrostic ? 'crossword' : 'puzzle'));
       $('recent').replaceChildren(...recent.map((p) => dailyRow(p, today, play, mine)));
