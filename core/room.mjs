@@ -107,6 +107,8 @@ const CALL_KEEP_MS = 3 * 60 * 60_000;
 // A call's id, like a room's, is all it takes to get into it.
 export const CALL_RE = /^[A-Za-z0-9_-]{22}$/;
 const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
+// How many edits one message can send again (resend).
+export const RESEND_MOST = 100;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
@@ -438,6 +440,11 @@ export class Room {
         if (msg.cursor && typeof msg.cursor === 'object') this.setCursor(conn, msg.cursor);
         if (this.resent(conn, msg.seq)) return;
         return this.setEntries(conn, msg.cells, msg.dir);
+      case 'resend':
+        // Each is taken just as if it had come by itself.
+        if (!Array.isArray(msg.edits) || msg.edits.length > RESEND_MOST) return;
+        for (const edit of msg.edits) this.handle(conn, { ...edit, t: 'set' });
+        return;
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
       case 'ready': return this.setReady(conn);

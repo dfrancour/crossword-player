@@ -7,6 +7,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createConnection } from '../client/connection.mjs';
+import { createEdits } from '../client/edits.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { connect, dial } from './sockets.mjs';
 import { createRoom, puzzle, start } from './wrangler.mjs';
@@ -237,4 +239,40 @@ describe('a room', { concurrency: 2 }, () => {
     a.ws.close(); b.ws.close();
     await Promise.all([a.closed, b.closed]);
   });
+});
+
+test('a page back online with more edits than messages allowed a second sends them in one go', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  // The page's own connection, with what it needs of a browser.
+  const Socket = globalThis.WebSocket;
+  globalThis.location = new URL(w.base);
+  globalThis.WebSocket = class extends Socket { constructor(url) { super(url, { headers: { Origin: w.base } }); } };
+  const left = new AbortController();
+  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; });
+  const edits = createEdits();
+  let drops = 0, heard = () => {};
+  const until = (pred) => new Promise((r) => { heard = (m) => { if (pred(m)) r(m); }; });
+  const c = createConnection({
+    roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }),
+    onMessage: (m) => { if (m.t === 'state') edits.ack(m.ack); heard(m); },
+    onDown: (down) => { if (down) drops++; }, onClosed: () => {},
+  });
+  // A player in the room already, so that it's started.
+  const b = connect(w.base, roomId, 'Bo');
+  await b.until((m) => m.t === 'state');
+  b.send({ t: 'start' });
+  await b.until((m) => m.started);
+  // Typed offline: X and Y over and over, then C.
+  for (let i = 0; i < 250; i++) edits.add([[0, 0, i === 249 ? 'C' : 'XY'[i % 2]]], 'across');
+  const done = until((m) => m.t === 'state' && m.ack === 250);
+  c.open();
+  const state = await done;
+  assert.equal(state.cells[0][0].v, 'C');
+  assert.deepEqual([edits.pending.length, drops], [0, 0]);
+  b.ws.close();
+  await b.closed;
 });

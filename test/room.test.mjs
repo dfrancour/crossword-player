@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HISTORY_MAX, MAX_PLAYERS, Room } from '../core/room.mjs';
+import { HISTORY_MAX, MAX_PLAYERS, RESEND_MOST, Room } from '../core/room.mjs';
 
 function puzzle() {
   const solution = [['C', 'A', 'T'], ['A', null, 'O'], ['B', 'E', 'D']];
@@ -253,6 +253,20 @@ test('full but wrong grid sends one notQuite event', () => {
   type(again, b, [[0, 0, '']], 2);
   type(again, b, [[0, 0, 'Z']], 3);
   assert.equal(told(), 1);
+});
+
+test('a resend is taken an edit at a time, and anything else in one is ignored', () => {
+  const room = new Room(puzzle());
+  const a = conn('a');
+  room.join(a);
+  start(room, a);
+  const edits = [{ seq: 1, cells: [[0, 0, 'X']], dir: 'across' }, null, 7, { t: 'delete', seq: 2, cells: [[0, 0, 'C'], [1, 0, 'A']], dir: 'down' }];
+  room.handle(a, { t: 'resend', edits });
+  assert.deepEqual([room.cells[0][0].v, room.cells[0][1].v, a.lastSeq], ['C', 'A', 2]);
+  assert.deepEqual(room.history.map((c) => c.at(-1)), ['across', 'down', 'down']);
+  room.handle(a, { t: 'resend', edits: Array(RESEND_MOST + 1).fill({ seq: 3, cells: [[2, 0, 'T']] }) });
+  room.handle(a, { t: 'resend' });
+  assert.equal(room.cells[0][2].v, '');
 });
 
 test('notQuite says where the last letter went and whose it was, not where the mistake is', () => {

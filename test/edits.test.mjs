@@ -45,7 +45,9 @@ function page(r, identity, { old = false } = {}) {
     if (!old) p.conn.session = edits.session;
     r.join(p.conn);
     // On open, everything still waiting goes again.
-    p.outbox = edits.pending.map((op) => ({ t: 'set', seq: op.seq, cells: op.cells }));
+    p.outbox = old
+      ? edits.pending.map((op) => ({ t: 'set', seq: op.seq, cells: op.cells }))
+      : [{ t: 'resend', edits: edits.pending }];
   };
   p.type = (x, y, v) => {
     const op = edits.add([[x, y, v]]);

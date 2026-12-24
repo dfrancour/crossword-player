@@ -2,6 +2,7 @@
 // and coming back when it drops. What the messages say is core/protocol.mjs.
 
 import { playerId } from './common.mjs';
+import { RESEND_MOST } from '../core/room.mjs';
 
 /**
  * @import { ClientMessage, Cursor, ServerMessage } from '../core/protocol.mjs'
@@ -45,7 +46,8 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
       cursorDue = false;
       onDown(false);
       send({ t: 'cursor', ...cursor() });
-      for (const op of edits.pending) send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir });
+      const { pending } = edits;
+      for (let i = 0; i < pending.length; i += RESEND_MOST) send({ t: 'resend', edits: pending.slice(i, i + RESEND_MOST) });
     };
     ws.onmessage = (e) => {
       let msg;
