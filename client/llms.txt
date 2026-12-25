@@ -87,11 +87,53 @@ Optional:
 
 Diagramless puzzles, and words that run other than across and down, aren't supported.
 
-An acrostic is an `.ipuz` of kind `http://ipuz.org/acrostic#1`, whose clues list the squares they fill. Its fields are in https://github.com/dfrancour/crossword-player/blob/main/docs/acrostics.md.
+## Make an acrostic
+
+The grid is a quotation, read row by row. Each clue's answer is spelled with letters from all over it, and the answers' first letters, in order, spell where the quotation is from: usually its author and title. This one is complete:
+
+```json
+{
+  "version": "http://ipuz.org/v2",
+  "kind": ["http://ipuz.org/acrostic#1"],
+  "title": "Example",
+  "author": "Your name",
+  "dimensions": { "width": 7, "height": 4 },
+  "puzzle": [
+    [0, "#", 0, 0, 0, 0, 0],
+    ["#", 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, "#", 0, "#", 0],
+    [0, "#", "#", "#", "#", "#", "#"]
+  ],
+  "solution": [
+    ["I", "#", "T", "H", "I", "N", "K"],
+    ["#", "T", "H", "E", "R", "E", "F"],
+    ["O", "R", "E", "#", "I", "#", "A"],
+    ["M", "#", "#", "#", "#", "#", "#"]
+  ],
+  "clues": {
+    "Clues": [
+      { "label": "A", "clue": "In favor of", "cells": [[6, 1], [0, 2], [1, 2]] },
+      { "label": "B", "clue": "Chatbot's field", "cells": [[6, 2], [0, 0]] },
+      { "label": "C", "clue": "Bury", "cells": [[4, 0], [5, 0], [2, 0], [3, 1], [4, 1]] },
+      { "label": "D", "clue": "Those people", "cells": [[1, 1], [3, 0], [5, 1], [0, 3]] },
+      { "label": "E", "clue": "Walk in the hills", "cells": [[2, 1], [4, 2], [6, 0], [2, 2]] }
+    ]
+  },
+  "org.libipuz:quote": "I think, therefore I am.",
+  "org.libipuz:source": "Faith"
+}
+```
+
+- `cells` has the squares of a clue's answer, in the answer's order, as `[column, row]` counted from 0. **Every open square is in exactly one answer**, so the answers together use each letter of the quotation once.
+- Black squares go between words. The end of a row doesn't end a word: THEREFORE goes on from the second row to the third here. If a word does end there, start the next row with a black square. Fill out the last row with them.
+- Each square has one letter.
+- List the clues in the order that spells the source, labeled A onwards.
+- `org.libipuz:quote` is the quotation as it's written, and `org.libipuz:source` is where it's from. Solvers see both once they've solved it. If the quote spells the grid, its punctuation is on the board from the start, each mark in the black square beside its word on the same row. A mark without one isn't shown, like the comma after THINK here. For an apostrophe to show, give it a black square: `DON#T`.
+- `notes`, `explanation` and `difficulty` are as in a crossword.
 
 ## Daily puzzles
 
-There's a new crossword every day, and an acrostic most days, at midnight in San Francisco.
+There's a new crossword and acrostic every day at midnight in San Francisco.
 
 | Link to | |
 |---|---|

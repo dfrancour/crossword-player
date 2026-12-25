@@ -8,7 +8,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { today } from '../core/daily.mjs';
-import { toIpuz } from '../core/ipuz.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { readPuzzle, warningsFor } from '../worker/read-puzzle.mjs';
 import { acrostic } from './acrostics.mjs';
@@ -16,7 +15,7 @@ import { dailyIpuz, entry, fakeRepo, indexText, publish } from './repo.mjs';
 import { puzzle, start } from './wrangler.mjs';
 
 const guide = await readFile(new URL('../client/llms.txt', import.meta.url), 'utf8');
-const example = guide.match(/```json\n(\{\n {2}"version".*?)```/s)[1];
+const [example, acrosticExample] = [...guide.matchAll(/```json\n(\{\n {2}"version".*?)```/gs)].map((m) => m[1]);
 const bytes = (s) => new TextEncoder().encode(s);
 
 // CAT over ODE over WEB, as a .puz.
@@ -34,6 +33,10 @@ test('a puzzle is read by what’s in it, and what’s wrong with it is said', (
   assert.deepEqual(readPuzzle(bytes(example)), readPuzzle(bytes(`ipuz(${example})`)));
   assert.deepEqual(readPuzzle(puzFile()).solution, [['C', 'A', 'T'], ['O', 'D', 'E'], ['W', 'E', 'B']]);
   assert.equal(readPuzzle(bytes(JSON.stringify(puzzle))).title, 'Test');
+  const { words, solution, explanation } = readPuzzle(bytes(acrosticExample));
+  assert.deepEqual(words.map((w) => w.cells), acrostic().words.map((w) => w.cells));
+  assert.deepEqual(solution, acrostic().solution);
+  assert.equal(explanation, '“I think, therefore I am.” — Faith');
   const wrong = (what, message) => assert.throws(() => readPuzzle(typeof what === 'string' ? bytes(what) : what), { message }, message);
   wrong('', 'Expected an .ipuz or .puz file. See /llms.txt.');
   wrong('a crossword, please', 'Expected an .ipuz or .puz file. See /llms.txt.');
@@ -71,8 +74,11 @@ test('files post as they are, and the guide says how', { timeout: 60_000 }, asyn
 
   const puz = await post(puzFile());
   assert.equal((await (await fetch(`${w.base}/api/room/${puz.roomId}`)).json()).title, 'Mini');
-  const played = await post(JSON.stringify(toIpuz(acrostic())));
-  assert.equal((await (await fetch(`${w.base}/api/room/${played.roomId}`)).json()).kind, 'acrostic');
+  const played = await post(acrosticExample);
+  assert.equal(played.warnings, undefined);
+  const { kind, punctuation } = await (await fetch(`${w.base}/api/room/${played.roomId}`)).json();
+  assert.equal(kind, 'acrostic');
+  assert.deepEqual(punctuation, [{ x: 1, y: 3, after: '.' }]);
   assert.deepEqual((await post(dailyIpuz('2026-01-02', { clues: {} }))).warnings, ['No clue for 1 Across.']);
   assert.deepEqual(await post('nope', 400), { error: 'Expected an .ipuz or .puz file. See /llms.txt.' });
 
