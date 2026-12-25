@@ -14,6 +14,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 
 - The yellow tile (the player's own square, and the wordmark's first letter) keeps its own corner, a share of the square's size.
 - A new thing takes the corner of what it is, not of what's beside it. There is no fourth radius.
+- The site's own picture is the wordmark in three rows of three: square, hairlines between its squares, the yellow tile in the first. In a link's preview (`client/preview.png`) it has the board's frame, on the page's color, as a room's grid has in its own. The home-screen icons are the same on black, which is their frame, and only the phone rounds that. The browser tab's has a deeper lavender and wider lines, as at 16 pixels the wordmark's wash out.
 
 ## No cards, no outlines, no lift
 
