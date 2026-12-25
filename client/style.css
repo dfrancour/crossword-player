@@ -2148,11 +2148,20 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 @supports (width: round(down, 1px, 1px)) { .blanks i { width: round(down, var(--blank), 1px); height: round(down, var(--blank), 1px); } }
 .blanks i::after { content: ""; position: absolute; inset: -4px -0.5px; }
 .blanks i.word { background: var(--word); }
+/* In the list, the clue typed in is the bar over again: its squares are lit, and
+   its letter's chip is solid. Its row isn't filled, as a crossword's is, or the
+   color would be round the squares and not in them. The clue of a square typed in
+   elsewhere has the pale chip and plain squares. Once solved it's filled, as
+   nothing else would tell them apart. */
+:where(body:not([data-solved]) .clues) .active .blanks i { background: var(--word); }
+[data-kind="acrostic"]:not([data-solved]) .clues li.active::before { background: var(--accent); clip-path: inset(var(--pt) var(--pr) var(--pb) var(--pl) round var(--chip)); }
+[data-kind="acrostic"]:not([data-solved]) .clues li.active b { color: var(--accent-ink); }
 @media (hover: hover) { .blanks i:hover { background: color-mix(in srgb, var(--sel) 42%, var(--cell)); } }
 .blanks i.sel { background: var(--word); color: var(--sel-ink); }
 /* The tile is under its letter: each square is a layer of its own (contain). */
 .blanks i.sel::before { z-index: -1; }
 .blanks i.wrong { color: var(--wrong); }
+.clues .blanks i.wrong { font-weight: 700; } /* small, and maybe on the word's color */
 .blanks i.revealed { color: var(--right); }
 .blanks i.sel.wrong { color: var(--sel-wrong); }
 .blanks i.sel.revealed { color: var(--sel-right); }
@@ -2219,7 +2228,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 .main .columns > ol { overflow: visible; mask-image: none; padding-bottom: 22px; }
 .columns li { break-inside: avoid; grid-template-columns: 1.6em minmax(0, 1fr); padding: 3px 2px 5px 4px; line-height: 1.25; }
 .columns li b { padding-right: 0.65em; line-height: 1.45; }
-.columns li::before { --pc: calc(4px + 1.04em - var(--nw, 1.15) * 0.43em); --pt: calc(3px + (1.25em - var(--ph)) / 2); }
+.columns li::before { --pc: calc(4px + 1.04em - var(--nw, 1.15) * 0.43em); --pt: calc(3px + (1.25em - var(--ph)) / 2 - 0.06em); /* the letter's middle, as the solid chip shows */ }
 .columns .here { top: 3px; left: calc(var(--gutter) * -0.96); right: auto; }
 /* As large as keeps the longest answer on one line. */
 .columns .blanks { margin-top: 3px; --blank: clamp(24px, (100cqi - var(--gutter) - 1.6em - 6px) / var(--longest) - 1px, 1.65em); }
@@ -2273,6 +2282,8 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .columns { scroll-behavior: smooth; }
+  [data-kind="acrostic"] .clues li:not(.hop)::before { transition: clip-path 200ms var(--out), background-color 140ms ease-out, opacity 140ms ease-out; }
+  [data-kind="acrostic"] .clues li:not(.hop) b { transition: color 140ms ease-out; }
   .cluebar .clue[data-from="here"] { animation: none; }
   [data-kind="acrostic"] .cluebar:has(> .covered) { transition: opacity 200ms, visibility 200ms; }
 }
