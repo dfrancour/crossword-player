@@ -10,21 +10,41 @@
 // puzzle file, is checked before it's used, the caller waiting up to WAIT_MS
 // for it: on a quiet site, serving the old copy while checking would show
 // the morning's first visitor yesterday's puzzle.
+//
+// The newest puzzle of each kind is fetched as soon as the index lists it, so
+// it's here before anyone opens it: GitHub does refuse now and then.
+//
+// It asks as little of GitHub as it can. What hasn't changed isn't sent again
+// (If-None-Match), a file that fails is left alone for longer each time, and if
+// GitHub says to slow down, nothing at all is asked for until it's said to be
+// all right.
 
 import { DurableObject } from 'cloudflare:workers';
-import { readIndex, today } from '../core/daily.mjs';
+import { KINDS, readIndex, today } from '../core/daily.mjs';
 import { readText } from './read-text.mjs';
 
 const INDEX = 'index.json';
 const DEFAULT_FRESH_SECONDS = 300;
 const WAIT_MS = 3000;
-const RETRY_MS = 60_000;            // after a failure, serve what's saved this long (or less, if fresh is shorter) before asking again
+// After a failure, a file isn't asked for again for this long (or
+// DAILY_FRESH_SECONDS, if that's shorter), then twice as long, and so on up to
+// DAILY_FRESH_SECONDS. With no copy to serve, it starts at a sixth of this and
+// stops at this.
+const RETRY_MS = 60_000;
+const AGAIN_MS = [400, 1200];       // someone's waiting and there's no copy: ask again after these, within WAIT_MS
+const AHEAD_TRIES = 12;             // fetching a new puzzle ahead: RETRY_MS apart, then double, up to an hour; 7 hours or so in all
+const AHEAD_MAX_MS = 3600_000;
+const QUIET_MAX_MS = 86400_000;     // the longest Retry-After believed
+// Beside the files in storage, which are under their paths.
+const QUIET = '#quiet';             // when GitHub may be asked again, if it has said to slow down
+const AHEAD = '#ahead';             // { paths, tries }: the new puzzles being fetched ahead
 const MAX_BYTES = { index: 1024 * 1024, puzzle: 256 * 1024 };
 
 /**
  * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
  * @typedef {Env & { DAILY_FRESH_SECONDS?: string }} DailyEnv
- * @typedef {{ body: string | null, etag: string | null, checkedAt: number, failedAt: number, pending: Promise<void> | null }} DailyFile
+ * @typedef {{ body: string | null, etag: string | null, checkedAt: number, failures: number, heldUntil: number }} Saved
+ * @typedef {Saved & { pending: Promise<void> | null }} DailyFile
  * @typedef {DailyFile & { body: string }} Copy  one with a copy
  */
 
@@ -36,12 +56,15 @@ export class Daily extends DurableObject {
    */
   constructor(ctx, env) {
     super(ctx, env);
-    // path -> { body, etag, checkedAt, failedAt, pending }. Bodies are also
-    // stored, under their path; when each was checked is only kept here.
+    // path -> { body, etag, checkedAt, failures, heldUntil, pending }. All but
+    // pending is also stored, under the path: this object is unloaded whenever
+    // the site is quiet, and coming back is no reason to ask GitHub again.
     /** @type {Map<string, DailyFile>} */
     this.files = new Map();
     /** @type {{ body: string, entries: DailyEntry[] } | null} */
     this.parsedIndex = null; // { body, entries }
+    this.quietUntil = 0;
+    ctx.blockConcurrencyWhile(async () => { this.quietUntil = Number(await ctx.storage.get(QUIET)) || 0; });
   }
 
   // Every puzzle the index lists, newest first (core/daily.mjs readIndex).
@@ -79,61 +102,177 @@ export class Daily extends DurableObject {
     return (Number(this.env.DAILY_FRESH_SECONDS) || DEFAULT_FRESH_SECONDS) * 1000;
   }
 
+  retryMs() {
+    return Math.min(RETRY_MS, this.freshMs());
+  }
+
+  /**
+   * @param {string} path
+   * @returns {Promise<DailyFile>}
+   */
+  async load(path) {
+    let f = this.files.get(path);
+    if (!f) {
+      /** @type {Partial<Saved> | undefined} */
+      const saved = await this.ctx.storage.get(path);
+      f = { body: null, etag: null, checkedAt: 0, failures: 0, heldUntil: 0, ...saved, pending: null };
+      this.files.set(path, f);
+    }
+    return f;
+  }
+
+  /**
+   * @param {string} path
+   * @param {DailyFile} f
+   */
+  async save(path, { pending, ...saved }) {
+    await this.ctx.storage.put(path, saved);
+  }
+
+  /** @param {DailyFile} f */
+  held(f) {
+    return Date.now() < Math.max(f.heldUntil, this.quietUntil);
+  }
+
   // The file's last good copy, checked first if it's due; null if there's none.
   // A copy that current(body) says is up to date is checked after instead.
+  // ahead: nobody's waiting for it (alarm).
   /**
    * @param {string} path
    * @param {'index' | 'puzzle'} kind
    * @param {(body: string) => boolean} current
+   * @param {boolean} ahead
    * @returns {Promise<Copy | null>}
    */
-  async file(path, kind, current = () => false) {
+  async file(path, kind, current = () => false, ahead = false) {
     if (!this.source()) return null;
-    let f = this.files.get(path);
-    if (!f) {
-      /** @type {{ body: string, etag: string | null } | undefined} */
-      const saved = await this.ctx.storage.get(path);
-      f = { body: saved?.body ?? null, etag: saved?.etag ?? null, checkedAt: -Infinity, failedAt: -Infinity, pending: null };
-      this.files.set(path, f);
-    }
-    const now = Date.now();
-    if (now - f.checkedAt < this.freshMs() || now - f.failedAt < Math.min(RETRY_MS, this.freshMs())) return f.body === null ? null : /** @type {Copy} */ (f);
-    f.pending ??= this.check(path, kind, f).finally(() => { f.pending = null; });
+    const f = await this.load(path);
+    const copy = () => (f.body === null ? null : /** @type {Copy} */ (f));
+    if (Date.now() - f.checkedAt < this.freshMs() || this.held(f)) return copy();
+    const joined = f.pending !== null;
+    f.pending ??= this.check(path, kind, f, ahead).finally(() => { f.pending = null; });
     if (f.body === null || !current(f.body)) await f.pending;
-    return f.body === null ? null : /** @type {Copy} */ (f);
+    // What it waited for was a try ahead, which doesn't try as hard.
+    if (f.body === null && joined && !ahead && !this.held(f)) return this.file(path, kind, current);
+    return copy();
   }
 
   /**
    * @param {string} path
    * @param {'index' | 'puzzle'} kind
    * @param {DailyFile} f
+   * @param {boolean} ahead
    */
-  async check(path, kind, f) {
+  async check(path, kind, f, ahead) {
     try {
-      const res = await fetch(`${this.source()}/${path}`, {
-        headers: f.etag && f.body !== null ? { 'If-None-Match': f.etag } : {},
-        redirect: 'manual',
-        signal: AbortSignal.timeout(WAIT_MS),
-      });
-      if (res.status === 304 && f.body !== null) {
-        f.checkedAt = Date.now();
-        return;
+      const res = await this.ask(path, f, f.body === null && !ahead ? AGAIN_MS : []);
+      if (res.status !== 304) {
+        const body = await readText(res, MAX_BYTES[kind]);
+        if (body === null) throw new Error('too large');
+        const data = JSON.parse(body);
+        if (kind === 'index' && !readIndex(data)) throw new Error('not an index this site reads');
+        const before = f.body;
+        Object.assign(f, { body, etag: res.headers.get('ETag') });
+        if (kind === 'index' && before !== null && body !== before) {
+          await this.forgetWithdrawn(readIndex(JSON.parse(before)) ?? [], readIndex(data) ?? []);
+        }
       }
-      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-      const body = await readText(res, MAX_BYTES[kind]);
-      if (body === null) throw new Error('too large');
-      const data = JSON.parse(body);
-      if (kind === 'index' && !readIndex(data)) throw new Error('not an index this site reads');
-      const etag = res.headers.get('ETag');
-      if (body !== f.body || etag !== f.etag) await this.ctx.storage.put(path, { body, etag });
-      if (kind === 'index' && f.body !== null && body !== f.body) {
-        await this.forgetWithdrawn(readIndex(JSON.parse(f.body)) ?? [], readIndex(data) ?? []);
-      }
-      Object.assign(f, { body, etag, checkedAt: Date.now() });
+      Object.assign(f, { checkedAt: Date.now(), failures: 0, heldUntil: 0 });
+      await this.save(path, f);
+      if (kind === 'index') await this.fetchAhead();
     } catch (/** @type {any} */ e) {
       console.error(`daily: ${path}: ${e.message}`);
-      f.failedAt = Date.now();
+      if (ahead) return; // the alarm keeps its own time, and someone opening it can still try
+      f.failures++;
+      const [first, most] = f.body === null ? [this.retryMs() / 6, this.retryMs()] : [this.retryMs(), this.freshMs()];
+      f.heldUntil = Date.now() + Math.min(first * 2 ** (f.failures - 1), most);
+      await this.save(path, f);
     }
+  }
+
+  // The answer, a 200 or a 304; anything else throws. A passing failure, the
+  // server's or the network's, is asked about again after each of the pauses.
+  /**
+   * @param {string} path
+   * @param {DailyFile} f
+   * @param {number[]} pauses
+   * @returns {Promise<Response>}
+   */
+  async ask(path, f, pauses) {
+    const signal = AbortSignal.timeout(WAIT_MS);
+    for (let i = 0; ; i++) {
+      /** @type {Response | null} */
+      let res = null;
+      let error;
+      try {
+        res = await fetch(`${this.source()}/${path}`, {
+          headers: f.etag && f.body !== null ? { 'If-None-Match': f.etag } : {},
+          redirect: 'manual',
+          signal,
+        });
+        if (res.status === 200 || (res.status === 304 && f.body !== null)) return res;
+        error = new Error(`HTTP ${res.status}`);
+        await res.body?.cancel();
+      } catch (e) {
+        error ??= e;
+      }
+      if (res && await this.toldToWait(res)) throw error;
+      if (i >= pauses.length || signal.aborted || (res && res.status < 500)) throw error;
+      await new Promise((r) => setTimeout(r, pauses[i]));
+      if (signal.aborted) throw error;
+    }
+  }
+
+  // Whether a refusal says to slow down. If so, nothing is asked for until then.
+  /** @param {Response} res */
+  async toldToWait(res) {
+    const after = res.headers.get('Retry-After');
+    if (after === null && res.status !== 429) return false;
+    const ms = after === null ? NaN : /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now();
+    this.quietUntil = Date.now() + (ms > 0 ? Math.min(ms, QUIET_MAX_MS) : this.freshMs());
+    await this.ctx.storage.put(QUIET, this.quietUntil);
+    return true;
+  }
+
+  // ---------- new puzzles, ahead ----------
+
+  // The newest puzzle of each kind, those with no copy yet.
+  async missing() {
+    const { body } = await this.load(INDEX);
+    const entries = body === null ? [] : this.entries(body);
+    const paths = [];
+    for (const kind of KINDS) {
+      const path = entries.find((e) => e.kind === kind)?.path;
+      if (path && (await this.load(path)).body === null) paths.push(path);
+    }
+    return paths;
+  }
+
+  // Sets the alarm to fetch them, unless it's already at it or has given up on them.
+  async fetchAhead() {
+    const paths = await this.missing();
+    if (!paths.length) return;
+    /** @type {{ paths: string[], tries: number } | undefined} */
+    const ahead = await this.ctx.storage.get(AHEAD);
+    if (ahead && paths.every((p) => ahead.paths.includes(p))) return;
+    await this.ctx.storage.put(AHEAD, { paths, tries: 0 });
+    await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  async alarm() {
+    for (const path of await this.missing()) await this.file(path, 'puzzle', undefined, true);
+    const paths = await this.missing();
+    if (!paths.length) {
+      await this.ctx.storage.delete(AHEAD);
+      return;
+    }
+    /** @type {{ tries: number } | undefined} */
+    const ahead = await this.ctx.storage.get(AHEAD);
+    const tries = (ahead?.tries ?? 0) + 1;
+    await this.ctx.storage.put(AHEAD, { paths, tries });
+    if (tries >= AHEAD_TRIES) return;
+    const wait = Math.min(this.retryMs() * 2 ** (tries - 1), AHEAD_MAX_MS);
+    await this.ctx.storage.setAlarm(Math.max(Date.now() + wait, this.quietUntil));
   }
 
   // A puzzle the index no longer lists has been withdrawn: drop its copy.

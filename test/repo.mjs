@@ -4,12 +4,15 @@ import { createServer } from 'node:http';
 import { toIpuz } from '../core/ipuz.mjs';
 import { acrostic } from './acrostics.mjs';
 
-// down: answer everything with a 500. held: a list, for answers to wait in till
-// they're called; dropped: how many were given up on meanwhile.
+// down: answer everything with a 500. refuse: (path) -> [status, headers] to
+// answer that one with, or nothing to answer as usual. held: a list, for
+// answers to wait in till they're called; dropped: how many were given up on
+// meanwhile.
 export async function fakeRepo() {
-  const repo = { files: new Map(), down: false, held: null, dropped: 0, log: [] };
+  const repo = { files: new Map(), down: false, refuse: null, held: null, dropped: 0, log: [] };
   const etag = (text) => `"${createHash('sha256').update(text).digest('hex').slice(0, 16)}"`;
   const srv = createServer((req, res) => {
+    if (req.url === '/') return res.end(); // something on this computer, seeing what's listening
     repo.log.push({ path: req.url, inm: req.headers['if-none-match'] ?? null, at: Date.now() });
     res.on('close', () => { if (!res.writableEnded) repo.dropped++; });
     if (repo.held) repo.held.push(() => answer(req, res));
@@ -17,6 +20,8 @@ export async function fakeRepo() {
   });
   function answer(req, res) {
     const file = repo.files.get(req.url.slice(1));
+    const refusal = repo.refuse?.(req.url.slice(1));
+    if (refusal) return res.writeHead(...refusal).end('refused');
     if (repo.down) return res.writeHead(500).end('down');
     if (file === undefined) return res.writeHead(404).end('404: Not Found');
     if (req.headers['if-none-match'] === etag(file)) return res.writeHead(304).end();

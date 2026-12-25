@@ -242,6 +242,71 @@ test('a day’s acrostic: listed after its crossword, and opened beside it', { t
   assert.deepEqual([(await first()).kind, (await first()).date], ['crossword', day]);
 });
 
+test('a new puzzle is fetched before anyone opens it, and the repository is asked no more than it need be', { timeout: 120_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const repo = await fakeRepo();
+  t.after(() => repo.close());
+  let w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
+  t.after(() => w.stop());
+  const list = async () => (await (await fetch(`${w.base}/api/daily`)).json()).puzzles;
+  const open = async (date, kind = 'crossword') => (await fetch(`${w.base}/api/daily/${kind}/${date}`, { method: 'POST' })).status;
+  const asked = (at) => repo.log.filter((r) => r.path === `/${at}`);
+  const until = async (is) => {
+    for (let i = 0; i < 100 && !is(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(is());
+  };
+
+  // The newest of each kind, and only those, refused the first time.
+  const dates = ['2026-01-04', '2026-01-03', '2026-01-02', '2026-01-01'];
+  const newest = [pathOf('2026-01-04'), pathOf('2026-01-03', 'acrostic')];
+  publish(repo, dates, { acrostics: ['2026-01-03', '2026-01-01'] });
+  repo.refuse = (at) => newest.includes(at) && asked(at).length === 1 && [503];
+  await list();
+  await until(() => newest.every((at) => asked(at).length === 2));
+  await settle();
+  repo.down = true;
+  assert.equal(await open('2026-01-04'), 201);
+  assert.equal(await open('2026-01-03', 'acrostic'), 201);
+  assert.deepEqual([...new Set(repo.log.map((r) => r.path))].sort(), ['/index.json', ...newest.map((at) => `/${at}`)].sort());
+  repo.down = false;
+
+  // Another that's refused once while someone waits for it is asked for again...
+  repo.refuse = (at) => at === pathOf('2026-01-03') && asked(at).length === 1 && [503];
+  assert.equal(await open('2026-01-03'), 201);
+  assert.equal(asked(pathOf('2026-01-03')).length, 2);
+  // ...but not one that isn't there.
+  repo.files.delete(pathOf('2026-01-02'));
+  assert.equal(await open('2026-01-02'), 503);
+  assert.equal(asked(pathOf('2026-01-02')).length, 1);
+
+  // Told to slow down, it asks for nothing until the time given.
+  repo.refuse = () => [429, { 'Retry-After': '4' }];
+  await settle();
+  repo.log.length = 0;
+  assert.equal((await list()).length, 6);
+  assert.equal(repo.log.length, 1);
+  repo.refuse = null;
+  await settle();
+  assert.equal((await list()).length, 6);
+  assert.equal(await open('2026-01-04'), 201, 'the saved copy');
+  assert.equal(await open('2026-01-01'), 503, 'none saved');
+  assert.equal(repo.log.length, 1);
+  await new Promise((r) => setTimeout(r, 4000));
+  assert.equal(await open('2026-01-01'), 201);
+
+  // A copy that's been checked is still good after a restart.
+  await w.stop();
+  w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '300' });
+  await list();
+  await w.stop();
+  repo.log.length = 0;
+  w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '300' });
+  assert.equal((await list()).length, 6);
+  assert.equal(await open('2026-01-01'), 201);
+  assert.deepEqual(repo.log, []);
+});
+
 test('no daily source: no puzzles, and uploads work as before', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
