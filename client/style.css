@@ -207,8 +207,10 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .foot a:hover { color: var(--ink); }
 .foot img { border-radius: var(--chip); }
 .hero {
-  /* 12px of the width are the frame's and the hairlines'. */
-  --mark: clamp(18px, (100vw - 44px) / 9, 38px);
+  /* 12px of the width are the frame's and the hairlines'. On a wide screen a
+     square and its hairline are 40px: the column is sixteen of them, a big
+     picture and its button four, and a small picture one. */
+  --mark: clamp(18px, (100vw - 44px) / 9, 39px);
   display: grid; justify-content: start;
 }
 /* The wordmark is the board's cursor: one across word in the word color,
