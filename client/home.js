@@ -4,9 +4,9 @@
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from '../core/read-puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
-import { today } from '../core/daily.mjs';
-import { dailyInPage, fetchDaily, isAcrostic, openDaily, stateFor } from './daily.mjs';
-import { dailyLead, dailyRow, refreshRooms, roomRow } from './rows.mjs';
+import { KINDS, today } from '../core/daily.mjs';
+import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
+import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
 
@@ -23,11 +23,11 @@ export function show(signal) {
   // ---------- opening a puzzle ----------
 
   // While a puzzle is opening, every way to open one waits; label, the
-  // upload button's (whichever of the two is showing) or a row's, says so.
+  // upload button's or a puzzle's, says so.
   let opening = false;
-  function busy(on, label = $('open').hidden ? $('open-first-label') : $('open-label')) {
+  function busy(on, label = $('open-label')) {
     opening = on;
-    for (const b of document.querySelectorAll('.opener')) b.disabled = on;
+    $('open').disabled = on;
     for (const b of document.querySelectorAll('button.row-link')) b.toggleAttribute('aria-disabled', on);
     if (on) {
       label.dataset.label = label.textContent;
@@ -37,9 +37,15 @@ export function show(signal) {
     }
   }
 
+  // What went wrong is said in the section whose button was pressed.
+  function clearStatus(shelf) {
+    $('status').textContent = '';
+    shelf.append($('status'));
+  }
+
   async function open(file) {
     if (!file || opening) return;
-    $('status').textContent = '';
+    clearStatus($('upload-shelf'));
     busy(true);
     try {
       if (file.size > 1024 * 1024) throw new Error('That file is too large to be a puzzle.');
@@ -68,7 +74,7 @@ export function show(signal) {
     return /^\s*(\{|ipuz\()/.test(new TextDecoder().decode(bytes.slice(0, 64)));
   }
 
-  for (const b of document.querySelectorAll('.opener')) b.addEventListener('click', () => $('file').click());
+  $('open').addEventListener('click', () => $('file').click());
 
   // ---------- the wordmark ----------
 
@@ -235,7 +241,7 @@ export function show(signal) {
   // label is the element that will say Opening….
   async function play(p, label) {
     if (opening) return;
-    $('status').textContent = '';
+    clearStatus(label.closest('.shelf'));
     busy(true, label);
     try {
       const room = await openDaily(p, callOn());
@@ -246,34 +252,18 @@ export function show(signal) {
     }
   }
 
-  // The puzzles the page shows. Once there are acrostics they have a shelf of
-  // their own, and there are fewer crosswords over it, so that it isn't far down.
-  function dailyShown() {
-    const puzzles = daily?.puzzles ?? [];
-    const acrostics = puzzles.filter(isAcrostic);
-    const crosswords = puzzles.filter((p) => !isAcrostic(p));
-    return { acrostics, crosswords: acrostics.length ? crosswords.slice(0, 4) : crosswords };
-  }
+  // The newest of each kind, with the way to the rest once there are others.
+  const newest = (kind) => daily?.puzzles.find((p) => p.kind === kind);
 
-  // The newest of each kind leads its shelf.
   function renderDaily() {
-    const { crosswords: [crossword, ...recent], acrostics: [acrostic, ...older] } = dailyShown();
-    $('crossword-shelf').hidden = !crossword;
-    $('crosswords').hidden = !recent.length;
-    $('acrostic-shelf').hidden = !acrostic;
-    $('acrostics').hidden = !older.length;
-    if (!crossword && !acrostic) return;
-
-    // While one is opening, leave them be: it says so.
-    if (!opening) {
-      const { today } = daily, mine = rooms();
-      if (crossword) $('crossword-lead').replaceChildren(dailyLead(crossword, today, play, mine));
-      $('crosswords').replaceChildren(...recent.map((p) => dailyRow(p, today, play, mine)));
-      if (acrostic) $('acrostic-lead').replaceChildren(dailyLead(acrostic, today, play, mine));
-      $('acrostics').replaceChildren(...older.map((p) => dailyRow(p, today, play, mine)));
+    for (const kind of KINDS) {
+      const p = newest(kind);
+      $(`${kind}-shelf`).hidden = !p;
+      // While one is opening, leave them be: it says so.
+      if (!p || opening) continue;
+      $(`${kind}-lead`).replaceChildren(dailyLead(p, daily.today, play, rooms()));
+      $(`all-${kind}s`).hidden = daily.puzzles.filter((q) => q.kind === kind).length < 2;
     }
-    $('all-crosswords').hidden = !daily.more.crossword && 1 + recent.length === daily.puzzles.filter((p) => !isAcrostic(p)).length;
-    $('all-acrostics').hidden = !daily.more.acrostic;
   }
 
   // ---------- your rooms ----------
@@ -302,19 +292,16 @@ export function show(signal) {
   function render() {
     // A daily puzzle shown above stands for its room, so that room isn't listed again.
     const all = rooms();
-    const shown = new Set(Object.values(dailyShown()).flat().map((p) => stateFor(p, all).room?.id).filter(Boolean));
+    const shown = new Set(KINDS.map(newest).filter(Boolean).map((p) => stateFor(p, all).room?.id));
     const list = all.filter((r) => !shown.has(r.id));
     const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
     const day = daily?.today ?? today();
     // Forgetting one is on /my-puzzles.
     $('mine').replaceChildren(...active.map((r) => roomRow(r, day)));
-    // With none, the way to upload one is the whole of the shelf; with some,
-    // it's beside the shelf's name.
-    const none = !active.length;
-    $('all-mine').hidden = all.length <= active.length;
-    $('mine').hidden = none;
-    $('open').hidden = none;
-    $('open-first').hidden = !none;
+    // With only solved ones, its heading is the way to them.
+    $('games-shelf').hidden = !list.length;
+    $('games-shelf').classList.toggle('bare', !active.length);
+    $('upload-shelf').hidden = false;
     renderDaily();
   }
 }

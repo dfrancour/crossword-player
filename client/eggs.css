@@ -28,22 +28,9 @@
 [data-egg="newspaper"] .hero { padding-bottom: 14px; border-bottom: 3px double var(--ink); }
 [data-egg="newspaper"] .wordmark { font-weight: 700; }
 [data-egg="newspaper"] .wordmark span.sel::before { inset: 0; border-radius: 0; box-shadow: none; }
-[data-egg="newspaper"] .lead { padding: 16px; border: 1px solid var(--ink); }
-/* The lists' rules end where the headings' do. */
-[data-egg="newspaper"] :is(.rows, .shelf-all, .empty) { margin-inline: 0; }
-[data-egg="newspaper"] .empty { width: 100%; }
-/* A heading's rule is over it here, and the box around a list there. */
-:is([data-egg="newspaper"], [data-egg="blueprint"]) :is(.shelf > h2, .shelf-head) { margin-inline: 0; padding-inline: 0; padding-bottom: 0; border-bottom: 0; }
-:is([data-egg="newspaper"], [data-egg="blueprint"]) .shelf { gap: 12px; }
-:is([data-egg="newspaper"], [data-egg="blueprint"]) .shelf-all { margin-top: -12px; }
-[data-egg="newspaper"] .lead .row-link, [data-egg="blueprint"] .lead .row-link { width: 100%; margin: 0; padding: 0; background: none; }
-[data-egg="newspaper"] .shelf h2 {
-  padding-top: 6px; border-top: 1px solid var(--ink);
-  font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.12em; color: var(--ink);
-}
-/* Over a heading with a link beside it, the rule runs across both. */
-[data-egg="newspaper"] .shelf-head { padding-top: 6px; border-top: 1px solid var(--ink); }
-[data-egg="newspaper"] .shelf-head h2 { padding-top: 0; border-top: 0; }
+/* Its sections are ruled off in ink, under headings in small capitals. */
+[data-egg="newspaper"] .home > .shelf { border-top-color: var(--ink); }
+[data-egg="newspaper"] .shelf h2 { font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.12em; color: var(--ink); }
 [data-egg="newspaper"] :is(.row-title, .lead .row-title) { font-weight: 700; }
 /* Halftone: the puzzles printed through a screen of dots. */
 [data-egg="newspaper"] .thumb-box { position: relative; }
@@ -91,13 +78,10 @@
   background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
   background-position: -1px -1px;
 }
-[data-egg="blueprint"] :is(.lead, .rows) { border: 1px dashed var(--border); }
-[data-egg="blueprint"] .lead { padding: 8px; }
-[data-egg="blueprint"] button.shelf-more { margin-right: 1px; }
-[data-egg="blueprint"] .rows { margin-inline: 0; }
+/* Each section boxed in dashes. */
+[data-egg="blueprint"] .home > .shelf { border: 1px dashed var(--border); padding-inline: 12px; box-sizing: border-box; }
+[data-egg="blueprint"] .lead { margin-bottom: 4px; }
 [data-egg="blueprint"] .btn.primary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
-[data-egg="blueprint"] .empty { width: 100%; margin-inline: 0; border: 1px dashed var(--border); }
-[data-egg="blueprint"] .shelf-all { margin-inline: 0; border: 1px dashed var(--border); border-top: 0; }
 [data-egg="blueprint"] .shelf h2 { color: var(--ink); letter-spacing: 0.14em; }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
 

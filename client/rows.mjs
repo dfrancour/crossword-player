@@ -1,7 +1,7 @@
 // One row for any puzzle in a list, on the home page and the archive: its
-// grid, title and byline, and then what this browser has done with it. A
-// room shows the same way wherever it's listed: progress, clock and who's
-// there while it's unfinished, the time once it's solved. A daily puzzle
+// title and byline, then what this browser has done with it, and its grid at
+// the end. A room shows the same way wherever it's listed: progress, clock and
+// who's there while it's unfinished, the time once it's solved. A daily puzzle
 // without a room is a button to open one; on the lead it says Play.
 
 import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom, sizeOf } from './common.mjs';
@@ -34,14 +34,17 @@ export async function refreshRooms() {
   }));
 }
 
-// An unfinished room's progress and clock, then who's there now (or who was, and when).
-export function roomStatus(r) {
-  const filled = progress(r.grid);
-  const bar = el('div', 'bar');
-  const fill = el('span');
-  fill.style.setProperty('--p', filled);
-  bar.append(fill);
+const clock = (r) => fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000));
 
+// How far along an unfinished room is, and its clock.
+function roomMeta(r) {
+  const fill = el('span');
+  fill.style.setProperty('--p', progress(r.grid));
+  return el('div', 'room-meta', [el('div', 'bar', fill), clock(r)]);
+}
+
+// Who's in a room now, or who was, and when.
+function roomStatus(r) {
   const { players = [], started } = live.get(r.id) ?? {};
   const status = el('div', 'room-status');
   if (players.length) {
@@ -55,10 +58,7 @@ export function roomStatus(r) {
   } else {
     status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
   }
-  return [
-    el('div', 'room-meta', [bar, el('span', null, `${Math.round(filled * 100)}%`), el('span', null, fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000)))]),
-    status,
-  ];
+  return status;
 }
 
 // A solved room: its score, how long it took, what was revealed, with
@@ -102,65 +102,66 @@ export function byline({ date, author, w, h, kind, grid }, today, apart = false)
 // says Play on the lead and nothing in a row, until it says Opening….
 // mine: this browser's rooms, read once for the whole list.
 export function dailyRow(p, today, open, mine) {
-  return el('li', 'row', [dailyLink(p, today, open, mine)]);
-}
-
-// The newest puzzle of its kind, on the home page: the same as its row, larger,
-// with a Play button until this browser has a room for it. Today's says so on
-// that button, in place of its date; without the button, and on an older one,
-// the date stays, as Today or Yesterday when that's so.
-export function dailyLead(p, today, open, mine) {
-  const isToday = p.date === today;
-  const main = dailyLink(p, today, open, mine, isToday ? `Play today’s ${p.kind}` : 'Play');
-  main.classList.add('lead-link');
-  const button = main.querySelector('.row-state');
-  if (button) {
-    // It's called what its button says, for those who say it to press it.
-    const state = stateFor(p, mine);
-    main.setAttribute('aria-label', [
-      `${button.textContent}: ${p.title}`,
-      `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
-      state.kind !== 'play' && stateLabel(state),
-    ].filter(Boolean).join('. '));
-  }
-  const line = main.querySelector('.row-detail');
-  const date = shortDate(p.date, today);
-  if (button && isToday) {
-    line.textContent = line.textContent.split(' · ').filter((part) => part !== date).join(' · ');
-    if (!line.textContent) line.remove();
-  } else {
-    line.textContent = line.textContent.replace(date, dayLabel(p.date, today));
-  }
-  return main;
-}
-
-function dailyLink(p, today, open, mine, say = '') {
-  const state = stateFor(p, mine);
-  const r = state.room;
-  const main = link({
-    title: p.title,
-    line: byline({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind, grid: p.blocks }, today, true),
-    room: r,
-    picture: r?.w && r?.h ? thumb(r) : p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : null,
-    href: roomHref(state),
-    open: (label) => open(p, label),
-    say,
-  });
+  const state = stateFor(p, mine), r = state.room;
+  const main = pressed(roomHref(state), (label) => open(p, label));
+  main.append(...rowParts({ title: p.title, line: dailyLine(p, today), room: r, picture: dailyPicture(p, r), label: el('span', 'row-state') }));
   main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${stateLabel(state)}`);
+  return el('li', 'row', main);
+}
+
+// The newest puzzle of its kind, on the home page, or a day's on its own page:
+// its title large, its date, and a button's shape that says Play, or Resume
+// under who's there and its clock: its picture shows how far along it is. Solved, it has its score there instead, and
+// Play again only once that room has expired. All of it presses.
+export function dailyLead(p, today, open, mine) {
+  const state = stateFor(p, mine), r = state.room;
+  const href = roomHref(state);
+  const main = pressed(href, (label) => open(p, label));
+  main.classList.add('lead-link');
+  const unfinished = state.kind === 'resume';
+  const status = unfinished && roomStatus(r);
+  // After "5 hours ago", a clock alone would read as the time of day.
+  if (status) status.append(` · ${clock(r)}${status.classList.contains('live') ? '' : ' so far'}`);
+  const says = unfinished ? 'Resume' : href ? '' : 'Play';
+  const act = el('div', 'lead-act');
+  if (says) act.append(el('span', 'row-state', says));
+  if (r && !unfinished) act.append(el('div', 'lead-solved', solvedLine(r)));
+  main.append(
+    el('div', 'row-title', p.title),
+    el('div', 'row-detail', dailyLine(p, today)),
+    ...(status ? [status] : []),
+    act,
+    dailyPicture(p, r),
+  );
+  // It's called what its button says, for those who say it to press it.
+  main.setAttribute('aria-label', [
+    says ? `${says}: ${p.title}` : p.title,
+    `${shortDate(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
+    unfinished ? `${Math.round(progress(r.grid) * 100)}%` : r && stateLabel(state),
+  ].filter(Boolean).join('. '));
   return main;
+}
+
+const dailyLine = (p, today) => byline({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind, grid: p.blocks }, today, true);
+
+// This browser's room for it, filled in as far as it got, or else its shape.
+function dailyPicture(p, r) {
+  if (r?.w && r?.h) return thumb(r);
+  return p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : el('div', 'thumb-box');
 }
 
 // One of this browser's rooms and, given forgot, a button to forget it, which
-// forgot() follows.
+// forgot() follows. One that has expired is just what it was.
 export function roomRow(r, today, forgot) {
-  const li = el('li', 'row', [link({
+  const main = r.gone ? el('div', 'row-link gone') : pressed(`/r/${r.id}`);
+  if (r.gone) main.title = 'This room has expired';
+  main.append(...rowParts({
     title: r.title,
     line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind, grid: r.grid }, today),
     room: r,
     picture: thumb(r),
-    href: r.gone ? null : `/r/${r.id}`,
-    stacked: !r.daily,
-  })]);
+  }));
+  const li = el('li', 'row', main);
   if (!forgot) return li;
   const b = el('button', 'forget', icon('M18 6 6 18M6 6l12 12'));
   b.type = 'button';
@@ -171,27 +172,24 @@ export function roomRow(r, today, forgot) {
   return li;
 }
 
-// A link to the room; else, given open, a button that opens a new one (saying
-// say); else (an expired room) just what it was. stacked: its line goes under
-// its title rather than beside it.
-function link({ title, line, room, picture, href, open, say, stacked }) {
-  const main = el(href ? 'a' : open ? 'button' : 'div', 'row-link');
-  const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
-  if (stacked) body.classList.add('stacked');
-  if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
-  else if (room && !room.gone) body.append(...roomStatus(room));
-  main.append(picture ?? el('div', 'thumb-box'), body);
+// A link to a room, or without one a button that opens it, given what says so.
+function pressed(href, open) {
+  const main = el(href ? 'a' : 'button', 'row-link');
   if (href) main.href = href;
-  else if (open) {
-    const label = el('span', 'row-state', say);
+  else {
     main.type = 'button';
-    main.append(label);
-    main.addEventListener('click', () => open(label));
-  } else {
-    main.classList.add('gone');
-    main.title = 'This room has expired';
+    main.addEventListener('click', () => open(main.querySelector('.row-state')));
   }
   return main;
+}
+
+function rowParts({ title, line, room, picture, label }) {
+  const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
+  if (room?.solved) body.append(el('div', 'row-detail', solvedLine(room)));
+  else if (room && !room.gone) {
+    body.append(roomMeta(room), roomStatus(room));
+  }
+  return [body, ...(label ? [label] : []), picture];
 }
 
 // A line icon, as the player's are.

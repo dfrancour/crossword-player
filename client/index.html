@@ -54,27 +54,30 @@
     <h1 class="wordmark" aria-label="Crossword"><span class="sel"><i>1</i><b>C</b></span><span><b>R</b></span><span><b>O</b></span><span><b>S</b></span><span><b>S</b></span><span><b>W</b></span><span><b>O</b></span><span><b>R</b></span><span><b>D</b></span></h1>
   </header>
   <section class="shelf" id="crossword-shelf" hidden>
-    <h2>Crosswords</h2>
+    <div class="shelf-head">
+      <h2>Crosswords</h2>
+      <a class="shelf-more" id="all-crosswords" href="/crosswords" aria-label="Crossword archive"><span>Archive</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    </div>
     <div class="lead" id="crossword-lead"></div>
-    <ul class="rows" id="crosswords"></ul>
-    <a class="shelf-all" id="all-crosswords" href="/crosswords" hidden><span>All crosswords</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
   </section>
   <section class="shelf" id="acrostic-shelf" hidden>
-    <h2>Acrostics</h2>
+    <div class="shelf-head">
+      <h2>Acrostics</h2>
+      <a class="shelf-more" id="all-acrostics" href="/acrostics" aria-label="Acrostic archive"><span>Archive</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    </div>
     <div class="lead" id="acrostic-lead"></div>
-    <ul class="rows" id="acrostics"></ul>
-    <a class="shelf-all" id="all-acrostics" href="/acrostics" hidden><span>All acrostics</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
   </section>
-  <section class="shelf" id="games-shelf">
+  <section class="shelf" id="games-shelf" hidden>
     <div class="shelf-head">
       <h2>Your puzzles</h2>
-      <button class="shelf-more opener" type="button" id="open" title="A .puz or .ipuz file" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><span id="open-label">Upload a puzzle</span></button>
+      <a class="shelf-more" id="all-mine" href="/my-puzzles" aria-label="All your puzzles"><span>All</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
     </div>
+    <ul class="rows" id="mine"></ul>
+  </section>
+  <section class="shelf" id="upload-shelf" hidden>
+    <button class="upload" type="button" id="open"><span id="open-label">Upload a puzzle</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><span class="upload-types">.puz or .ipuz</span></button>
     <input type="file" id="file" accept=".puz,.ipuz" hidden>
     <p class="status" id="status" role="alert"></p>
-    <button class="empty opener" type="button" id="open-first" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><b id="open-first-label">Upload a puzzle</b><span>Open a .puz or .ipuz file</span></button>
-    <ul class="rows" id="mine" hidden></ul>
-    <a class="shelf-all" id="all-mine" href="/my-puzzles" hidden><span>All your puzzles</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
   </section>
   <footer class="foot">
     <a href="https://dfrancour.dev" target="_blank" rel="noopener"><img src="/static/dfrancour.png" alt="" width="14" height="14">dfrancour.dev</a>

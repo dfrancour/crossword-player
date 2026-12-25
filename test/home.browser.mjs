@@ -31,25 +31,27 @@ async function visit(t, crosswords, acrostics) {
   return page;
 }
 const sections = (page) => page.$$eval('.shelf:not([hidden]) h2', (e) => e.map((h) => h.textContent));
+// A date as the page says it, short and in full.
+const said = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', long
+  ? { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }
+  : { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const names = (page, at) => page.$$eval(at, (e) => e.map((x) => x.getAttribute('aria-label')));
 
 test('with only crosswords there’s no section for acrostics', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, []);
-  assert.deepEqual(await sections(page), ['Crosswords', 'Your puzzles']);
-  assert.deepEqual(await names(page, '.lead-link'), [`Play today’s crossword: Puzzle for ${days[0]}. Today`]);
-  assert.equal(await page.locator('#crosswords .row').count(), 6);
+  assert.deepEqual(await sections(page), ['Crosswords'], 'nor for puzzles of their own, before there are any');
+  assert.deepEqual(await names(page, '.lead-link'), [`Play: Puzzle for ${days[0]}. ${said(days[0], true)}`]);
+  assert.ok(await page.isVisible('#open'));
 });
 
 test('acrostics have their own section, and keep their rooms in it', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0], days[4], days[8], days[11]]);
-  assert.deepEqual(await sections(page), ['Crosswords', 'Acrostics', 'Your puzzles']);
+  assert.deepEqual(await sections(page), ['Crosswords', 'Acrostics']);
   assert.deepEqual(await names(page, '.lead-link'), [
-    `Play today’s crossword: Puzzle for ${days[0]}. Today`,
-    `Play today’s acrostic: Acrostic for ${days[0]}. Today, acrostic`,
+    `Play: Puzzle for ${days[0]}. ${said(days[0], true)}`,
+    `Play: Acrostic for ${days[0]}. ${said(days[0], true)}, acrostic`,
   ]);
-  assert.equal(await page.locator('#crosswords .row').count(), 3);
-  assert.deepEqual(await page.$$eval('#acrostics .row-title', (e) => e.map((x) => x.textContent)), [days[4], days[8]].map((d) => `Acrostic for ${d}`));
-  assert.ok(await page.isVisible('#all-crosswords'));
+  assert.equal(await page.locator('.home .row').count(), 0, 'earlier ones are in the archives');
 
   // Each kind has an archive of its own.
   const archive = async (link, title) => {
@@ -61,8 +63,8 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
     await page.waitForSelector('.lead-link');
     return titles;
   };
-  assert.deepEqual(await archive('#all-acrostics', 'All acrostics'), [0, 4, 8, 11].map((n) => `Acrostic for ${days[n]}`));
-  assert.deepEqual(await archive('#all-crosswords', 'All crosswords'), days.map((d) => `Puzzle for ${d}`));
+  assert.deepEqual(await archive('#all-acrostics', 'Acrostic archive'), [0, 4, 8, 11].map((n) => `Acrostic for ${days[n]}`));
+  assert.deepEqual(await archive('#all-crosswords', 'Crossword archive'), days.map((d) => `Puzzle for ${d}`));
 
   // Played from there, it's resumed from there, and isn't listed again.
   await page.click('#acrostic-lead .lead-link');
@@ -71,19 +73,55 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
   await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('acrostic'));
   await page.goto(new URL('/', page.url()).href);
   await page.waitForSelector(`#acrostic-lead a[href="${room}"]`);
-  assert.equal(await page.locator('#acrostic-lead .row-state').count(), 0, 'no button once it has a room');
-  assert.match(await page.textContent('#acrostic-lead .row-detail'), /^Today · /);
-  assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Today, acrostic: Acrostic for .*\. Resume · 0%$/);
-  assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play today’s crossword/);
+  assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Resume');
+  assert.ok((await page.textContent('#acrostic-lead .row-detail')).startsWith(`${said(days[0])} · `));
+  assert.match(await page.textContent('#acrostic-lead .room-status'), / · 0:00( so far)?$/);
+  assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Resume: Acrostic for .*\. .*, acrostic\. 0%$/);
+  assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play: /);
+  assert.ok(await page.isHidden('#games-shelf'));
+});
+
+test('your puzzles are the unfinished ones not shown above, and then only the way to the solved', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, []);
+  await page.click('#all-crosswords');
+  await page.locator('.archive .row button', { hasText: days[3] }).click();
+  await page.waitForURL(/\/r\//);
+  await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('Puzzle for'));
+  await page.goto(new URL('/', page.url()).href);
+  await page.waitForSelector('#mine a.row-link');
+  assert.deepEqual(await sections(page), ['Crosswords', 'Your puzzles']);
+  assert.equal(await page.textContent('#mine .row-title'), `Puzzle for ${days[3]}`);
+  assert.ok(await page.isVisible('#all-mine span'));
+
+  // Solved, long enough ago that its room is gone.
+  await page.evaluate(() => {
+    const list = JSON.parse(localStorage.getItem('xw.rooms'));
+    for (const r of list) Object.assign(r, { gone: true, solved: { at: Date.now(), seconds: 90, score: 400 } });
+    localStorage.setItem('xw.rooms', JSON.stringify(list));
+  });
+  await page.reload();
+  await page.waitForSelector('.shelf.bare h2');
   assert.equal(await page.locator('#mine .row').count(), 0);
+  // The whole line is the way there.
+  const line = await page.locator('#games-shelf .shelf-head').boundingBox();
+  await page.mouse.click(line.x + 4, line.y + line.height / 2);
+  await page.waitForURL(/my-puzzles/);
+  await page.waitForSelector('.archive .row');
+});
+
+test('a puzzle that can’t be opened says so in its own section', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.route('**/api/daily/acrostic/*', (r) => r.fulfill({ status: 503, json: { error: 'Not now.' } }));
+  await page.click('#acrostic-lead .lead-link');
+  await page.waitForSelector('#acrostic-shelf #status:text-is("Not now.")');
+  assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
 });
 
 test('a day without a new acrostic leads with the last one, and its date', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[9]]);
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
   assert.match(await page.textContent('#acrostic-lead .row-detail'), /\d · \d+ letters$/);
-  assert.ok(await page.isHidden('#acrostics'), 'the only one there is');
-  assert.ok(await page.isHidden('#all-acrostics'));
+  assert.ok(await page.isHidden('#all-acrostics'), 'the only one there is');
 });
 
 test('a day’s puzzle has a page that plays it, then goes back to its room', { timeout: 60_000 }, async (t) => {
@@ -102,8 +140,8 @@ test('a day’s puzzle has a page that plays it, then goes back to its room', { 
   await page.waitForSelector(`#lead a[href="${room}"]`);
   await page.click('#all');
   await page.waitForSelector('.archive .row');
-  assert.equal(await page.textContent('h1'), 'All acrostics');
+  assert.equal(await page.textContent('h1'), 'Acrostic archive');
 
   await page.goto(`${base}crosswords/${days[0]}`);
-  assert.equal(await page.textContent('.lead .row-state'), 'Play today’s crossword');
+  assert.equal(await page.textContent('.lead .row-state'), 'Play');
 });

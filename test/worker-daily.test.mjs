@@ -202,7 +202,7 @@ test('a day’s acrostic: listed after its crossword, and opened beside it', { t
   assert.equal(puzzles.length, 9, 'the newest seven crosswords, and both acrostics');
   assert.deepEqual(more, { crossword: true, acrostic: false });
   assert.ok((await (await fetch(`${w.base}/sitemap.xml`)).text()).includes('/acrostics</loc><lastmod>2026-01-09<'));
-  assert.match(await (await fetch(`${w.base}/acrostics`)).text(), /<h1[^>]*>All acrostics<.*Acrostic for 2026-01-02/s);
+  assert.match(await (await fetch(`${w.base}/acrostics`)).text(), /<h1[^>]*>Acrostic archive<.*Acrostic for 2026-01-02/s);
   assert.equal((await (await fetch(`${w.base}/api/daily/all`)).json()).puzzles.length, 11);
 
   // Both open for the one date, and the quotation stays on the server.

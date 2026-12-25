@@ -131,7 +131,7 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
 
   ({ body } = await get('/acrostics/2026-01-02'));
   assert.ok(body.includes('<title>A Quotation · Acrostic · January 2, 2026</title>'));
-  assert.match(body, /id="all" href="\/acrostics" aria-label="All acrostics"/);
+  assert.match(body, /id="all" href="\/acrostics" aria-label="Acrostic archive"/);
   for (const at of ['/crosswords/2026-01-03', '/acrostics/2026-01-02']) {
     ({ res } = await get(`${at}/grid.png`));
     assert.equal(res.status, 200, at);

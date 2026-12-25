@@ -6,8 +6,8 @@
 // A day's puzzle comes out at midnight here, so this is the date that's "today".
 export const DAILY_TZ = 'America/Los_Angeles';
 
-// The home page gets this many of the newest of each kind; the rest are on the
-// archive page.
+// The home page gets this many of the newest of each kind: it shows the first,
+// and lists the others for readers without scripts. All are in the archives.
 export const RECENT = { crossword: 7, acrostic: 3 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

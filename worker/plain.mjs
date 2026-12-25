@@ -44,11 +44,11 @@ export const plainList = (puzzles) => `<ul class="rows plain">${puzzles.map((p) 
 /** @param {Listed[]} puzzles */
 export const plainShelves = (puzzles) => /** @type {DailyKind[]} */ (Object.keys(NAMES)).map((kind) => {
   const list = puzzles.filter((p) => p.kind === kind);
-  const { many } = NAMES[kind];
+  const { one, many } = NAMES[kind];
   return list.length ? `<section class="shelf plain">
 <h2>${many}</h2>
 ${plainList(list)}
-<p><a href="/${kind}s">All ${many.toLowerCase()}</a></p>
+<p><a href="/${kind}s">${one} archive</a></p>
 </section>
 ` : '';
 }).join('');

@@ -306,7 +306,7 @@ async function dayPage(request, env, kind, date) {
   const [file, { today, puzzles }] = await Promise.all([pageFile(request, env, '/client/day.html'), dailyList(env, true)]);
   const p = puzzles.find((e) => e.kind === kind && e.date === date);
   if (!p) return notFound(request, env);
-  const { one, many } = NAMES[kind];
+  const { one } = NAMES[kind];
   const at = `${SITE}${dayPath(p)}`, day = `${one} · ${longDate(date)}`;
   const set = (/** @type {string} */ attr, /** @type {string} */ to) => ({ element(/** @type {Element} */ e) { e.setAttribute(attr, to); } });
   return page(request, file, withDaily({ today, puzzles: [p] })
@@ -317,7 +317,7 @@ async function dayPage(request, env, kind, date) {
     .on('meta[property="og:url"]', set('content', at))
     .on('meta[property="og:image"]', set('content', p.blocks ? `${at}/grid.png` : `${SITE}/static/preview.png`))
     .on('meta[property="og:image:alt"]', set('content', p.blocks ? `${one} grid` : 'Crossword'))
-    .on('#all', { element(e) { e.setAttribute('href', `/${kind}s`); e.setAttribute('aria-label', `All ${many.toLowerCase()}`); } })
+    .on('#all', { element(e) { e.setAttribute('href', `/${kind}s`); e.setAttribute('aria-label', `${one} archive`); } })
     .on('#day', { element(e) { e.setInnerContent(day); } })
     .on('#lead', { element(e) { e.setInnerContent(plainPuzzle(p), { html: true }); } }));
 }

@@ -183,17 +183,18 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 
 /* ---------- home ---------- */
 
-/* One column: the wordmark and the upload button share a header row, then
-   today's puzzle, the recent ones, and yours, all on the same edges, and the
-   footer at the bottom. The header row sits like a header: near the top on
+/* One column: the wordmark, the newest puzzle of each kind, the player's own
+   unfinished ones and a way to upload one, all on the same edges, and the
+   footer at the bottom. The wordmark sits like a header: near the top on
    phones (clear of the notch when installed), with more air on wide screens. */
 .home {
   min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 40px;
-  padding: calc(clamp(20px, 5vw, 72px) + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
+  --gap: 44px;
+  gap: var(--gap);
+  padding: calc(clamp(20px, 5vw, 60px) + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
 }
 .home > :is(.hero, .shelf) { width: min(640px, 100%); }
 /* Home: dfrancour.dev under the DF avatar all the author's sites share. */
@@ -206,7 +207,8 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .foot a:hover { color: var(--ink); }
 .foot img { border-radius: var(--chip); }
 .hero {
-  --mark: clamp(18px, (100vw - 36px) / 9, 38px);
+  /* 12px of the width are the frame's and the hairlines'. */
+  --mark: clamp(18px, (100vw - 44px) / 9, 38px);
   display: grid; justify-content: start;
 }
 /* The wordmark is the board's cursor: one across word in the word color,
@@ -284,20 +286,49 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 /* One column no wider than the shelf, however long a title in it is. */
 .shelf { width: min(920px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .shelf h2 { margin: 0; font-size: var(--t-md); font-weight: 600; }
-/* A shelf's heading, and on its right what can be done to it. */
-.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; }
-/* The one line a shelf has is under its heading, as a clue list's is, and as
-   wide as a pointed-at row's fill. Nothing is ruled off under it: the
-   puzzles' pictures tell one row from the next. */
-.shelf > h2, .shelf-head { margin-inline: -8px; padding: 0 8px 10px; border-bottom: 1px solid var(--border); }
+/* A list's one line is under its heading, as a clue list's is, and as wide as
+   a pointed-at row's fill. Nothing is ruled off under it: the puzzles'
+   pictures tell one row from the next. */
+.shelf > h2 { margin-inline: -8px; padding: 0 8px 10px; border-bottom: 1px solid var(--border); }
+/* The home page is sections, not lists: a line over each, on the column's
+   edges as the titles and the pictures are. */
+.home > .shelf { gap: 0; border-top: 1px solid color-mix(in oklch, var(--ink) 32%, var(--bg)); }
+/* A section's heading, and on its right the way to the rest of it. */
+.shelf-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.shelf-head h2 { font-size: var(--t-base); }
+.shelf-more {
+  display: inline-flex; align-items: center; align-self: stretch; gap: 4px;
+  margin-right: -5px; padding-left: 24px;
+  color: var(--muted); font-size: var(--t-md); font-weight: 500; text-decoration: none; white-space: nowrap;
+  transition: color 150ms;
+}
+.shelf-more[hidden] { display: none; }
+.shelf-more:hover { color: var(--ink); }
+.shelf-more .icon { width: 16px; height: 16px; stroke-width: 2.25; }
+/* With nothing under it, a heading is itself the way: the whole line presses,
+   and the next section is right under it. */
+.shelf.bare { margin-bottom: calc(-1 * var(--gap)); }
+.shelf.bare :is(.shelf-more span, .rows) { display: none; }
+.shelf.bare .shelf-more::after { content: ""; position: absolute; inset: 0 -8px; }
+.shelf.bare .shelf-more:focus-visible { outline: none; }
+.shelf.bare .shelf-more:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.shelf.bare .shelf-head:hover .shelf-more { color: var(--ink); }
+/* Uploading a puzzle: a line like those, what it takes at its end. */
+.upload {
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; font-size: var(--t-base); font-weight: 600; text-align: left; cursor: pointer;
+}
+.upload .icon { width: 18px; height: 18px; stroke-width: 2.25; color: var(--muted); transition: color 150ms; }
+.upload:hover .icon { color: var(--ink); }
+.upload:disabled { cursor: default; }
+.upload-types { margin-left: auto; color: var(--muted); font-size: var(--t-md); font-weight: 500; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; }
-/* A room's progress and clock, then who's there: in rows and under today's puzzle. */
+/* How far along a room is, and its clock. */
 .room-meta {
   display: flex; align-items: center; gap: 10px; margin: 6px 0 2px;
-  font-size: var(--t-sm); font-weight: 600;
+  color: var(--muted); font-size: var(--t-sm); font-weight: 500;
 }
-.room-meta span:last-child { color: var(--muted); font-weight: 500; }
 /* A thin line of ink: the accent is for what's pressed. */
 /* The track is ink let through, so it shows on any fill a row can have. */
 .bar { flex: 0 1 200px; height: 2px; background: color-mix(in oklch, var(--ink) 16%, transparent); overflow: hidden; }
@@ -310,12 +341,13 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 }
 .room-status i:last-of-type { margin-right: 7px; }
 
-/* Rows on the page itself. They hang a little past the column on both sides,
-   as far as the line under their heading, and the row under the pointer fills
-   to those edges, with square corners. */
+/* Rows on the page itself: the title, its date and what's known of it down
+   the left edge, and its picture at the end. They hang a little past the
+   column on both sides, as far as the line under their heading, and the row
+   under the pointer fills to those edges, with square corners. */
 .rows { margin-inline: -8px; }
 .row-link {
-  display: flex; gap: 14px; align-items: center;
+  display: flex; gap: 14px; align-items: center; box-sizing: border-box; width: 100%;
   padding: 8px; color: inherit; text-decoration: none;
   transition: background-color 150ms;
 }
@@ -324,28 +356,19 @@ a.row-link:hover { background: var(--hover); }
 .row-body { flex: 1; min-width: 0; }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-detail { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .thumb-box { width: 40px; height: 40px; }
-/* Room for the × where there is one, and none for a label that says nothing. */
-.row:has(> .forget) .row-link { padding-right: 44px; }
+.row .row-title { font-size: var(--t-base); }
+.row .thumb-box { flex: none; width: 40px; height: 40px; }
+/* Room for the × where there is one, beside the picture, and none for a label
+   that says nothing. */
+.row:has(> .forget) .row-body { padding-right: 32px; }
 .row-state:empty { display: none; }
-.row .thumb-box { flex: none; }
-/* With the width for it, a row is one line: its name, and what's known of
-   it at the far end. A name too long to share the line keeps it, and the rest
-   goes under. What a room adds (how far along, who's there) is under both. */
+/* With the width for it, who's there is beside how far along it is. */
 @media (min-width: 480px) {
-  .row .row-body { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 16px; }
+  .row .row-body { display: flex; flex-wrap: wrap; column-gap: 16px; }
   .row .row-body > * { flex: 0 0 100%; min-width: 0; }
-  .row .row-body > :is(.row-title, .row-title + .row-detail) { flex: 0 1 auto; max-width: 100%; }
-  /* How far along and who's there share the line after, which starts anew. */
-  /* A puzzle's date stays on the right whatever its room is doing. An
-     uploaded one has its author under its title, however short, so one
-     upload's row is shaped like the next. */
-  .row .row-body.stacked > .row-title + .row-detail { flex-basis: 100%; }
-  .row .row-body::before { content: ""; flex: 0 0 100%; order: 1; }
-  .row .row-body > :is(.room-meta, .room-status) { order: 2; }
-  .row .room-meta { flex: 0 0 auto; margin: 3px 0 0; }
-  .row .room-meta .bar { flex: none; width: 120px; }
-  .row .room-status { flex: 1 1 0; text-align: right; }
+  .row .row-body > .room-meta { flex: none; }
+  .row .room-meta .bar { width: 120px; }
+  .row .row-body > .room-status { flex: 1 1 0; align-self: center; margin-top: 4px; }
 }
 /* A solve's score, ahead of its time. */
 .score-mark { margin-right: 8px; color: var(--ink); font-weight: 700; }
@@ -354,7 +377,9 @@ a.row-link:hover { background: var(--hover); }
    without the board's hairlines, which would only gray it at this size.
    client/rows.mjs sizes it to the grid's shape. */
 .thumb-box { --frame-w: 1px; width: 88px; height: 88px; display: grid; place-items: center; }
-.thumb { display: block; box-shadow: 0 0 0 var(--frame-w) var(--frame); }
+/* Its own ground is the frame's color: where its edge falls inside a pixel, no
+   line of the page shows between the two. */
+.thumb { display: block; background: var(--frame); box-shadow: 0 0 0 var(--frame-w) var(--frame); }
 .thumb.wide { width: calc(100% - 2 * var(--frame-w)); }
 .thumb.tall { height: calc(100% - 2 * var(--frame-w)); }
 .thumb rect { --c: var(--thumb-cell, var(--cell)); fill: var(--c); }
@@ -377,7 +402,7 @@ a.row-link:hover { background: var(--hover); }
   padding: 0; background: transparent; color: var(--muted);
   cursor: pointer; opacity: 0; transition: opacity 150ms, background-color 150ms;
 }
-.row .forget { top: 50%; right: 2px; transform: translateY(-50%); }
+.row .forget { top: 50%; right: 56px; transform: translateY(-50%); }
 .forget .icon { width: 16px; height: 16px; }
 .forget:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); color: var(--ink); }
 .row:hover .forget, .forget:focus-visible { opacity: 1; }
@@ -385,90 +410,65 @@ a.row-link:hover { background: var(--hover); }
 
 /* ---------- daily puzzles ---------- */
 
-/* Today's puzzle: its row (client/rows.mjs), larger, on the page with no
-   frame, and all of it presses. Play is a button's shape, not a button: the
-   one filled thing on the page. The newest acrostic has the same on its shelf. */
-.shelf > .lead { margin-top: 8px; }
-/* Today's is one tile to press, in the fill the buttons have; it
-   hangs as far as the lists' rows do, so its picture keeps the column. */
+/* The newest puzzle of a kind (client/rows.mjs): its title large on the
+   column's left edge, its picture on the right one, and all of it presses,
+   under the pointer in the band a row has. Play is a button's shape, not a
+   button: the one filled thing in its section. */
+.lead {
+  --pic: 160px; --big: 3rem;
+  margin: 4px -8px -8px;
+}
 .lead .row-link {
-  display: flex; align-items: center; gap: 24px; box-sizing: border-box; width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border-radius: var(--soft);
-  background: var(--quiet);
+  display: grid; align-items: start; gap: 0 24px; padding: 8px;
+  grid-template: "title pic" auto "detail pic" auto "who pic" auto "act pic" 1fr / minmax(0, 1fr) var(--pic);
 }
-.lead a.row-link:hover, .lead button.row-link:hover { background: color-mix(in oklch, var(--quiet) 96.5%, var(--ink)); }
-.lead .row-link:focus-visible { outline-offset: 2px; }
-.lead .thumb-box { --frame-w: 1.5px; width: 112px; height: 112px; }
-.lead .row-body { flex: 1; display: grid; gap: 2px; }
-.lead .row-title { font-size: var(--t-2xl); font-weight: 650; letter-spacing: -0.01em; line-height: 1.15; white-space: normal; text-wrap: pretty; }
-.lead .row-detail, .lead .room-status { font-size: var(--t-md); white-space: normal; text-wrap: pretty; }
-.lead .room-meta { margin-top: 10px; }
+.lead .thumb-box { --frame-w: 1.5px; grid-area: pic; width: 100%; height: auto; padding-top: var(--frame-w); place-items: start center; }
+.lead .thumb.tall { width: auto; height: calc(var(--pic) - 2 * var(--frame-w)); }
+/* The top of its letters is level with the picture's. */
+.lead .row-title {
+  grid-area: title; margin: -0.14em 0 0 -0.02em;
+  font-size: var(--big); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08;
+  overflow: visible; white-space: normal; overflow-wrap: break-word; text-wrap: balance;
+}
+.lead :is(.row-detail, .room-status) { margin-top: 2px; font-size: var(--t-base); line-height: 1.4; white-space: normal; text-wrap: pretty; }
+.lead .row-detail { grid-area: detail; }
+.lead .room-status { grid-area: who; }
+.lead-act { grid-area: act; align-self: end; display: flex; align-items: center; gap: 16px 20px; padding-top: 16px; }
 .lead .row-state {
-  flex: none; padding: 12px 30px; border: 1px solid var(--accent); border-radius: var(--soft);
-  background: var(--accent); color: var(--accent-ink); font-size: var(--t-base); text-align: center;
-  transition: background-color 150ms, border-color 150ms;
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 160px; height: 48px;
+  border-radius: var(--soft);
+  background: var(--accent); color: var(--accent-ink); font-size: var(--t-base);
+  transition: background-color 150ms;
 }
-.lead .row-link:hover .row-state { background: var(--accent-hover); border-color: var(--accent-hover); }
-@media (max-width: 479px) {
-  .home { gap: 28px; }
-  .lead .row-link { flex-wrap: wrap; gap: 14px; padding: 8px; }
-  .lead .thumb-box { width: 64px; height: 64px; }
-  .lead .row-title { font-size: var(--t-xl); line-height: 1.25; }
-  .lead .row-state { flex-basis: 100%; }
+.lead .row-link:hover .row-state { background: var(--accent-hover); }
+/* Solved, its score is where the button was. */
+.lead-solved { color: var(--muted); font-size: var(--t-base); text-wrap: pretty; }
+.lead-solved .score-mark { margin-right: 10px; font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; }
+/* On a phone the wordmark is as wide as the column. */
+@media (max-width: 479px) { .hero { --mark: clamp(18px, (100vw - 44px) / 9, 48px); } }
+@media (max-width: 559px) {
+  .home { --gap: 28px; }
+  .lead { --pic: 120px; --big: 2.25rem; margin-top: 0; }
+  .lead .row-link { column-gap: 16px; }
+  .lead .row-state { width: 120px; }
+  /* What a room adds has the whole width, under the picture. */
+  .lead .row-link:has(.room-status, .lead-solved) { grid-template: "title pic" auto "detail pic" 1fr "who who" auto "act act" auto / minmax(0, 1fr) var(--pic); }
+  .lead .row-link .room-status { margin-top: 12px; }
+  .lead .row-link .room-status + .lead-act { padding-top: 12px; }
 }
-/* "Play today's crossword" leaves a title no room until the page is wider. */
-@media (min-width: 480px) and (max-width: 599px) {
-  :is(.home:has(#acrostic-shelf:not([hidden])), .day) .lead .row-link { flex-wrap: wrap; row-gap: 8px; }
-  :is(.home:has(#acrostic-shelf:not([hidden])), .day) .lead .row-state { flex-basis: 100%; }
+@media (max-width: 359px) {
+  .lead { --pic: 96px; --big: 1.875rem; }
+  .lead :is(.row-detail, .room-status) { font-size: var(--t-md); }
 }
 
-/* A day's puzzle not played yet: the whole row is the button. Opening…
-   stands where a room row's × would. */
-button.row-link { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; padding-right: 8px; }
+/* A day's puzzle not played yet: the whole row is the button. Opening… goes
+   beside its picture. */
+button.row-link { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 button.row-link:hover { background: var(--hover); }
 .row-state { font-size: var(--t-md); font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
-/* Where the rest of a shelf is: a last row under its list, shorter than a
-   puzzle's and with no picture, its arrow where their dates end. */
-.shelf-all {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 0 -8px; padding: 9px 4px 9px 8px;
-  color: var(--muted); font-size: var(--t-md); font-weight: 500; text-decoration: none;
-  transition: background-color 150ms, color 150ms;
-}
-.shelf-all[hidden] { display: none; }
-.shelf-all:hover { background: var(--hover); color: var(--ink); }
-.shelf-all .icon { width: 16px; height: 16px; stroke-width: 2.25; }
-.shelf-more {
-  display: inline-flex; align-items: center; gap: 2px;
-  margin: -8px -5px -8px 0; padding: 6px 0 6px 10px;
-  color: var(--muted); font-size: var(--t-md); font-weight: 500; text-decoration: none; white-space: nowrap;
-  transition: color 150ms;
-}
-/* No tile behind it: its edge would sit against the line under it. */
-.shelf-more:hover { color: var(--ink); }
-/* Uploading a puzzle is in the same place on the shelf of the player's own:
-   a button there, with its mark ahead of its name. */
-button.shelf-more { gap: 6px; margin-right: -8px; padding-inline: 8px; border: 0; border-radius: var(--soft); background: none; color: var(--ink); font-family: inherit; cursor: pointer; }
-button.shelf-more .icon { color: var(--muted); }
-button.shelf-more:disabled { cursor: default; }
-/* With none of their own yet, it's the shelf's one row: the mark where a
-   puzzle's picture would be, and what it takes. */
-.empty {
-  display: grid; grid-template-columns: 40px 1fr; align-items: center; column-gap: 14px;
-  width: calc(100% + 16px); margin-inline: -8px; padding: 10px 8px;
-  border: 0; border-radius: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms;
-}
-.empty:hover { background: var(--hover); }
-.empty:disabled { cursor: default; }
-.empty:disabled span { visibility: hidden; }
 /* A row's ring is its band, as its hover is. */
-:is(.row-link, .shelf-all, .empty):focus-visible { outline-offset: -2px; }
-/* An empty square, dashed as the lobby's empty seats are. */
-.empty .icon { grid-row: 1 / 3; box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border: 1.5px dashed color-mix(in oklch, var(--muted) 55%, transparent); color: var(--muted); stroke-width: 2.25; }
-.empty b { align-self: end; font-weight: 600; }
-.empty span { align-self: start; color: var(--muted); font-size: var(--t-sm); text-wrap: pretty; }
-.shelf-more .icon { width: 16px; height: 16px; stroke-width: 2.25; }
+.row-link:focus-visible { outline-offset: -2px; }
 
 /* The archive: every puzzle, by month, under the player's bar. */
 .topbar.archive-bar { position: sticky; top: 0; z-index: 5; padding-top: max(10px, env(safe-area-inset-top, 0px)); }
@@ -2062,7 +2062,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   @keyframes fade-in { from { opacity: 0; } }
   .plate.over::before, .plate :is(.plate-clue, .plate-acts) { animation: fade-in 220ms ease-out; transition: opacity 160ms; }
   .plate .name-sq::before { transition: opacity 300ms; }
-  /* Home: today's puzzle and the shelves settle in. */
+  /* Home: its sections settle in. */
   .home > .shelf { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .home > .shelf + .shelf { animation-delay: 60ms; }
   .home > .shelf + .shelf + .shelf { animation-delay: 120ms; }

@@ -18,35 +18,30 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 
 ```
  [C R O S S W O R D]
-
- Crosswords
  ────────────────────────────────────────────────────────────
- ▦▦▦  Working Titles
- ▦▦▦  Today
- ▦▦▦  ━━━━━━━━━━━━━━━━━━━━  30%  4:12
- ▦▦▦  ● Ann is solving now
-
- ▦ Round Trips                                    Tue, Dec 1
- ▦ …                                              Mon, Nov 30
- All crosswords                                             ›
-
- Your puzzles                                ↑ Upload a puzzle
+ Crosswords                                         Archive ›
+ Working Titles                                        ▦▦▦▦▦▦
+ Wed, Dec 2                                            ▦▦▦▦▦▦
+ ● Ann is solving now · 4:12                           ▦▦▦▦▦▦
+ [ Resume ]                                            ▦▦▦▦▦▦
  ────────────────────────────────────────────────────────────
- ▦ An upload, or a daily room not shown above
- All your puzzles                                           ›
+ Your puzzles                                           All ›
+ An upload, or a daily room not shown above                 ▦
+ ────────────────────────────────────────────────────────────
+ Upload a puzzle ↑                              .puz or .ipuz
 ```
 
-One column, every section on the same edges, and each puzzle on the page once.
+One column, every section on the same edges, and each puzzle on the page once. (Redesigned 2026-12-24; [visual-system.md](visual-system.md) has the lines and edges.)
 
-- **The lead puzzle** is the newest one. It's that puzzle's row (`client/rows.mjs`), larger, on a tile that presses as a whole, and until this browser has a room for it, it has a button: *Play today's crossword* when it's today's in San Francisco. Today's then has no date on it, since its button says so. An older one (a late or missed day) keeps its date under its title, as Yesterday when that's so, and its button says only *Play*, so it's never mislabeled. Once this browser has a room for it, the button is gone, since a puzzle already started needn't call for attention; today's says Today under its title, and it shows that room as every row does (progress and clock and who's there now, or the solve time, reveals and who solved it with you).
-- **Every puzzle is the same row** (`client/rows.mjs`), in the recent list, the archive and Your puzzles: its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`), title and byline, then the room: progress, clock and who's there while it's unfinished, the time once it's solved. A daily puzzle without a room says Play.
-- **The recent puzzles** are the six before it, right under it, all under the heading **Crosswords**: the wordmark is the site's name, not theirs. **All crosswords**, a last row under them, goes to `/crosswords`: every crossword, newest first, grouped by month. The home page never lists more than seven. A puzzle's date stays on the right of its row whatever its room is doing.
+- **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play*. All of it presses. Once this browser has a room for it, it says *Resume*, under who's there and its clock, and the grid is filled in as far as it got; solved, its score, solve time, reveals and who solved it with you are there instead.
+- **Earlier puzzles are in the archive**, `/crosswords`, by **Archive** beside the heading: every crossword, newest first, grouped by month. The heading is **Crosswords**: the wordmark is the site's name, not theirs.
+- **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room: progress, clock and who's there while it's unfinished, the score and time once it's solved. At its end is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
 - **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its progress and clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
-- **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no row above stands for. A daily room shown above isn't listed again. Uploading a puzzle is in its heading, or is its one row when it has none. **All your puzzles** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved.
-- **Uploading** is in Your puzzles, as above, and the whole page still takes a dropped file. Forgetting a room is on `/my-puzzles` only.
-- **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark and Your puzzles, so uploading still works. So this can ship before the first puzzle is published.
+- **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
+- **Uploading** has a line of its own, last, and the whole page takes a dropped file. Forgetting a room is on `/my-puzzles` only.
+- **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark, any puzzles of your own and the way to upload one. So this can ship before the first puzzle is published.
 
 ## How it works
 
@@ -67,9 +62,9 @@ After that the room has its own copy. A later correction, withdrawal or GitHub o
 
 Added 2026-12-24. A day has a crossword, and can have an [acrostic](acrostics.md) too. Until crossbot-puzzles has one, the home page looks as it did without them.
 
-- **Home.** Acrostics have a section of their own, **Acrostics**, like **Crosswords**, between it and *Your puzzles*: the newest in a tile like the day's crossword, then the two before it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. The crosswords stay on top, the newest and three more instead of six, so that the acrostic is on a phone's first screen.
+- **Home.** Acrostics have a section of their own, **Acrostics**, the same as **Crosswords** and under it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. **Archive** is there once there's a second.
 - **Each puzzle has a page**, `/crosswords/<date>` or `/acrostics/<date>`, for links from elsewhere and for search engines. Nothing on the site leads to it but the plain lists for readers without scripts (`worker/plain.mjs`): pressing a row opens the puzzle itself. It doesn't show the clues, as the room hides them until the clock starts.
-- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.js`, reached from *All crosswords* and *All acrostics* on the home page. In a list of both, *Your puzzles*, an acrostic says it's one, with its letters: "Tue, Dec 22 · Acrostic · 187 letters".
+- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.js`, reached from *Archive* beside each heading on the home page. In a list of both, *Your puzzles*, an acrostic says it's one, with its letters: "Tue, Dec 22 · Acrostic · 187 letters".
 - **Rooms** already record their `kind`. A daily puzzle is matched to this browser's rooms by date and kind. A room without a kind, from before there were acrostics, is a crossword.
 - **The index** lists both kinds together, each entry with its `kind`. An entry of a kind this site doesn't know is skipped.
 - **Each stands alone.** An acrostic that's late, withdrawn or unreadable does nothing to the day's crossword. A crossword in an acrostic's file, or the other way round, is refused as unreadable. An index is up to date once it has today's crossword; the acrostic is published after it, and shows up at the next check.
@@ -87,7 +82,7 @@ Its README is the reference. The player relies on:
 
 `worker/daily.mjs`, one instance for the whole site, like `Quota`. It's the only thing that talks to GitHub.
 
-- **`list()`** returns every entry; the Worker cuts it to the newest 7 crosswords and 3 acrostics for the home page. **`puzzle(date, kind)`** returns that day's crossword's or acrostic's `.ipuz` text, or says it's missing if the saved index doesn't list it, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
+- **`list()`** returns every entry; the Worker cuts it to the newest 7 crosswords and 3 acrostics for the home page, which shows the first of each and lists the rest only for readers without scripts. **`puzzle(date, kind)`** returns that day's crossword's or acrostic's `.ipuz` text, or says it's missing if the saved index doesn't list it, so it can't be used to fetch anything else and a withdrawn puzzle stops opening.
 - **Freshness.** A copy checked in the last 5 minutes is served as is. An older one is checked first, with `If-None-Match` and a 3-second limit, and the request waits: on a quiet site, serving the old copy while refreshing would show the morning's first visitor yesterday's puzzle. Puzzles come out once a day, though, so an index that already lists today's is served at once and checked after the request. The Worker draws the home page with the list in it, and this keeps that page from waiting on GitHub.
 - **Failure.** Timeout, error status, not JSON, unknown `schema_version`: keep and serve the saved copy, log it, and don't try again for a minute (or `DAILY_FRESH_SECONDS`, if that's shorter, as in the tests). With no saved copy, the list is empty and a puzzle is "unavailable right now, try again in a minute".
 - **Storage.** The index and each puzzle that has been opened, with their ETags, written only when they change. A puzzle the index stops listing is deleted. When each was last checked stays in memory; losing it costs one 304.
@@ -148,7 +143,7 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 | `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
 | `core/read-ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
 | `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
-| `client/index.html`, `home.js`, `style.css` | the lead puzzle, recent puzzles, your puzzles and uploading one |
+| `client/index.html`, `home.js`, `style.css` | the lead puzzles, your puzzles and uploading one |
 | `client/mine.html`, `mine.js` | every room this browser has played |
 | `client/crosswords.html`, `archive.js` | new: the archive |
 | `client/game.html`, `game.js` | save `daily`, the date in the byline, the note on the solved screen |

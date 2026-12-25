@@ -49,7 +49,7 @@ async function crosswind({ mark, letters, calm }) {
       { transform: 'none' },
     ], { duration: 1500, delay: front(b) }));
   }
-  for (const el of visible('.empty, .shelf-all, .lead, .shelf h2, .rows .row, .shelf-more, .foot a')) {
+  for (const el of visible('.lead, .shelf h2, .rows .row, .shelf-more, .upload, .foot a')) {
     anims.push(el.animate([
       { transform: 'none', easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' },
       { transform: `translateX(${rand(6, 14)}px) skewX(-3deg)`, offset: 0.25, easing: back },
@@ -87,7 +87,7 @@ async function scrambled({ letters, calm }) {
   }
   // Text on its own in its element only, and put back only if nothing else
   // has changed it meanwhile (a button that says Opening…, a row redrawn).
-  const texts = visible('#open-label, #open-first-label, .lead .row-title, .shelf h2, .row-title, .shelf-more span, .shelf-all span')
+  const texts = visible('#open-label, .shelf h2, .row-title, .shelf-more span')
     .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE)
     .map((el) => ({ node: el.firstChild, text: el.firstChild.data, shown: el.firstChild.data }));
   const start = performance.now();
@@ -336,7 +336,7 @@ function loosen(els) {
 }
 
 // The page's pieces on screen, for moving one by one.
-const pieces = () => visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .shelf-all, .empty, .foot').filter((el) => !el.hidden && el.offsetHeight);
+const pieces = () => visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .upload, .foot').filter((el) => !el.hidden && el.offsetHeight);
 
 // AVALANCHE: the page comes loose. Everything on screen slides to the
 // bottom in a heap, sits there a moment, and climbs back.
@@ -687,8 +687,8 @@ async function whirlpool({ calm }) {
     }
     return el.animate(frames, { duration: 3400, delay: Math.min(400, d * 0.5) });
   });
-  // The lists the rows leave fade out too, and back.
-  for (const list of document.querySelectorAll('.rows')) {
+  // The lists the rows leave fade out too, and back, and the sections' lines.
+  for (const list of document.querySelectorAll('.rows, .home > .shelf')) {
     const look = getComputedStyle(list);
     const shown = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor, boxShadow: look.boxShadow };
     const gone = { backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: 'none' };
