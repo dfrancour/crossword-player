@@ -10,8 +10,8 @@ import { createPainter } from './fx-paint.mjs';
 
 const TOKENS = {
   bg: 'bg', line: 'grid-line', block: 'block', onBlock: 'on-block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
-  ink: 'ink', num: 'num', wrong: 'wrong', right: 'right', circle: 'circle', accent: 'accent', muted: 'muted',
-  playerInk: 'player-ink', pauseGround: 'pause-ground', pauseLine: 'pause-line',
+  ink: 'ink', num: 'num', numSoft: 'num-soft', wrong: 'wrong', right: 'right', circle: 'circle', accent: 'accent', muted: 'muted',
+  playerInk: 'player-ink', pauseBack: 'pause-back', pauseGround: 'pause-ground', pauseLine: 'pause-line',
 };
 const MAX_SIDE = 4096; // device pixels a side: past it, drawn smaller
 

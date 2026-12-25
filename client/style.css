@@ -41,7 +41,7 @@
   --sel: oklch(89% 0.14 92);
   /* Letters, checks and numbers on the selected square, and the clue numbers. */
   --sel-ink: var(--ink); --sel-wrong: var(--wrong); --sel-right: var(--right);
-  --num: var(--ink);
+  --num: var(--ink); --num-soft: var(--muted); /* soft: in an acrostic, off the player's own word */
   /* How much of their color another player's word outline takes while solving;
      the rest is the square. Toned down in dark mode, where their colors are
      light enough to outshine the player's own word. */
@@ -50,9 +50,10 @@
   --circle: oklch(70% 0.012 220);
   --linked: oklch(96% 0.025 310);
   --on-word: var(--accent); /* text in the accent, on the word's color */
-  /* Paused: what shows between the squares' backs, the lines they draw
-     around themselves, and the shade on one as it tips. */
-  --pause-ground: oklch(79% 0.085 310); --pause-line: oklch(66% 0.09 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
+  /* Paused: the squares' backs, what shows between them, the lines they draw
+     around themselves, and the shade on one as it tips. In dark mode a whole
+     board of the word's color is too bright, so its backs are deeper. */
+  --pause-back: var(--word); --pause-ground: oklch(79% 0.085 310); --pause-line: oklch(66% 0.09 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
   --accent: oklch(45% 0.18 310);
   --accent-hover: oklch(50% 0.2 310);
   --accent-ink: #ffffff;
@@ -97,21 +98,23 @@
   --font-clue: var(--font-ui);
   color-scheme: light;
 }
-/* Dark: the grid's lines a little lighter than its squares, and the black
-   squares a little darker than the page, so the board's edge and its black
-   squares show without the lines glowing. The selected square stays a bright
-   yellow with dark letters, as in light mode, so it's the first thing seen. */
+/* Dark: the white squares are well up from the page, as next to black that's
+   all that shows the grid's shape: a darker black hardly does. Its lines are
+   darker than its squares, as in light mode, since lighter ones glow. What's
+   on a square is light enough to read on it, and on the word's color. The
+   selected square stays a bright yellow with dark letters, as in light mode,
+   so it's the first thing seen. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-    --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
-    --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310); --on-word: var(--accent-hover);
-    --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
+    --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
+    --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
+    --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
-    --num: oklch(78% 0.012 220); --peer-line: 72%; --circle: oklch(44% 0.012 220);
+    --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
     --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
-    --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+    --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
     --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
     --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
     --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
@@ -127,13 +130,13 @@
 :root[data-theme="dark"] {
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-  --grid-line: oklch(32% 0.012 220); --frame: oklch(36% 0.012 220); --wall: oklch(68% 0.018 220); --cell: oklch(24% 0.012 220); --block: oklch(14.5% 0.006 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
-  --word: oklch(36% 0.09 310); --sel: oklch(82% 0.14 90); --linked: oklch(29% 0.045 310); --on-word: var(--accent-hover);
-  --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
+  --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
+  --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
+  --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
   --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
-  --num: oklch(78% 0.012 220); --peer-line: 72%; --circle: oklch(44% 0.012 220);
+  --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
   --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
-  --wrong: oklch(70% 0.17 25); --right: oklch(78% 0.13 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+  --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
   --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
   --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
   --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
@@ -2091,7 +2094,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 /* A clue's letter is in the corner of every square: gray, but for those of the
    player's own word. */
 [data-kind="acrostic"] { --pale: color-mix(in srgb, var(--word) 70%, var(--cell)); }
-[data-kind="acrostic"] .cell .n { color: var(--muted); font-weight: 600; }
+[data-kind="acrostic"] .cell .n { color: var(--num-soft); font-weight: 600; }
 [data-kind="acrostic"] .cell:is(.word, .sel) .n { color: var(--num); }
 /* It's one of the two things a square says, so in a small square it's as large
    as it can be over the letter, which sits a little lower and to the right.
@@ -2326,7 +2329,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 .acrostic:is(.covered, .spot) > :is(.flag, .pword) { opacity: 0; }
 
 /* Paused: face down with the board, and its letters hidden outright. */
-.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--word); opacity: 0; pointer-events: none; }
+.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--pause-back); opacity: 0; pointer-events: none; }
 .acrostic .back::after { content: ""; position: absolute; inset: 14%; border: 1px solid color-mix(in oklab, var(--accent) 12%, transparent); border-radius: 12%; }
 [data-phase="paused"] .acrostic .back { opacity: 1; }
 /* The lines between them are the board's then. They change at once, halfway

@@ -100,7 +100,7 @@ export function createPainter(canvas, surface, frame) {
   };
   // An acrostic's squares each have a letter for one (lettered), quieter but in
   // the player's word (soft).
-  const numInk = (q) => (q.soft ? look.muted : q.solved ? look.ink : look.num);
+  const numInk = (q) => (q.soft ? look.numSoft : q.solved ? look.ink : look.num);
   const number = (c, q, sel, color = sel ? look.selInk : numInk(q)) => {
     if (!q.n) return;
     const s = g.sq1, size = Math.max(s * 0.25, q.lettered ? Math.min(9 * g.dpr, s * 0.4) : Math.min(7 * g.dpr, s * 0.32));
@@ -173,7 +173,7 @@ export function createPainter(canvas, surface, frame) {
     const { cw, ch: h, d, sq1: s } = g;
     c.fillStyle = look.pauseLine;
     c.fillRect(-d, -d, cw + 2 * d, h + 2 * d);
-    c.fillStyle = look.word;
+    c.fillStyle = look.pauseBack;
     c.fillRect(0, 0, cw, h);
     if (!ch) {
       const i = cw * 0.14, e = Math.max(1, Math.floor(g.dpr)); // as a border is, rounded down
@@ -253,7 +253,7 @@ export function createPainter(canvas, surface, frame) {
   };
   const showBack = (ch, shade, thin) => {
     const lit = ch && ch !== '▶';
-    if (thin || (lit && shade)) flat(look.pauseLine, look.word);
+    if (thin || (lit && shade)) flat(look.pauseLine, look.pauseBack);
     else stampBack(ch);
     wash(look.pauseShade, shade);
     if (ch === '▶') go(ctx);
@@ -339,7 +339,7 @@ export function createPainter(canvas, surface, frame) {
           // The whole tint till near its reach: part of one is brown over purple.
           washes.push([r.color, Math.min(1, 2.5 * f) * stops([[0, 0], [0.15, 1], [0.4, 1], [0.75, 0]], p)]);
         }
-        if (ch && washes.length) flat(look.pauseLine, look.word);
+        if (ch && washes.length) flat(look.pauseLine, look.pauseBack);
         else stampBack(ch);
         if (ch === '▶') go(ctx);
         for (const [c, a] of washes) wash(c, a);
@@ -394,7 +394,7 @@ export function createPainter(canvas, surface, frame) {
             wash(q.own, stops([[0, 0], [0.18, 1], [0.45, 1], [0.75, 0]], p));
           } else wash(look.muted, 0.36 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
         }
-        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : q.soft ? look.muted : look.ink);
+        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : q.soft ? look.numSoft : look.ink);
       });
       each((q, x, y, i) => {
         if (q.block || q.void || !q.v) return;
