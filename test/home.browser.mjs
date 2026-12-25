@@ -75,7 +75,7 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
   await page.waitForSelector(`#acrostic-lead a[href="${room}"]`);
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Resume');
   assert.ok((await page.textContent('#acrostic-lead .row-detail')).startsWith(`${said(days[0])} · `));
-  assert.match(await page.textContent('#acrostic-lead .room-status'), / · 0:00( so far)?$/);
+  assert.match(await page.textContent('#acrostic-lead .room-status'), /\s· 0:00(\sso\sfar)?$/);
   assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Resume: Acrostic for .*\. .*, acrostic\. 0%$/);
   assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play: /);
   assert.ok(await page.isHidden('#games-shelf'));
@@ -107,8 +107,7 @@ test('your puzzles are the unfinished ones not shown above, and then only the wa
   await page.waitForSelector('.shelf.bare h2');
   assert.equal(await page.locator('#mine .row').count(), 0);
   // The whole line is the way there.
-  const line = await page.locator('#games-shelf .shelf-head').boundingBox();
-  await page.mouse.click(line.x + 4, line.y + line.height / 2);
+  await page.locator('#games-shelf .shelf-head').click({ position: { x: 4, y: 20 } });
   await page.waitForURL(/my-puzzles/);
   await page.waitForSelector('.archive .row');
 });
@@ -150,23 +149,81 @@ test('a day’s puzzle has a page that plays it, then goes back to its room', { 
   assert.equal(await page.textContent('.lead .row-state'), 'Play');
 });
 
-for (const word of ['GRIDLINES', 'BLUEPRINT']) {
-  test(`${word} puts the page on the wordmark’s squares, and puts it back`, { timeout: 60_000 }, async (t) => {
-    const page = await visit(t, days, [days[0]]);
-    // Typed as the page opens, while its sections are still rising into place.
-    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
-    await page.keyboard.type(word);
-    await page.waitForFunction(() => {
-      const [mark, ...parts] = [...document.querySelectorAll('.wordmark, .home > .shelf:not([hidden]), .lead .thumb-box')].map((x) => x.getBoundingClientRect().top);
-      return parts.every((y) => { const n = (y - mark - 1) / 40; return Math.abs(n - Math.round(n)) < 0.02; });
-    }, null, { timeout: 15_000 });
-    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
-    const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .lead .thumb-box, .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
-    const after = await tops();
+// Where the page's parts are from the wordmark's first square, in squares:
+// those that aren't on a line.
+const adrift = (page) => page.evaluate(() => {
+  const [a, b] = [...document.querySelectorAll('.wordmark span')].map((x) => x.getBoundingClientRect());
+  const square = b.left - a.left, wrong = [];
+  const check = (at, sides, step = 1) => {
+    for (const el of document.querySelectorAll(at)) {
+      const r = el.getBoundingClientRect();
+      for (const side of sides) {
+        const n = (r[side] - (side === 'top' || side === 'bottom' ? a.top : a.left) + 1) / square / step;
+        if (Math.abs(n - Math.round(n)) > 0.02) wrong.push(`${el.id || el.className} ${side} ${(n * step).toFixed(2)}`);
+      }
+    }
+  };
+  check('.home > .shelf:not([hidden])', ['top', 'bottom', 'left', 'right']);
+  check('.lead .thumb-box', ['top', 'left', 'right']);
+  check('.lead .row-state', ['top', 'bottom', 'left', 'right']);
+  check('.row .thumb-box', ['top', 'bottom', 'left', 'right'], 0.5);
+  return wrong;
+});
+const still = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+
+test('the home page is on the wordmark’s squares, whatever is on it', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.route('**/api/room/*/summary', (r) => r.abort()); // the rooms are as they're written here
+  const { crossword, acrostic } = await page.evaluate(async () => {
+    const { puzzles } = await (await fetch('/api/daily')).json();
+    return Object.fromEntries(['crossword', 'acrostic'].map((k) => [k, puzzles.find((p) => p.kind === k)]));
+  });
+  const room = (id, { title, author, width: w, height: h, kind, date }, more) => ({ id, title, author, w, h, kind, daily: date, elapsedMs: 754_000, openedAt: 1, seenAt: Date.now() - 7_200_000, ...more });
+  const mine = (id) => room(id, { ...crossword, title: 'One of mine', date: null });
+  const friends = ['Bartholomew', 'Maximiliana', 'Alexandrina', 'Theo'], solved = { at: Date.now() - 90_000_000, seconds: 7540, score: 4215, revealedSquares: 12 };
+  const states = {
+    fresh: [],
+    started: [room('a', crossword, { with: friends }), room('b', acrostic, {}), mine('c')],
+    solved: [room('a', crossword, { solved, with: friends }), room('b', acrostic, { solved }), mine('c'), mine('d')],
+    gone: [room('a', crossword, { solved, gone: true }), room('b', acrostic, { solved, gone: true, with: friends })],
+  };
+  for (const [state, list] of Object.entries(states)) {
+    await page.evaluate((list) => localStorage.setItem('xw.rooms', JSON.stringify(list)), list);
     await page.reload();
     await page.waitForSelector('.lead-link');
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    assert.deepEqual(after, await tops());
+    await still(page);
+    for (const width of [320, 360, 390, 430, 520, 1200]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const title of ['Go', 'Double Letter Score', 'It’s the Most Wonderful Time of the Year']) {
+        await page.$$eval('.lead .row-title', (e, title) => e.forEach((x) => { x.textContent = title; }), title);
+        assert.deepEqual(await adrift(page), [], `${state}, ${width}px, ${title}`);
+      }
+    }
+  }
+  // A day's own page has the same column, in the middle.
+  await page.goto(new URL(`/crosswords/${crossword.date}`, page.url()).href);
+  await page.waitForSelector('.lead-link');
+  for (const width of [320, 390, 520, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [left, right] = await page.$eval('.lead-link', (e) => { const r = e.getBoundingClientRect(); return [r.left, document.documentElement.clientWidth - r.right]; });
+    assert.ok(Math.abs(left - right) <= 1, `${width}px: ${left} and ${right}`);
+  }
+});
+
+for (const [word, up] of [['GRIDLINES', 'body > canvas'], ['BLUEPRINT', '[data-egg="blueprint"]']]) {
+  test(`${word} rules the squares the page is on, and moves nothing`, { timeout: 60_000 }, async (t) => {
+    const page = await visit(t, days, [days[0]]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await still(page);
+    const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .lead .thumb-box, .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+    const before = await tops();
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type(word);
+    await page.waitForSelector(up, { state: 'attached' });
+    assert.deepEqual(await adrift(page), []);
+    await page.waitForSelector(up, { state: 'detached' });
+    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+    assert.deepEqual(await tops(), before);
   });
 }
 

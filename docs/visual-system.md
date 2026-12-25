@@ -24,6 +24,18 @@ What a shape says here, so that a new control, list or screen says the same thin
 - Nothing on the page has a shadow. `--shadow` is only for what floats over it.
 - The accent, purple, is for the one thing to press: Play, Resume, Start puzzle. A page has one; the home page has one for each kind of puzzle, until it's solved. On the results of a solve it also marks a record: its name and its bar, not the score or the time.
 
+## The page's squares
+
+The home page and the lists (the archives, a day's page, Your puzzles) are laid out on the wordmark's squares, down the page as well as across. The squares aren't drawn: GRIDLINES draws them, and finds the page on them already. The game sizes its own squares, to the screen.
+
+- A square and its line, `--sq`, are 40px, and the column is sixteen of them. On a phone it's nine, the wordmark's own, in whole pixels.
+- **A section starts and ends on a line**, whatever is in it, with an empty square before the next. Its heading is one square.
+- Over a puzzle's big title there's an empty square. Each line of the title is a square, and the top of its capitals is on the line, level with the top of the picture.
+- A big picture is four squares wide, three on a phone, and so is its button, one square high. An acrostic's picture isn't square, so it ends where it ends.
+- Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
+- In a list a picture is one square, with half of one to the next row, so pictures start on a line or halfway between two.
+- A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
+
 ## Lines
 
 - **A line goes over a section and under a list's heading.** The home page is sections: a line over each, on the column's edges, as its titles, pictures and the wordmark are. The archive is lists.
@@ -43,4 +55,4 @@ They're in sentence case. The one thing in capitals is the stamp of a badge, on 
 
 `client/eggs.css` has two other looks for the home page, newspaper and blueprint. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
 
-Blueprint, and GRIDLINES (`client/eggs.mjs`), also move the sections and the pictures in them onto a grid of the wordmark's squares, so both need a look when those change.
+Blueprint, and GRIDLINES (`client/eggs.mjs`), rule the page's squares, so anything off them shows.

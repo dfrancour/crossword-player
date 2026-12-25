@@ -43,36 +43,40 @@ function roomMeta(r) {
   return el('div', 'room-meta', [el('div', 'bar', fill), clock(r)]);
 }
 
-// Who's in a room now, or who was, and when.
-function roomStatus(r) {
+// Who's in a room now, or who was, and when: two parts, which are two lines on
+// a phone's lead. more: what else to say with the second.
+function roomStatus(r, more = '') {
   const { players = [], started } = live.get(r.id) ?? {};
   const status = el('div', 'room-status');
   if (players.length) {
     status.classList.add('live');
+    const who = el('span', 'solvers');
     for (const p of players) {
       const dot = el('i');
       paint(dot, p.color);
-      status.append(dot);
+      who.append(dot);
     }
-    status.append(`${names(players.map((p) => p.name))} ${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`);
+    who.append(names(players.map((p) => p.name)));
+    status.append(who, ' ', el('span', 'said-rest', dotted([`${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`, more])));
   } else {
-    status.textContent = [r.with?.length ? `With ${names(r.with)}` : '', ago(r.seenAt)].filter(Boolean).join(' · ');
+    // After "5 hours ago", a clock alone would read as the time of day.
+    const rest = el('span', 'said-rest', dotted([ago(r.seenAt), more && `${more} so far`]));
+    status.append(...(r.with?.length ? [el('span', 'solvers', `With ${names(r.with)}`), el('span', 'said-dot', DOT), rest] : [rest]));
   }
   return status;
 }
 
 // A solved room: its score, how long it took, what was revealed, with
-// whom, and when.
+// whom, and when. With someone, it's in two parts too.
 function solvedLine(r) {
   const s = r.solved;
-  const text = [
-    `${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`,
-    s.revealedSquares ? `${s.revealedSquares} revealed` : '',
-    r.with?.length ? `with ${names(r.with)}` : '',
-    // A daily puzzle solved on its day: the line above has the date.
-    r.daily === localDate(s.at) ? '' : day(s.at),
-  ].filter(Boolean).join(' · ');
-  return Number.isFinite(s.score) ? [scoreMark(s.score), text] : text;
+  const how = [`${s.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(s.seconds)}`, s.revealedSquares ? `${s.revealedSquares} revealed` : ''];
+  // A daily puzzle solved on its day: the line above has the date.
+  const when = r.daily === localDate(s.at) ? '' : day(s.at);
+  const parts = r.with?.length
+    ? [el('span', 'said-how', dotted(how)), el('span', 'said-dot', DOT), el('span', 'said-rest', [el('span', 'solvers', `with ${names(r.with)}`), ...(when ? [el('span', 'said-when', `${DOT}${when}`)] : [])])]
+    : [dotted([...how, when])];
+  return [...(Number.isFinite(s.score) ? [scoreMark(s.score)] : []), el('span', 'solve-line', parts)];
 }
 
 // The score, ahead of the time it took.
@@ -119,9 +123,7 @@ export function dailyLead(p, today, open, mine) {
   const main = pressed(href, (label) => open(p, label));
   main.classList.add('lead-link');
   const unfinished = state.kind === 'resume';
-  const status = unfinished && roomStatus(r);
-  // After "5 hours ago", a clock alone would read as the time of day.
-  if (status) status.append(` · ${clock(r)}${status.classList.contains('live') ? '' : ' so far'}`);
+  const status = unfinished && roomStatus(r, clock(r));
   const says = unfinished ? 'Resume' : href ? '' : 'Play';
   const act = el('div', 'lead-act');
   if (says) act.append(el('span', 'row-state', says));
@@ -205,6 +207,10 @@ function icon(d) {
 }
 
 // ---------- formatting ----------
+
+// Things in a line, with a dot between them: it breaks after one, not within a thing.
+const DOT = '\u00a0· ';
+const dotted = (parts) => parts.filter(Boolean).map((s) => s.replaceAll(' ', '\u00a0')).join(DOT);
 
 function names(list) {
   const shown = list.length > 3 ? [...list.slice(0, 2), `${list.length - 2} others`] : list;

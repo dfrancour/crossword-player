@@ -84,7 +84,7 @@
    column where there's room for one. */
 [data-egg="blueprint"] .home > .shelf { position: relative; border-top-color: transparent; }
 [data-egg="blueprint"] .home > .shelf::before {
-  content: ""; position: absolute; inset: -1px -8px calc(-1px - var(--more)); pointer-events: none;
+  content: ""; position: absolute; inset: -1px -8px; pointer-events: none;
   border: 1px dashed var(--border);
 }
 @media (min-width: 760px) {
@@ -93,6 +93,8 @@
 [data-egg="blueprint"] .btn.primary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
 [data-egg="blueprint"] .shelf h2 { color: var(--ink); letter-spacing: 0.14em; }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
+/* This type is wide, and on a phone the date is still one line. */
+@media (max-width: 559px) { [data-egg="blueprint"] .lead .row-detail { font-size: min(0.86rem, 0.36 * var(--sq)); white-space: nowrap; } }
 
 /* What floats covers what's under it. */
 [data-egg="blueprint"] .call-bar { background: var(--bg); }

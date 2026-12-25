@@ -137,43 +137,12 @@ async function backwards({ calm }) {
   }
 }
 
-// The page on the wordmark's squares, for the eggs that draw them (GRIDLINES,
-// BLUEPRINT): a square and its line, the first one's corner on the page, and how
-// far each part goes: a section's line onto one of the grid's, its picture's
-// top onto another, and no section onto the one before. Boxed, each section
-// ends on a line too (`more` past its own end), a square before the next.
-function onSquares(mark, boxed = false) {
-  const top = scrollY;
-  const place = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top + top, bottom: r.bottom + top }; };
-  const [a, b] = mark.querySelectorAll('span');
-  const cell = place(b).left - place(a).left;
-  const { left: X, top: Y } = place(mark);
-  const snap = (y, how = Math.round) => Y + how((y - Y) / cell - 0.02) * cell;
-  const steps = [{ el: mark, x: -1, y: -1, from: Y }]; // its frame's middle, on the lines
-  const boxes = [];
-  let end = 0;
-  for (const shelf of document.querySelectorAll('.home > .shelf:not([hidden])')) {
-    const at = place(shelf);
-    const to = Math.max(snap(at.top), end && (boxed ? end + cell : snap(end + cell * 0.6, Math.ceil)));
-    const by = to - at.top;
-    steps.push({ el: shelf, x: 0, y: by, from: to });
-    end = at.bottom + by;
-    const parts = [...shelf.querySelectorAll('.lead, .row')].filter((el) => el.querySelector('.thumb-box'));
-    for (const el of parts) {
-      const y = place(el.querySelector('.thumb-box')).top + by;
-      const more = snap(y, el.matches('.lead') ? Math.ceil : Math.round) - y;
-      steps.push({ el, x: 0, y: more, from: y });
-      end = Math.max(end, place(el).bottom + by + more);
-    }
-    if (boxed) {
-      end = snap(end, parts.length ? Math.ceil : Math.round);
-      boxes.push({ el: shelf, more: end - (at.bottom + by) });
-    }
-  }
-  const foot = document.querySelector('.foot');
-  const down = Math.max(0, end + 24 - place(foot).top);
-  steps.push({ el: foot, x: 0, y: down, from: end });
-  return { cell, X, Y, steps, boxes, down };
+// The wordmark's squares, which the page is laid out on (style.css), for the
+// eggs that draw them (GRIDLINES, BLUEPRINT): a square and its line, and the
+// first one's corner on the page.
+function squaresOf(mark) {
+  const [a, b] = [...mark.querySelectorAll('span')].map((s) => s.getBoundingClientRect());
+  return { cell: b.left - a.left, X: a.left - 1, Y: a.top + scrollY - 1 };
 }
 // The sections in place: they rise into it as the page opens.
 const settled = () => done([...document.querySelectorAll('.home > .shelf')].flatMap((el) => el.getAnimations()));
@@ -224,18 +193,15 @@ async function restyled(name, calm, fit) {
 const newspaper = ({ calm }) => restyled('newspaper', calm);
 
 // BLUEPRINT: the page drawn up as a blueprint, white lines on blue grid
-// paper ruled in the wordmark's squares, with the page's parts on its lines.
+// paper ruled in the wordmark's squares, which the page's parts are on.
 async function blueprint({ mark, calm }) {
   await settled();
   await restyled('blueprint', calm, () => {
-    const { cell, X, Y, steps, boxes } = onSquares(mark, true);
-    const set = [
-      ...Object.entries({ '--square': cell, '--paper-x': X, '--paper-y': Y }).map(([name, v]) => [document.documentElement, name, `${v}px`]),
-      ...steps.map(({ el, x, y }) => [el, 'translate', `${x}px ${y}px`]),
-      ...boxes.map(({ el, more }) => [el, '--more', `${more}px`]),
-    ];
-    for (const [el, name, v] of set) el.style.setProperty(name, v);
-    return () => { for (const [el, name] of set) el.style.removeProperty(name); };
+    const { cell, X, Y } = squaresOf(mark);
+    const { style } = document.documentElement;
+    const set = Object.entries({ '--square': cell, '--paper-x': X, '--paper-y': Y });
+    for (const [name, v] of set) style.setProperty(name, `${v}px`);
+    return () => { for (const [name] of set) style.removeProperty(name); };
   });
 }
 
@@ -1100,16 +1066,16 @@ async function wingdings({ letters, calm }) {
 }
 
 // GRIDLINES: the wordmark's lines run on. They're drawn out of its squares and
-// across the page, whose parts step onto them, square for square; the players'
-// colors wash through the squares, out from the first; and the lines draw back
+// across the page, whose parts were on them all along; the players' colors
+// wash through the squares, out from the first; and the lines draw back
 // into the wordmark.
 async function gridlines({ mark, letters, calm }) {
   await settled();
   const wide = letters.length;
-  const { cell, X, Y, steps, down } = onSquares(mark);
+  const { cell, X, Y } = squaresOf(mark);
   const W = document.documentElement.clientWidth, H = innerHeight, top = scrollY;
-  // As far down as the page then goes.
-  const D = Math.max(H, document.querySelector('.home').getBoundingClientRect().bottom + top + down);
+  // As far down as the page goes.
+  const D = Math.max(H, document.querySelector('.home').getBoundingClientRect().bottom + top);
 
   const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
@@ -1227,24 +1193,11 @@ async function gridlines({ mark, letters, calm }) {
     } finally { canvas.remove(); }
     return;
   }
-  const back = spring();
-  const moved = steps.map(({ el, x, y, from }) => el.animate([{ translate: '0 0' }, { translate: `${x}px ${y}px` }], { duration: 700, delay: reached(from) + 100, easing: back, fill: 'forwards' }));
   const WASH = DRAWN - 500; // the color sets out before the last lines are in
   try {
     await run(WASH + TRAVEL + LIT - 350, (t) => draw(t, t - WASH));
-    const home = steps.map(({ el, x, y }, i) => {
-      const a = el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 700, delay: 350, easing: back, fill: 'both' });
-      moved[i].cancel();
-      return (moved[i] = a);
-    });
-    await Promise.all([
-      run(1000, (t) => { const v = t / 1000; draw(DRAWN * (1 - v * v * (3 - 2 * v)), Infinity); }),
-      done(home),
-    ]);
-  } finally {
-    moved.forEach((m) => m.cancel());
-    canvas.remove();
-  }
+    await run(1000, (t) => { const v = t / 1000; draw(DRAWN * (1 - v * v * (3 - 2 * v)), Infinity); });
+  } finally { canvas.remove(); }
 }
 
 // CHRISTMAS: night falls and the wordmark glides down to be a branch of a tree.
