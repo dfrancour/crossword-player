@@ -145,3 +145,23 @@ test('a day’s puzzle has a page that plays it, then goes back to its room', { 
   await page.goto(`${base}crosswords/${days[0]}`);
   assert.equal(await page.textContent('.lead .row-state'), 'Play');
 });
+
+for (const word of ['GRIDLINES', 'BLUEPRINT']) {
+  test(`${word} puts the page on the wordmark’s squares, and puts it back`, { timeout: 60_000 }, async (t) => {
+    const page = await visit(t, days, [days[0]]);
+    // Typed as the page opens, while its sections are still rising into place.
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type(word);
+    await page.waitForFunction(() => {
+      const [mark, ...parts] = [...document.querySelectorAll('.wordmark, .home > .shelf:not([hidden]), .lead .thumb-box')].map((x) => x.getBoundingClientRect().top);
+      return parts.every((y) => { const n = (y - mark - 1) / 40; return Math.abs(n - Math.round(n)) < 0.02; });
+    }, null, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+    const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .lead .thumb-box, .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+    const after = await tops();
+    await page.reload();
+    await page.waitForSelector('.lead-link');
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    assert.deepEqual(after, await tops());
+  });
+}

@@ -137,6 +137,47 @@ async function backwards({ calm }) {
   }
 }
 
+// The page on the wordmark's squares, for the eggs that draw them (GRIDLINES,
+// BLUEPRINT): a square and its line, the first one's corner on the page, and how
+// far each part goes: a section's line onto one of the grid's, its picture's
+// top onto another, and no section onto the one before. Boxed, each section
+// ends on a line too (`more` past its own end), a square before the next.
+function onSquares(mark, boxed = false) {
+  const top = scrollY;
+  const place = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top + top, bottom: r.bottom + top }; };
+  const [a, b] = mark.querySelectorAll('span');
+  const cell = place(b).left - place(a).left;
+  const { left: X, top: Y } = place(mark);
+  const snap = (y, how = Math.round) => Y + how((y - Y) / cell - 0.02) * cell;
+  const steps = [{ el: mark, x: -1, y: -1, from: Y }]; // its frame's middle, on the lines
+  const boxes = [];
+  let end = 0;
+  for (const shelf of document.querySelectorAll('.home > .shelf:not([hidden])')) {
+    const at = place(shelf);
+    const to = Math.max(snap(at.top), end && (boxed ? end + cell : snap(end + cell * 0.6, Math.ceil)));
+    const by = to - at.top;
+    steps.push({ el: shelf, x: 0, y: by, from: to });
+    end = at.bottom + by;
+    const parts = [...shelf.querySelectorAll('.lead, .row')].filter((el) => el.querySelector('.thumb-box'));
+    for (const el of parts) {
+      const y = place(el.querySelector('.thumb-box')).top + by;
+      const more = snap(y, el.matches('.lead') ? Math.ceil : Math.round) - y;
+      steps.push({ el, x: 0, y: more, from: y });
+      end = Math.max(end, place(el).bottom + by + more);
+    }
+    if (boxed) {
+      end = snap(end, parts.length ? Math.ceil : Math.round);
+      boxes.push({ el: shelf, more: end - (at.bottom + by) });
+    }
+  }
+  const foot = document.querySelector('.foot');
+  const down = Math.max(0, end + 24 - place(foot).top);
+  steps.push({ el: foot, x: 0, y: down, from: end });
+  return { cell, X, Y, steps, boxes, down };
+}
+// The sections in place: they rise into it as the page opens.
+const settled = () => done([...document.querySelectorAll('.home > .shelf')].flatMap((el) => el.getAnimations()));
+
 // NEWSPAPER: the page as a Sunday paper (eggs.css).
 let sheet = null;
 function stylesheet() {
@@ -149,14 +190,21 @@ function stylesheet() {
   return sheet;
 }
 // The page in another style (eggs.css, by name), printed over the screen,
-// and a few seconds later the page as it was printed back over it.
-async function restyled(name, calm) {
+// and a few seconds later the page as it was printed back over it. `fit` lays
+// out what the style alone can't, and returns what undoes that.
+async function restyled(name, calm, fit) {
   await stylesheet();
   const html = document.documentElement;
+  let undo = null;
   const print = async (on) => {
     const change = () => {
-      if (on) html.dataset.egg = name;
-      else delete html.dataset.egg;
+      if (on) {
+        html.dataset.egg = name;
+        undo = fit?.();
+      } else {
+        delete html.dataset.egg;
+        undo?.();
+      }
     };
     if (calm || !document.startViewTransition) return change();
     html.classList.add('printing');
@@ -176,8 +224,20 @@ async function restyled(name, calm) {
 const newspaper = ({ calm }) => restyled('newspaper', calm);
 
 // BLUEPRINT: the page drawn up as a blueprint, white lines on blue grid
-// paper.
-const blueprint = ({ calm }) => restyled('blueprint', calm);
+// paper ruled in the wordmark's squares, with the page's parts on its lines.
+async function blueprint({ mark, calm }) {
+  await settled();
+  await restyled('blueprint', calm, () => {
+    const { cell, X, Y, steps, boxes } = onSquares(mark, true);
+    const set = [
+      ...Object.entries({ '--square': cell, '--paper-x': X, '--paper-y': Y }).map(([name, v]) => [document.documentElement, name, `${v}px`]),
+      ...steps.map(({ el, x, y }) => [el, 'translate', `${x}px ${y}px`]),
+      ...boxes.map(({ el, more }) => [el, '--more', `${more}px`]),
+    ];
+    for (const [el, name, v] of set) el.style.setProperty(name, v);
+    return () => { for (const [el, name] of set) el.style.removeProperty(name); };
+  });
+}
 
 // THEMELESS: a puzzle without a theme, and a page without one: every
 // stylesheet off for a moment, the bare page underneath. An unsized svg
@@ -954,12 +1014,160 @@ async function wingdings({ letters, calm }) {
   }
 }
 
+// GRIDLINES: the wordmark's lines run on. They're drawn out of its squares and
+// across the page, whose parts step onto them, square for square; the players'
+// colors wash through the squares, out from the first; and the lines draw back
+// into the wordmark.
+async function gridlines({ mark, letters, calm }) {
+  await settled();
+  const wide = letters.length;
+  const { cell, X, Y, steps, down } = onSquares(mark);
+  const W = document.documentElement.clientWidth, H = innerHeight, top = scrollY;
+  // As far down as the page then goes.
+  const D = Math.max(H, document.querySelector('.home').getBoundingClientRect().bottom + top + down);
+
+  const css = getComputedStyle(document.documentElement);
+  const color = (name) => css.getPropertyValue(name).trim();
+  const line = color('--ink'), tip = color('--accent');
+
+  // Under the page's words and pictures, over its ground.
+  const canvas = document.createElement('canvas');
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  Object.assign(canvas, { width: Math.round(W * dpr), height: Math.round(H * dpr) });
+  Object.assign(canvas.style, { position: 'fixed', left: '0', top: '0', width: `${W}px`, height: `${H}px`, zIndex: '-1', pointerEvents: 'none' });
+  const g = canvas.getContext('2d');
+  const px = (v) => Math.round(v * dpr);
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const range = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+  const hair = Math.max(1, Math.round(dpr));
+
+  // Around the color wheel, from the wordmark's own, each running into the next.
+  const SHADES = 96;
+  const strip = Object.assign(document.createElement('canvas'), { width: SHADES, height: 1 }).getContext('2d');
+  const blend = strip.createLinearGradient(0, 0, SHADES, 0);
+  ['--word', '--p3-tint', '--p1-tint', '--p6-tint', '--p2-tint', '--p4-tint', '--p0-tint', '--p7-tint'].forEach((name, i, all) => blend.addColorStop(i / (all.length - 1), color(name)));
+  strip.fillStyle = blend;
+  strip.fillRect(0, 0, SHADES, 1);
+  const mixed = strip.getImageData(0, 0, SHADES, 1).data;
+  const wheel = range(0, SHADES - 1).map((i) => `rgb(${mixed[i * 4]} ${mixed[i * 4 + 1]} ${mixed[i * 4 + 2]})`);
+
+  const out = (v) => 1 - (1 - clamp(v)) ** 3;
+  const cols = range(Math.ceil(-X / cell), Math.floor((W - X) / cell));
+  const rows = range(Math.ceil(-Y / cell), Math.floor((D - Y) / cell));
+
+  // The wordmark's uprights go first, then the ones past it, outward; a line
+  // across starts where the upright on the column's edge gets to it.
+  const DOWN = 1100, ACROSS = 800;
+  const past = Math.max(1, ...cols.map((i) => (i < 0 ? -i : i - wide)));
+  const uprights = cols.map((i) => ({ at: X + i * cell, delay: i < 0 ? 250 + (-i / past) * 500 : i <= wide ? i * 28 : 250 + ((i - wide) / past) * 500 }));
+  const reached = (y) => {
+    const q = y < Y ? (Y - y) / Math.max(1, Y) : (y - Y) / (D - Y);
+    return DOWN * (1 - Math.cbrt(1 - clamp(q)));
+  };
+  const across = rows.map((k) => ({ at: Y + k * cell, delay: reached(Y + k * cell) }));
+  const DRAWN = Math.max(DOWN + 750, ...across.map((l) => l.delay + ACROSS));
+
+  // Every square, the ones cut off by the page's edges too.
+  const cells = range(rows[0] - 1, rows.at(-1)).flatMap((k) => range(cols[0] - 1, cols.at(-1)).map((i) => ({ i, k, far: Math.max(0, Math.hypot(i, k) + rand(-0.9, 0.9)) })));
+  const seen = cells.filter(({ k }) => Y + k * cell < top + H);
+  const FAR = Math.max(...seen.map((c) => c.far));
+  const TRAVEL = 1900, LIT = 1500;
+
+  // A stretch of a line, its moving end still wet.
+  const stroke = (upright, at, from, to, wet) => {
+    const p = px(at), s = px(Math.min(from, to)), n = Math.max(0, px(Math.max(from, to)) - s);
+    g.globalAlpha = 0.2;
+    g.fillStyle = line;
+    if (upright) g.fillRect(p, s, hair, n); else g.fillRect(s, p, n, hair);
+    if (wet <= 0 || !n) return;
+    const e = px(to), f = to > from ? Math.max(s, e - px(120)) : Math.min(s + n, e + px(120));
+    const fade = upright ? g.createLinearGradient(0, f, 0, e) : g.createLinearGradient(f, 0, e, 0);
+    fade.addColorStop(0, 'transparent');
+    fade.addColorStop(1, tip);
+    g.globalAlpha = wet;
+    g.fillStyle = fade;
+    if (upright) g.fillRect(p, Math.min(e, f), hair, Math.abs(e - f)); else g.fillRect(Math.min(e, f), p, Math.abs(e - f), hair);
+  };
+  // The lines as they are this long into being drawn, and the color this long
+  // into its way across.
+  const draw = (t, wave) => {
+    const scroll = scrollY;
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (const { i, k, far } of cells) {
+      const y = Y + k * cell - scroll;
+      if (y > H || y + cell < 0) continue;
+      const s = calm ? 0 : wave - (far / FAR) * TRAVEL;
+      if (s < 0 || s > LIT) continue;
+      const light = calm ? 0.7 : s < 260 ? out(s / 260) : 1 - clamp((s - 420) / (LIT - 420)) ** 1.5;
+      const size = cell * (calm ? 1 : 0.35 + 0.65 * out(s / 260)), inset = (cell - size) / 2;
+      const x = X + i * cell;
+      const l = px(x + inset), u = px(y + inset);
+      g.globalAlpha = light;
+      g.fillStyle = wheel[Math.round(clamp(far / FAR) * (SHADES - 1))];
+      g.fillRect(l, u, px(x + inset + size) - l, px(y + inset + size) - u);
+    }
+    for (const { at, delay } of uprights) {
+      const q = (t - delay) / DOWN, e = out(q), wet = q > 0 ? 1 - clamp(q) ** 2 : 0;
+      if (!e) continue;
+      stroke(true, at, Y - scroll, Y + (D - Y) * e - scroll, wet);
+      stroke(true, at, Y - scroll, Y * (1 - e) - scroll, wet);
+    }
+    for (const { at, delay } of across) {
+      const y = at - scroll, q = (t - delay) / ACROSS, e = out(q), wet = q > 0 ? 1 - clamp(q) ** 2 : 0;
+      if (!e || y > H || y < -1) continue;
+      stroke(false, y, X, X + (W - X) * e, wet);
+      stroke(false, y, X, X * (1 - e), wet);
+    }
+    g.globalAlpha = 1;
+  };
+  const run = (ms, frame) => new Promise((resolve) => {
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(ms, Math.max(0, now - start));
+      frame(t);
+      if (t < ms) requestAnimationFrame(step); else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+
+  document.body.append(canvas);
+  if (calm) {
+    draw(Infinity, 0);
+    const fade = (from, to) => done([canvas.animate([{ opacity: from }, { opacity: to }], { duration: 700, fill: 'forwards' })]);
+    try {
+      await fade(0, 1);
+      await wait(2600);
+      await fade(1, 0);
+    } finally { canvas.remove(); }
+    return;
+  }
+  const back = spring();
+  const moved = steps.map(({ el, x, y, from }) => el.animate([{ translate: '0 0' }, { translate: `${x}px ${y}px` }], { duration: 700, delay: reached(from) + 100, easing: back, fill: 'forwards' }));
+  const WASH = DRAWN - 500; // the color sets out before the last lines are in
+  try {
+    await run(WASH + TRAVEL + LIT - 350, (t) => draw(t, t - WASH));
+    const home = steps.map(({ el, x, y }, i) => {
+      const a = el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 700, delay: 350, easing: back, fill: 'both' });
+      moved[i].cancel();
+      return (moved[i] = a);
+    });
+    await Promise.all([
+      run(1000, (t) => { const v = t / 1000; draw(DRAWN * (1 - v * v * (3 - 2 * v)), Infinity); }),
+      done(home),
+    ]);
+  } finally {
+    moved.forEach((m) => m.cancel());
+    canvas.remove();
+  }
+}
+
 const EGGS = {
   CROSSWIND: crosswind, SCRAMBLED: scrambled, BACKWARDS: backwards, NEWSPAPER: newspaper,
   THEMELESS: themeless, TEAMMATES: teammates, SPOTLIGHT: spotlight, CLOCKWISE: clockwise, AVALANCHE: avalanche,
   COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe, WHIRLPOOL: whirlpool,
   SHATTERED: shattered, BLUEPRINT: blueprint, HEARTBEAT: heartbeat, FIREFLIES: fireflies,
-  WINGDINGS: wingdings,
+  WINGDINGS: wingdings, GRIDLINES: gridlines,
 };
 
 export async function play(word, ctx) {

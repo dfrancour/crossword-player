@@ -42,3 +42,5 @@ They're in sentence case. The one thing in capitals is the stamp of a badge, on 
 ## The easter eggs
 
 `client/eggs.css` has two other looks for the home page, newspaper and blueprint. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
+
+Blueprint, and GRIDLINES (`client/eggs.mjs`), also move the sections and the pictures in them onto a grid of the wordmark's squares, so both need a look when those change.
