@@ -8,10 +8,10 @@ import { clearGlows, glow } from './glow.mjs';
 import { readingOf } from './kinds.mjs';
 import { setHidden, setText } from './page.mjs';
 import { readPunctuation } from './punctuation.mjs';
+import { createTile } from './tile.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
- * @import { Cursor } from '../core/protocol.mjs'
  * @import { Row } from './acrostic-row.mjs'
  * @import { Cells, Find, Now } from './page.mjs'
  * @typedef {'open' | 'block' | 'void'} Kind
@@ -102,12 +102,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   });
   // What flashes over the squares (glow.mjs), under the tile and their letters.
   board.append(make('div', 'glows'));
-  // The player's own square: a tile that slides between them, over the
-  // squares and under their letters.
-  const tile = make('div', 'tile');
-  board.append(tile);
-  /** @type {Cursor | null} */
-  let tileAt = null;
+  const tile = createTile(board);
   // In an acrostic, whether what's typed goes along a clue or the acrostic: then
   // the board's marks are pale, and only the place typed in is lit in full.
   const elsewhere = () => !!reading.onBoard && now.cur.dir !== reading.onBoard;
@@ -199,11 +194,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         sq.look = look;
         LOOKS.forEach((name, i) => { if ((was ^ look) & (1 << i)) el.classList.toggle(name, !!(look & (1 << i))); });
       }
-      if (tileAt !== cur) {
-        tileAt = cur;
-        tile.style.setProperty('--x', String(cur.x));
-        tile.style.setProperty('--y', String(cur.y));
-      }
+      tile.to(cur.x, cur.y);
       if (row) board.classList.toggle('elsewhere', elsewhere());
       row?.draw();
     },
@@ -282,7 +273,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
 
     // The player's square comes in, once the board has (lobby.mjs, deal).
     land() {
-      tile.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+      tile.el.animate({ scale: [0.4, 1], opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
     },
 
     // How each square looks now, for the canvas that draws the big moments to

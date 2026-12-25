@@ -270,11 +270,12 @@ export function createPainter(canvas, surface, frame) {
     if (alpha <= 0 || k <= 0) return;
     put(x, y, k);
     if (g.cur.ring) {
-      const line = 3 * g.dpr;
+      const line = 3 * g.dpr, w = g.cw + 4 * g.dpr, h = g.ch + 4 * g.dpr;
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = look.sel;
       ctx.lineWidth = line;
-      ctx.strokeRect(line / 2 - 2 * g.dpr, line / 2 - 2 * g.dpr, g.cw + g.dpr, g.ch + g.dpr);
+      round(ctx, line / 2 - 2 * g.dpr, line / 2 - 2 * g.dpr, w - line, h - line, w * 0.18 - line / 2);
+      ctx.stroke();
       ctx.globalAlpha = 1;
       return;
     }

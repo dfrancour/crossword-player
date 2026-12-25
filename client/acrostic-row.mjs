@@ -7,6 +7,7 @@
 
 import { copyOf, drawCopies, setLetter } from './copies.mjs';
 import { turnAt } from './replay.mjs';
+import { createTile } from './tile.mjs';
 
 /**
  * @import { PublicPuzzle, Square } from '../core/format.mjs'
@@ -56,6 +57,7 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     return copyOf(cell, v, square);
   });
   el.append(line);
+  const tile = createTile(el); // while it's typed along (.typed)
   wrap.replaceChildren(el);
   wrap.hidden = false;
 
@@ -77,6 +79,11 @@ export function createRow({ $, puzzle: P, now, onPress }) {
   /** @param {number} on */
   const tall = (on) => on / Math.max(Math.ceil(n / on), P.w);
   root.style.setProperty('--row-one', String(tall(1)));
+  // The tile, on the player's square while they type along the row.
+  function seat() {
+    const { cur } = now, k = cur.dir === 'acrostic' ? squares.findIndex((s) => s.x === cur.x && s.y === cur.y) : -1;
+    if (k >= 0) tile.to(k % cols, Math.floor(k / cols));
+  }
   // On so many lines, with the board as large as that leaves it, or as a height of
   // so much (room) would. board: fits that, and says the width it shows in, in px,
   // and the least a square may be.
@@ -88,6 +95,7 @@ export function createRow({ $, puzzle: P, now, onPress }) {
       cols = Math.ceil(n / lines);
       root.style.setProperty('--row-cols', String(cols));
       root.style.setProperty('--row-lines', String(lines));
+      seat();
     }
     // On a phone on its side it's beside the board, with a width of its own.
     const beside = getComputedStyle(wrap).getPropertyValue('--beside');
@@ -174,9 +182,10 @@ export function createRow({ $, puzzle: P, now, onPress }) {
 
   function draw() {
     if (covered) return;
-    const { word: w } = now;
+    const { word: w, cur } = now;
     drawCopies(squares, now, 'acrostic', (s) => !!w && now.wordOf(s.x, s.y, w.dir) === w);
-    el.classList.toggle('typed', now.cur.dir === 'acrostic');
+    el.classList.toggle('typed', cur.dir === 'acrostic');
+    seat();
   }
 
   return {

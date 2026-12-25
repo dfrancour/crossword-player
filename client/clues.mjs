@@ -4,6 +4,7 @@
 import { blanks, drawCopies, inkCopies, pressedBlank } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
 import { readPunctuation } from './punctuation.mjs';
+import { createTile } from './tile.mjs';
 
 /**
  * @import { PublicPuzzle, Square, Word } from '../core/format.mjs'
@@ -164,6 +165,8 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
   let shown = null;
   /** @type {Copy[]} */
   let barCopies = [];      // its squares there
+  /** @type {ReturnType<typeof createTile> | null} */
+  let barTile = null;      // and the tile on them, while they're typed along
   // It's the player's own word or, where that has no clue, the clue of their
   // square, whose name is quieter then, as it is in the list.
   /** @param {Word} w @param {number} toward @param {boolean} typing */
@@ -175,6 +178,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     shown = has;
     bar.dataset.w = String(has.i);
     barCopies = [];
+    barTile = null;
     const clue = document.createElement('span');
     clue.className = 'clue';
     // Along the quotation every letter typed is another clue's: they'd be coming
@@ -192,6 +196,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
       words.textContent = textOf(has.clue);
       clue.replaceChildren(num, ...(has.clue ? [words] : []), row.el);
       barCopies = row.copies;
+      barTile = createTile(row.el);
     }
     bar.replaceChildren(clue);
     fit();
@@ -284,6 +289,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
         drawCopies(barCopies, now, 'down', () => shown === w);
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
+        if (shown === w) barTile?.to(at - 1, 0);
         const here = cells[cur.y][cur.x]?.v || 'empty';
         const beside = w.dir === reading.onBoard ? punctuation.beside(w.cells) : '';
         const says = [[reading.spoken(w), textOf(w.clue)].filter(Boolean).join(': '), beside].filter(Boolean).join(', ');

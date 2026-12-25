@@ -15,7 +15,7 @@ const arrows = (page) => page.locator('.cluebar button').evaluateAll((all) => al
 const inBar = (page, k) => page.locator('#cluebar .blanks i').nth(k);
 // The squares that are yellow, and those lit with them, on the board, in the
 // list, in the bar and in the row; whether the bar's clue is the one gone along;
-// and what's drawn: whether the board's own square is a tile, and how strongly
+// and what's drawn: whether each place has the tile (the board, the list, the bar and the row), and how strongly
 // the squares lit on the board and in the row are.
 const shown = (page) => page.evaluate(() => {
   const probe = document.querySelector('.app').appendChild(document.createElement('i'));
@@ -24,7 +24,7 @@ const shown = (page) => page.evaluate(() => {
   probe.remove();
   const strong = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).backgroundColor === word).length;
   const count = (q) => ['#board .cell', '#down .blanks i', '#cluebar .blanks i', '#acrostic .cell'].map((at) => document.querySelectorAll(`${at}${q}`).length);
-  return { yellow: count('.sel'), lit: count('.word'), bar: !document.querySelector('#cluebar').classList.contains('cross'), row: document.querySelectorAll('#down li.active').length, tile: getComputedStyle(document.querySelector('#board .tile'), '::before').backgroundColor !== 'rgba(0, 0, 0, 0)', full: strong('#board .cell.word') + strong('#acrostic .cell.word') };
+  return { yellow: count('.sel'), lit: count('.word'), bar: !document.querySelector('#cluebar').classList.contains('cross'), row: document.querySelectorAll('#down li.active').length, tile: ['#board .tile', '#down .blanks i.sel', '#cluebar .tile', '#acrostic .tile'].map((at) => { const e = document.querySelector(at); return +!!(e?.checkVisibility() && getComputedStyle(e, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)'); }), full: strong('#board .cell.word') + strong('#acrostic .cell.word') };
 });
 const CLUE = /^Clue C: Bury\. /, WORD = /^A word of the quotation\. /, ROW = /^The acrostic\. /;
 
@@ -56,7 +56,7 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
       'a tile of the board': [() => square(me, ...therefore.cells[4]).click(), WORD, 4],
       'the row': [() => row(me, 1).click(), ROW, 1],
     };
-    const lit = { [CLUE]: { yellow: [1, 1, 1, 0], lit: [4, 0, 4, 1], bar: true, row: 1, tile: false, full: 0 }, [WORD]: { yellow: [1, 0, 0, 0], bar: false, row: 0, tile: true, full: 8 }, [ROW]: { yellow: [1, 0, 0, 1], bar: false, row: 0, tile: false, full: 4 } };
+    const lit = { [CLUE]: { yellow: [1, 1, 1, 0], lit: [4, 0, 4, 1], bar: true, row: 1, tile: [0, 1, 1, 0], full: 0 }, [WORD]: { yellow: [1, 0, 0, 0], bar: false, row: 0, tile: [1, 0, 0, 0], full: 8 }, [ROW]: { yellow: [1, 0, 0, 1], bar: false, row: 0, tile: [0, 0, 0, 1], full: 4 } };
     for (const [from, [go]] of Object.entries(presses)) for (const [to, [press, way, k]] of Object.entries(presses)) {
       await go();
       await press();
@@ -130,7 +130,7 @@ test('an acrostic’s three places', { timeout: 120_000 }, async (t) => {
     await presses['a tile of the board'][0]();
     // Their square is marked in the sheet too, which is outside the rest of the page.
     await me.locator('#clues-btn').tap();
-    assert.notEqual(await me.locator('#sheet-down .blanks i.at').evaluate((e) => getComputedStyle(e).boxShadow), 'none');
+    assert.notEqual(await me.locator('#sheet-down .blanks i.at').evaluate((e) => getComputedStyle(e, '::before').boxShadow), 'none');
     await me.locator('#clue-sheet .close').tap();
     await me.locator('#clue-sheet').waitFor({ state: 'hidden' });
     await inBar(me, 2).tap();

@@ -820,8 +820,9 @@ body:has(> .scrim:not([hidden])) .notice {
 .cell.linked { background: var(--linked); }
 .cell.word { background: var(--word); }
 /* The selected square: a rounded yellow tile set into the word. It's one
-   element that slides from square to square (client/board.mjs), over the
-   squares' backgrounds and under their letters. */
+   element that slides from square to square (client/tile.mjs), over the
+   squares' backgrounds and under their letters. An acrostic's row and the
+   answer in its bar have their own, and a clue's small squares one that stays. */
 .cell.sel {
   background: var(--word); color: var(--sel-ink);
   --num: var(--sel-ink); --wrong: var(--sel-wrong); --right: var(--sel-right);
@@ -833,11 +834,11 @@ body:has(> .scrim:not([hidden])) .notice {
   position: absolute; left: 0; top: 0; width: var(--sq); height: var(--sq); pointer-events: none;
   translate: calc(var(--x, 0) * (var(--sq) + 1px)) calc(var(--y, 0) * (var(--sq) + 1px));
 }
-.tile::before {
+.tile::before, .clues .blanks i.sel::before {
   content: ""; position: absolute; inset: 7%;
   background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
 }
-[data-solved] .tile { display: none; }
+[data-solved] .tile, [data-solved] .blanks i::before { display: none; }
 /* The scroller's padding past the board's far edges, for one that scrolls. */
 .board::before { content: ""; position: absolute; inset: 0 calc(-1.5px - var(--pad-x, 8px)) calc(-1.5px - var(--pad-x, 8px)) 0; z-index: -1; pointer-events: none; }
 /* A flash of color over a square, under its letter and the yellow tile
@@ -1011,7 +1012,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The frame stays over the backs' corners. */
 .board.covered::after { z-index: 5; }
 [data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
-[data-phase="paused"] .board > :is(.tile, .flag, .pword) { opacity: 0; }
+[data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
 .board.covered > :is(.flag, .pword) { z-index: 5; }
 [data-phase="paused"] .cluebar { position: relative; }
 .paused-by { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.01em; }
@@ -2123,12 +2124,15 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 
 /* Only where the player is typing is anything lit in full: along the quotation, on
    the board. Along a clue or the acrostic, their answer's squares on it are
-   pale, and their own is a ring, as it is by the clue and in the row when
-   they're typing on the board (.at). It's over the lines round the square, clear
-   of the letters in it, which can be small. */
+   pale, and their own has only the tile's outline, as it has by the clue and in
+   the row when they're typing on the board (.at). It's over the lines round the
+   square, clear of the letters in it, which can be small. */
 :where(body:not([data-solved])) .board.elsewhere .cell:is(.word, .sel) { background: var(--pale); }
 :where(body:not([data-solved])) .board.elsewhere .cell.sel { color: var(--ink); --num: var(--ink); --wrong: inherit; --right: inherit; }
-.board.elsewhere .tile::before { inset: -2px; border-radius: 0; background: none; box-shadow: inset 0 0 0 3px var(--sel); }
+:is(.board.elsewhere .tile, .acrostic .cell.at, .blanks i.at)::before {
+  content: ""; position: absolute; z-index: 1; inset: -2px; pointer-events: none;
+  background: none; border-radius: 18%; box-shadow: inset 0 0 0 3px var(--sel);
+}
 [data-kind="acrostic"]:not([data-solved]) :is(.elsewhere .cell.sel, .acrostic .cell.at) .n { top: calc(var(--sq1) * 0.07 - var(--drop)); left: calc(var(--sq1) * 0.09); }
 
 /* An answer's squares, by its clue: the board's own, as they stand there.
@@ -2150,13 +2154,15 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 .blanks i::after { content: ""; position: absolute; inset: -4px -0.5px; }
 .blanks i.word { background: var(--word); }
 @media (hover: hover) { .blanks i:hover { background: color-mix(in srgb, var(--sel) 42%, var(--cell)); } }
-.blanks i.sel { background: var(--sel); color: var(--sel-ink); }
+.blanks i.sel { background: var(--word); color: var(--sel-ink); }
+/* The tile is under its letter: each square is a layer of its own (contain). */
+.blanks i.sel::before { z-index: -1; }
 .blanks i.wrong { color: var(--wrong); }
 .blanks i.revealed { color: var(--right); }
 .blanks i.sel.wrong { color: var(--sel-wrong); }
 .blanks i.sel.revealed { color: var(--sel-right); }
-/* The player's square where they aren't typing: a mark, not the tile. */
-.blanks i.at { z-index: 1; box-shadow: 0 0 0 1px var(--sel), inset 0 0 0 2px var(--sel), inset 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
+/* The player's square where they aren't typing: the tile's outline. */
+.blanks i.at { z-index: 1; }
 [data-solved] .blanks i { background: var(--cell); color: var(--ink); }
 [data-solved] .blanks i.owned { background: var(--own-tint); }
 [data-solved] .blanks i.revealed { color: var(--right); }
@@ -2182,6 +2188,13 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 }
 [data-kind="acrostic"] .cluebar .text[data-fit="3"] .words { max-height: 100%; overflow-y: auto; }
 .cluebar .blanks i { flex: none; }
+/* Its tile slides along it, between the word's color and the letters. */
+.cluebar .blanks { width: max-content; }
+.cluebar .blanks > .tile { --sq: var(--blank); left: 1px; top: 1px; z-index: -1; }
+@supports (width: round(down, 1px, 1px)) { .cluebar .blanks > .tile { --sq: round(down, var(--blank), 1px); } }
+body:not([data-solved]) .cluebar .text:not(.cross) .blanks { background: var(--word) content-box; }
+body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none; }
+.cluebar .cross .blanks > .tile { display: none; }
 /* In the phone's sheet they go on under the badges' margin. */
 .clue-sheet .blanks { margin-right: -24px; }
 /* The clue of a square the player has come to another way: its letter is
@@ -2286,15 +2299,14 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   border: 2px solid var(--frame); background: var(--block);
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
-.acrostic .cell.sel { background: var(--sel); }
+.acrostic:not(.typed) > .tile, .acrostic:is(.turning, .dealing) > .tile { display: none; }
 /* Typed along, it's all lit, and framed in the same color. Otherwise it only
    shows whose first letter the player's answer has. */
 :where(body:not([data-solved])) .acrostic.typed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 :where(body:not([data-solved])) .acrostic:not(.typed) .cell.word { background: var(--pale); }
 .acrostic .cell.at { overflow: visible; }
-.acrostic .cell.at::after { content: ""; position: absolute; z-index: 1; inset: -2px; box-shadow: inset 0 0 0 3px var(--sel); pointer-events: none; }
-[data-solved] .acrostic .cell.at::after { inset: 0; box-shadow: inset 0 0 0 1.5px var(--me, var(--accent)); }
-[data-solved] .acrostic:is(.spot, .covered) .cell.at::after { box-shadow: none; }
+[data-solved] .acrostic .cell.at::before { inset: 0; border-radius: 0; box-shadow: inset 0 0 0 1.5px var(--me, var(--accent)); }
+[data-solved] .acrostic:is(.spot, .covered) .cell.at::before { box-shadow: none; }
 [data-solved] .acrostic .cell:is(.word, .sel) { background: var(--cell); }
 [data-solved] .acrostic .cell.owned { background: var(--own-tint); }
 [data-solved] .acrostic.spot .cell:not(.on) { background: var(--cell); }
