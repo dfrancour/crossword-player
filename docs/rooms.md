@@ -16,7 +16,7 @@ Anyone in a room can delete it for everyone, from the More menu, after a confirm
 
 Anyone in a room can download its puzzle from the More menu (`GET /api/room/<id>/ipuz`): an `.ipuz` file built from what the room stored, answers included, whether the room was opened from a `.puz` or an `.ipuz`. The original upload isn't kept.
 
-Each browser keeps a list of the rooms it has played (`localStorage`, newest 30). The home page shows them as in progress and completed, and asks `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history. Opening one grows its picture into the board, and going back shrinks the board into its row, by the browser's own transitions between pages (a browser without them just opens the page). A puzzle that hasn't been started, or is paused, only fades in: its grid isn't to be seen.
+Each browser keeps a list of the rooms it has played (`localStorage`, newest 400). The home page shows the unfinished ones, and `/my-puzzles` those and the solved. Both ask `GET /api/room/<id>/summary` for each one's current progress and who is in it now. That request doesn't count as activity, so it doesn't keep a room alive. Expired rooms drop off the list; solved ones stay as history. Opening one grows its picture into the board, and going back shrinks the board into its row, by the browser's own transitions between pages (a browser without them just opens the page). A puzzle that hasn't been started, or is paused, only fades in: its grid isn't to be seen.
 
 ## Waiting: the lobby and a pause
 
@@ -56,7 +56,7 @@ Each connection can send 60 messages a second (more closes it) and 2 chat messag
 
 Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 
-Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home or puzzles), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
+Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home, crosswords, acrostics or mine), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
 
 ## For crossword-player-admin
 

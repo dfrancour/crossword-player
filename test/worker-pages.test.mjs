@@ -73,6 +73,14 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   };
   const meta = (html, attr) => html.match(new RegExp(`<meta ${attr} content="([^"]*)">`))?.[1];
 
+  // Plain HTTP goes to HTTPS, wherever it was going; not here, where Cloudflare isn't in front.
+  const insecure = await fetch(`${w.base}/r/x?a=1`, { headers: { 'CF-Visitor': '{"scheme":"http"}' }, redirect: 'manual' });
+  assert.equal(insecure.status, 308);
+  assert.ok(insecure.headers.get('location').endsWith('/r/x?a=1')); // wrangler dev puts its own address in for the site's
+  const secure = await fetch(`${w.base}/`, { headers: { 'CF-Visitor': '{"scheme":"https"}' } });
+  assert.equal(secure.status, 200);
+  assert.match(secure.headers.get('strict-transport-security'), /max-age=\d+/);
+
   // The puzzle's title, author and grid, and nothing of who's there.
   const { roomId } = await (await createRoom(w.base, { ...puzzle, title: 'Cats & "Dogs" <b>' })).json();
   const ann = connect(w.base, roomId, 'Annabel');

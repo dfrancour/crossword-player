@@ -83,6 +83,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000',
   'Cache-Control': 'no-store',
 };
 // Where the site is, for the links it gives search engines, link previews and AI agents;
@@ -122,6 +123,12 @@ export default {
 async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
+
+  // A room's link is all it takes to get in, so it never goes in the clear.
+  // Cloudflare says how the visitor came; wrangler dev, which is plain HTTP, doesn't.
+  if (request.headers.get('CF-Visitor')?.includes('"http"')) {
+    return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${SITE}${p}${url.search}` } });
+  }
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
   const day = p.match(/^\/api\/daily\/([a-z]+)\/(\d{4}-\d{2}-\d{2})$/);
