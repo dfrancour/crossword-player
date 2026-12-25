@@ -185,6 +185,50 @@ test('CHRISTMAS takes the wordmark for a tree, and leaves nothing behind', { tim
   assert.equal(await page.getAttribute('.wordmark', 'style') || '', '');
 });
 
+test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  const link = await page.locator('.lead-link').first().boundingBox();
+  const at = [link.x + link.width / 2, link.y + link.height / 2];
+  const pressable = () => page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.lead'), at);
+  assert.ok(await pressable());
+  await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+  await page.keyboard.type('FIREFLIES');
+  await page.waitForFunction(() => document.body.lastElementChild.childElementCount > 8); // the swarm
+  assert.ok(!await pressable());
+  const { href } = new URL(page.url());
+  await page.mouse.click(...at);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+  assert.equal(page.url(), href);
+  assert.ok(await pressable());
+});
+
+test('a phone’s keyboard is put away before an egg plays, and a real one is left alone', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  // A keyboard that takes 300px while the field has the focus, and a moment to go.
+  await page.evaluate(() => {
+    window.keyboard = 0;
+    const real = innerHeight;
+    Object.defineProperty(visualViewport, 'height', { get: () => real - window.keyboard });
+    const keys = document.querySelector('.wordmark-keys');
+    keys.addEventListener('focus', () => { if (window.phone) window.keyboard = 300; });
+    keys.addEventListener('blur', () => setTimeout(() => { window.keyboard = 0; }, 200));
+    new MutationObserver(() => { if (document.querySelector('body > canvas')) window.seen ??= window.keyboard; }).observe(document.body, { childList: true });
+  });
+  const play = async (phone) => {
+    await page.evaluate((phone) => { window.phone = phone; window.seen = undefined; }, phone);
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type('CHRISTMAS');
+    await page.waitForFunction(() => window.seen !== undefined);
+    const now = await page.evaluate(() => [window.seen, document.activeElement.className]);
+    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+    await page.evaluate(() => document.activeElement.blur());
+    return now;
+  };
+  assert.deepEqual(await play(true), [0, '']);
+  assert.deepEqual(await play(false), [0, 'wordmark-keys']);
+});
+
 test('TICTACTOE is a game to play, by taps or keys, until it’s left', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   const board = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent));

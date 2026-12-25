@@ -964,7 +964,7 @@ async function heartbeat({ mark, letters, calm }) {
 }
 
 // FIREFLIES: dusk. The lights go down and fireflies drift about the page,
-// each lighting what's around it when it glows.
+// each lighting what's around it when it glows, in its own yellow-green.
 async function fireflies({ calm }) {
   const W = innerWidth, H = innerHeight;
   const dark = document.createElement('div');
@@ -983,7 +983,17 @@ async function fireflies({ calm }) {
     });
     return { el, x: rand(0.08, 0.92) * W, y: rand(0.15, 0.95) * H, a: rand(0, 2 * Math.PI), speed: calm ? 0 : rand(14, 34), period: rand(1.8, 3.4), phase: rand(0, 2 * Math.PI) };
   });
-  swarm.append(...flies.map((f) => f.el));
+  // The light each one throws. The dark opens around it too, but on its own that
+  // only shows the page, gray.
+  const R = 170;
+  for (const f of flies) {
+    f.halo = document.createElement('div');
+    Object.assign(f.halo.style, {
+      position: 'absolute', left: '0', top: '0', width: `${2 * R}px`, height: `${2 * R}px`, margin: `${-R}px`, opacity: '0', willChange: 'transform, opacity',
+      background: 'radial-gradient(closest-side, oklch(88% 0.2 115 / 0.3), oklch(86% 0.2 116 / 0.18) 30%, oklch(84% 0.19 118 / 0.06) 62%, oklch(84% 0.19 118 / 0))',
+    });
+  }
+  swarm.append(...flies.map((f) => f.halo), ...flies.map((f) => f.el));
   document.body.append(dark, swarm);
   const show = (on, ms) => done([dark, swarm].map((el) => el.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: ms, fill: 'forwards' })));
   let running = true;
@@ -1005,6 +1015,8 @@ async function fireflies({ calm }) {
         const glow = Math.max(0, Math.sin((t * 2 * Math.PI) / f.period + f.phase)) ** 2;
         f.el.style.transform = `translate(${f.x}px, ${f.y}px) scale(${0.6 + 0.5 * glow})`;
         f.el.style.opacity = String(0.08 + 0.92 * glow);
+        f.halo.style.transform = `translate(${f.x}px, ${f.y}px) scale(${0.7 + 0.3 * glow})`;
+        f.halo.style.opacity = String(glow);
         return `radial-gradient(circle ${70 + 50 * glow}px at ${f.x}px ${f.y}px, rgb(0 0 0 / ${1 - 0.8 * glow}), #000)`;
       });
       dark.style.maskImage = dark.style.webkitMaskImage = holes.join(', ');
@@ -1635,6 +1647,23 @@ const EGGS = {
   WINGDINGS: wingdings, GRIDLINES: gridlines, CHRISTMAS: christmas,
 };
 
+// The ones that cover the page, take it apart or are led around it by a finger.
+// Nothing on it can be pressed until they're over.
+const COVERED = new Set(['SPOTLIGHT', 'FIREFLIES', 'CHRISTMAS', 'SHATTERED', 'AVALANCHE', 'WHIRLPOOL', 'BACKWARDS', 'CONGALINE']);
+function cover() {
+  const el = document.createElement('div');
+  // Over the page, but under a call's bar (style.css), which goes on working.
+  Object.assign(el.style, { position: 'fixed', inset: '0', zIndex: '39' });
+  el.addEventListener('mousedown', (e) => e.preventDefault()); // the keys stay where they are
+  document.body.append(el);
+  return el;
+}
+
 export async function play(word, ctx) {
-  await EGGS[word]?.(ctx);
+  const over = COVERED.has(word) ? cover() : null;
+  try {
+    await EGGS[word]?.(ctx);
+  } finally {
+    over?.remove();
+  }
 }

@@ -135,10 +135,31 @@ export function show(signal) {
     };
     const wave = () => replay('wave', squares.length * 45 + 600);
 
+    // A phone's keyboard covers much of the screen, so it's put away before an
+    // egg plays, and the egg waits for the room. It's up if there's a good deal
+    // less to see than before the tap that brought it; with a real keyboard
+    // there isn't, and the field keeps the keys.
+    const height = () => (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
+    const BAR = 120; // px; less than this is the browser's own bars, coming or going
+    let full = 0;
+    async function putKeyboardAway() {
+      if (height() > full - BAR) return;
+      keys.blur();
+      const end = performance.now() + 700;
+      let last = 0;
+      // Until it's gone and nothing's moving any more.
+      while (performance.now() < end && (height() <= full - BAR || height() !== last)) {
+        last = height();
+        await new Promise((r) => setTimeout(r, 80));
+      }
+    }
+
     async function play(w) {
       playing = true;
       try {
-        await (await loadEggs()).play(w, { mark, letters, calm: calm.matches });
+        const loaded = loadEggs();
+        await Promise.all([loaded, putKeyboardAway()]);
+        await (await loaded).play(w, { mark, letters, calm: calm.matches });
       } catch { /* an egg that fails just ends */ }
       // Back to the wordmark, typed out again, the wave and all.
       for (let i = 0; i < squares.length; i++) {
@@ -175,6 +196,7 @@ export function show(signal) {
     function erase() { if (!letters[at].textContent) select(at - 1); put(''); }
 
     keys.addEventListener('pointerdown', (e) => {
+      if (document.activeElement !== keys) full = height();
       const i = squares.findIndex((s) => e.clientX < s.getBoundingClientRect().right);
       select(i < 0 ? squares.length - 1 : i);
     });
