@@ -99,6 +99,52 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.name'))), "Ana's");
   });
 
+  await t.test('the invite is shared on a phone, and copied anywhere else', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    // Whether or not this browser can share, one that can or can't.
+    const enter = async (how, share) => {
+      const page = await (await b.newContext({ viewport: { width: 390, height: 780 }, ...how })).newPage();
+      await page.addInitScript((can) => {
+        localStorage.setItem('xw.name', '"Fox"');
+        window.sent = [];
+        window.fails = '';
+        delete Navigator.prototype.share;
+        if (can) {
+          navigator.share = async (what) => {
+            window.sent.push({ shared: what });
+            if (window.fails) throw new DOMException('', window.fails);
+          };
+        }
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (what) => { window.sent.push({ copied: what }); } } });
+      }, share);
+      await page.goto(`${w.base}/r/${roomId}`);
+      await phase(page, 'lobby');
+      return page;
+    };
+    const url = `${w.base}/r/${roomId}`;
+    const labels = (page) => page.evaluate(() => [
+      document.getElementById('lobby-invite').textContent, document.getElementById('menu-invite').textContent, document.getElementById('invite-btn').ariaLabel,
+    ]);
+    const press = async (page, fails = '') => {
+      await page.evaluate((f) => { window.sent = []; window.fails = f; }, fails);
+      await page.click('#lobby-invite');
+      await page.waitForTimeout(50);
+      return page.evaluate(() => window.sent);
+    };
+    const touch = { hasTouch: true, isMobile: true };
+
+    const phone = await enter(touch, true);
+    assert.deepEqual(await labels(phone), ['Share', 'Share invite link', 'Share invite link']);
+    assert.deepEqual(await press(phone), [{ shared: { url } }]);
+    assert.deepEqual(await press(phone, 'AbortError'), [{ shared: { url } }], 'copied after the sheet was closed');
+    assert.deepEqual(await press(phone, 'NotAllowedError'), [{ shared: { url } }, { copied: url }]);
+
+    for (const page of [await enter(touch, false), await enter({}, true)]) {
+      assert.deepEqual(await labels(page), ['Copy link', 'Copy invite link', 'Copy invite link']);
+      assert.deepEqual(await press(page), [{ copied: url }]);
+    }
+  });
+
   await t.test('names fill as their players are ready, then the button starts it', async () => {
     const { roomId } = await (await createRoom(w.base, open(5))).json();
     const pages = [];

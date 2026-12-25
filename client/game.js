@@ -50,6 +50,9 @@ export function show(signal) {
 
   const roomId = location.pathname.split('/').pop() ?? '';
   const inviteUrl = `${location.origin}/r/${roomId}`;
+  // A phone's share sheet goes straight to a conversation, and can copy too.
+  // On a computer, pasting is quicker, even where the browser has a sheet.
+  const shares = 'share' in navigator && matchMedia('(pointer: coarse)').matches;
 
   // Here from init on, before anything reads them.
   /** @type {PublicPuzzle} */
@@ -291,7 +294,13 @@ export function show(signal) {
     });
 
     // lobby
-    $('lobby-copy').addEventListener('click', invite);
+    $('lobby-invite').addEventListener('click', invite);
+    if (shares) {
+      $('lobby-invite').textContent = 'Share';
+      $('menu-invite').textContent = 'Share invite link';
+      $('invite-btn').title = 'Share invite link';
+      $('invite-btn').ariaLabel = 'Share invite link';
+    }
 
     // The player's own badge, in the top bar, the lobby or the chat, changes their name.
     for (const id of ['players', 'stage', 'who']) {
@@ -813,6 +822,14 @@ export function show(signal) {
   }
 
   async function invite() {
+    if (shares) {
+      try {
+        return await navigator.share({ url: inviteUrl });
+      } catch (err) {
+        // Closed without sharing, or already up. Anything else, and it's copied.
+        if (['AbortError', 'InvalidStateError'].includes(/** @type {DOMException} */ (err).name)) return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(inviteUrl);
       notify('Link copied');
