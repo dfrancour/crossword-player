@@ -93,13 +93,17 @@ test('your puzzles are the unfinished ones not shown above, and then only the wa
   assert.equal(await page.textContent('#mine .row-title'), `Puzzle for ${days[3]}`);
   assert.ok(await page.isVisible('#all-mine span'));
 
-  // Solved, long enough ago that its room is gone.
+  // Solved, long enough ago that its room is gone. Written from a page
+  // without the list: the home page may still be asking how the room is doing,
+  // and would write the answer over it.
+  const home = page.url();
+  await page.goto(new URL('/llms.txt', home).href);
   await page.evaluate(() => {
     const list = JSON.parse(localStorage.getItem('xw.rooms'));
     for (const r of list) Object.assign(r, { gone: true, solved: { at: Date.now(), seconds: 90, score: 400 } });
     localStorage.setItem('xw.rooms', JSON.stringify(list));
   });
-  await page.reload();
+  await page.goto(home);
   await page.waitForSelector('.shelf.bare h2');
   assert.equal(await page.locator('#mine .row').count(), 0);
   // The whole line is the way there.
