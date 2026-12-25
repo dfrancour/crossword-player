@@ -166,6 +166,21 @@ for (const word of ['GRIDLINES', 'BLUEPRINT']) {
   });
 }
 
+test('CHRISTMAS takes the wordmark for a tree, and leaves nothing behind', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+  const around = () => page.evaluate(() => [document.body.children.length, document.querySelectorAll('.wordmark *').length]);
+  const before = await around();
+  await page.keyboard.type('CHRISTMAS');
+  // It's drawn over the page, dark, and then it's morning. An egg that fails just ends, so it has to last.
+  await page.waitForFunction(() => document.querySelector('body > canvas')?.previousElementSibling.style.opacity === '1');
+  await page.waitForTimeout(5000);
+  assert.equal(await page.locator('body > canvas').count(), 1);
+  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+  assert.deepEqual(await around(), before);
+  assert.equal(await page.getAttribute('.wordmark', 'style') || '', '');
+});
+
 test('TICTACTOE is a game to play, by taps or keys, until it’s left', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   const board = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent));
