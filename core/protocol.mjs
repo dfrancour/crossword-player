@@ -65,9 +65,10 @@
  * set: squares to fill, v '' to empty, which way the player was going, and
  * where typing left the cursor. dir isn't always the cursor's: typing can go on
  * to a word the other way, and an edit sent again comes long after its cursor.
- * resend: after a reconnect, the edits still unacknowledged, oldest first, each
- * a set with its own seq. Many to a message (up to RESEND_MOST in core/room.mjs),
- * as one each could be more messages than the host lets through in a second.
+ * resend: after a reconnect, the edits not yet acknowledged, or acknowledged but
+ * not yet saved, oldest first, each a set with its own seq. Many to a message
+ * (up to RESEND_MOST in core/room.mjs), as one each could be more messages than
+ * the host lets through in a second.
  * ready: in the lobby, for the others to see.
  * start: at once for someone alone, else after a countdown, once everyone's ready.
  * wait: stops the countdown.
@@ -123,6 +124,8 @@
  * @typedef {object} Snapshot
  * @property {'state'} t
  * @property {number} ack           the player's highest seq the room has taken
+ * @property {number} [saved]       the highest it has stored, which a crash can't
+ *   lose. A room on an older version doesn't say.
  * @property {(SnapshotCell | null)[][]} cells   null for a block
  * @property {SnapshotPlayer[]} players  who's here now
  * @property {{ name: string, color: string | null }[]} away  who has been and isn't now

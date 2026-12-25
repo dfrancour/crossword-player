@@ -42,12 +42,14 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
     ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
     ws.onopen = () => {
       retryMs = RETRY_MS;
-      unsent = []; // every edit still waiting is sent below
+      unsent = []; // they're among the edits sent below
       cursorDue = false;
       onDown(false);
       send({ t: 'cursor', ...cursor() });
-      const { pending } = edits;
-      for (let i = 0; i < pending.length; i += RESEND_MOST) send({ t: 'resend', edits: pending.slice(i, i + RESEND_MOST) });
+      // The room may have been rebuilt from its last save, without edits it
+      // had acknowledged. Those it still has, it ignores.
+      const { unsaved } = edits;
+      for (let i = 0; i < unsaved.length; i += RESEND_MOST) send({ t: 'resend', edits: unsaved.slice(i, i + RESEND_MOST) });
     };
     ws.onmessage = (e) => {
       let msg;

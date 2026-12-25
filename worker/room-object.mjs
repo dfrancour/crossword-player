@@ -99,17 +99,22 @@ export class RoomObject extends DurableObject {
 
   // Changes are written at most once per SAVE_MS, so a burst of messages is one
   // write rather than hundreds. A pending timer keeps the object from
-  // hibernating, so the write still happens; only a crash or deploy inside
-  // that window loses the last edits.
+  // hibernating, so the write still happens. A crash or deploy inside that
+  // window loses it, and the pages, whose sockets that closes, send their edits
+  // since the last one again (client/edits.mjs). Anything else in it is lost: a
+  // check, a reveal, chat, a pause.
   save() {
     this.saveTimer ??= setTimeout(() => this.flush(), SAVE_MS);
   }
 
-  // One key, so one row written.
+  // One key, so one row written. Nothing sent after a put leaves until it's on
+  // disk (the runtime's output gate), so no page hears of a save that failed.
   flush() {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    if (this.room) this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
+    if (!this.room) return;
+    this.ctx.storage.put('state', { ...this.room.serialize(), lastActive: Date.now() });
+    this.room.stored();
   }
 
   // How long the room is kept after its last player leaves, or after it was

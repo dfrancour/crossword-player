@@ -77,9 +77,10 @@ async function tryStart(persistDir, vars, tree) {
       base,
       // What wrangler has printed so far, the Worker's console included.
       log: () => log,
-      async stop() {
+      // SIGKILL for a crash.
+      async stop(signal = 'SIGTERM') {
         const exited = new Promise((r) => proc.once('exit', r));
-        process.kill(-proc.pid, 'SIGTERM'); // wrangler and its workerd child
+        process.kill(-proc.pid, signal); // wrangler and its workerd child
         await exited;
       },
     },

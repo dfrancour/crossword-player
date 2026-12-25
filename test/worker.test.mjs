@@ -241,26 +241,69 @@ describe('a room', { concurrency: 2 }, () => {
   });
 });
 
+// The page's own connection, with what it needs of a browser. at(base) is where
+// it finds the site, which a restarted server has moved.
+function pageIn(t, roomId, base) {
+  const Socket = globalThis.WebSocket;
+  const at = (to) => { globalThis.location = new URL(to); };
+  at(base);
+  globalThis.WebSocket = class extends Socket { constructor(url) { super(url, { headers: { Origin: location.origin } }); } };
+  const left = new AbortController();
+  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; });
+  const edits = createEdits();
+  let heard = () => {};
+  const page = {
+    edits, at, drops: 0,
+    until: (pred) => new Promise((r) => { heard = (m) => { if (pred(m)) r(m); }; }),
+  };
+  page.connection = createConnection({
+    roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }),
+    onMessage: (m) => { if (m.t === 'state') edits.ack(m); heard(m); },
+    onDown: (down) => { if (down) page.drops++; }, onClosed: () => {},
+  });
+  return page;
+}
+
+test('a letter acknowledged but not saved when the server dies is back once the page is', { timeout: 120_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let w = await start(dir);
+  t.after(() => w.stop());
+  const { roomId } = await (await createRoom(w.base, puzzle)).json();
+  const { connection, edits, until, at } = pageIn(t, roomId, w.base);
+  const type = async (x, v) => {
+    const done = until((m) => m.t === 'state' && m.ack === op.seq);
+    const op = edits.add([[x, 0, v]], 'across');
+    connection.typed(op);
+    return done;
+  };
+  const joined = until((m) => m.t === 'state');
+  connection.open();
+  await joined;
+  const started = until((m) => m.started);
+  connection.send({ t: 'start' });
+  await started;
+  await type(0, 'C');
+  // Past the save, which the next letter's snapshot then tells of.
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal((await type(1, 'A')).saved, 1);
+  await w.stop('SIGKILL');
+  w = await start(dir);
+  // A look at the room before the page finds it: the letter went with the server.
+  assert.equal((await (await fetch(`${w.base}/api/room/${roomId}/summary`)).json()).grid, '+..');
+  const back = until((m) => m.t === 'state' && m.ack === 2);
+  at(w.base);
+  assert.deepEqual((await back).cells[0].map((c) => c.v), ['C', 'A', '']);
+});
+
 test('a page back online with more edits than messages allowed a second sends them in one go', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const w = await start(dir);
   t.after(() => w.stop());
   const { roomId } = await (await createRoom(w.base, puzzle)).json();
-  // The page's own connection, with what it needs of a browser.
-  const Socket = globalThis.WebSocket;
-  globalThis.location = new URL(w.base);
-  globalThis.WebSocket = class extends Socket { constructor(url) { super(url, { headers: { Origin: w.base } }); } };
-  const left = new AbortController();
-  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; });
-  const edits = createEdits();
-  let drops = 0, heard = () => {};
-  const until = (pred) => new Promise((r) => { heard = (m) => { if (pred(m)) r(m); }; });
-  const c = createConnection({
-    roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }),
-    onMessage: (m) => { if (m.t === 'state') edits.ack(m.ack); heard(m); },
-    onDown: (down) => { if (down) drops++; }, onClosed: () => {},
-  });
+  const page = pageIn(t, roomId, w.base);
+  const { connection: c, edits, until } = page;
   // A player in the room already, so that it's started.
   const b = connect(w.base, roomId, 'Bo');
   await b.until((m) => m.t === 'state');
@@ -272,7 +315,7 @@ test('a page back online with more edits than messages allowed a second sends th
   c.open();
   const state = await done;
   assert.equal(state.cells[0][0].v, 'C');
-  assert.deepEqual([edits.pending.length, drops], [0, 0]);
+  assert.deepEqual([edits.pending.length, page.drops], [0, 0]);
   b.ws.close();
   await b.closed;
 });

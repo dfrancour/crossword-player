@@ -1,16 +1,20 @@
-// The player's own edits that the room hasn't acknowledged yet. The page
-// shows them at once and draws them over every snapshot until one says the
-// room has them (its ack reaches their seq); after a reconnect they're sent
-// again. Pure, so the tests can drive the real room with it.
+// The player's own edits, until the room has them for good. The page shows them
+// at once and draws them over every snapshot until one says the room has taken
+// them (its ack reaches their seq). From then on the snapshots have them, or
+// what a partner has typed there since, but the room writes to storage only
+// every couple of seconds, and a crash or a deploy before it does would lose
+// them. So the page keeps them until a snapshot says they're saved too, and
+// after a reconnect sends again all it still has. Pure, so the tests can drive
+// the real room with it.
 //
 // Each page load is its own session, counting seq from 1. The room keeps the
-// last seq it took from each session, so an edit sent again after the socket
-// dropped, which the room took but whose ack was lost, isn't applied twice.
+// last seq it took from each session, and saves it with the grid, so an edit
+// sent again to a room that still has it isn't applied twice.
 
 import { isLocked } from '../core/grid.mjs';
 
 /**
- * @import { SnapshotCell } from '../core/protocol.mjs'
+ * @import { Snapshot, SnapshotCell } from '../core/protocol.mjs'
  * An edit, and which way its player was going when they made it.
  * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' | 'acrostic' }} Op
  * Squares as the page draws them, null for a block.
@@ -20,10 +24,15 @@ import { isLocked } from '../core/grid.mjs';
 export function createEdits(session = randomId()) {
   let seq = 0;
   /** @type {Op[]} */
-  let pending = []; // [{ seq, cells: [[x, y, v]], dir }], oldest first
+  let unsaved = []; // [{ seq, cells: [[x, y, v]], dir }], oldest first
+  let taken = 0;    // the highest seq the room has acknowledged
+  const waiting = () => unsaved.filter((op) => op.seq > taken);
   return {
     session,
-    get pending() { return pending; },
+    // What the room has yet to acknowledge.
+    get pending() { return waiting(); },
+    // That and what it has yet to save: what to send again after a reconnect.
+    get unsaved() { return unsaved; },
     // A new edit, waiting for its ack.
     /**
      * @param {Op['cells']} cells
@@ -31,13 +40,20 @@ export function createEdits(session = randomId()) {
      */
     add(cells, dir) {
       const op = { seq: ++seq, cells, dir };
-      pending.push(op);
+      unsaved.push(op);
       return op;
     },
-    // The room has every edit up to n.
-    /** @param {number} n */
-    ack(n) {
-      pending = pending.filter((op) => op.seq > n);
+    // A snapshot says how far the room has got: which edits it has taken, and
+    // which it has saved. One taken whose letter isn't there any more has been
+    // typed over (or was refused), and the player has seen so: it isn't sent
+    // again, or after a crash it could end up over the letter that replaced it.
+    // A room on an older version doesn't say what it has saved, and what it
+    // has taken has to do.
+    /** @param {Pick<Snapshot, 'ack' | 'saved' | 'cells'>} snapshot */
+    ack({ ack, saved = ack, cells }) {
+      taken = Math.max(taken, ack);
+      const there = (/** @type {Op} */ op) => op.cells.some(([x, y, v]) => cells[y][x]?.v === v);
+      unsaved = unsaved.filter((op) => op.seq > saved && (op.seq > ack || there(op)));
     },
     // A snapshot's squares with the edits still waiting drawn over them.
     /**
@@ -46,7 +62,7 @@ export function createEdits(session = randomId()) {
      */
     over(cells, color) {
       const out = cells.map((row) => row.map((c) => (c ? { ...c } : null)));
-      for (const op of pending) applyOp(out, op, color);
+      for (const op of waiting()) applyOp(out, op, color);
       return out;
     },
   };

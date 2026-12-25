@@ -71,6 +71,45 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     assert.ok(seen.size > 2);
   });
 
+  await t.test('on a phone, squares and keys are tapped, and what’s typed while cut off gets there after', async () => {
+    const [me, pal] = await pair(5, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    let up = true, line = null;
+    await me.routeWebSocket(/./, (ws) => {
+      if (!up) return ws.close();
+      ws.connectToServer();
+      line = ws;
+    });
+    await me.reload();
+    await dealt(me);
+    const key = async (...keys) => { for (const k of keys) await me.locator(`#kbd [data-key="${k}"]`).tap(); };
+    const has = (page, x, y, v) => square(page, x, y).locator('.v', { hasText: v }).waitFor();
+    await square(me, 1, 2).tap();
+    await key('Q', 'X', 'back', 'W');
+    await has(pal, 1, 2, 'Q');
+    await has(pal, 2, 2, 'W');
+    // A second tap turns to the word down.
+    await square(me, 4, 0).tap();
+    await square(me, 4, 0).tap();
+    await key('E', 'R');
+    await has(pal, 4, 1, 'R');
+    await square(pal, 0, 4).click();
+    await pal.keyboard.type('P');
+    await has(me, 0, 4, 'P');
+
+    up = false;
+    await line.close();
+    await key('T', 'Y');
+    await has(me, 4, 3, 'Y');
+    await pal.keyboard.type('O');
+    await pal.waitForTimeout(300);
+    const all = (page) => page.locator('#board .cell').evaluateAll((e) => e.map((c) => c.querySelector('.v').textContent || '.').join(''));
+    assert.equal(await all(pal), '....E....R.QW.......PO...');
+    up = true;
+    await has(me, 1, 4, 'O');
+    await has(pal, 4, 3, 'Y');
+    for (const page of [me, pal]) assert.equal(await all(page), '....E....R.QW.T....YPO...');
+  });
+
   await t.test('Start deals the names in, the board stays up, and it pauses and resumes', async () => {
     const [me, pal] = await pair(15, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'no-preference' }, async (page) => {
       assert.equal(await showing(page), 0, 'squares or clues show in the lobby');

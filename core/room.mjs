@@ -109,6 +109,9 @@ export const CALL_RE = /^[A-Za-z0-9_-]{22}$/;
 const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
 // How many edits one message can send again (resend).
 export const RESEND_MOST = 100;
+// How many page loads the room remembers the last edit of: eight for each of
+// eight players. They're saved with the grid, so there has to be a limit.
+const SESSIONS_KEEP = 64;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
@@ -226,10 +229,14 @@ export class Room {
     // get its letters only once it's solved, for the replay (tellHistory).
     /** @type {Change[] | null} */
     this.history = [];
-    // identity -> [session, seq] of the last edit taken from that player's
-    // page: one entry each, for the page they last typed from (see resent).
-    /** @type {Map<string, [session: string, seq: number]>} */
+    // session -> seq of the last edit taken from that page load, the one typed
+    // from last at the end (see resent). A player can have more than one: a
+    // tab they left for another may come back and send its edits again.
+    /** @type {Map<string, number>} */
     this.lastEdit = new Map();
+    // The same as of the last save (see stored).
+    /** @type {Map<string, number>} */
+    this.savedEdit = new Map();
     if (saved) this.restore(saved);
   }
 
@@ -269,9 +276,12 @@ export class Room {
     for (const [identity, name] of Object.entries(s.names ?? {})) {
       if (typeof name === 'string') this.nameOf.set(identity, name);
     }
-    for (const [identity, e] of Object.entries(s.lastEdit ?? {})) {
-      if (Array.isArray(e) && typeof e[0] === 'string' && isInteger(e[1])) this.lastEdit.set(identity, /** @type {[string, number]} */ (e));
+    for (const [key, e] of Object.entries(s.lastEdit ?? {})) {
+      // Saved before it was by session: identity -> [session, seq].
+      const [session, seq] = Array.isArray(e) ? e : [key, e];
+      if (typeof session === 'string' && isInteger(seq)) this.lastEdit.set(session, seq);
     }
+    this.stored();
     const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((/** @type {any} */ q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
     this.history = Array.isArray(s.history) ? s.history : this.started ? null : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
@@ -311,6 +321,13 @@ export class Room {
       lastEdit: Object.fromEntries(this.lastEdit),
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
     };
+  }
+
+  // The host has stored what serialize() returns now, so the edits in it are
+  // safe: the next snapshots tell the pages, which then let go of them. There's
+  // no message for it alone, as an edit sent again meanwhile does no harm.
+  stored() {
+    this.savedEdit = new Map(this.lastEdit);
   }
 
   // ---------- timer ----------
@@ -383,7 +400,7 @@ export class Room {
     const here = this.identities();
     for (const [id, idx] of this.colorOf) {
       if (here.has(id) || this.leftAMark(id)) continue;
-      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.leftLobby, this.lastEdit]) m.delete(id);
+      for (const m of [this.colorOf, this.nameOf, this.peerOf, this.leftLobby]) m.delete(id);
       return idx;
     }
     return -1;
@@ -471,23 +488,24 @@ export class Room {
   }
 
   // Whether an edit is one the room already took, sent again: a page sends
-  // every edit it hasn't seen acknowledged again when its socket comes back,
-  // and an ack can be lost with the socket. Applied twice, it could put back
-  // a letter a partner has typed over since, and count a wrong one again.
+  // every edit it hasn't been told is saved again when its socket comes back.
+  // Applied twice, it could put back a letter a partner has typed over since,
+  // and count a wrong one again.
   // seq starts from 1 at each page load, so it's compared only within the
   // page's session (conn.session, from the socket's address). A page from
   // before sessions has none, and its edits all go in, as they always did.
-  // Saved with the grid, so the record outlasts the room being evicted
-  // between a drop and the reconnect.
+  // Saved with the grid, so a room rebuilt from storage knows just the edits
+  // its grid has: one from after that save goes in when it's sent again.
   /**
    * @param {Conn} conn
    * @param {number | undefined} seq
    */
   resent(conn, seq) {
     if (!conn.session || !isInteger(seq)) return false;
-    const last = this.lastEdit.get(conn.identity);
-    if (last?.[0] === conn.session && seq <= last[1]) return true;
-    this.lastEdit.set(conn.identity, [conn.session, seq]);
+    if (seq <= (this.lastEdit.get(conn.session) ?? 0)) return true;
+    this.lastEdit.delete(conn.session); // to go in at the end
+    this.lastEdit.set(conn.session, seq);
+    if (this.lastEdit.size > SESSIONS_KEEP) this.lastEdit.delete([...this.lastEdit.keys()][0]);
     this.onChange();
     return false;
   }
@@ -1078,6 +1096,7 @@ export class Room {
     return {
       t: 'state',
       ack: conn.lastSeq,
+      saved: this.savedEdit.get(conn.session ?? '') ?? 0,
       cells,
       players,
       away: this.away(),

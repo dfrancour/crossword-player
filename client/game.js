@@ -70,7 +70,7 @@ export function show(signal) {
   let snap = null;              // last server snapshot
   /** @type {Letter[] | null} */
   let letters = null;           // every letter of the solve, for its replay, once the room sends them
-  const edits = createEdits();  // the player's own, waiting for their ack (edits.mjs)
+  const edits = createEdits();  // the player's own, till the room has them for good (edits.mjs)
   /** @type {string} */
   let myName = store.get('name', '');
   /** @type {string | null} */
@@ -543,7 +543,7 @@ export function show(signal) {
         roster.note(snap?.players, msg.players);
         if (msg.paused && !wasPaused && notices.up?.playing) notices.hide();
         snap = msg;
-        edits.ack(msg.ack);
+        edits.ack(msg);
         cells = edits.over(msg.cells, myColor);
         clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
         if (msg.paused || msg.solved) rebus = null;
