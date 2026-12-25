@@ -165,3 +165,62 @@ for (const word of ['GRIDLINES', 'BLUEPRINT']) {
     assert.deepEqual(after, await tops());
   });
 }
+
+test('TICTACTOE is a game to play, by taps or keys, until it’s left', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  const board = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent));
+  const count = async (who) => (await board()).filter((v) => v === who).length;
+  const marks = (x, o) => page.waitForFunction(([x, o]) => {
+    const all = [...document.querySelectorAll('.wordmark b')].map((b) => b.textContent);
+    return all.filter((v) => v === 'X').length === x && all.filter((v) => v === 'O').length === o;
+  }, [x, o]);
+  const empty = () => page.waitForFunction(() => [...document.querySelectorAll('.wordmark b')].every((b) => !b.textContent));
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  const begin = async () => {
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type('TICTACTOE');
+    await empty();
+  };
+  const square = (k) => page.locator('.wordmark span').nth(k);
+
+  // Always their move first, and a taken square isn't one.
+  await begin();
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.wordmark span')].findIndex((s) => s.matches('.sel'))), 4);
+  await square(0).click();
+  await marks(1, 1);
+  await square(0).click();
+  await page.waitForTimeout(700);
+  assert.equal(await count('X'), 1);
+
+  // On to the end, in whichever squares are free.
+  const over = () => page.evaluate(() => !document.querySelector('.wordmark .sel'));
+  while (!await over()) {
+    const free = (await board()).indexOf('');
+    if (free < 0) break;
+    const x = await count('X');
+    await square(free).click();
+    await page.waitForFunction((x) => {
+      const all = [...document.querySelectorAll('.wordmark b')].map((b) => b.textContent);
+      return !document.querySelector('.wordmark .sel') || !all.includes('') || all.filter((v) => v === 'O').length > x;
+    }, x);
+    await page.waitForTimeout(400); // the result, if that was the end
+  }
+  // A move on the finished board starts another.
+  await page.waitForTimeout(1000);
+  await square(8).click();
+  await marks(1, 1);
+  assert.equal((await board())[8], 'X');
+  await page.keyboard.press('Escape');
+  await back();
+
+  // By the keys, from the middle.
+  await begin();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await marks(1, 1);
+  assert.equal((await board())[0], 'X');
+  // A press anywhere else leaves it.
+  await page.click('.foot', { position: { x: 2, y: 2 } });
+  await back();
+});

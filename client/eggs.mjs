@@ -606,9 +606,10 @@ async function congaline({ mark, letters, calm }) {
 }
 
 // TICTACTOE: the wordmark folds into three by three, TIC over TAC over TOE,
-// and two players in their colors play a quick game on it, the tile
-// following each move; three in a row light up in the winner's color.
-// Then it clears and unfolds.
+// for a game against the page: a tap plays an X, or the arrows and Enter, and
+// an O comes back in a player's color. Three in a row light up in the winner's.
+// A move made then starts another game; without one, or on Escape or a press
+// anywhere else, it clears and unfolds.
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const line = (board) => LINES.find((l) => board[l[0]] && l.every((k) => board[k] === board[l[0]]));
 // A fair player, not a perfect one: always takes a win, usually blocks one.
@@ -628,7 +629,7 @@ function turn(board, me, them) {
   return pick(free);
 }
 async function tictactoe({ mark, letters, calm }) {
-  const select = selector(letters);
+  const tile = selector(letters);
   const squares = letters.map((b) => b.parentElement);
   const s = squares[0].offsetWidth, pitch = squares[1].offsetLeft - squares[0].offsetLeft;
   const look = getComputedStyle(mark);
@@ -639,7 +640,7 @@ async function tictactoe({ mark, letters, calm }) {
   const corners = { 0: 'borderTopLeftRadius', 2: 'borderTopRightRadius', 6: 'borderBottomLeftRadius', 8: 'borderBottomRightRadius' };
   const frame = document.createElement('div');
   Object.assign(frame.style, {
-    position: 'absolute', zIndex: '0', pointerEvents: 'none', boxSizing: 'border-box', opacity: '0',
+    position: 'absolute', zIndex: '0', boxSizing: 'border-box', opacity: '0',
     left: `${squares[3].offsetLeft - edge}px`, top: `${-edge}px`,
     width: `${3 * s + 2 * (pitch - s) + 2 * edge}px`, height: `${3 * s + 2 * (pitch - s) + 2 * edge}px`,
     background: look.backgroundColor, border: `${edge}px solid ${look.borderTopColor}`, borderRadius: `${round}px`,
@@ -665,52 +666,124 @@ async function tictactoe({ mark, letters, calm }) {
     if (calm) await run(mark, [{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'forwards' }).finished;
   }
 
-  const players = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5).slice(0, 2).map((p) => `var(--p${p})`);
+  // The player's moves. One made while it isn't their turn waits for it.
+  const keys = mark.querySelector('.wordmark-keys');
+  const heard = new AbortController(), { signal } = heard;
+  let at = 4, open = false, left = false, asked = null, answer = () => {};
+  const select = (k) => { at = k; tile(k); };
+  const say = (k) => { if (open) { asked = k; answer(); } };
+  const leave = () => { left = true; answer(); };
+  // The next one's square; null once they've left, or after ms without one.
+  async function next(ms) {
+    if (asked === null && !left) {
+      await new Promise((r) => { answer = r; if (ms) setTimeout(r, ms); });
+    }
+    const k = left ? null : asked;
+    asked = null;
+    return k;
+  }
+  mark.addEventListener('click', (e) => {
+    const k = squares.indexOf(e.target.closest('span'));
+    if (k >= 0) say(k);
+  }, { signal });
+  mark.addEventListener('mousedown', (e) => e.preventDefault(), { signal }); // the keys stay where they are
+  addEventListener('pointerdown', (e) => { if (e.target !== frame && !squares.some((sq) => sq.contains(e.target))) leave(); }, { signal });
+  keys.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const col = at % 3, row = Math.floor(at / 3);
+    if (e.key === 'Escape' || e.key === 'Tab') leave();
+    else if (!open) return;
+    else if (e.key === 'ArrowLeft' && col > 0) select(at - 1);
+    else if (e.key === 'ArrowRight' && col < 2) select(at + 1);
+    else if (e.key === 'ArrowUp' && row > 0) select(at - 3);
+    else if (e.key === 'ArrowDown' && row < 2) select(at + 3);
+    else if (/^(x|enter| )$/i.test(e.key) && !e.repeat) say(at);
+  }, { signal });
+  keys.addEventListener('input', (e) => { if (/[x ]$/i.test(e.data ?? '')) say(at); }, { signal }); // as home.js reads Android's
+
+  // X is theirs, in ink as any letter they type; O is in a player's color.
+  const [mine, other] = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5);
+  const tints = { X: `var(--p${mine}-tint)`, O: `var(--p${other}-tint)` };
+  const board = Array(9).fill('');
+  const put = (k, who) => {
+    board[k] = who;
+    letters[k].textContent = who;
+    if (who === 'O') letters[k].style.color = `var(--p${other})`;
+    if (calm) return;
+    letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
+    if (who === 'O') squares[k].animate([{ backgroundColor: tints.O }, { backgroundColor: look.getPropertyValue('--word') }], { duration: 900, easing: 'ease-in' });
+  };
+  const clear = () => {
+    board.fill('');
+    letters.forEach((b) => { b.textContent = ''; b.style.color = b.style.opacity = b.style.transition = ''; });
+    squares.forEach((sq) => { sq.style.backgroundColor = sq.style.transition = ''; });
+  };
+  // One game, from the player's first move if it's made: whether it was played out.
+  async function game(first) {
+    for (let k = first; ; k = null) {
+      while (k === null || board[k]) {
+        k = await next();
+        if (left) return false;
+      }
+      select(k);
+      put(k, 'X');
+      if (line(board) || !board.includes('')) return true;
+      await wait(450);
+      if (left) return false;
+      put(turn(board, 'O', 'X'), 'O');
+      if (line(board)) return true;
+    }
+  }
+  async function result() {
+    await wait(350);
+    tile(-1);
+    const won = line(board);
+    if (!won) {
+      letters.forEach((b) => { b.style.transition = 'opacity 300ms'; b.style.opacity = '0.35'; });
+      return;
+    }
+    won.forEach((k, j) => {
+      squares[k].style.transition = 'background-color 250ms';
+      squares[k].style.backgroundColor = tints[board[k]];
+      letters[k].style.color = '';
+      if (!calm) letters[k].animate([{ translate: '0 0' }, { translate: '0 -14%', scale: 1.12, offset: 0.3 }, { translate: '0 0' }], { duration: 560, delay: j * 70, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    });
+  }
+
   mark.style.zIndex = '20';
   mark.style.overflow = 'visible';
   mark.append(frame);
+  // The keys' field lies over the first row, and past it on both sides.
+  keys.style.pointerEvents = 'none';
+  squares.forEach((sq) => { sq.style.cursor = 'pointer'; sq.style.touchAction = 'manipulation'; });
   try {
     await fold(true);
-    await wait(1100);
+    if (!left) await wait(900);
     if (!calm) await done(letters.map((b) => b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
-    letters.forEach((b) => { b.textContent = ''; });
-    select(4);
-    await wait(300);
-    const board = Array(9).fill('');
-    let won;
-    for (let m = 0; !won && board.includes(''); m++) {
-      const [me, them] = m % 2 ? ['O', 'X'] : ['X', 'O'];
-      const k = turn(board, me, them);
-      board[k] = me;
-      select(k);
-      letters[k].textContent = me;
-      letters[k].style.color = players[m % 2];
-      if (!calm) letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
-      won = line(board);
-      await wait(won ? 350 : 480);
+    clear();
+    open = true;
+    for (let first = null; !left;) {
+      select(first ?? 4);
+      if (!await game(first)) break;
+      await result();
+      await wait(600); // a press meant for the game that's over isn't for another
+      asked = null;
+      first = await next(2200);
+      if (first === null) break;
+      clear();
     }
-    select(-1);
-    if (won) {
-      const tint = letters[won[0]].style.color.replace(')', '-tint)');
-      won.forEach((k, j) => {
-        squares[k].style.transition = 'background-color 250ms';
-        squares[k].style.backgroundColor = tint;
-        letters[k].style.color = '';
-        if (!calm) letters[k].animate([{ translate: '0 0' }, { translate: '0 -14%', scale: 1.12, offset: 0.3 }, { translate: '0 0' }], { duration: 560, delay: j * 70, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-      });
-    } else {
-      letters.forEach((b) => { b.style.transition = 'opacity 300ms'; b.style.opacity = '0.35'; });
-    }
-    await wait(1300);
-    letters.forEach((b) => { b.textContent = ''; b.style.color = b.style.opacity = b.style.transition = ''; });
-    squares.forEach((sq) => { sq.style.backgroundColor = ''; });
+    open = false;
+    tile(-1);
+    clear();
     await wait(250);
     await fold(false);
   } finally {
+    heard.abort();
     anims.forEach((a) => a.cancel());
     frame.remove();
-    letters.forEach((b) => { b.style.color = b.style.opacity = b.style.transition = ''; });
-    squares.forEach((sq) => { sq.style.backgroundColor = sq.style.transition = ''; for (const prop of Object.values(corners)) sq.style[prop] = ''; });
+    clear();
+    keys.style.pointerEvents = '';
+    squares.forEach((sq) => { sq.style.cursor = sq.style.touchAction = ''; for (const prop of Object.values(corners)) sq.style[prop] = ''; });
     mark.style.zIndex = mark.style.overflow = '';
   }
 }
