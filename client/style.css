@@ -1517,23 +1517,20 @@ body:has(> .scrim:not([hidden])) .notice {
 .results .done-note { margin-top: 18px; }
 
 /* The score, the time, and the run of recent scores it joins: today's bar
-   last, the best before it as a line across. A record lights up in the
-   accent. */
+   last, the best before it as a line across. A record is in the accent: its
+   name, and today's bar. The score and the time stay ink. */
 .done-num .score { font-size: var(--t-3xl); font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; }
 .done-num .time { font-size: var(--t-xl); font-weight: 600; color: var(--muted); line-height: 1.1; }
-.record { font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); line-height: 1.2; }
+.record { font-size: var(--t-md); font-weight: 600; color: var(--muted); line-height: 1.2; }
 .record:empty { display: none; }
 .record.new { color: var(--accent); }
-.done-num.fastest .time { color: var(--accent); }
-.done-num.high .score {
-  background: linear-gradient(180deg, var(--ink) 40%, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
+.done-num.fastest .time { color: var(--ink); }
 .hist { position: relative; display: flex; align-items: flex-end; gap: 2px; width: 112px; height: 30px; }
 .hist[hidden] { display: none; }
 .hist i { flex: 1; min-width: 0; background: color-mix(in oklch, var(--ink) 16%, transparent); height: var(--h); }
 .hist i.today { background: var(--ink); }
-.hist .line { position: absolute; left: -3px; right: -3px; height: 0; border-top: 1.5px dashed color-mix(in oklch, var(--ink) 55%, transparent); }
-.done-num.high ~ .hist i.today { background: var(--accent); box-shadow: 0 0 10px -1px var(--accent); }
+.hist .line { position: absolute; left: -3px; right: -3px; height: 0; border-top: 1px solid color-mix(in oklch, var(--ink) 45%, transparent); }
+.done-num.high ~ .hist i.today { background: var(--accent); }
 /* While the solve replays: the clock counts; the score, its run and its
    record wait for the end. */
 .score-box.replaying :is(.score, .hist, .record) { opacity: 0; }
@@ -1552,9 +1549,9 @@ body:has(> .scrim:not([hidden])) .notice {
 .players-done .name { min-width: 0; display: flex; align-items: center; font-weight: 550; }
 .players-done .pname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .players-done .you {
-  flex: none; margin-left: 6px; padding: 1px 6px; border-radius: var(--chip);
-  font-size: var(--t-xs); font-weight: 600; color: var(--muted); border: 1px solid var(--border);
+  flex: none; margin-left: 6px; font-size: var(--t-sm); font-weight: 500; color: var(--muted);
 }
+.players-done :is(.pname, .you) { align-self: baseline; }
 .players-done .n { font-weight: 700; }
 .players-done .bar { flex: none; grid-column: 2 / -1; height: 4px; background: color-mix(in oklch, var(--ink) 7%, transparent); overflow: hidden; }
 .players-done .bar i { display: block; height: 100%; translate: calc(var(--share, 0%) - 100%) 0; background: var(--pc); }
@@ -1563,8 +1560,8 @@ body:has(> .scrim:not([hidden])) .notice {
 .players-done .revealed :is(.name, .n) { color: var(--muted); font-weight: 450; }
 .players-done .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 4.5px); opacity: 0.6; }
 /* A badge: stamped on the row in its player's color, its mark and its name,
-   a little crooked. Pressing it lights its squares on the board, and fills it
-   as they are. */
+   a little crooked. It's a stamp, so it alone is in capitals. Pressing it
+   lights its squares on the board, and fills it as they are. */
 .stamp {
   flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
   padding: 3px 6px 3px 5px; border: 1.5px solid var(--pc); border-radius: var(--chip);
@@ -1603,9 +1600,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .tally .checked .icon { width: 12px; height: 12px; stroke-width: 3; }
 
 .done-note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
-.done-note h3 {
-  margin: 0 0 10px; font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
-}
+.done-note h3 { margin: 0 0 6px; font-size: var(--t-md); font-weight: 600; }
 
 /* Beside the score, neither button outshines it. */
 @media not ((min-width: 900px) and (min-height: 501px)) {

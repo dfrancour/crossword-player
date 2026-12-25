@@ -22,7 +22,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 - A control has no outline. It's a fill a little off the page, `--quiet`, and a little darker under the pointer. The one of a few that's chosen is `--raised`, on a `--quiet` track.
 - On a menu, sheet or dialog `--quiet` is mixed from that surface, so a control still shows on it in dark mode.
 - Nothing on the page has a shadow. `--shadow` is only for what floats over it.
-- The accent, purple, is for the one thing to press: Play, Resume, Start puzzle. A page has one; the home page has one for each kind of puzzle, until it's solved.
+- The accent, purple, is for the one thing to press: Play, Resume, Start puzzle. A page has one; the home page has one for each kind of puzzle, until it's solved. On the results of a solve it also marks a record: its name and its bar, not the score or the time.
 
 ## Lines
 
@@ -36,6 +36,8 @@ What a shape says here, so that a new control, list or screen says the same thin
 ## Words on a page
 
 Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained.
+
+They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
 
 ## The easter eggs
 
