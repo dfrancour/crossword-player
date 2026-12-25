@@ -39,16 +39,19 @@ npm test        # every test, all at once: about a minute and a half; first: npx
 npm run test:unit    # only those that need no browser: about 20 seconds
 npm run test:board   # only the board, acrostics, names and the home page, in headless Chromium
 npm run test:voice   # only voice chat, in several headless Chromiums
+npm run test:webkit  # the board, acrostics and names in WebKit, Safari's engine; first: npx playwright-core install webkit
 npm run speed   # how hard the player works a slowed phone, next to the last commit; first: the same
 ```
 
-Run `npm test` before a commit, rather than the three parts of it one after another, which takes twice as long. CI runs all three. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, or what's on the home page; `test:voice` for voice chat, or how a page starts and is left.
+Run `npm test` before a commit, rather than the three parts of it one after another, which takes twice as long. CI runs all three. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, or what's on the home page; `test:voice` for voice chat, or how a page starts and is left. Neither `npm test` nor CI runs `test:webkit`: it's for a change that Safari may take differently, and no stand-in for a look on a real iPhone.
 
 One file is `node --test test/nav.test.mjs`. One test of a browser file goes by a few words of its name:
 
 ```sh
 ONLY='too big for a phone' node --test test/board.browser.mjs
 ```
+
+`ENGINE=webkit` in front of either runs it in WebKit, for the files `test:board` runs except `home.browser.mjs`.
 
 Node's `--test-name-pattern` can't pick one of those, as they're tests within a test: it would run none, and the file fails to say so. The tests in `voice.browser.mjs` and `call.browser.mjs` carry on from each other, so run the whole file.
 

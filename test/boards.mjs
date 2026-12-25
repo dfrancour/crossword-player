@@ -1,9 +1,9 @@
 // A site and players for the browser tests of the board and of names: a private
-// server, and a Chromium with two players in a room.
+// server, and a browser with two players in a room.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { launch } from './browser.mjs';
 import { only } from './only.mjs';
 import { createRoom, start } from './wrangler.mjs';
 
@@ -35,9 +35,7 @@ export async function boards(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const w = await start(dir);
   t.after(() => w.stop());
-  const b = await chromium.launch({ channel: 'chromium' }).catch((e) => {
-    throw new Error(`${e.message.split('\n')[0]}\nInstall the browser with: npx playwright-core install chromium`);
-  });
+  const b = await launch();
   t.after(() => b.close());
 
   // Each room from its own address, so the limit on new ones stays out of the way.
