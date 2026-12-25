@@ -26,7 +26,7 @@
 // sets it; it isn't part of what a client may send.
 import { acrosticProblem } from './acrostic.mjs';
 import { isDir } from './grid.mjs';
-import { punctuationOf } from './quotation.mjs';
+import { punctuationOf, wordsOf } from './quotation.mjs';
 import { WEEKDAYS } from './score.mjs';
 
 /**
@@ -183,7 +183,8 @@ export function cleanPuzzle(p) {
 
 // What players' browsers get: everything but the answers, and the
 // explanation, which the room sends once the puzzle is solved. Of an acrostic's
-// quotation, which is in that, they get the punctuation and where it goes. Rooms
+// quotation, which is in that, they get the punctuation and where it goes, and
+// which of the grid's words are one (wordsOf). Rooms
 // made before notes existed have none.
 /**
  * @param {Puzzle} p
@@ -197,6 +198,6 @@ export function publicPuzzle(p) {
     blocks: p.solution.map((row) => row.map((v) => v === null)),
     styles: p.styles,
     ...(punctuation.length ? { punctuation } : {}),
-    words: p.words.map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
+    words: wordsOf(p).map((/** @type {any} */ { i, dir, num, clue, cells, linked }) => ({ i, dir, num, clue, cells, linked })),
   };
 }

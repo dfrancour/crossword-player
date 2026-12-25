@@ -38,12 +38,17 @@ export function readPunctuation({ punctuation = [] }) {
       return { after: after.replace(/—/g, '–'), middle, before: before.replace(/—/g, '–'), fit: Math.min(1, FULL / wide) };
     },
     says,
-    // What a word of the quotation has on either side of it.
+    // What a word of the quotation has on either side of it, and in it: the
+    // apostrophe of DON'T, whose square is between two of its own.
     /** @param {Square[]} cells */
     beside(cells) {
       const [x, y] = cells[0], [u, v] = cells[cells.length - 1], left = at(x - 1, y), right = at(u + 1, v);
       const before = left && says({ ...left, after: '' }), after = right && says({ ...right, before: '' });
-      return [before && `${before} before`, after && `${after} after`].filter(Boolean).join(', ');
+      const within = cells.slice(0, -1).map(([cx, cy], k) => {
+        const mark = cells[k + 1][0] !== cx + 1 && at(cx + 1, cy);
+        return mark && `${says(mark)} after square ${k + 1}`;
+      });
+      return [before && `${before} before`, ...within, after && `${after} after`].filter(Boolean).join(', ');
     },
   };
 }

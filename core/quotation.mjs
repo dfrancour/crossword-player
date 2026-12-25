@@ -10,7 +10,7 @@
 
 import { NOTES_TEXT } from './format.mjs';
 
-/** @import { Puzzle, Punctuation, Square } from './format.mjs' */
+/** @import { Puzzle, Punctuation, Square, Word } from './format.mjs' */
 
 // Letters written as one that have two squares. (ß is SS in capitals already.)
 /** @type {Record<string, string>} */
@@ -154,11 +154,28 @@ export function punctuationOf(puzzle) {
   return [...at.values()];
 }
 
-// The words of the grid that are only the end of one: the T of DON'T, where its
-// apostrophe has a square, or the M of A.M.
-/** @param {Puzzle} puzzle @returns {Set<number>} their places in words */
-export function wordEnds(puzzle) {
+// What's written inside a word, with no space by it: don’t, A.M., cat(s), [T]he,
+// U.S.’s, “Hamlet”’s, x-ray, U.S.-led. The words a dash or a slash is between are
+// each their own. And inside a number: 1,000, 10:30, 9/11.
+const INSIDE = /^(?:['’‘.()[\]]|[.!?"”)\]]+['’]|[.!?"”’)\]]*-["“‘’()[\]]*)$/;
+const IN_NUMBER = /^[,:/]$/;
+
+// A puzzle's words as they're played. The grid of an acrostic ends one at every
+// block (acrostic.mjs), but the T of DON'T, where its apostrophe has a square, is
+// the end of the word before it. A room stores the grid's, and plays these.
+/** @param {Puzzle} puzzle @returns {Word[]} */
+export function wordsOf(puzzle) {
   const { squares, gaps } = lineUp(puzzle) ?? { squares: [], gaps: [] };
-  const ends = new Set(squares.filter((_, k) => k && /^['’‘.(]$/.test(gaps[k])).map(String));
-  return new Set(puzzle.words.filter((w) => w.dir === 'across' && ends.has(String(w.cells[0]))).map((w) => w.i));
+  const digit = (/** @type {number} */ k) => /^\d$/.test(puzzle.solution[squares[k][1]][squares[k][0]] ?? '');
+  const ends = new Set(squares.filter((_, k) => k && (INSIDE.test(gaps[k]) || (IN_NUMBER.test(gaps[k]) && digit(k - 1) && digit(k)))).map(String));
+  if (!ends.size) return puzzle.words;
+  /** @type {Word[]} */
+  const words = [];
+  // The quotation's words are in the order they're read.
+  for (const word of puzzle.words) {
+    const before = words.at(-1);
+    if (word.dir === 'across' && before?.dir === 'across' && ends.has(String(word.cells[0]))) before.cells = [...before.cells, ...word.cells];
+    else words.push({ ...word, i: words.length });
+  }
+  return words;
 }

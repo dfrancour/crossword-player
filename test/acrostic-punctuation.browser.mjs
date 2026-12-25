@@ -37,27 +37,35 @@ test('an acrostic’s punctuation in a browser', { timeout: 120_000 }, async (t)
     has(at, shown);
     assert.deepEqual(await seen(pal), at);
 
-    // From DON on to T, over the apostrophe, and on to the next word.
+    // DON'T is one word, lit on both sides of its apostrophe, and typed over it.
+    const DONT = 'A word of the quotation, apostrophe after square 3.';
+    const lit = () => me.locator('#board .cell:is(.word, .sel)').evaluateAll((els) => els.map((el) => `${el.dataset.x},${el.dataset.y}`));
     await square(me, 0, 0).click();
-    assert.equal(await label(me), 'A word of the quotation, apostrophe after. Square 1 of 3, empty.');
+    assert.equal(await label(me), `${DONT} Square 1 of 4, empty.`);
+    assert.deepEqual(await lit(), ['0,0', '1,0', '2,0', '4,0']);
+    await square(me, 4, 0).click();
+    assert.deepEqual(await lit(), ['0,0', '1,0', '2,0', '4,0'], 'from the T too');
+    await square(me, 0, 0).click();
     await me.keyboard.type('don');
-    assert.equal(await label(me), 'A word of the quotation, apostrophe before. Square 1 of 1, empty.');
+    assert.equal(await label(me), `${DONT} Square 4 of 4, empty.`);
     await me.keyboard.type('t');
     assert.equal(await label(me), 'A word of the quotation, comma, close quote after. Square 1 of 2, empty.');
     await me.keyboard.press('Backspace');
-    assert.equal(await label(me), 'A word of the quotation, apostrophe before. Square 1 of 1, empty.');
+    assert.equal(await label(me), `${DONT} Square 4 of 4, empty.`);
     await me.keyboard.type('t');
     assert.equal(await square(me, 3, 0).getAttribute('aria-label'), 'apostrophe');
 
-    // A black square is as it was to press, and Pal's outline goes round the T alone.
+    // A black square is as it was to press, and Pal's outline goes round all of DON'T.
     const was = await label(me);
     await square(me, 3, 0).click();
     assert.equal(await label(me), was);
     await square(pal, 4, 0).click();
     await me.waitForFunction(() => {
-      const box = document.querySelector('#board .pword:not(.gone)'), cell = document.querySelector('.cell[data-x="4"][data-y="0"]');
-      return box && Math.abs(box.getBoundingClientRect().width - cell.getBoundingClientRect().width) < 4;
+      const boxes = document.querySelectorAll('#board .pword:not(.gone)');
+      const [from, to] = [0, 4].map((x) => document.querySelector(`.cell[data-x="${x}"][data-y="0"]`).getBoundingClientRect());
+      return boxes.length === 1 && Math.abs(boxes[0].getBoundingClientRect().width - (to.right - from.left)) < 4;
     });
+    if (process.env.SHOT) await me.screenshot({ path: process.env.SHOT });
 
     await me.click('#timer');
     await phase(me, 'paused');

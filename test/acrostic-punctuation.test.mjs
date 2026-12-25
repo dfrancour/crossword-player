@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { acrosticWords } from '../core/acrostic.mjs';
 import { cleanPuzzle, publicPuzzle, validatePuzzle } from '../core/format.mjs';
 import { toIpuz } from '../core/ipuz.mjs';
-import { punctuationOf, wordEnds } from '../core/quotation.mjs';
+import { punctuationOf, wordsOf } from '../core/quotation.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { Room } from '../core/room.mjs';
+import { stretchesOf } from '../client/kinds.mjs';
 import { readPunctuation } from '../client/punctuation.mjs';
-import { acrostic, sample } from './acrostics.mjs';
+import { acrostic, sample, spelled } from './acrostics.mjs';
 import { puzzle as crossword } from './wrangler.mjs';
 
 // A grid with something to say, all of it the answer to one clue.
@@ -127,7 +128,7 @@ test('a quotation that isn’t the grid’s has nothing to show', () => {
   ]) {
     const p = { ...own, explanation }, sent = publicPuzzle(p);
     assert.equal('punctuation' in sent, false, explanation);
-    assert.equal(wordEnds(p).size, 0);
+    assert.equal(wordsOf(p), p.words);
   }
   assert.equal('punctuation' in publicPuzzle(acrostic()), false);
 });
@@ -151,9 +152,11 @@ test('what players are sent has the marks and their squares, and none of the let
     { x: 3, y: 1, after: ',' }, { x: 13, y: 1, after: ',' }, { x: 5, y: 4, middle: '-' }, { x: 16, y: 4, after: ',' },
     { x: 5, y: 8, after: ',' }, { x: 7, y: 10, after: ',' }, { x: 12, y: 13, after: '.' },
   ]);
-  // Exactly what it was without them, but for that.
-  const { punctuation, ...rest } = sent;
-  assert.deepEqual(rest, publicPuzzle({ ...puzzle, explanation: '' }));
+  // Exactly what it was without them, but for that, and its one hyphenated word.
+  const { punctuation, words, ...rest } = sent, { words: grid, ...bare } = publicPuzzle({ ...puzzle, explanation: '' });
+  assert.deepEqual(rest, bare);
+  const at = grid.findIndex((w) => w.dir === 'across' && String(w.cells[0]) === '6,4'), hyphened = { ...grid[at - 1], cells: [...grid[at - 1].cells, ...grid[at].cells] };
+  assert.deepEqual(words, grid.toSpliced(at - 1, 2, hyphened).map((w, i) => ({ ...w, i })));
   assert.doesNotMatch(JSON.stringify([inbox, room.summary(), room.snapshotFor(conn), sent]), /did not|happen|Twain/i);
   assert.doesNotMatch(JSON.stringify(inbox), /punctuation/, 'it comes with the puzzle, not with each move');
 });
@@ -162,17 +165,40 @@ test('a crossword is sent as it was', () => {
   for (const explanation of [undefined, '“Cat!”', '“C-a-t” — Someone']) assert.equal('punctuation' in publicPuzzle({ ...crossword, explanation }), false);
 });
 
-test('the T of DON’T is the end of a word, whether or not there’s a square for its apostrophe', () => {
-  const ends = (...how) => { const p = saying(...how); return p.words.filter((w) => wordEnds(p).has(w.i)).map((w) => w.cells.map(([x, y]) => p.solution[y][x]).join('')); };
-  assert.deepEqual(ends('I don’t, he’d say', 'I#DON#T#HE#D#SAY'), ['T', 'D']);
-  assert.deepEqual(ends('I don’t', 'I#DON', '#T###'), ['T']);
-  assert.deepEqual(ends('dogs’ beds, a-b', 'DOGS#BEDS#A#B'), []);
+test('DON’T is one word to play, whether or not there’s a square for its apostrophe', () => {
+  const words = (...how) => { const p = saying(...how); return publicPuzzle(p).words.filter((w) => w.dir === 'across').map((w) => spelled(p, w)).join(' '); };
+  assert.equal(words('I don’t, he’d say', 'I#DON#T#HE#D#SAY'), 'I DONT HED SAY');
+  assert.equal(words('I don’t', 'I#DON', '#T###'), 'I DONT');
+  assert.equal(words('at 9 a.m. I’d’ve', 'AT#9#A#M#I#D#VE'), 'AT 9 AM IDVE');
+  assert.equal(words('O’Brien’s rock’n’roll', 'O#BRIEN#S#ROCK#N#ROLL'), 'OBRIENS ROCKNROLL');
+  assert.equal(words('[T]he cat(s), (un)happy', 'T#HE#CAT#S#UN#HAPPY'), 'THE CATS UNHAPPY');
+  assert.equal(words('the U.S.’s “Hamlet”’s', 'THE#U#S#S#HAMLET#S'), 'THE USS HAMLETS');
+  assert.equal(words('1,000 at 10:30, 9/11', '1#000#AT#10#30#9#11'), '1000 AT 1030 911');
+  assert.equal(words('1, 2 and/or a,b', '1#2#AND#OR#A#B'), '1 2 AND OR A B');
+  assert.equal(words('rock ’n’ roll o’ mine (so) “no” J. R.', 'ROCK#N#ROLL#O#MINE#SO#NO#J#R'), 'ROCK N ROLL O MINE SO NO J R');
+  assert.equal(words('so…no “so”—‘no’', 'SO#NO#SO#NO'), 'SO NO SO NO');
+  assert.equal(words('my mother-in-law’s x‑ray', 'MY#MOTHER#IN#LAW#S#X#RAY'), 'MY MOTHERINLAWS XRAY');
+  assert.equal(words('U.S.-led (ex-)pro-“so”', 'U#S#LED#EX#PRO#SO'), 'USLED EXPROSO');
+  assert.equal(words('two- or three-day – no -- so - go', 'TWO#OR#THREE#DAY#NO#SO#GO'), 'TWO OR THREEDAY NO SO GO', 'a hyphen by a space, or for a dash, is between two');
+  assert.equal(words('dogs’ beds, ’tis a—b', 'DOGS#BEDS#TIS#A#B'), 'DOGS BEDS TIS A B', 'and any other mark is between two');
+
+  const p = saying('I don’t, no', 'I#DON#T#NO'), stored = structuredClone(p), sent = publicPuzzle(p).words;
+  assert.deepEqual(sent.map((w) => w.i), [...sent.keys()]);
+  assert.deepEqual(sent.map((w) => w.dir), ['down', 'across', 'across', 'across', 'acrostic']);
+  assert.deepEqual(p, stored, 'what’s stored is the grid’s');
+  assert.deepEqual(new Room(p, { defer: () => {} }).scopeCells({ scope: 'word', x: 6, y: 0, dir: 'across' }), [[2, 0], [3, 0], [4, 0], [6, 0]], 'a check takes all of it');
+});
+
+test('a word is outlined over its apostrophe, and row by row', () => {
+  const { words } = publicPuzzle(saying('I don’t', 'I#DON#T'));
+  assert.equal(stretchesOf(words.find((w) => w.cells.length === 4)).length, 1);
+  assert.equal(stretchesOf({ dir: 'across', cells: [[3, 0], [4, 0], [0, 1], [2, 1]] }).length, 2);
+  assert.equal(stretchesOf({ dir: 'down', cells: [[2, 0], [3, 0], [4, 0], [6, 0]] }).length, 2, 'an answer’s squares are apart');
 });
 
 test('a screen reader hears the marks on either side of a word', () => {
   const { at, says, beside } = readPunctuation({ punctuation: punctuationOf(saying('“Don’t,” she said. “No—wait…”', '#DON#T#SHE#SAID#NO#WAIT#')) });
-  assert.equal(beside([[1, 0], [2, 0], [3, 0]]), 'open quote before, apostrophe after');
-  assert.equal(beside([[5, 0]]), 'apostrophe before, comma, close quote after');
+  assert.equal(beside([[1, 0], [2, 0], [3, 0], [5, 0]]), 'open quote before, apostrophe after square 3, comma, close quote after');
   assert.equal(beside([[11, 0], [12, 0], [13, 0], [14, 0]]), 'period after');
   assert.equal(beside([[16, 0], [17, 0]]), 'open quote before, dash after');
   assert.equal(says(at(15, 0)), 'period, open quote');

@@ -82,11 +82,12 @@ export const readingOf = ({ kind = 'crossword' }) => KINDS[kind] ?? KINDS.crossw
 
 // A word's stretches of squares side by side, each to be drawn round or brought
 // into view as one: the whole of a crossword's word, and as many as there are
-// of one whose squares are here and there.
+// of one whose squares are here and there. A word of a quotation has one a row:
+// DON'T goes on over its apostrophe's square.
 /** @type {WeakMap<Square[], Square[][]>} */
 const stretches = new WeakMap();
-/** @param {{ cells: Square[] }} word @returns {Square[][]} */
-export function stretchesOf({ cells }) {
+/** @param {Pick<Word, 'dir' | 'cells'>} word @returns {Square[][]} */
+export function stretchesOf({ dir, cells }) {
   const known = stretches.get(cells);
   if (known) return known;
   const [[x0, y0]] = cells;
@@ -96,7 +97,7 @@ export function stretchesOf({ cells }) {
     out = [];
     for (const [x, y] of cells.toSorted((a, b) => a[1] - b[1] || a[0] - b[0])) {
       const last = out.at(-1)?.at(-1);
-      if (last && last[1] === y && last[0] === x - 1) out.at(-1)?.push([x, y]);
+      if (last && last[1] === y && (dir === 'across' || last[0] === x - 1)) out.at(-1)?.push([x, y]);
       else out.push([[x, y]]);
     }
   }

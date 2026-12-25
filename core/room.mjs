@@ -15,7 +15,7 @@ import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
-import { wordEnds } from './quotation.mjs';
+import { wordsOf } from './quotation.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
 /**
@@ -164,7 +164,8 @@ export class Room {
     this.ids = [];
     const { w, h } = puzzle;
 
-    this.wordAt = wordIndex(w, h, puzzle.words); // wordAt.across[y][x] -> word index
+    this.words = wordsOf(puzzle);
+    this.wordAt = wordIndex(w, h, this.words); // wordAt.across[y][x] -> word index
 
     // A square: its letter (v), where the letter came from (o), who typed it
     // (by), what a check said of it (chk), and, once someone types it right,
@@ -892,7 +893,7 @@ export class Room {
     if (scope === 'square') return [[x, y]];
     if (scope === 'word') {
       const idx = this.wordAt[this.wayOf(dir) ?? 'across'][y][x];
-      return idx >= 0 ? this.puzzle.words[idx].cells : [[x, y]];
+      return idx >= 0 ? this.words[idx].cells : [[x, y]];
     }
     return [];
   }
@@ -986,11 +987,11 @@ export class Room {
    * @returns {Map<number, Badge>}
    */
   badges(seconds, last) {
-    const { w, h, words, kind } = this.puzzle;
+    const { words } = this, { w, h, kind } = this.puzzle;
     const changes = this.history?.map(([, t]) => Math.floor(t / 1000));
     if (kind === 'acrostic') {
       const steps = this.steps();
-      return steps && changes ? acrosticBadges({ words, cells: this.cells, seconds, steps, changes, ends: wordEnds(this.puzzle) }) : new Map();
+      return steps && changes ? acrosticBadges({ words, cells: this.cells, seconds, steps, changes }) : new Map();
     }
     return badges({ w, h, words, cells: this.cells, seconds, last, stuck: this.tally.stuck, changes });
   }

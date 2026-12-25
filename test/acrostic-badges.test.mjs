@@ -224,7 +224,7 @@ test('domino: not words that someone was already reading their way to', () => {
 
 test('one badge a player, the greatest, and one of each to a game', () => {
   const g = solve();
-  g.type(1, 'acrostic', g.row).type(1, 'across', g.quote('DISPOSED', 3)).type(2, 'across', g.quote('DURING', 4));
+  g.type(1, 'acrostic', g.row).type(1, 'across', g.quote('DISPOSED', 3)).type(2, 'across', g.quote('DURING', 5)); // to the end of TWENTY-FOUR, one word
   const { b, c } = g.earned();
   assert.equal(b.kind, 'byline');
   assert.equal(c.kind, 'ahead', 'the next longest run, as b has a badge');

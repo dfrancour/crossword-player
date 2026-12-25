@@ -17,8 +17,8 @@ Two repositories, joined only by the file:
 
 ## Playing one
 
-- **The grid** is the quotation, read row by row. A word runs over the end of a row onto the next, and only a block ends it. Each square has its clue's letter in the corner, and no number.
-- **Its punctuation** is on the board from the start, so that it reads as a sentence: each mark in the black square beside its word, on the same row, after the word or, for an opening one, before it. An apostrophe inside a word, a hyphen or a dash is in the middle of its square. A mark without such a square isn't shown: one at the end of a row, before the first word, or in a word with no square for its apostrophe. Marks between the same two words share their square, and are smaller the more there are, with a long dash drawn short. Past six or so, more than sentences have, the opening ones farthest from their word are left out. They're hidden in the lobby and at a pause, come with the black squares as the board is dealt, and stay where they are while the solve's letters lift off and come again. A partner's badge can cover one for as long as it's there. A screen reader says those on either side of the player's word: "A word of the quotation, comma after."
+- **The grid** is the quotation, read row by row. A word runs over the end of a row onto the next, and a block ends it, but for the one an apostrophe is in: DON’T is one word, lit, outlined, typed and checked as one, though its apostrophe has a square between the N and the T. So are MOTHER-IN-LAW, A.M., [T]he, cat(s) and 1,000. A dash or a slash is between two words, and so is a hyphen with a space by it. Each square has its clue's letter in the corner, and no number.
+- **Its punctuation** is on the board from the start, so that it reads as a sentence: each mark in the black square beside its word, on the same row, after the word or, for an opening one, before it. An apostrophe inside a word, a hyphen or a dash is in the middle of its square. A mark without such a square isn't shown: one at the end of a row, before the first word, or in a word with no square for its apostrophe. Marks between the same two words share their square, and are smaller the more there are, with a long dash drawn short. Past six or so, more than sentences have, the opening ones farthest from their word are left out. They're hidden in the lobby and at a pause, come with the black squares as the board is dealt, and stay where they are while the solve's letters lift off and come again. A partner's badge can cover one for as long as it's there. A screen reader says those on either side of the player's word: "A word of the quotation, comma after." One in the word is said by its place: "apostrophe after square 3."
 - **The clues** are gone round again and again, so as many as can be are in view: beside the board, in two columns, each filled without regard to the other, or in one where the window hasn't the width or most answers would break onto a second line in two, with no name over them and in the largest type that shows them all with each answer's squares on one line. They're one list, A onwards, each with its answer's squares under it, which show the letters as they stand. Those are never under 24 px, as they're pressed one by one: a clue less in view costs less than a press that misses. A letter someone else types comes into them in its player's color, and settles. They never show where an answer's words break: how many words there are is in the clue's own text, as "(3)", when its maker says so.
 - **The board** is where the quotation is read, so it's as large as the height allows, and gives up only a few pixels a square where that makes room for a second column of clues. Its size never jumps as a window is resized.
 - **The bar** over the board has the clue of the player's square, whichever way they're going, over its answer in large squares. They're always in the same place, however long the clue.
@@ -41,7 +41,7 @@ There are no settings for any of this, and no words on the page explaining it.
 | `dir` | |
 |---|---|
 | `down` | an answer: its letter (`num`), clue, and squares anywhere in the grid |
-| `across` | a word of the quotation: no letter or clue |
+| `across` | a word of the quotation, between two blocks: no letter or clue |
 | `acrostic` | the first square of each answer, one word |
 
 Every open square is in one answer and one word of the quotation; the server refuses an acrostic where one isn't.
@@ -54,9 +54,9 @@ The punctuation is worked out from there whenever the puzzle is sent (`punctuati
 
 - It's there only if the quotation spells the grid, letter for letter, with æ and œ as the two letters they are in the grid. If not, or if the file has none, there's no such field, and nothing says which.
 - Only signs on a fixed list are sent. Anything else between the letters is left out: `&` and `$` stand for words, and a word in another alphabet has no squares.
-- A mark that isn't shown isn't sent either.
+- A mark that isn't shown isn't sent either. All that tells of one is that the two sides of a word with one inside it are sent as one word.
 
-An apostrophe with a square of its own makes two words of the grid, DON and T. Typing goes from one to the other, and Read ahead counts them as one. The picture in a room's link has no punctuation: its squares are too small there to read it.
+An apostrophe with a square of its own makes two words of the grid, DON and T, and they're stored so. The room and the page both play them as one (`wordsOf`, from the quotation too, so in rooms already open as well): what's lit, typing, Tab, a check, and the badges. Any mark written inside a word or a number counts (`INSIDE`, `IN_NUMBER`). A quotation that doesn't spell the grid has only the grid's words. The picture in a room's link has no punctuation: its squares are too small there to read it.
 
 The score needs a par. Nobody has solved one yet, so it's a guess: 10 seconds a square, about half an hour for 190 letters. Set it from the first real solves. An acrostic's difficulty, if the file gives one, doesn't change it yet. Its records are kept apart from crosswords': a finished solve says `kind: 'acrostic'` for that, and a room's summary says its kind.
 
