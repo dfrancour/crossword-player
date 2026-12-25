@@ -6,31 +6,37 @@
 //
 // Routes:
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
+//                          Asked for as Markdown, it's /llms.txt
+//   GET  /llms.txt         how to use the site without its pages (client/llms.txt)
 //   GET  /crosswords       every daily crossword
 //   GET  /acrostics        every daily acrostic
+//   GET  /crosswords/<date>, /acrostics/<date>   one day's
+//   GET  /crosswords/<date>/grid.png, /acrostics/<date>/grid.png   the picture in its link preview
 //   GET  /my-puzzles       every room this browser has played
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
 //   GET  /static/<file>    client files (client/)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
-//   POST /api/rooms        body: a puzzle (core/format.mjs) -> { roomId }
+//   POST /api/rooms        body: an .ipuz or .puz file, or a puzzle (core/format.mjs)
+//                          -> { roomId, url, warnings? }
 //                          ?call=, the voice call whoever opens it is in
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
-//   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId }
+//   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
-//   GET  /robots.txt, /sitemap.xml   for search engines: the home page and the archives
+//   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives and each day's puzzles
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
 //
-// Search engines get the home page and the archives only: rooms, the API and
-// client/'s pages as files are noindex (a room's link is what lets you in).
+// Search engines get the home page, the archives and the daily puzzles' pages
+// only: rooms, the API and client/'s pages as files are noindex (a room's link
+// is what lets you in).
 
 import { KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
@@ -40,12 +46,15 @@ import { CALL_RE, cleanName, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
-import { readText } from './read-text.mjs';
+import { dayPath, detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
+import { readPuzzle, warningsFor } from './read-puzzle.mjs';
+import { readBytes, readText } from './read-text.mjs';
 import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
 
 /**
  * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
- * @import { Puzzle } from '../core/format.mjs'
+ * @import { Puzzle, Word } from '../core/format.mjs'
+ * @import { Listed } from './plain.mjs'
  */
 
 export { RoomObject } from './room-object.mjs';
@@ -76,7 +85,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
 };
-// Where the site is, for the links it gives search engines and link previews;
+// Where the site is, for the links it gives search engines, link previews and AI agents;
 // client/'s pages name it too.
 const SITE = 'https://crossword.dfrancour.dev';
 const NOINDEX = { 'X-Robots-Tag': 'noindex' };
@@ -123,9 +132,12 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
-  if (p === '/') return dailyPage(request, env, '/client/index.html', false);
-  if (p === '/crosswords') return dailyPage(request, env, '/client/crosswords.html', true);
-  if (p === '/acrostics') return dailyPage(request, env, '/client/acrostics.html', true);
+  if (p === '/') return prefersMarkdown(request) ? guide(request, env, 'text/markdown') : homePage(request, env);
+  if (p === '/llms.txt') return guide(request, env, 'text/plain');
+  if (p === '/crosswords') return archivePage(request, env, '/client/crosswords.html', 'crossword');
+  if (p === '/acrostics') return archivePage(request, env, '/client/acrostics.html', 'acrostic');
+  const one = p.match(/^\/(crossword|acrostic)s\/(\d{4}-\d{2}-\d{2})(\/grid\.png)?$/);
+  if (one) return (one[3] ? dayPicture : dayPage)(request, env, /** @type {DailyKind} */ (one[1]), one[2]);
   // Its list is the browser's own, so there's nothing in it for a search engine.
   if (p === '/my-puzzles') {
     const res = page(request, await pageFile(request, env, '/client/mine.html'));
@@ -133,8 +145,8 @@ async function route(request, env) {
     return res;
   }
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
-  const picture = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
-  if (picture) return roomPicture(env, picture[1]);
+  const preview = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
+  if (preview) return roomPicture(env, preview[1]);
   if (/^\/static\/[A-Za-z0-9_-]+\.[a-z0-9]+$/.test(p)) {
     const res = await asset(request, env, `/client/${p.slice('/static/'.length)}`);
     if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
@@ -185,15 +197,15 @@ async function rateLimit(request, env) {
 async function createRoom(request, env, call) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
-  const body = await readText(request, MAX_UPLOAD);
+  const body = await readBytes(request, MAX_UPLOAD);
   if (body === null) return json(413, { error: 'That puzzle is too large.' });
   let puzzle;
   try {
-    puzzle = validatePuzzle(cleanPuzzle(JSON.parse(body)));
+    puzzle = readPuzzle(body);
   } catch (/** @type {any} */ e) {
-    // validatePuzzle's message says what's wrong with the puzzle; anything
-    // else, such as JSON that doesn't parse, isn't for the player to read.
-    return json(400, { error: e instanceof Error && e.message.startsWith('invalid puzzle: ') ? e.message : 'Expected a puzzle.' });
+    // The readers and validatePuzzle throw plain Errors that say what's wrong
+    // with the puzzle; any other is from tripping on it.
+    return json(400, { error: e?.constructor === Error ? e.message : 'This puzzle is damaged.' });
   }
   return openRoom(env, key, puzzle, call);
 }
@@ -255,19 +267,117 @@ async function dailyList(env, all) {
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
 // The home page comes with the newest puzzles in it and the archives with them all,
-// so their scripts can draw them as soon as they run rather than fetch them first.
+// so their scripts can draw them as soon as they run rather than fetch them first;
+// and as plain HTML, for readers that don't run scripts (plain.mjs).
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
+async function homePage(request, env) {
+  const [file, list] = await Promise.all([pageFile(request, env, '/client/index.html'), dailyList(env, false)]);
+  const res = page(request, file, withDaily(list)
+    .on('#crossword-shelf', { element(e) { e.before(plainShelves(list.puzzles), { html: true }); } }));
+  res.headers.set('Vary', 'Accept');
+  return res;
+}
+
 /**
  * @param {Request} request
  * @param {Env} env
  * @param {string} path
- * @param {boolean} all
+ * @param {DailyKind} kind
  */
-async function dailyPage(request, env, path, all) {
-  const [file, list] = await Promise.all([pageFile(request, env, path), dailyList(env, all)]);
+async function archivePage(request, env, path, kind) {
+  const [file, list] = await Promise.all([pageFile(request, env, path), dailyList(env, true)]);
+  const puzzles = list.puzzles.filter((p) => p.kind === kind);
+  return page(request, file, withDaily(list)
+    .on('#months', { element(e) { if (puzzles.length) e.setInnerContent(plainList(puzzles), { html: true }); } }));
+}
+
+// One day's puzzle, to link to from anywhere: it isn't a room, and opens one
+// only once Play is pressed.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {DailyKind} kind
+ * @param {string} date
+ */
+async function dayPage(request, env, kind, date) {
+  const [file, { today, puzzles }] = await Promise.all([pageFile(request, env, '/client/day.html'), dailyList(env, true)]);
+  const p = puzzles.find((e) => e.kind === kind && e.date === date);
+  if (!p) return notFound(request, env);
+  const { one, many } = NAMES[kind];
+  const at = `${SITE}${dayPath(p)}`, day = `${one} · ${longDate(date)}`;
+  const set = (/** @type {string} */ attr, /** @type {string} */ to) => ({ element(/** @type {Element} */ e) { e.setAttribute(attr, to); } });
+  return page(request, file, withDaily({ today, puzzles: [p] })
+    .on('title', { element(e) { e.setInnerContent(`${p.title} · ${day}`); } })
+    .on('meta[property="og:title"]', set('content', `${p.title} · ${one}`))
+    .on('meta[name="description"], meta[property="og:description"]', set('content', `Daily ${kind} · ${detail(p)}`))
+    .on('link[rel="canonical"]', set('href', at))
+    .on('meta[property="og:url"]', set('content', at))
+    .on('meta[property="og:image"]', set('content', p.blocks ? `${at}/grid.png` : `${SITE}/static/preview.png`))
+    .on('meta[property="og:image:alt"]', set('content', p.blocks ? `${one} grid` : 'Crossword'))
+    .on('#all', { element(e) { e.setAttribute('href', `/${kind}s`); e.setAttribute('aria-label', `All ${many.toLowerCase()}`); } })
+    .on('#day', { element(e) { e.setInnerContent(day); } })
+    .on('#lead', { element(e) { e.setInnerContent(plainPuzzle(p), { html: true }); } }));
+}
+
+// Its picture is a room's, from the grid's shape in the index.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {DailyKind} kind
+ * @param {string} date
+ */
+async function dayPicture(request, env, kind, date) {
+  const { puzzles } = await dailyList(env, true);
+  const { width: w, height: h, blocks } = puzzles.find((e) => e.kind === kind && e.date === date) ?? {};
+  if (!w || !h || !blocks) return json(404, { error: 'Not found.' });
+  const rows = Array.from({ length: h }, (_, y) => blocks.slice(y * w, (y + 1) * w));
+  // 1-Across: the first two open squares side by side, and on to a block.
+  const y = kind === 'crossword' ? rows.findIndex((row) => row.includes('..')) : -1;
+  const x = y < 0 ? 0 : rows[y].indexOf('..');
+  const length = y < 0 ? 0 : (/^\.+/.exec(rows[y].slice(x))?.[0].length ?? 0);
+  /** @type {Word[]} */
+  const words = length ? [{ i: 0, dir: 'across', num: '1', clue: '', linked: [], cells: Array.from({ length }, (_, k) => [x + k, y]) }] : [];
+  return picture({ w, h, blocks: rows.map((row) => [...row].map((c) => c === '#')), styles: {}, words });
+}
+
+// Puts the list in the page for its script.
+/** @param {{ today: string, puzzles: Listed[] }} list */
+function withDaily(list) {
   const data = JSON.stringify(list).replace(/</g, '\\u003c');
-  return page(request, file, new HTMLRewriter().on('body', {
+  return new HTMLRewriter().on('body', {
     element(e) { e.append(`<script type="application/json" id="daily-list">${data}</script>`, { html: true }); },
-  }));
+  });
+}
+
+// ---------- for AI agents ----------
+
+// Whether whoever asks would sooner have Markdown than a page. Browsers never
+// name it; some agents do.
+/** @param {Request} request */
+function prefersMarkdown(request) {
+  /** @type {Record<string, number>} */
+  const wants = {};
+  for (const part of (request.headers.get('Accept') ?? '').toLowerCase().split(',')) {
+    const [type, ...params] = part.split(';').map((s) => s.trim());
+    const q = params.find((s) => s.startsWith('q='));
+    wants[type] = q ? Number(q.slice(2)) || 0 : 1;
+  }
+  return (wants['text/markdown'] ?? 0) > 0 && wants['text/markdown'] >= (wants['text/html'] ?? 0);
+}
+
+// How to open puzzles and link to them without the site's pages.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} type
+ */
+async function guide(request, env, type) {
+  const res = text(await (await pageFile(request, env, '/client/llms.txt')).text(), type);
+  res.headers.set('Vary', 'Accept');
+  return res;
 }
 
 // The player. A link to a room unfurls in a chat as the room's puzzle: its
@@ -304,8 +414,7 @@ async function roomPage(request, env, roomId) {
   return res;
 }
 
-// The picture in a room's link preview. Not under /api/, which robots.txt
-// keeps crawlers out of: the ones that fetch previews may heed it.
+// The picture in a room's link preview.
 /**
  * @param {Env} env
  * @param {string} roomId
@@ -313,6 +422,11 @@ async function roomPage(request, env, roomId) {
 async function roomPicture(env, roomId) {
   const puzzle = ROOM_RE.test(roomId) ? await room(env, roomId).publicPuzzle() : null;
   if (!puzzle) return json(404, { error: 'This room doesn’t exist or has expired.' });
+  return picture(puzzle);
+}
+
+/** @param {Parameters<typeof gridImage>[0]} puzzle */
+async function picture(puzzle) {
   return new Response(await gridImage(puzzle), {
     headers: { ...SECURITY_HEADERS, ...NOINDEX, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' },
   });
@@ -368,19 +482,21 @@ function page(request, file, rewriter = new HTMLRewriter(), status = 200) {
   return out;
 }
 
-// Search engines may read everything but the API, and find the pages worth
-// listing in the sitemap.
+// Anyone may read anything, the API too, as AI agents that heed this use it.
+// What search engines shouldn't list says so itself (NOINDEX), and the pages
+// worth listing are in the sitemap.
 function robots() {
-  return text(`User-agent: *\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`, 'text/plain');
+  return text(`User-agent: *\nDisallow:\n\nSitemap: ${SITE}/sitemap.xml\n`, 'text/plain');
 }
 
-// The home page and the archives, each changed last by the newest puzzle in it.
+// The home page and the archives, each changed last by the newest puzzle in it,
+// and each day's puzzles.
 /** @param {Env} env */
 async function sitemap(env) {
-  const { puzzles } = await dailyList(env, false);
+  const { puzzles } = await dailyList(env, true);
   const last = (/** @type {DailyKind} */ kind) => puzzles.find((p) => p.kind === kind)?.date;
   const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
-  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}</urlset>\n`, 'application/xml');
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}${puzzles.map((p) => entry(dayPath(p), p.date)).join('')}</urlset>\n`, 'application/xml');
 }
 
 /**
@@ -409,7 +525,8 @@ async function openRoom(env, key, puzzle, call) {
   if (quota === 'address') return json(429, { error: 'You’ve opened a lot of puzzles today. Try again tomorrow.' });
   const roomId = randomId(16);
   await room(env, roomId).create(puzzle, call);
-  return json(201, { roomId });
+  const warnings = warningsFor(puzzle);
+  return json(201, { roomId, url: `${SITE}/r/${roomId}`, ...(warnings.length ? { warnings } : {}) });
 }
 
 /**

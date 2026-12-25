@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checksum, parsePuz } from '../client/puz.mjs';
+import { checksum, parsePuz } from '../core/read-puz.mjs';
 import { validatePuzzle } from '../core/format.mjs';
 
 // Builds a .puz file. rows: strings with '.' for blocks; rebus: { "x,y": "WORD" };

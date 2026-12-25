@@ -7,8 +7,19 @@
  * @returns {Promise<string | null>}
  */
 export async function readText(from, max) {
+  const all = await readBytes(from, max);
+  return all && new TextDecoder().decode(all);
+}
+
+// The same, as it came.
+/**
+ * @param {Request | Response} from
+ * @param {number} max
+ * @returns {Promise<Uint8Array | null>}
+ */
+export async function readBytes(from, max) {
   if (Number(from.headers.get('Content-Length')) > max) return null;
-  if (!from.body) return '';
+  if (!from.body) return new Uint8Array();
   const reader = /** @type {ReadableStream<Uint8Array>} */ (from.body).getReader();
   const chunks = [];
   let size = 0;
@@ -25,5 +36,5 @@ export async function readText(from, max) {
   const all = new Uint8Array(size);
   let at = 0;
   for (const c of chunks) { all.set(c, at); at += c.byteLength; }
-  return new TextDecoder().decode(all);
+  return all;
 }

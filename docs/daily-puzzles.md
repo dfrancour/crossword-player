@@ -68,6 +68,7 @@ After that the room has its own copy. A later correction, withdrawal or GitHub o
 Added 2026-12-24. A day has a crossword, and can have an [acrostic](acrostics.md) too. Until crossbot-puzzles has one, the home page looks as it did without them.
 
 - **Home.** Acrostics have a section of their own, **Acrostics**, like **Crosswords**, between it and *Your puzzles*: the newest in a tile like the day's crossword, then the two before it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. The crosswords stay on top, the newest and three more instead of six, so that the acrostic is on a phone's first screen.
+- **Each puzzle has a page**, `/crosswords/<date>` or `/acrostics/<date>`, for links from elsewhere and for search engines. Nothing on the site leads to it but the plain lists for readers without scripts (`worker/plain.mjs`): pressing a row opens the puzzle itself. It doesn't show the clues, as the room hides them until the clock starts.
 - **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.js`, reached from *All crosswords* and *All acrostics* on the home page. In a list of both, *Your puzzles*, an acrostic says it's one, with its letters: "Tue, Dec 22 · Acrostic · 187 letters".
 - **Rooms** already record their `kind`. A daily puzzle is matched to this browser's rooms by date and kind. A room without a kind, from before there were acrostics, is a crossword.
 - **The index** lists both kinds together, each entry with its `kind`. An entry of a kind this site doesn't know is skipped.
@@ -101,7 +102,9 @@ A new puzzle shows up at most about 10 minutes after it's pushed: GitHub's 5 and
 |---|---|
 | `GET /api/daily` | `{ today, puzzles: [{ kind, date, title, author, width, height, blocks }], more }`: the newest 7 crosswords and 3 acrostics, a day's crossword before its acrostic. `more`, `{ crossword, acrostic }`, is whether there are others of each. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
 | `GET /api/daily/all` | `{ today, puzzles }`: every one, for the archive |
-| `POST /api/daily/<kind>/<YYYY-MM-DD>` | opens a room for that day's `crossword` or `acrostic`: `201 { roomId }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
+| `POST /api/daily/<kind>/<YYYY-MM-DD>` | opens a room for that day's `crossword` or `acrostic`: `201 { roomId, url }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
+
+| `GET /crosswords/<YYYY-MM-DD>`, `/acrostics/<YYYY-MM-DD>` | that day's puzzle on a page of its own, to link to from elsewhere (`client/day.html`): the home page's tile, which opens a room, or goes to the one this browser has. `404` if it isn't listed. `/grid.png` under it is its link preview's picture, drawn from the index |
 
 `POST /api/rooms` is unchanged, so uploads are unaffected.
 

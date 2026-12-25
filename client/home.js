@@ -2,7 +2,7 @@
 // room, or go back to one of the rooms this browser has played.
 
 import { parseIpuz } from '../core/read-ipuz.mjs';
-import { parsePuz } from './puz.mjs';
+import { parsePuz } from '../core/read-puz.mjs';
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
 import { dailyInPage, fetchDaily, isAcrostic, openDaily, stateFor } from './daily.mjs';
@@ -16,6 +16,9 @@ export function show(signal) {
 
   applyTheme();
   listTrips(signal);
+  // The daily puzzles as the Worker lists them for readers without scripts
+  // (worker/plain.mjs); they're drawn below.
+  for (const e of document.querySelectorAll('.plain')) e.remove();
 
   // ---------- opening a puzzle ----------
 

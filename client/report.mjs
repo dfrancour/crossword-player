@@ -16,7 +16,7 @@ import { LIMITS, redact } from '../core/redact.mjs';
 const MAX_REPORTS = 5;
 
 // Which it is can change (visit.mjs).
-const page = (path = location.pathname) => (path.startsWith('/r/') ? 'game' : path === '/crosswords' ? 'crosswords' : path === '/acrostics' ? 'acrostics' : path === '/my-puzzles' ? 'mine' : 'home');
+const page = (path = location.pathname) => (path.startsWith('/r/') ? 'game' : /^\/crosswords\b/.test(path) ? 'crosswords' : /^\/acrostics\b/.test(path) ? 'acrostics' : path === '/my-puzzles' ? 'mine' : 'home');
 const seen = new Set();
 
 // Reporting must never throw, and a report that fails isn't reported:

@@ -152,7 +152,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   // Nor is the list of a browser's own rooms.
   assert.equal((await get('/my-puzzles')).res.headers.get('x-robots-tag'), 'noindex');
   ({ body } = await get('/robots.txt'));
-  assert.match(body, /^Disallow: \/api\/$/m);
+  assert.match(body, /^Disallow:$/m, 'the API too, for AI agents');
   assert.ok(body.includes('Sitemap: https://crossword.dfrancour.dev/sitemap.xml'));
   ({ res, body } = await get('/sitemap.xml'));
   assert.match(res.headers.get('content-type'), /^application\/xml/);

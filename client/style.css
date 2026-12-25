@@ -417,8 +417,8 @@ a.row-link:hover { background: var(--hover); }
 }
 /* "Play today's crossword" leaves a title no room until the page is wider. */
 @media (min-width: 480px) and (max-width: 599px) {
-  .home:has(#acrostic-shelf:not([hidden])) .lead .row-link { flex-wrap: wrap; row-gap: 8px; }
-  .home:has(#acrostic-shelf:not([hidden])) .lead .row-state { flex-basis: 100%; }
+  :is(.home:has(#acrostic-shelf:not([hidden])), .day) .lead .row-link { flex-wrap: wrap; row-gap: 8px; }
+  :is(.home:has(#acrostic-shelf:not([hidden])), .day) .lead .row-state { flex-basis: 100%; }
 }
 
 /* A day's puzzle not played yet: the whole row is the button. Opening…
@@ -479,6 +479,12 @@ button.shelf-more:disabled { cursor: default; }
 .archive .status:empty { position: absolute; }
 .months { display: grid; gap: 28px; }
 .months .shelf { width: 100%; }
+
+/* The daily puzzles for readers without scripts (worker/plain.mjs), which draw
+   them better. */
+.plain li { padding: 6px 8px; }
+.plain p { margin: 8px 0 0; }
+@media (scripting: enabled) { .plain { display: none; } }
 
 /* ---------- nothing here ---------- */
 

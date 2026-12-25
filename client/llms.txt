@@ -1,0 +1,113 @@
+# Crossword
+
+Solve crosswords and acrostics together in real time, at https://crossword.dfrancour.dev. A puzzle is played in a room, and the room's link is all anyone needs to join: up to eight people, no accounts. The API needs no key.
+
+- To let someone play a puzzle you have or have made, post its file and give them the room's link.
+- To send someone to a daily puzzle, link to its page. Don't open a room for them.
+
+## Open a room for a puzzle
+
+Post an `.ipuz` or `.puz` file, as it is, up to 256 KB:
+
+```sh
+curl --data-binary @puzzle.ipuz https://crossword.dfrancour.dev/api/rooms
+```
+
+The answer is `201`:
+
+```json
+{ "roomId": "…", "url": "https://crossword.dfrancour.dev/r/…" }
+```
+
+- Give people `url`. It can't be guessed or looked up again, so keep it.
+- `warnings`, if it's there, lists likely mistakes, such as words without clues. The room is open all the same; to fix them, post the corrected file and use the new link.
+- `400` has an `error` that says what's wrong with the file. `429` means too many rooms: the limits are 10 a minute and 30 a day from one address.
+- **Rooms don't last.** One that nobody joins is deleted a day after it's made. Any other is deleted 3 days after the last player leaves. Keep the file, to open another.
+
+## Make a crossword
+
+Write it as [ipuz](https://libipuz.org/ipuz-spec.html), which is JSON. This one is complete:
+
+```json
+{
+  "version": "http://ipuz.org/v2",
+  "kind": ["http://ipuz.org/crossword#1"],
+  "title": "Example",
+  "author": "Your name",
+  "dimensions": { "width": 5, "height": 5 },
+  "puzzle": [
+    ["#", 1, 2, 3, 4],
+    [5, 0, 0, 0, 0],
+    [6, 0, 0, 0, 0],
+    [7, 0, 0, 0, 0],
+    [8, 0, 0, 0, "#"]
+  ],
+  "solution": [
+    ["#", "A", "C", "T", "S"],
+    ["F", "L", "O", "R", "A"],
+    ["L", "I", "M", "O", "S"],
+    ["O", "B", "I", "T", "S"],
+    ["P", "I", "C", "S", "#"]
+  ],
+  "clues": {
+    "Across": [
+      [1, "Parts of a play"],
+      [5, "Plants of a region"],
+      [6, "Long rides to the prom"],
+      [7, "Notices of deaths"],
+      [8, "Snapshots"]
+    ],
+    "Down": [
+      [1, "Suspect's defense"],
+      [2, "Stand-up performer"],
+      [3, "Gaits faster than walks"],
+      [4, "Back talk"],
+      [5, "Total failure"]
+    ]
+  }
+}
+```
+
+- `puzzle` is the grid as it's printed: `"#"` for a black square, a word's number in its first square, `0` for any other. `solution` has the answers.
+- **Every run of two or more open squares, across or down, is a word and needs a clue.** Check the runs both ways before you post. Where words shouldn't touch, put black squares between them.
+- Number the squares that start a word from 1, left to right and top to bottom. A square that starts a word each way has one number for both.
+- An answer's square has 1 to 8 of the letters A to Z and digits, more than one being a rebus. Accents are dropped.
+- The largest grid is 50×50. The standard daily is 15×15.
+
+Optional:
+
+| Field | |
+|---|---|
+| `notes`, `intro` | shown to the solvers |
+| `explanation` | shown once the puzzle is solved, such as what its theme is |
+| `difficulty` | `Monday` (easiest) to `Sunday`: how fast a solve has to be to score well |
+| a square as `{ "cell": 1, "style": { … } }` | `"shapebg": "circle"`, `"color": "dcdcdc"` for shading, or `"barred": "R"` for a bar on its right (`T`, `R`, `B`, `L`) |
+| a square as `{ "cell": 0, "value": "A" }` | a letter given from the start |
+| `null` in `puzzle` | no square there, for a grid that isn't a rectangle |
+
+Diagramless puzzles, and words that run other than across and down, aren't supported.
+
+An acrostic is an `.ipuz` of kind `http://ipuz.org/acrostic#1`, whose clues list the squares they fill. Its fields are in https://github.com/dfrancour/crossword-player/blob/main/docs/acrostics.md.
+
+## Daily puzzles
+
+There's a new crossword every day, and an acrostic most days, at midnight in San Francisco.
+
+| Link to | |
+|---|---|
+| https://crossword.dfrancour.dev/ | the newest |
+| https://crossword.dfrancour.dev/crosswords/2026-12-24 | the crossword for a date |
+| https://crossword.dfrancour.dev/acrostics/2026-12-24 | the acrostic for a date |
+| https://crossword.dfrancour.dev/crosswords, https://crossword.dfrancour.dev/acrostics | all of them |
+
+`GET /api/daily` lists the newest, and `GET /api/daily/all` every one: `{ "today": "2026-12-24", "puzzles": [{ "kind", "date", "title", "author", "width", "height", "blocks" }] }`. `blocks` is the grid row by row, `#` for a black square.
+
+`POST /api/daily/crossword/2026-12-24` opens a room for one, and answers as `/api/rooms` does. That's for when someone wants a link to share with others; it counts towards the same limits.
+
+## A room
+
+| | |
+|---|---|
+| `GET /api/room/<roomId>/summary` | who's there, how much is filled in, and the result once it's solved |
+| `GET /api/room/<roomId>` | the grid and the clues, without answers |
+| `GET /api/room/<roomId>/ipuz` | the puzzle as an `.ipuz` file, **answers included**. Don't show these to anyone who's solving it |

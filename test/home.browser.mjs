@@ -1,5 +1,5 @@
 // The home page's sections, in a real browser: as it is with only crosswords, and
-// with acrostics in a section of their own.
+// with acrostics in a section of their own. And one day's puzzle on its own page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -27,6 +27,7 @@ async function visit(t, crosswords, acrostics) {
   t.after(() => assert.deepEqual(errors, []));
   await page.goto(w.base);
   await page.waitForSelector('.lead-link');
+  assert.equal(await page.locator('.plain').count(), 0, 'the lists for readers without scripts are gone');
   return page;
 }
 const sections = (page) => page.$$eval('.shelf:not([hidden]) h2', (e) => e.map((h) => h.textContent));
@@ -83,4 +84,26 @@ test('a day without a new acrostic leads with the last one, and its date', { tim
   assert.match(await page.textContent('#acrostic-lead .row-detail'), /\d · \d+ letters$/);
   assert.ok(await page.isHidden('#acrostics'), 'the only one there is');
   assert.ok(await page.isHidden('#all-acrostics'));
+});
+
+test('a day’s puzzle has a page that plays it, then goes back to its room', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[2]]);
+  const base = new URL('/', page.url()).href;
+  await page.goto(`${base}acrostics/${days[2]}`);
+  await page.waitForSelector('.lead-link');
+  assert.equal(await page.locator('.plain').count(), 0);
+  assert.equal(await page.textContent('.lead .row-title'), `Acrostic for ${days[2]}`);
+  assert.equal(await page.textContent('.lead .row-state'), 'Play');
+  await page.click('.lead-link');
+  await page.waitForURL(/\/r\//);
+  const room = new URL(page.url()).pathname;
+  await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('acrostic'));
+  await page.goto(`${base}acrostics/${days[2]}`);
+  await page.waitForSelector(`#lead a[href="${room}"]`);
+  await page.click('#all');
+  await page.waitForSelector('.archive .row');
+  assert.equal(await page.textContent('h1'), 'All acrostics');
+
+  await page.goto(`${base}crosswords/${days[0]}`);
+  assert.equal(await page.textContent('.lead .row-state'), 'Play today’s crossword');
 });

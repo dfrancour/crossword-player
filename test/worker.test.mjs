@@ -48,7 +48,7 @@ describe('a room', { concurrency: 2 }, () => {
       assert.equal(r.status, 400, body);
       return (await r.json()).error;
     };
-    assert.equal(await refused('not json'), 'Expected a puzzle.');
+    assert.equal(await refused('not json'), 'Expected an .ipuz or .puz file. See /llms.txt.');
     for (const body of ['{}', '[]', 'null', '42', '"x"']) {
       assert.match(await refused(body), /^invalid puzzle: [a-z]/, body);
     }
@@ -74,7 +74,7 @@ describe('a room', { concurrency: 2 }, () => {
         assert.equal(/<script[^>]* blocking="render"/.test(body), waits, `${p} from ${from}`);
       }
     }
-    assert.match((await fetch(`${w.base}/static/puz.mjs`)).headers.get('content-type'), /javascript/);
+    assert.match((await fetch(`${w.base}/core/read-puz.mjs`)).headers.get('content-type'), /javascript/);
     assert.equal((await fetch(`${w.base}/static/nope.js`)).status, 404);
     // Files are revalidated rather than downloaded again; API answers aren't kept.
     const first = await fetch(`${w.base}/static/game.js`);

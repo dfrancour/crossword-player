@@ -4,7 +4,7 @@ How a room works, from its link being made to its puzzle being solved. What its 
 
 ## Rooms and players
 
-`POST /api/rooms` takes a puzzle and returns a room id of 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute and `ROOMS_PER_ADDRESS_PER_DAY` (30) a day, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
+`POST /api/rooms` takes a puzzle, or an `.ipuz` or `.puz` file, and returns the room's link, whose id is 128 random bits, so links can't be guessed. Each IP address (for IPv6, each /64) can create 10 rooms a minute and `ROOMS_PER_ADDRESS_PER_DAY` (30) a day, and the whole site `ROOMS_PER_DAY` (1000) a day, counted by UTC day.
 
 Players are a random id kept in their browser plus a name they type. They can change the name at any time from their own badge: their name in the lobby, their initials in the top bar, or their name in the chat. Chat already sent keeps the old name.
 

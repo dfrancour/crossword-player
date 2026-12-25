@@ -1,15 +1,15 @@
-// Reads Across Lite .puz files into the puzzle format (core/format.mjs).
-// Runs in the browser; the server only sees the resulting JSON, which it
-// validates.
+// Reads Across Lite .puz files into the puzzle format (format.mjs): in the
+// browser for a file someone opens, and in the Worker for one posted to
+// /api/rooms as it is.
 //
 // Supports the notepad, rebus squares (GRBS/RTBL), circled squares (GEXT) and
 // scrambled ("locked") solutions, which are unlocked by trying every 4-digit
 // key.
 // File checksums are not checked: many real files have wrong ones.
 
-import { MAX_SIZE, NOTES_TEXT } from '../core/format.mjs';
+import { MAX_SIZE, NOTES_TEXT } from './format.mjs';
 
-/** @import { Dir, Puzzle, Square, Style, Word } from '../core/format.mjs' */
+/** @import { Dir, Puzzle, Square, Style, Word } from './format.mjs' */
 
 const MAGIC = 'ACROSS&DOWN\0';
 const DOT = 0x2e; // '.', a block
