@@ -1,4 +1,3 @@
-// @ts-nocheck: not typed yet (tsconfig.client.json)
 // The voice call this browser is in: its connection to it, and what the pages
 // need of it. Voice is the room's: in a room, a player in voice is in the call
 // of the people there, and coming into a room takes them to it. The connection
@@ -10,7 +9,19 @@ import { initials, paint, playerId, store } from './common.mjs';
 import { hold, staysFor } from './visit.mjs';
 import { createVoice } from './voice.mjs';
 
-/** @import { CallPlayer, CallRoom, CallServerMessage, ClientMessage, Snapshot } from '../core/protocol.mjs' */
+/**
+ * @import { CallClientMessage, CallPlayer, CallRoom, CallServerMessage, ClientMessage, Snapshot } from '../core/protocol.mjs'
+ *
+ * A room that's up, from game.js.
+ * @typedef {object} Host
+ * @property {string} id
+ * @property {() => string} title
+ * @property {() => string} name  the player's
+ * @property {(msg: ClientMessage) => boolean} send  whether it went out
+ * @property {() => void} onChange
+ * @property {() => Promise<boolean>} askListenOnly
+ * @property {(text: string, about?: string) => void} notice
+ */
 
 const REJOIN_MS = 10 * 60_000; // a page back this soon after a call was lost offers it again
 const RETELL_MS = 1000;
@@ -19,23 +30,26 @@ const LATE_MS = 1500;          // a room that takes longer to come up has the ba
 const ALONE_MS = 30 * 60_000;  // with nobody else in it, voice ends by itself: an open microphone nobody remembers
 const LEFT = 4001;             // as in worker/call-object.mjs
 
-let id = null;                 // the call, once one has been joined
-let home = null;               // the one they pressed Join voice for: a room may have moved them to another since
+let id = '';                   // the call, once one has been joined
+let home = '';                 // the one they pressed Join voice for: a room may have moved them to another since
+/** @type {Set<string>} */
 let ours = new Set();          // the rooms they've been in while in that one
+/** @type {string | null} */
 let pressedIn = null;          // the room that was in
 let moved = false;             // moved while still joining, to people who weren't there then
 let name = '';                 // theirs, from the room
 /** @type {WebSocket | null} */
 let ws = null;
 let retryMs = 1000, retryTimer = 0;
-let opened = null;             // whether the socket opens: { promise, resolve } while a join waits for it
+/** @type {ReturnType<typeof deferred> | null} */
+let opened = null;             // whether the socket opens, while a join waits for it
 /** @type {CallPlayer[]} */
 let people = [];               // everyone in it, as the call last said
+/** @type {ReturnType<typeof buildBar> | null} */
 let bar = null;                // the call's controls, on pages with none
 
-// The room that's up, if the page is one:
-//   { id, title, name, send, onChange, askListenOnly, notice }, from game.js
-let room = null;
+/** @type {Host | null} */
+let room = null;               // the room that's up, if the page is one
 let late = 0;                  // a timer, while the room that's up has yet to say anything
 /** @type {Snapshot | null} */
 let seen = null;               // its latest snapshot
@@ -46,7 +60,9 @@ let say = false;               // Join or Leave was just pressed: the room says 
 
 /** @type {{ peer: string, room: CallRoom } | null} */
 let ahead = null;              // whoever has last opened another room, while they're in it
+/** @type {Map<string, string | null>} */
 const hues = new Map();        // peer -> their color in the room `at`, if they've been seen in voice there
+/** @type {Map<string, number>} */
 const missing = new Map();     // peer -> since when they've been in the call but not in the room
 
 export const voice = createVoice({
@@ -58,7 +74,9 @@ export const voice = createVoice({
 });
 
 function deferred() {
-  let resolve;
+  /** @type {(open: boolean) => void} */
+  let resolve = () => {};
+  /** @type {Promise<boolean>} */
   const promise = new Promise((r) => { resolve = r; });
   return { promise, resolve };
 }
@@ -101,11 +119,13 @@ function connect() {
   };
 }
 
+/** @param {boolean} open */
 function settle(open) {
   opened?.resolve(open);
   opened = null;
 }
 
+/** @param {number} code */
 function disconnect(code) {
   clearTimeout(retryTimer);
   const socket = ws;
@@ -121,6 +141,7 @@ function forget() {
   missing.clear();
 }
 
+/** @param {CallClientMessage} msg */
 function send(msg) {
   if (ws?.readyState !== WebSocket.OPEN) return false;
   ws.send(JSON.stringify(msg));
@@ -134,7 +155,7 @@ setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 2
 function onMessage(msg) {
   if (msg.t === 'call') {
     people = msg.players;
-    if (ahead && !people.some((p) => p.peer === ahead.peer && p.voice && p.room?.id === ahead.room.id)) ahead = null;
+    if (ahead && !people.some((p) => p.peer === ahead?.peer && p.voice && p.room?.id === ahead.room.id)) ahead = null;
     voice.update(msg);
   } else if (msg.t === 'opened') {
     // In a room its chat says it (worker/call-object.mjs); elsewhere the bar does,
@@ -156,7 +177,7 @@ const talkingHere = () => !!seen?.players.some((p) => !p.you && p.voice);
 // tab, or lost with its page (see offer), comes with them, unless people here
 // are talking.
 export function join() {
-  if (wanted() || !seen) return;
+  if (wanted() || !seen || !room) return;
   const last = offer() && !talkingHere() ? store.get('callAt', null) : null;
   disconnect(1000);
   id = home = last?.call ?? seen.call;
@@ -186,6 +207,7 @@ export function drop({ left = false } = {}) {
 }
 
 // This room is in another call than this browser: into it.
+/** @param {string} to */
 function move(to) {
   const live = voice.on, old = ws;
   clearTimeout(retryTimer);
@@ -194,7 +216,7 @@ function move(to) {
   forget();
   id = to;
   retryMs = 1000;
-  moved = !live && at.id !== pressedIn;
+  moved = !live && at?.id !== pressedIn;
   voice.move({ asked: !live && !moved });
   connect();
   if (!live) return; // said once they're in
@@ -203,6 +225,7 @@ function move(to) {
 }
 const sayMoved = () => notice(voice.listenOnly ? 'You’re in this room’s voice now.' : 'You’re in this room’s voice now, muted.');
 
+/** @param {string} to */
 export function rename(to) {
   name = to;
   send({ t: 'name', name });
@@ -224,6 +247,7 @@ addEventListener('visibilitychange', () => { if (voice.on && document.visibility
 
 // Reload, closing the tab or a link out of the site would end it, so the
 // browser asks first, where it will: phones mostly don't.
+/** @param {BeforeUnloadEvent} e */
 function warn(e) {
   e.preventDefault();
   e.returnValue = ''; // older browsers ask only when this is set
@@ -290,6 +314,7 @@ if (tabs) {
 // ---------- the room ----------
 
 // A room's page, for as long as it's up.
+/** @param {Host} host @param {AbortSignal} signal */
 export function enter(host, signal) {
   room = host;
   // Until then its own controls do nothing, and the bar is left out in case it
@@ -386,19 +411,23 @@ export function elsewhere() {
       missing.set(p.peer, now);
       setTimeout(() => room?.onChange(), SETTLE_MS + 50);
     }
-    return now - missing.get(p.peer) >= SETTLE_MS;
+    return now - (missing.get(p.peer) ?? now) >= SETTLE_MS;
   }).map((p) => ({ ...p, color: hue(p), room: p.room?.id === at?.id ? null : p.room }));
 }
 
 // Theirs in this room, or the last one here. A color is one player's only within
 // a room, so someone's from another could be somebody else's here.
+/** @param {CallPlayer} p */
 const hue = (p) => hues.get(p.peer) ?? (p.room && p.room.id === at?.id ? p.room.color : null);
 
 // ---------- on the other pages ----------
 
 // about: who it's about, whose name starts it. last: that voice is over, which
 // the bar stays up to say.
-let said = null, saidTimer = 0;
+/** @type {{ about: string, text: string, last: boolean } | null} */
+let said = null;
+let saidTimer = 0;
+/** @param {string} text */
 function notice(text, about = '', { last = false } = {}) {
   if (room) return room.notice(about + text, about);
   said = { about, text, last };
@@ -409,10 +438,11 @@ function notice(text, about = '', { last = false } = {}) {
 
 // The room the bar leads to: one that someone has just opened; or else the last
 // one here, unless everyone has gone from it, when it's where they are.
+/** @param {CallPlayer[]} others */
 function wayBack(others) {
   if (ahead) return ahead.room;
   const rooms = others.flatMap((p) => p.room ?? []);
-  return at && (!rooms.length || rooms.some((r) => r.id === at.id)) ? at : rooms[0] ?? at;
+  return at && (!rooms.length || rooms.some((r) => r.id === at?.id)) ? at : rooms[0] ?? at;
 }
 
 // The way back to the room, with who's in its voice, and Mute and Leave voice.
@@ -428,7 +458,7 @@ function drawBar() {
   const { muted, listenOnly, joining } = voice;
   const others = people.filter((p) => !p.you && p.voice);
   const to = wayBack(others);
-  const key = JSON.stringify([wanted(), muted, listenOnly, joining, said, to, at?.id, others.map((p) => [p.name, p.peer, p.voice.muted, hue(p)])]);
+  const key = JSON.stringify([wanted(), muted, listenOnly, joining, said, to, at?.id, others.map((p) => [p.name, p.peer, p.voice?.muted, hue(p)])]);
   if (key !== drawn) {
     drawn = key;
     const line = said ? said.about + said.text : joining ? 'Joining…' : null;
@@ -442,16 +472,16 @@ function drawBar() {
     bar.mute.hidden = listenOnly || !voice.on;
     bar.off.hidden = !wanted();
     bar.mute.setAttribute('aria-pressed', String(muted));
-    bar.mute.title = bar.mute.lastElementChild.textContent = muted ? 'Unmute' : 'Mute';
+    bar.mute.title = bar.label.textContent = muted ? 'Unmute' : 'Mute';
     bar.mic.setAttribute('d', muted ? MIC_OFF : MIC);
     bar.who.replaceChildren(...others.map((p) => {
       const el = document.createElement('span');
       el.className = 'dot';
       el.textContent = initials(p.name);
       el.dataset.caller = p.peer;
-      el.title = `${p.name} (in voice${p.voice.muted ? ', muted' : ''})`;
+      el.title = `${p.name} (in voice${p.voice?.muted ? ', muted' : ''})`;
       paint(el, hue(p));
-      el.insertAdjacentHTML('beforeend', `<svg class="icon vmark${p.voice.muted ? ' off' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${p.voice.muted ? MIC_OFF : HEADSET}"/></svg>`);
+      el.insertAdjacentHTML('beforeend', `<svg class="icon vmark${p.voice?.muted ? ' off' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${p.voice?.muted ? MIC_OFF : HEADSET}"/></svg>`);
       return el;
     }));
     if (others.length > FEW + 1) {
@@ -462,7 +492,10 @@ function drawBar() {
       bar.who.append(more);
     }
   }
-  for (const el of bar.who.children) el.classList.toggle('speaking', voice.speaking(el.dataset.caller));
+  for (const el of /** @type {HTMLCollectionOf<HTMLElement>} */ (bar.who.children)) {
+    const { caller } = el.dataset; // the count of the rest has none
+    el.classList.toggle('speaking', !!caller && voice.speaking(caller));
+  }
   bar.mute.classList.toggle('live', voice.speaking());
 }
 
@@ -481,9 +514,13 @@ function buildBar() {
     <button class="btn" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>Mute</span></button>
     <button class="btn" type="button">Leave voice</button>`;
   const [mute, off] = root.querySelectorAll('button');
-  const [link, text] = [root.firstElementChild, root.querySelector('.call-text')];
+  const link = /** @type {HTMLAnchorElement} */ (root.querySelector('.call-room'));
+  const [who, name, rest] = link.querySelectorAll('span:not(.call-text)');
+  const label = /** @type {HTMLElement} */ (mute.querySelector('span'));
+  const mic = /** @type {SVGPathElement} */ (mute.querySelector('path'));
+  const status = /** @type {HTMLElement} */ (root.querySelector('[role="status"]'));
   mute.addEventListener('click', () => voice.setMuted(!voice.muted));
   off.addEventListener('click', leave);
   document.body.append(root);
-  return { root, link, mute, off, mic: mute.querySelector('path'), who: link.firstElementChild, name: text.firstElementChild, rest: text.lastElementChild, status: root.querySelector('[role="status"]') };
+  return { root, link, who, name, rest, status, mute, label, mic, off };
 }

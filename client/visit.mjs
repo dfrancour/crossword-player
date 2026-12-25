@@ -1,4 +1,3 @@
-// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Going from page to page. The browser does that by itself, a new document
 // each time, but a voice call lives in the document it was joined in and would
 // end with it. So while there's a call on (call.mjs), and only then, the next
@@ -12,11 +11,14 @@
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const ROOM = '/r/'; // any room
 const FRESH_MS = 1000; // how long going to a page waits for it as it is now, before the kept one will do
+/** @type {Record<string, string>} */
 const SCRIPTS = { '/': 'home.js', '/crosswords': 'archive.js', '/acrostics': 'archive.js', '/my-puzzles': 'mine.js', [ROOM]: 'game.js' };
+/** @param {string} path */
 const kindOf = (path) => (/^\/r\/[\w-]+$/.test(path) ? ROOM : path in SCRIPTS ? path : null);
 
 /** @type {AbortController | null} */
 let up = null; // the page that's up
+/** @param {(signal: AbortSignal) => void} show */
 function start(show) {
   up = new AbortController();
   show(up.signal);
@@ -46,7 +48,9 @@ export const staysFor = (is) => { onCall = is; };
 // For opening a room, which carries on the call its opener is in.
 export const callOn = () => onCall();
 
-const kept = new Map(); // kind -> Promise of { doc, show }
+/** @typedef {{ doc: Document, show: (signal: AbortSignal) => void }} Page */
+/** @type {Map<string, Promise<Page>>} */
+const kept = new Map(); // by kind
 
 // Joining a call: loads the site's other pages, all of them now, so that the
 // ones shown during it are of the same version as this one even if a new one is
@@ -64,16 +68,19 @@ export function hold() {
 }
 
 // path: one of that kind, to load it from.
+/** @param {string} kind @param {string} path */
 function page(kind, path) {
-  if (!kept.has(kind)) {
-    const got = Promise.all([load(path), import(`/static/${SCRIPTS[kind]}`)])
+  let got = kept.get(kind);
+  if (!got) {
+    got = Promise.all([load(path), import(`/static/${SCRIPTS[kind]}`)])
       .then(([doc, { show }]) => ({ doc, show }));
     got.catch(() => kept.delete(kind)); // asked for again when it's wanted
     kept.set(kind, got);
   }
-  return kept.get(kind);
+  return got;
 }
 
+/** @param {string | URL} url */
 async function load(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`${res.status} for a page`);
@@ -81,12 +88,14 @@ async function load(url) {
 }
 
 // To another of the site's pages.
+/** @param {string} url */
 export function go(url) {
   if (onCall()) visit(new URL(url, location.href));
   else location.href = url;
 }
 
 let visits = 0;
+/** @param {URL} to */
 async function visit(to, back = false) {
   const n = ++visits, kind = kindOf(to.pathname);
   // Where Back should find it.
@@ -94,10 +103,11 @@ async function visit(to, back = false) {
   // As it is now, for the day's puzzles; without it, as it was. A room asks the
   // server for what it shows, so there's nothing to wait for.
   const fresh = kind === ROOM ? null : Promise.race([load(to).catch(() => null), new Promise((r) => { setTimeout(r, FRESH_MS, null); })]);
-  const [next, now] = await Promise.all([page(kind, to.pathname).catch(() => null), fresh]);
+  const [next, now] = await Promise.all([kind && page(kind, to.pathname).catch(() => null), fresh]);
   if (n !== visits) return; // they've gone somewhere else since
   if (!next) return back ? location.reload() : location.assign(to);
 
+  /** @type {ViewTransition | null} */
   let transition = null;
   const change = () => {
     if (n !== visits) return; // Back, just now
@@ -111,10 +121,17 @@ async function visit(to, back = false) {
 }
 
 // What the browser tells a document it's leaving or coming to.
+/** @param {string} type @param {object} more */
 const fire = (type, more) => dispatchEvent(Object.assign(new Event(type), more));
 
+// Every page has one.
+/** @param {Document} doc */
+const viewport = (doc) => /** @type {HTMLMetaElement} */ (doc.querySelector('meta[name="viewport"]'));
+
+/** @param {Page} page @param {Document | null} now @param {URL} to @param {boolean} back */
 function put({ doc, show }, now, to, back) {
-  const focused = document.activeElement?.closest('[data-stay]') && document.activeElement;
+  const held = document.activeElement;
+  const focused = held instanceof HTMLElement && held.closest('[data-stay]') ? held : null;
   const body = document.importNode(doc.body, true);
   const list = now?.getElementById('daily-list');
   if (list) body.querySelector('#daily-list')?.replaceWith(document.importNode(list, true));
@@ -124,7 +141,7 @@ function put({ doc, show }, now, to, back) {
   // sets its own once it knows it (game.js).
   document.title = kindOf(to.pathname) === ROOM ? 'Crossword' : doc.title;
   document.documentElement.className = doc.documentElement.className;
-  document.querySelector('meta[name="viewport"]').content = doc.querySelector('meta[name="viewport"]').content;
+  viewport(document).content = viewport(doc).content;
   body.append(...document.querySelectorAll('body > [data-stay]')); // the call's bar
   document.body = body;
   start(show);
@@ -134,7 +151,7 @@ function put({ doc, show }, now, to, back) {
 }
 
 addEventListener('click', (e) => {
-  const a = e.target.closest?.('a[href]');
+  const a = /** @type {HTMLAnchorElement | null | undefined} */ (/** @type {Element} */ (e.target).closest?.('a[href]'));
   if (!a || !onCall() || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (a.target || a.origin !== location.origin || !kindOf(a.pathname)) return;
   e.preventDefault();
