@@ -65,3 +65,5 @@ They're in sentence case. The one thing in capitals is the stamp of a badge, on 
 Blueprint, and GRIDLINES (`client/eggs.mjs`), rule the page's squares, so anything off them shows.
 
 WOODBLOCK (`client/eggs.mjs`) prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
+
+AMBERGRIS makes its whale from the same letters and the pictures' squares (`plankton`). Lines, icons and buttons aren't in it: they go when the water comes up, and are back with the page.

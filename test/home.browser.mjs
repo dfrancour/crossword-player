@@ -418,6 +418,40 @@ test('WOODBLOCK prints the page where it is, and leaves nothing behind', { timeo
   assert.deepEqual(await around(), before);
 });
 
+test('AMBERGRIS takes the page to the deep and back, and leaves nothing behind', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await still(page);
+  const around = () => page.evaluate(() => [document.body.children.length, document.querySelectorAll('.wordmark *').length, document.querySelector('.home').textContent]);
+  const before = await around();
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+  await page.keyboard.type('AMBERGRIS');
+  // The colors of the top of the screen, on average, and of a band across its middle.
+  const seen = () => page.evaluate(() => {
+    const sea = document.querySelector('body > canvas');
+    if (!sea || sea.style.opacity !== '1') return null;
+    const copy = Object.assign(document.createElement('canvas'), { width: 39, height: 84 }).getContext('2d');
+    copy.drawImage(sea, 0, 0, 39, 84);
+    return [[0, 10], [34, 12]].map(([y, h]) => {
+      const { data } = copy.getImageData(0, y, 39, h);
+      return [0, 1, 2].map((c) => data.reduce((sum, v, i) => (i % 4 === c ? sum + v : sum), 0) / (data.length / 4));
+    });
+  });
+  const until = async (is) => {
+    for (;;) {
+      const now = await seen();
+      if (now && is(...now)) return;
+      await page.waitForTimeout(100);
+    }
+  };
+  // Dark water with the whale, paler, in it; and then daylight, over the water.
+  await until((top, middle) => top[2] < 110 && top[2] > top[0] * 2 && middle[0] > top[0] + 12);
+  await until((top, middle) => top[0] > 110 && middle[2] < top[2]);
+  await back();
+  assert.deepEqual(await around(), before);
+});
+
 test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   const link = await page.locator('.lead-link').first().boundingBox();
