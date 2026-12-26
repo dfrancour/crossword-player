@@ -392,16 +392,18 @@ test('WOODBLOCK prints the page where it is, and leaves nothing behind', { timeo
   };
   const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
   await type();
-  // Its button in red, on paper that has the title's ink and the sky's color on it.
+  await page.waitForSelector('body > canvas');
+  // Its button in red, nearly all of it, as each print's grain is its own; and the title in ink.
   await page.waitForFunction(([button, title]) => {
     const print = document.querySelector('body > canvas');
     if (!print) return false;
     const copy = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight }).getContext('2d');
     copy.drawImage(print, 0, 0, innerWidth, innerHeight);
-    const [r, g, b, a] = copy.getImageData(button.x + button.width - 12, button.y + 8, 1, 1).data;
+    const { data: inked } = copy.getImageData(button.x + 4, button.y + 4, button.width - 8, button.height - 8);
+    const red = inked.filter((v, i) => i % 4 === 0 && v > 150 && v - inked[i + 1] > 70).length / (inked.length / 4);
     const { data } = copy.getImageData(title.x + title.width / 2, title.y, 60, title.height);
     const dark = data.some((v, i) => i % 4 === 0 && v < 60 && data[i + 1] < 60 && data[i + 2] < 80);
-    return a === 255 && r > 170 && g < 120 && b < 110 && dark;
+    return red > 0.75 && dark;
   }, [button, title], { polling: 200 });
   await back();
   assert.deepEqual(await around(), before);
