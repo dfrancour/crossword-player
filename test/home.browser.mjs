@@ -378,6 +378,44 @@ test('CHRISTMAS takes the wordmark for a tree, and leaves nothing behind', { tim
   assert.equal(await page.getAttribute('.wordmark', 'style') || '', '');
 });
 
+test('WOODBLOCK prints the page where it is, and leaves nothing behind', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await still(page);
+  const button = await page.locator('.row-state').first().boundingBox(); // clear of the wave
+  const title = await page.locator('.lead .row-title').first().boundingBox();
+  const around = () => page.evaluate(() => [document.body.children.length, document.querySelectorAll('.wordmark *').length]);
+  const before = await around();
+  const type = async () => {
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type('WOODBLOCK');
+  };
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  await type();
+  // Its button in red, on paper that has the title's ink and the sky's color on it.
+  await page.waitForFunction(([button, title]) => {
+    const print = document.querySelector('body > canvas');
+    if (!print) return false;
+    const copy = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight }).getContext('2d');
+    copy.drawImage(print, 0, 0, innerWidth, innerHeight);
+    const [r, g, b, a] = copy.getImageData(button.x + button.width - 12, button.y + 8, 1, 1).data;
+    const { data } = copy.getImageData(title.x + title.width / 2, title.y, 60, title.height);
+    const dark = data.some((v, i) => i % 4 === 0 && v < 60 && data[i + 1] < 60 && data[i + 2] < 80);
+    return a === 255 && r > 170 && g < 120 && b < 110 && dark;
+  }, [button, title], { polling: 200 });
+  await back();
+  assert.deepEqual(await around(), before);
+
+  // With nothing to draw it on, the word is only typed back.
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl' ? null : real.call(this, kind, ...rest); };
+  });
+  await type();
+  await back();
+  assert.deepEqual(await around(), before);
+});
+
 test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   const link = await page.locator('.lead-link').first().boundingBox();
