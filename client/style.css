@@ -603,6 +603,8 @@ button.row-link:hover { background: var(--hover); }
 .timer:hover { background: var(--hover); }
 /* A clock's digits keep their places as it runs (showTime in page.mjs). */
 :is(.timer, .done-num) i { display: inline-block; width: 0.63em; font-style: normal; text-align: center; }
+/* Its digits are new each second: a press that began on one would come to nothing. */
+#clock { pointer-events: none; }
 .timer .icon { width: 12px; height: 12px; color: var(--muted); stroke-width: 2.5; }
 .timer .play { fill: currentColor; }
 .timer .play, [data-phase="paused"] .timer .pause { display: none; }

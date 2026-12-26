@@ -130,7 +130,12 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     assert.ok(await showing(me) >= 225);
     assert.ok(letter > 10 && letter < Infinity, `letters down to ${letter}px`);
 
-    await pal.click('#timer');
+    // A press on the clock counts even if a second goes by in it.
+    const digit = await pal.locator('#clock i').last().boundingBox();
+    await pal.mouse.move(digit.x + digit.width / 2, digit.y + digit.height / 2);
+    await pal.mouse.down();
+    await pal.evaluate(() => new Promise((ticked) => { new MutationObserver(ticked).observe(document.getElementById('clock'), { childList: true }); }));
+    await pal.mouse.up();
     await phase(me, 'paused');
     await me.waitForTimeout(1500); // the squares are all face down
     for (const page of [me, pal]) assert.equal(await showing(page), 0, 'squares or clues show while paused');

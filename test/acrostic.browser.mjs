@@ -335,6 +335,9 @@ test('an acrostic in a browser', { timeout: 300_000 }, async (t) => {
 
     await me.keyboard.type('FOR');
     assert.ok(await letters(me));
+    // Once they're all there: one that gets to the room after the pause is dropped.
+    await dealt(pal);
+    await pal.waitForFunction(() => [...document.querySelectorAll('#board .cell .v')].filter((v) => v.textContent).length === 3);
     await pal.click('#timer');
     await me.waitForFunction(() => document.body.dataset.phase === 'paused' && !document.querySelector('.turning, .turning-down'));
     assert.equal(await letters(me), 0, 'letters show while it’s paused');
