@@ -343,7 +343,7 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
       assert.equal(await me.textContent('#paused-title'), 'Paused by Pal');
       assert.deepEqual(await board(), at, 'and the board stays where it is');
       await pal.click('#timer');
-      await phase(me, 'playing');
+      await Promise.all([me, pal].map((p) => phase(p, 'playing')));
       await pal.keyboard.type('A'.repeat(25));
       await me.waitForSelector('#results:not([hidden])', { timeout: 8000 });
       assert.deepEqual(await seen(me), { bar: '', paused: '', done: title, clock: true }, `${width}: solved`);
