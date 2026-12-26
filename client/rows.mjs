@@ -81,15 +81,21 @@ export function byline({ date, author, w, h, kind }, today, apart = false) {
 }
 
 // A day's puzzle (from the index). Pressing it goes to this browser's room for
-// it, or opens a new one with open(p, label), label being the element that
-// says Play on the lead and nothing in a row, until it says Opening….
+// it, or opens a new one with open(p).
 // mine: this browser's rooms, read once for the whole list.
-export function dailyRow(p, today, open, mine) {
+// said: what came of pressing it, { opening } or, if it couldn't be opened,
+// { error }: why, in place of how it went.
+export function dailyRow(p, today, open, mine, { opening = false, error = '' } = {}) {
   const state = stateFor(p, mine), r = state.room;
-  const main = pressed(roomHref(state), (label) => open(p, label));
-  main.append(...rowParts({ title: p.title, line: dailyLine(p, today), room: r, picture: dailyPicture(p, r), label: el('span', 'row-state') }));
-  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${stateLabel(state)}`);
-  return el('li', 'row', main);
+  const href = roomHref(state);
+  if (href) error = ''; // it's been opened since
+  const main = pressed(href, () => open(p));
+  const parts = { title: p.title, line: dailyLine(p, today), room: r, error, picture: dailyPicture(p, r) };
+  main.append(...rowParts(opening ? { ...parts, label: el('span', 'row-state', 'Opening…') } : parts));
+  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${opening ? 'Opening…' : error || stateLabel(state)}`);
+  const row = el('li', 'row', main);
+  row.dataset.date = p.date;
+  return row;
 }
 
 // The newest puzzle of its kind, on the home page, or a day's on its own page:
@@ -163,9 +169,10 @@ function pressed(href, open) {
   return main;
 }
 
-function rowParts({ title, line, room, picture, label }) {
+function rowParts({ title, line, room, error, picture, label }) {
   const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
-  if (room?.solved) body.append(el('div', 'row-went', [...scoreMark(room.solved), howItWent(room)]));
+  if (error) body.append(el('div', 'row-error', error));
+  else if (room?.solved) body.append(el('div', 'row-went', [...scoreMark(room.solved), howItWent(room)]));
   else if (room && !room.gone) body.append(el('div', 'row-went', howItWent(room)));
   return [body, ...(label ? [label] : []), picture];
 }

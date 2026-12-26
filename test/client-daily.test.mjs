@@ -20,6 +20,11 @@ test('a day’s crossword and acrostic each have their own rooms', () => {
   assert.deepEqual(at({ date, kind: 'crossword' }, [list[1]]), ['play', undefined]);
 });
 
+test('without a connection it says it couldn’t, in our words', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Failed to fetch'); });
+  await assert.rejects(openDaily({ date, kind: 'crossword' }), { message: 'Couldn’t open that puzzle.' });
+});
+
 test('each opens at its own address', async (t) => {
   const asked = [];
   t.mock.method(globalThis, 'fetch', async (url, { method }) => {

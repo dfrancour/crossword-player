@@ -17,7 +17,8 @@ export function show(signal) {
 
   const { kind } = document.querySelector('.archive').dataset;
   let daily = dailyInPage(); // { today, puzzles }; fetched below if it isn't in the page
-  let opening = false;
+  // The row pressed last, { date, opening } or { date, error }, till another is.
+  let said = null;
 
   async function load() {
     try {
@@ -35,22 +36,31 @@ export function show(signal) {
     render();
   }
 
-  async function play(p, label) {
-    if (opening) return;
-    opening = true;
-    label.textContent = 'Opening…';
+  // It says so on its own row, wherever in the list that is.
+  async function play(p) {
+    if (said?.opening) return;
+    said = { date: p.date, opening: true };
+    render();
     try {
       const room = await openDaily(p, callOn());
       if (!signal.aborted) go(room);
     } catch (e) {
-      $('status').textContent = e.message;
-      opening = false;
+      said = { date: p.date, error: e.message };
       render();
+      // Read out, also where a press doesn't take the focus.
+      if (document.activeElement === document.body) focusRow(p.date);
+      // The row has grown, maybe past the bottom of the window.
+      rowOf(p.date)?.scrollIntoView({ block: 'nearest' });
     }
   }
 
+  const rowOf = (date) => $('months').querySelector(`[data-date="${date}"]`);
+  const focusRow = (date) => rowOf(date)?.querySelector('.row-link').focus({ preventScroll: true });
+
   function render() {
     if (!daily) return;
+    // Its rows are new ones each time, so whoever is on one stays on it.
+    const at = document.activeElement?.closest('.row')?.dataset.date;
     const mine = rooms();
     const months = new Map(); // "YYYY-MM" -> puzzles, newest first
     for (const p of daily.puzzles.filter((p) => p.kind === kind)) {
@@ -60,8 +70,9 @@ export function show(signal) {
     }
     $('months').replaceChildren(...[...months].map(([m, list]) => el('section', 'shelf', [
       el('h2', null, fmtDate(`${m}-01`, { month: 'long', year: 'numeric' })),
-      el('ul', 'rows', list.map((p) => dailyRow(p, daily.today, play, mine))),
+      el('ul', 'rows', list.map((p) => dailyRow(p, daily.today, play, mine, said?.date === p.date ? said : undefined))),
     ])));
+    if (at) focusRow(at);
   }
 
   // How this browser's rooms are doing now.
@@ -73,7 +84,7 @@ export function show(signal) {
   // Coming back with the Back button can restore this page without rerunning it.
   addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
-    opening = false;
+    said = null;
     load();
     refresh();
   }, { signal });

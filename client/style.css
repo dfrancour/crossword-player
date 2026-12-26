@@ -383,10 +383,10 @@ a.row-link:hover { background: var(--hover); }
 .row-went { display: flex; font-size: var(--t-sm); }
 .row :is(.row-title, .row-detail, .row-went, .row-state) { line-height: var(--line); }
 .row .thumb-box { flex: none; width: var(--sq); height: var(--sq); }
-/* Room for the × where there is one, beside the picture, and none for a label
-   that says nothing. */
+/* Room for the × where there is one, beside the picture. */
 .row:has(> .forget) .row-body { padding-right: 32px; }
-.row-state:empty { display: none; }
+/* Why it couldn't be opened, all of it, in place of how it went. */
+.row-error { color: var(--wrong); font-size: var(--t-sm); line-height: var(--line); text-wrap: balance; }
 /* A solve's score, ahead of its time. */
 .score-mark { margin-right: 8px; color: var(--ink); font-weight: 700; }
 

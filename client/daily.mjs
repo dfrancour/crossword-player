@@ -60,9 +60,11 @@ export function roomHref(state) {
 // throws an Error to show.
 // call: the voice call this browser is in, if any, which goes on there.
 export async function openDaily({ date, kind }, call = null) {
-  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' });
+  // Without a connection, what the browser says isn't for people.
+  const failed = 'Couldn’t open that puzzle.';
+  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' }).catch(() => { throw new Error(failed); });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.roomId) throw new Error(body.error || 'Couldn’t open that puzzle.');
+  if (!res.ok || !body.roomId) throw new Error(body.error || failed);
   return `/r/${body.roomId}`;
 }
 

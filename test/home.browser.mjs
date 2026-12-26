@@ -130,6 +130,46 @@ test('a puzzle that can’t be opened says so in its own section', { timeout: 60
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
 });
 
+test('in an archive it says so on its own row, in sight, till another is pressed', { timeout: 60_000 }, async (t) => {
+  const many = [...days];
+  while (many.length < 40) many.push(dayBefore(many.at(-1)));
+  const page = await visit(t, many, []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL('/crosswords', page.url()).href);
+  const row = (n) => page.locator(`.row[data-date="${many[n]}"]`);
+  await row(30).scrollIntoViewIfNeeded();
+  const why = 'That puzzle isn’t available right now. Try again in a minute.';
+  let answer;
+  await page.route('**/api/daily/crossword/*', async (r) => { await new Promise((done) => { answer = done; }); await r.fulfill({ status: 503, json: { error: why } }); });
+  const before = await row(30).boundingBox();
+  await row(30).locator('button').focus();
+  await page.keyboard.press('Enter');
+  await row(30).locator('.row-state:text-is("Opening…")').waitFor();
+  assert.equal((await row(30).boundingBox()).height, before.height, 'nothing moves as one opens');
+  answer();
+  await row(30).locator('.row-error').waitFor();
+  assert.equal(await row(30).locator('.row-error').textContent(), why);
+  const after = await row(30).boundingBox();
+  assert.equal(after.y, before.y);
+  assert.ok(after.y + after.height <= 844, 'all of it is in sight');
+  assert.ok(await row(30).locator('button').evaluate((b) => b === document.activeElement), 'and whoever pressed it is still on it');
+  assert.match(await row(30).locator('button').getAttribute('aria-label'), /isn’t available right now/);
+  assert.equal(await page.textContent('#status'), '');
+
+  // Pressed at the very bottom of the window, it's still all in sight.
+  await row(29).evaluate((e) => scrollBy(0, e.getBoundingClientRect().bottom - innerHeight));
+  answer = null;
+  await row(29).locator('button').click();
+  await row(29).locator('.row-state').waitFor();
+  assert.equal(await page.locator('.row-error').count(), 0, 'it’s gone once another is pressed');
+  while (!answer) await page.waitForTimeout(10);
+  answer();
+  await row(29).locator('.row-error').waitFor();
+  assert.equal(await page.locator('.row-error').count(), 1);
+  const low = await row(29).boundingBox();
+  assert.ok(low.y + low.height <= 845, `${low.y + low.height}`);
+});
+
 test('a day without a new acrostic leads with the last one, and its date', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[9]]);
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
