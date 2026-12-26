@@ -4,7 +4,7 @@
 // opening one. The Worker reads the puzzles and opens the rooms
 // (docs/daily-puzzles.md); the answers never come here.
 
-import { fmtTime, progress, rooms } from './common.mjs';
+import { fmtTime, progress, rooms, sizeOf } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
 // Who makes the daily puzzles, so the lists needn't say it on every row.
@@ -87,6 +87,18 @@ export function dayLabel(date, today, long = false) {
   if (date === today) return 'Today';
   if (date === dayBefore(today)) return 'Yesterday';
   return shortDate(date, today, long);
+}
+
+// The line under a puzzle's title: its date, whose it is, and its size only
+// when that isn't the usual one. An acrostic says it's one, as most puzzles
+// aren't, unless that's plain already (apart): a list of only them, or the player.
+export function byline({ date, author, w, h, kind }, today, apart = false) {
+  return [
+    date && shortDate(date, today),
+    author && `By ${author}`,
+    isAcrostic({ kind }) && !apart && 'Acrostic',
+    w && h && !(w === 15 && h === 15) && sizeOf({ w, h, kind }),
+  ].filter(Boolean).join(' · ');
 }
 
 export function el(tag, cls, children) {

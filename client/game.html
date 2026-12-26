@@ -173,7 +173,7 @@
       <div class="cluebar">
         <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
-        <strong class="paused-by" id="paused-title" hidden></strong>
+        <div class="paused-by" id="paused" hidden><span class="own-title" id="paused-name" aria-hidden="true"></span><strong id="paused-title"></strong></div>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <!-- A badge pressed in the results: what it was for. -->
@@ -209,6 +209,7 @@
     <!-- Once it's solved: beside the board, or under it where the clue and the keys were. -->
     <section class="results" id="results" aria-labelledby="done-title" hidden>
       <h2 class="sr-only" id="done-title">Solved</h2>
+      <div class="own-title" id="done-name" aria-hidden="true"></div>
       <!-- An acrostic's (client/quotation.mjs). -->
       <figure class="done-quote" id="done-quote" hidden>
         <blockquote id="done-quote-text"></blockquote>

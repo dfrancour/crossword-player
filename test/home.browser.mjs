@@ -122,6 +122,52 @@ test('your puzzles are the unfinished ones not shown above, and then only the wa
   assert.deepEqual(await page.$$eval('.archive .shelf', (e) => e.map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.row').length])), [['Solved in November 2026', 2], ['Solved in November 2025', 1]]);
 });
 
+test('in a list a long title is all there, and names are never cut short', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, []);
+  await page.route('**/api/room/**', (r) => r.abort());
+  await page.evaluate(() => {
+    const room = (id, title, more) => ({ id, title, author: 'Pat Doe', w: 15, h: 15, grid: '.'.repeat(225), elapsedMs: 754000, openedAt: 1, seenAt: Date.now() - Number(id), ...more });
+    const all = ['Alexandra', 'Theodore', 'Bernadette'], solved = { at: Date.now(), seconds: 1540, score: 4215 };
+    localStorage.setItem('xw.rooms', JSON.stringify([
+      room('1', 'NY Times, Saturday, December 26, 2026 Themeless', { with: all }),
+      room('2', 'Sunday Stroll', { with: ['Ana', 'Theo'] }),
+      room('3', 'Another', { with: all, solved }),
+      room('4', 'LA Times', { with: ['Ana'] }),
+      room('5', 'The New York Times, Saturday, December 26, 2026: A Themeless', { with: ['Ana'] }),
+    ]));
+  });
+  await page.goto(new URL('/my-puzzles', page.url()).href);
+  await page.waitForSelector('.archive .row');
+  const rows = async (width) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(100);
+    return page.$$eval('.row', (rows) => rows.map((r) => {
+      const title = r.querySelector('.row-title'), who = r.querySelector('.solvers'), less = who.querySelector('.less');
+      const top = who.getBoundingClientRect().top, wide = (e) => e && Math.abs(e.getBoundingClientRect().top - top) < 2 && e.getBoundingClientRect().width > 1;
+      // What's on the one line that shows: every name, the first, or how many.
+      const all = who.querySelector('.all');
+      const says = !less || wide(all) ? who.textContent : less.dataset[parseFloat(getComputedStyle(less, '::before').width) > 1 ? 'count' : 'first'];
+      return {
+        says, over: who.classList.contains('one') && who.scrollWidth > who.clientWidth,
+        cut: title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight + 1,
+        squares: r.getBoundingClientRect().height / r.querySelector('.thumb-box').getBoundingClientRect().height,
+      };
+    }));
+  };
+  const said = (list) => list.map((r) => r.says);
+  const sizes = (list) => list.map((r) => Math.round(r.squares * 100) / 100);
+  const wide = await rows(1200), phone = await rows(390), small = await rows(320);
+  for (const list of [wide, phone, small]) assert.ok(list.every((r) => !r.cut && !r.over), JSON.stringify(list));
+  assert.deepEqual(said(wide), ['with Alexandra, Theodore, and Bernadette', 'with Ana and Theo', 'with Ana', 'with Ana', 'with Alexandra, Theodore, and Bernadette']);
+  assert.deepEqual(said(phone), ['with Alexandra and 2 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
+  assert.deepEqual(said(small), ['with 3 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
+  // Whole squares, so the pictures under it stay in them.
+  assert.deepEqual(sizes(wide), [2, 2, 2, 2, 2]);
+  assert.deepEqual(sizes(phone), [3, 2, 2, 3, 2]);
+  assert.deepEqual(sizes(small), [3, 2, 2, 3, 2]);
+  assert.equal(Math.round(await page.$eval('.row:nth-child(4) .row-title', (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), 3, 'one of them three lines');
+});
+
 test('a puzzle that can’t be opened says so in its own section', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   await page.route('**/api/daily/acrostic/*', (r) => r.fulfill({ status: 503, json: { error: 'Not now.' } }));

@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, paint, sizeOf, store } from './common.mjs';
+import { applyTheme, fmtTime, paint, store } from './common.mjs';
 import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
@@ -9,6 +9,8 @@ import { isLocked } from '../core/grid.mjs';
 import { createChat } from './chat.mjs';
 import { bring, createClues } from './clues.mjs';
 import { createConnection } from './connection.mjs';
+import { byline } from './daily.mjs';
+import { today } from '../core/daily.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { createFx } from './fx.mjs';
 import { clearGlows } from './glow.mjs';
@@ -243,11 +245,10 @@ export function show(signal) {
 
     fx.faces(board.faces);
     renderTitle('connecting');
-    $('title').textContent = P.title;
-    // A daily puzzle's date, as a day (so in UTC, where its midday is the same
-    // day everywhere). It comes first, so a narrow top bar cuts the rest instead.
-    const day = P.daily && new Date(`${P.daily}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    $('byline').textContent = [day, P.author, sizeOf(P)].filter(Boolean).join(' · ');
+    // In the bar, and where a phone has it instead (style.css): over who paused
+    // it, and over the results.
+    for (const id of ['title', 'paused-name', 'done-name']) $(id).textContent = P.title;
+    $('byline').textContent = byline({ ...P, date: P.daily }, today(), true);
     for (const el of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.note'))) {
       el.hidden = !P.notes;
       /** @type {HTMLElement} */ (el.querySelector('p')).textContent = P.notes ?? '';
@@ -742,7 +743,7 @@ export function show(signal) {
     scrollTo.forEach(bring);
     fx.changed();
     // In the clue's place, and who paused it when it's someone else.
-    setHidden($('paused-title'), phase !== 'paused');
+    setHidden($('paused'), phase !== 'paused');
     setText($('paused-title'), snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused');
     const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
     if ($('timer').title !== does) $('timer').title = does;

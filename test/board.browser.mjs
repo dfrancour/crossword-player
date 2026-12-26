@@ -320,4 +320,36 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     assert.equal(await opens(me, roomId), false, 'in its lobby');
     assert.deepEqual(errors, []);
   });
+
+  await t.test('on a phone the title is said whole or not at all, and never beside the clock', async () => {
+    const title = 'The Importance of Being Earnest';
+    const seen = (page) => page.evaluate(() => {
+      const box = (q) => { const e = document.querySelector(q); return e.getClientRects().length ? e.getBoundingClientRect() : null; };
+      const says = (q) => { const e = document.querySelector(q), r = box(q); return r && r.width > 1 ? (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1 ? 'cut' : e.textContent) : ''; };
+      const last = [...document.querySelectorAll('#players .dot')].at(-1).getBoundingClientRect();
+      return { bar: says('#title'), paused: says('#paused-name'), done: says('#done-name'), clock: box('#timer') && box('#timer').left >= last.right };
+    });
+    for (const width of [320, 390, 600]) {
+      const [me, pal] = await pair({ ...open(5), title }, { viewport: { width, height: 760 }, hasTouch: true }, async (page) => {
+        assert.deepEqual(await seen(page), { bar: title, paused: '', done: '', clock: null }, `${width}: in the lobby`);
+      });
+      await dealt(me);
+      const board = () => me.locator('#board').boundingBox(), at = await board();
+      assert.deepEqual(await seen(me), { bar: '', paused: '', done: '', clock: true }, `${width}: playing`);
+      assert.equal(await me.getByRole('heading', { name: title }).count(), 1, 'it’s still read out');
+      await pal.click('#timer');
+      await phase(me, 'paused');
+      assert.deepEqual(await seen(me), { bar: '', paused: title, done: '', clock: true }, `${width}: paused`);
+      assert.equal(await me.textContent('#paused-title'), 'Paused by Pal');
+      assert.deepEqual(await board(), at, 'and the board stays where it is');
+      await pal.click('#timer');
+      await phase(me, 'playing');
+      await pal.keyboard.type('A'.repeat(25));
+      await me.waitForSelector('#results:not([hidden])', { timeout: 8000 });
+      assert.deepEqual(await seen(me), { bar: '', paused: '', done: title, clock: true }, `${width}: solved`);
+      await Promise.all([me, pal].map((p) => p.context().close()));
+    }
+    const [wide] = await pair({ ...open(5), title }, { viewport: { width: 1000, height: 760 } });
+    assert.deepEqual(await seen(wide), { bar: title, paused: '', done: '', clock: true }, 'with room for it, in the bar');
+  });
 });

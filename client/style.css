@@ -350,10 +350,20 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; }
 /* How it went in a room, or is going, and who with: one line in a row, two on
-   the lead. Names are what's cut short. */
+   the lead. */
 .went { display: flex; gap: 0.28em; min-width: 0; color: var(--muted); white-space: nowrap; }
 .went > * { flex: none; }
-.went > .solvers { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Who: everyone by name if that fits, or else less (client/rows.mjs, whoever).
+   Beside names that fit, the shorter way of saying it has no width left. If
+   they don't, they go to a line of their own, which isn't shown, and it has
+   this one. It has two ways, and picks the same way. */
+.went > .solvers { flex: 1 1 0; min-width: 0; }
+.solvers, .less { display: flex; flex-wrap: wrap; height: var(--line); overflow: hidden; }
+.less { flex: 1 0 0; min-width: 0; }
+.solvers > .all, .less::after { flex: 99999 0 auto; }
+.less::before { content: attr(data-count); flex: 1 0 0; min-width: 0; overflow: hidden; }
+.less::after { content: attr(data-first); }
+.solvers.one { display: block; text-overflow: ellipsis; }
 .went.live { color: var(--ink); }
 .went i {
   display: inline-block; width: 8px; height: 8px; margin-right: 3px; border-radius: 50%;
@@ -366,8 +376,9 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
    column on both sides, as far as the line under their heading, and the row
    under the pointer fills to those edges, with square corners. Two lines of
    text are as tall as the picture, a square, with half of one to the next row,
-   so one with a room, and its third line, is two squares. Over the first is an
-   empty square, as over a big title. */
+   so one with a room, and its third line, is two squares, and three if its
+   title takes two lines or three. Over the first is an empty square, as over a big
+   title. */
 .rows { margin: calc(0.75 * var(--sq)) -8px calc(var(--sq) / 4); }
 .row-link {
   display: flex; gap: 14px; align-items: flex-start; box-sizing: border-box; width: 100%;
@@ -377,9 +388,10 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 a.row-link:hover { background: var(--hover); }
 .row-link.gone { opacity: 0.55; }
 .row-body { flex: 1; min-width: 0; }
-.row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-title { font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
 .row-detail { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .row-title { font-size: var(--t-base); }
+.row .row-title { font-size: var(--t-base); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.row.two:has(.row-went) .row-link { padding-bottom: calc(0.75 * var(--sq)); }
 .row-went { display: flex; font-size: var(--t-sm); }
 .row :is(.row-title, .row-detail, .row-went, .row-state) { line-height: var(--line); }
 .row .thumb-box { flex: none; width: var(--sq); height: var(--sq); }
@@ -448,12 +460,12 @@ a.row-link:hover { background: var(--hover); }
   --up: calc((var(--sq) - 0.7em) / 2 + 0.02em);
   grid-area: title; margin: calc(-1 * var(--up)) 0 var(--up) -0.02em;
   font-size: var(--big); font-weight: 700; letter-spacing: -0.03em; line-height: var(--sq);
-  overflow: visible; white-space: normal; overflow-wrap: break-word; text-wrap: balance;
+  overflow-wrap: break-word;
 }
 .lead :is(.row-detail, .went) { font-size: var(--t-base); line-height: var(--line); }
 .lead .row-detail { grid-area: detail; white-space: normal; text-wrap: pretty; }
 .lead .went { display: block; }
-.lead .went > * { display: block; overflow: hidden; text-overflow: ellipsis; }
+.lead .went > :not(.solvers) { display: block; }
 /* A little lower than its square's halves, clear of the title's descenders. */
 .lead .row-link > :is(.row-detail, .went) { position: relative; top: calc(var(--sq) / 8); }
 .lead-act { grid-area: act; align-self: end; display: flex; align-items: center; gap: 0 20px; min-height: var(--sq); }
@@ -467,6 +479,8 @@ a.row-link:hover { background: var(--hover); }
 /* Solved, its score is where the button was, and the rest beside it, two lines
    to the square, the last level with the score. */
 .lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
+/* The last line that shows: under it is what names didn't fit. */
+.lead-solved .went::after { content: "\200b"; display: block; margin-top: calc(-1 * var(--line)); }
 .lead-solved .score-mark { margin: 0; font-size: 1.75rem; line-height: 0.8; letter-spacing: -0.02em; }
 /* Too narrow for a title beside a picture, as a long word would break: the
    title has the whole column, and the picture is on the line under it, three
@@ -490,11 +504,10 @@ a.row-link:hover { background: var(--hover); }
 /* As large as two lines to a square allow. */
 @media (max-width: 359px) { .lead :is(.row-detail, .went), .row .row-title { font-size: 0.86rem; } }
 
-/* A day's puzzle not played yet: the whole row is the button. Opening… goes
-   beside its picture. */
+/* A day's puzzle not played yet: the whole row is the button. */
 button.row-link { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 button.row-link:hover { background: var(--hover); }
-.row-state { font-size: var(--t-md); font-weight: 600; white-space: nowrap; color: var(--accent); }
+.row-state { font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
 /* A row's ring is its band, as its hover is. */
 .row-link:focus-visible { outline-offset: -2px; }
@@ -623,9 +636,10 @@ button.row-link:hover { background: var(--hover); }
 
 /* Everyone here as overlapping badges, then a dashed one that invites more. */
 .people { display: flex; align-items: center; }
-.players { display: flex; }
+/* Each a little over the one before it, and more so where there isn't the width. */
+.players { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(auto, 19px); min-width: 0; }
 .players .dot { box-shadow: 0 0 0 2px var(--bg); }
-.players .dot + .dot { margin-left: -5px; }
+.players .dot:not(:last-child) { margin-right: -24px; } /* only the last takes its whole width */
 /* Someone who has been here and isn't now: a ring in their color, empty. */
 .players .dot.away { background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 2px var(--pc, var(--muted)), 0 0 0 2px var(--bg); }
 /* In voice from another room: a press goes there. */
@@ -1047,7 +1061,8 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
 .board.covered > :is(.flag, .pword) { z-index: 5; }
 [data-phase="paused"] .cluebar { position: relative; }
-.paused-by { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.01em; }
+.paused-by { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; font-size: var(--t-lg); letter-spacing: -0.01em; }
+.paused-by strong { font-weight: 650; }
 
 /* While the grid scrolls, a partner out of view is a pin on the edge
    nearest them, its point toward their square: not a circle, which would
@@ -1427,7 +1442,7 @@ body:has(> .scrim:not([hidden])) .notice {
   grid-template: "who head" auto "log log" minmax(0, 1fr) "form form" auto / minmax(0, 1fr) auto;
 }
 .docked header { grid-area: head; align-self: start; padding: 7px 0 5px 8px; }
-.docked header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.docked header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
 .docked header .close { width: 28px; height: 28px; }
 .docked .chat-wrap { display: contents; }
 .docked .who { grid-area: who; align-self: center; max-height: 54px; overflow-y: auto; gap: 4px 10px; padding: 8px 0 6px 4px; border: 0; }
@@ -1536,15 +1551,15 @@ body:has(> .scrim:not([hidden])) .notice {
 .results .actions { display: flex; gap: 8px; }
 .results .actions .btn { padding: 9px 14px; font-weight: 600; }
 .score-box { display: contents; }
-.done-num { grid-column: 1; grid-row: calc(var(--lead) + 1); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.results > .actions { grid-column: 2; grid-row: calc(var(--lead) + 1); align-items: center; }
+.done-num { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 1); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.results > .actions { grid-column: 2; grid-row: calc(var(--name, 0) + var(--lead) + 1); align-items: center; }
 .results :is(.done-num, .actions) { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--bg); }
 /* The line across the scores is a little wider than they are. */
 .results .done-num { margin-left: -4px; padding-left: 4px; }
-.results .players-done { grid-row: calc(var(--lead) + 2); margin-top: 4px; }
-.hist { grid-column: 1; grid-row: calc(var(--lead) + 3) / span 2; margin-top: 16px; }
+.results .players-done { grid-row: calc(var(--name, 0) + var(--lead) + 2); margin-top: 4px; }
+.hist { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 3) / span 2; margin-top: 16px; }
 .record { grid-column: 2; align-self: end; justify-self: end; margin-top: 8px; }
-#done-fastest { grid-row: calc(var(--lead) + 3); } #done-best { grid-row: calc(var(--lead) + 4); }
+#done-fastest { grid-row: calc(var(--name, 0) + var(--lead) + 3); } #done-best { grid-row: calc(var(--name, 0) + var(--lead) + 4); }
 .results .tally { margin-top: 14px; }
 .results .done-note { margin-top: 18px; }
 
@@ -1735,22 +1750,37 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 /* phones: compact tool labels */
 @media (max-width: 559px) {
   .topbar { gap: 6px; padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px)); }
-  /* Who's here goes under the title, where the byline would be cut short. */
+  /* In the lobby, who's here is under the title. */
   .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title timer tools" "back people timer tools"; row-gap: 0; }
+  .app .topbar { box-sizing: border-box; min-height: 57px; padding-block: 4px; align-content: center; }
   .topbar .back { grid-area: back; }
   .topbar .titles { grid-area: title; align-self: end; }
   .archive-bar .titles { grid-row: 1 / -1; align-self: center; } /* nobody's under it */
   .topbar .byline, .people .invite { display: none; }
-  .people { grid-area: people; min-width: 0; align-self: start; padding: 3px 2px 2px; }
-  .people .dot { width: 19px; height: 19px; font-size: 0.6rem; }
-  .people .dot + .dot { margin-left: -3px; }
-  .people .dot .vmark { width: 11px; height: 11px; padding: 1px; }
+  .people { grid-area: people; min-width: 0; }
+  :is([data-phase="connecting"], [data-phase="lobby"]) .people { margin-top: 3px; }
   .topbar .timer { grid-area: timer; }
   .topbar .tools { grid-area: tools; }
   /* The timer keeps its pause mark, so it reads as the button that pauses
      everyone, and every control in the bar is a 40px target. */
   .timer { min-width: 0; height: 40px; padding: 0 12px 0 10px; gap: 5px; }
   .topbar .back { width: 40px; height: 40px; margin-left: -8px; }
+}
+/* The bar has the title where there's a line for all of it. On a phone that's
+   until it starts: then the clock and the clues need the room, and it has a
+   line of its own whenever the board isn't being played, over who paused it
+   and over the results. */
+.own-title { display: none; font-size: var(--t-base); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .app { --notice-to: 4; }
+  .app .topbar .title { line-height: 1.25; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
+  :is([data-phase="playing"], [data-phase="paused"]) .app .topbar { grid-template-areas: "back people timer tools"; }
+  :is([data-phase="playing"], [data-phase="paused"]) .topbar .titles { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+  .own-title { display: block; }
+  .paused-by { padding: 0 12px; }
+  .paused-by strong { color: var(--muted); font-size: var(--t-md); font-weight: 500; }
+  .results { --name: 1; }
+  #done-name { grid-row: 1; padding: 4px 0 2px; text-align: left; }
 }
 @media (min-width: 560px) {
   .narrow-only { display: none !important; }
@@ -1951,11 +1981,11 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 [data-below]:not([data-told]) .main > .clues > * { visibility: hidden; opacity: 0; }
 @media (min-width: 1200px) {
   [data-below] .results { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  [data-below] .score-box { grid-column: 1; grid-row: calc(var(--lead) + 1); grid-template: none / auto; gap: 10px; }
+  [data-below] .score-box { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 1); grid-template: none / auto; gap: 10px; }
   [data-below] :is(.done-num, .record, .hist) { grid-column: 1; grid-row: auto; }
   [data-below] .hist { height: 40px; }
-  [data-below] .results > .actions { grid-row: calc(var(--lead) + 2); align-items: start; }
-  [data-below] .results .players-done { grid-column: 2; grid-row: calc(var(--lead) + 1) / span 2; max-width: none; gap: 9px; align-content: start; }
+  [data-below] .results > .actions { grid-row: calc(var(--name, 0) + var(--lead) + 2); align-items: start; }
+  [data-below] .results .players-done { grid-column: 2; grid-row: calc(var(--name, 0) + var(--lead) + 1) / span 2; max-width: none; gap: 9px; align-content: start; }
 }
 @media (min-width: 900px) and (max-height: 500px) { .results { grid-column: 2; grid-row: 1 / -1; } }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
@@ -2289,7 +2319,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 .done-quote.filling i:not(.in) { color: transparent; text-decoration: underline 1px color-mix(in oklab, var(--ink) 50%, transparent); text-underline-offset: 0.12em; text-decoration-skip-ink: none; }
 .done-quote.spot { color: var(--muted); }
 .done-quote.spot i.on { color: var(--ink); }
-[data-kind="acrostic"] .done-quote { grid-row: 1; padding: 6px 0 10px; }
+[data-kind="acrostic"] .done-quote { grid-row: calc(var(--name, 0) + 1); padding: 6px 0 10px; }
 /* The line that stays is under it, so at first that's at the bottom. */
 [data-kind="acrostic"] .results { --lead: 1; }
 [data-kind="acrostic"] .results :is(.actions, .done-num) { bottom: calc(-12px - env(safe-area-inset-bottom, 0px)); }

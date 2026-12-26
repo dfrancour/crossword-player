@@ -110,7 +110,8 @@ test('a call goes on from page to page', { timeout: 90_000 }, async (t) => {
     await b.waitForSelector(`#notice span:has-text("Ann opened Puzzle for ${today()}")`);
     await through('Bo follows, by a press on the notice', async () => {
       await b.click('#notice');
-      await b.waitForFunction(() => document.querySelectorAll('#seats li').length === 2);
+      // The room he's leaving had two seats as well.
+      await b.waitForFunction((there) => location.href === there && document.querySelectorAll('#seats li').length === 2, a.url());
     });
     assert.equal(a.url(), b.url());
     for (const p of [a, b]) {

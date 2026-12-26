@@ -34,7 +34,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - **Below 640px the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
 - A big picture is four squares wide, three below 640px, and so is its button, one square high. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
-- Over a list's first row there's an empty square too. A row is its picture, a square, beside its title and its date, with half a square to the next; once there's a room for it there's a third line, and it's two squares. So in *Your puzzles* every picture is in a square, and in an archive on a line or halfway between two.
+- Over a list's first row there's an empty square too. A row is its picture, a square, beside its title and its date, with half a square to the next; once there's a room for it there's a third line, and it's two squares, or three with a title of two lines or three. So in *Your puzzles* every picture is in a square, and in an archive on a line or halfway between two.
 - A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
 
 ## Lines
@@ -51,6 +51,10 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained.
 
 A puzzle in a list, or large on the home page, says at most three things: its title; its date, or whose it is; and how it went, which is one phrase, "Solved in 25:40 with Ana" after its score or "12:34 so far with Ana". What its picture shows isn't said too: how far along it is, or how many letters an acrostic has. Nor is what's in the room for whoever goes there: what was revealed, and when. A new fact has to replace one.
+
+**A title is whole, or it isn't there.** In a list a long one takes a second line, or a third. In a game it's in the top bar where there's room beside the clock. Below 640px that's only until the puzzle starts, and then it has a line of its own whenever nobody is playing: over who paused it, and over the results. Under it are its date and whose it is, and its size only when that isn't the usual one. The lists leave out the daily puzzles' author, who would be on every row.
+
+**Nor is a name cut short.** Everyone is named if there's the width, or else the first and how many others, "with Alexandra and 2 others", or else only how many.
 
 They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
 

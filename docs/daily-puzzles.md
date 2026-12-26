@@ -149,7 +149,7 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 | `client/index.html`, `home.js`, `style.css` | the lead puzzles, your puzzles and uploading one |
 | `client/mine.html`, `mine.js` | every room this browser has played |
 | `client/crosswords.html`, `archive.js` | new: the archive |
-| `client/game.html`, `game.js` | save `daily`, the date in the byline, the note on the solved screen |
+| `client/game.html`, `game.js` | save `daily`, the date and author in the byline, the note on the solved screen |
 | `test/wrangler.mjs` | point `DAILY_SOURCE` at a dead local address by default, so tests never reach GitHub |
 | `README.md` | routes, variable, room fields, home page |
 

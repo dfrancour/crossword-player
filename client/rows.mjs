@@ -5,8 +5,8 @@
 // and time once it's solved. A daily puzzle without a room is a button to open
 // one; on the lead it says Play.
 
-import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom, sizeOf } from './common.mjs';
-import { DAILY_AUTHOR, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
+import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
+import { DAILY_AUTHOR, byline, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -38,23 +38,23 @@ export async function refreshRooms() {
 // How it went in a room, or is going, and who with: "12:34 so far with Ana",
 // "Solved in 25:40 with Ana and Theo". Or, while others are there, who: "Ana is
 // solving now". It reads as a sentence, on one line in a row and two on the
-// lead, where the names are what's cut short if there isn't the width.
+// lead.
 function howItWent(r) {
   const { players = [], started } = live.get(r.id) ?? {};
   if (!r.solved && players.length) {
-    const who = el('span', 'solvers');
+    const who = el('span', 'dots');
     for (const p of players) {
       const dot = el('i');
       paint(dot, p.color);
       who.append(dot);
     }
-    who.append(names(players.map((p) => p.name)));
-    return el('div', 'went live', [who, ' ', el('span', null, `${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`)]);
+    const does = `${players.length === 1 ? 'is' : 'are'} ${started === false ? 'waiting to start' : 'solving now'}`;
+    return el('div', 'went live', [who, whoever(players.map((p) => p.name), (n) => `${n} ${does}`, `${players.length} people`)]);
   }
   const how = r.solved
     ? `${r.solved.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(r.solved.seconds)}`
     : `${fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000))} so far`;
-  return el('div', 'went', [el('span', null, how), ...(r.with?.length ? [' ', el('span', 'solvers', `with ${names(r.with)}`)] : [])]);
+  return el('div', 'went', [el('span', null, how), ...(r.with?.length ? [' ', whoever(r.with, (n) => `with ${n}`)] : [])]);
 }
 
 // A solve's score, ahead of the time it took. A room from before there were
@@ -68,18 +68,6 @@ function scoreMark({ score }) {
 
 // ---------- rows ----------
 
-// What tells this puzzle from the rest: the date, then an author or a size
-// only when it isn't the usual one. An acrostic says it's one, as most puzzles
-// aren't, unless the list is only of them (apart).
-export function byline({ date, author, w, h, kind }, today, apart = false) {
-  return [
-    date && shortDate(date, today),
-    author && !(date && author === DAILY_AUTHOR) && `By ${author}`,
-    isAcrostic({ kind }) && !apart && 'Acrostic',
-    w && h && !(w === 15 && h === 15) && sizeOf({ w, h, kind }),
-  ].filter(Boolean).join(' · ');
-}
-
 // A day's puzzle (from the index). Pressing it goes to this browser's room for
 // it, or opens a new one with open(p).
 // mine: this browser's rooms, read once for the whole list.
@@ -91,7 +79,8 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   if (href) error = ''; // it's been opened since
   const main = pressed(href, () => open(p));
   const parts = { title: p.title, line: dailyLine(p, today), room: r, error, picture: dailyPicture(p, r) };
-  main.append(...rowParts(opening ? { ...parts, label: el('span', 'row-state', 'Opening…') } : parts));
+  // In its date's place, so nothing moves.
+  main.append(...rowParts(opening ? { ...parts, line: el('span', 'row-state', 'Opening…') } : parts));
   main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${opening ? 'Opening…' : error || stateLabel(state)}`);
   const row = el('li', 'row', main);
   row.dataset.date = p.date;
@@ -128,7 +117,10 @@ export function dailyLead(p, today, open, mine) {
   return main;
 }
 
-const dailyLine = (p, today) => byline({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, true);
+// Its line in a list, where the daily puzzles' author would be on every row.
+const lineOf = (p, today, apart) => byline({ ...p, author: p.date && p.author === DAILY_AUTHOR ? '' : p.author }, today, apart);
+
+const dailyLine = (p, today) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, true);
 
 // This browser's room for it, filled in as far as it got, or else its shape.
 function dailyPicture(p, r) {
@@ -143,7 +135,7 @@ export function roomRow(r, today, forgot) {
   if (r.gone) main.title = 'This room has expired';
   main.append(...rowParts({
     title: r.title,
-    line: byline({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind }, today),
+    line: lineOf({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind }, today),
     room: r,
     picture: thumb(r),
   }));
@@ -169,12 +161,14 @@ function pressed(href, open) {
   return main;
 }
 
-function rowParts({ title, line, room, error, picture, label }) {
-  const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
+function rowParts({ title, line, room, error, picture }) {
+  const name = el('div', 'row-title', title);
+  titles.observe(name);
+  const body = el('div', 'row-body', [name, el('div', 'row-detail', line)]);
   if (error) body.append(el('div', 'row-error', error));
   else if (room?.solved) body.append(el('div', 'row-went', [...scoreMark(room.solved), howItWent(room)]));
   else if (room && !room.gone) body.append(el('div', 'row-went', howItWent(room)));
-  return [body, ...(label ? [label] : []), picture];
+  return [body, picture];
 }
 
 // A line icon, as the player's are.
@@ -189,8 +183,23 @@ function icon(d) {
   return svg;
 }
 
-// Up to three people by name, or the first two and how many more.
-function names(list) {
-  const shown = list.length > 3 ? [...list.slice(0, 2), `${list.length - 2} others`] : list;
-  return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(shown);
+// People by name, as say() puts them: all of them if there's the width, or else
+// the first and how many others, or else only how many. Never part of a name,
+// unless there's only the one. style.css picks (.solvers); it's read out in full.
+function whoever(list, say, count = `${list.length} others`) {
+  const and = (names) => say(new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names));
+  if (list.length === 1) return el('span', 'solvers one', and(list));
+  const less = el('span', 'less');
+  less.setAttribute('aria-hidden', 'true');
+  less.dataset.first = and([list[0], list.length === 2 ? '1 other' : `${list.length - 1} others`]);
+  less.dataset.count = say(count);
+  return el('span', 'solvers', [less, el('span', 'all', and(list))]);
 }
+
+// Says which rows have a title of two lines, as those get half a square more
+// under them (style.css), so that the next is on the page's squares.
+const titles = new ResizeObserver((sized) => {
+  for (const { target, contentRect } of sized) {
+    target.closest('.row')?.classList.toggle('two', Math.round(contentRect.height / parseFloat(getComputedStyle(target).lineHeight)) === 2);
+  }
+});

@@ -2,7 +2,7 @@
 // what opening each asks for.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openDaily, stateFor } from '../client/daily.mjs';
+import { byline, openDaily, stateFor } from '../client/daily.mjs';
 
 const date = '2026-12-24';
 const solved = { at: 1, seconds: 300, revealedSquares: 0 };
@@ -18,6 +18,16 @@ test('a day’s crossword and acrostic each have their own rooms', () => {
   assert.deepEqual(at({ date, kind: 'acrostic' }), ['solved', 'acrostic']);
   assert.deepEqual(at({ date, kind: 'acrostic' }, [list[0]]), ['play', undefined]);
   assert.deepEqual(at({ date, kind: 'crossword' }, [list[1]]), ['play', undefined]);
+});
+
+test('under a title: its date, whose it is, and a size only when it’s unusual', () => {
+  const p = { date, author: 'Crossbot', w: 15, h: 15 };
+  const day = byline({ date }, date);
+  assert.equal(byline(p, date, true), `${day} · By Crossbot`);
+  assert.equal(byline({ ...p, w: 21, h: 21 }, date, true), `${day} · By Crossbot · 21×21`);
+  assert.equal(byline({ ...p, kind: 'acrostic', w: 27, h: 8 }, date), `${day} · By Crossbot · Acrostic`);
+  assert.equal(byline({ author: 'Pat Doe', w: 15, h: 15 }, date), 'By Pat Doe');
+  assert.equal(byline({ w: 15, h: 15 }, date), '');
 });
 
 test('without a connection it says it couldn’t, in our words', async (t) => {
