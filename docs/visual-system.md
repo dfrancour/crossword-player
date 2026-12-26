@@ -31,9 +31,10 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - A square and its line, `--sq`, are 40px, and the column is sixteen of them. On a phone it's nine, the wordmark's own, in whole pixels.
 - **A section starts and ends on a line**, whatever is in it, with an empty square before the next. Its heading is one square.
 - Over a puzzle's big title there's an empty square. Each line of the title is a square, and the top of its capitals is on the line, level with the top of the picture.
-- A big picture is four squares wide, three on a phone, and so is its button, one square high. An acrostic's picture isn't square, so it ends where it ends.
+- **Below 640px the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
+- A big picture is four squares wide, three below 640px, and so is its button, one square high. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
-- In a list a picture is one square, with half of one to the next row, so pictures start on a line or halfway between two.
+- Over a list's first row there's an empty square too. A row is its picture, a square, beside its title and its date, with half a square to the next; once there's a room for it there's a third line, and it's two squares. So in *Your puzzles* every picture is in a square, and in an archive on a line or halfway between two.
 - A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
 
 ## Lines
@@ -48,6 +49,8 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 ## Words on a page
 
 Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained.
+
+A puzzle in a list, or large on the home page, says at most three things: its title; its date, or whose it is; and how it went, which is one phrase, "Solved in 25:40 with Ana" after its score or "12:34 so far with Ana". What its picture shows isn't said too: how far along it is, or how many letters an acrostic has. Nor is what's in the room for whoever goes there: what was revealed, and when. A new fact has to replace one.
 
 They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
 

@@ -141,13 +141,10 @@ const scoreOf = ({ kind }) => (kind === 'acrostic' ? kind : 'score');
 /** @param {Size} size */
 export const fullSize = ({ w, h, kind }) => (kind === 'acrostic' ? w * h >= 150 : w >= 15 && h >= 15);
 
-// A puzzle's size, as people say it: a crossword's grid, an acrostic's letters.
-/** @param {Size & { blocks?: boolean[][], grid?: string }} puzzle  its squares, as the room has them or as progressGrid does */
-export function sizeOf({ w, h, kind, blocks, grid }) {
-  if (kind !== 'acrostic') return `${w}×${h}`;
-  const n = blocks ? blocks.flat().filter((b) => !b).length : [...grid ?? ''].filter((ch) => ch !== BLOCK).length;
-  return n ? `${n} letters` : '';
-}
+// A crossword's size, as people say it. An acrostic's grid is only as its
+// quotation wraps, so it has none to say.
+/** @param {Size} size */
+export const sizeOf = ({ w, h, kind }) => (kind === 'acrostic' ? '' : `${w}×${h}`);
 
 // played: whether this browser's player was in the solve. If not, the
 // records are only read.

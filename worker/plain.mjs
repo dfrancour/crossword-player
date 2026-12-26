@@ -29,8 +29,9 @@ export const longDate = (date, weekday = false) => new Date(`${date}T12:00:00Z`)
 });
 
 // What a page says of a puzzle besides its title: "Thursday, December 24, 2026 · 15×15".
+// An acrostic has no size to say (client/common.mjs, sizeOf).
 /** @param {Listed} p */
-export const detail = (p) => [longDate(p.date, true), p.width && p.height && `${p.width}×${p.height}`].filter(Boolean).join(' · ');
+export const detail = (p) => [longDate(p.date, true), p.kind !== 'acrostic' && p.width && p.height && `${p.width}×${p.height}`].filter(Boolean).join(' · ');
 
 /** @param {string} s */
 const escape = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

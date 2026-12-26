@@ -1,5 +1,6 @@
 // Every room this browser has played: the unfinished ones, latest first, then
-// the solved ones. The home page lists only the unfinished.
+// the solved ones, by the month they were solved in, as each row has only its
+// puzzle's own date. The home page lists only the unfinished.
 
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
@@ -25,7 +26,13 @@ export function show(signal) {
       el('ul', 'rows', list.map((r) => roomRow(r, day, render))),
     ]);
     $('status').textContent = active.length || done.length ? '' : 'No puzzles yet.';
-    $('months').replaceChildren(...[['In progress', active], ['Solved', done]].filter(([, list]) => list.length).map(([name, list]) => shelf(name, list)));
+    const months = new Map(); // "Solved in December 2026" -> rooms, latest first
+    for (const r of done) {
+      const name = `Solved in ${new Date(r.solved.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`;
+      if (!months.has(name)) months.set(name, []);
+      months.get(name).push(r);
+    }
+    $('months').replaceChildren(...(active.length ? [shelf('In progress', active)] : []), ...[...months].map(([name, list]) => shelf(name, list)));
   }
 
   // Draws the list from this browser's records, then again once each room has

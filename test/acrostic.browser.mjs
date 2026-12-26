@@ -43,7 +43,7 @@ test('an acrostic in a browser', { timeout: 300_000 }, async (t) => {
     const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } }, async (page) => {
       assert.equal(await letters(page), 0, 'letters show in the lobby');
     });
-    assert.equal(await me.locator('#byline').textContent(), 'Me · 18 letters');
+    assert.equal(await me.locator('#byline').textContent(), 'Me');
     assert.equal(await me.locator('#across').isVisible(), false);
     assert.equal(await label(me), 'Clue A: In favor of. Square 1 of 3, empty.');
 

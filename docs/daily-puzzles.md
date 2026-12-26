@@ -22,7 +22,8 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
  Crosswords                                         Archive ›
  Working Titles                                        ▦▦▦▦▦▦
  Wed, Dec 2                                            ▦▦▦▦▦▦
- ● Ann is solving now · 4:12                           ▦▦▦▦▦▦
+ 4:12 so far                                           ▦▦▦▦▦▦
+ with Ann                                              ▦▦▦▦▦▦
  [ Resume ]                                            ▦▦▦▦▦▦
  ────────────────────────────────────────────────────────────
  Your puzzles                                           All ›
@@ -33,13 +34,13 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 
 One column, every section on the same edges, and each puzzle on the page once. (Redesigned 2026-12-24; [visual-system.md](visual-system.md) has the lines and edges.)
 
-- **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play*. All of it presses. Once this browser has a room for it, it says *Resume*, under who's there and its clock, and the grid is filled in as far as it got; solved, its score, solve time, reveals and who solved it with you are there instead.
+- **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play*. All of it presses. Once this browser has a room for it, it says *Resume*, under its clock and who with, or who's there now, and the grid is filled in as far as it got; solved, its score, solve time and who solved it with you are there instead.
 - **Earlier puzzles are in the archive**, `/crosswords`, by **Archive** beside the heading: every crossword, newest first, grouped by month. The heading is **Crosswords**: the wordmark is the site's name, not theirs.
-- **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room: progress, clock and who's there while it's unfinished, the score and time once it's solved. At its end is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
-- **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its progress and clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
+- **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room on one line: the clock and who with while it's unfinished, or who's there now, and the score, time and who with once it's solved. At its end is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
+- **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
 - **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
-- **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
+- **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved, by the month it was solved in. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
 - **Uploading** has a line of its own, last, and the whole page takes a dropped file. Forgetting a room is on `/my-puzzles` only.
 - **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark, any puzzles of your own and the way to upload one. So this can ship before the first puzzle is published.
 
@@ -64,7 +65,7 @@ Added 2026-12-24. A day has a crossword, and can have an [acrostic](acrostics.md
 
 - **Home.** Acrostics have a section of their own, **Acrostics**, the same as **Crosswords** and under it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. **Archive** is there once there's a second.
 - **Each puzzle has a page**, `/crosswords/<date>` or `/acrostics/<date>`, for links from elsewhere and for search engines. Nothing on the site leads to it but the plain lists for readers without scripts (`worker/plain.mjs`): pressing a row opens the puzzle itself. It doesn't show the clues, as the room hides them until the clock starts.
-- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.js`, reached from *Archive* beside each heading on the home page. In a list of both, *Your puzzles*, an acrostic says it's one, with its letters: "Tue, Dec 22 · Acrostic · 187 letters".
+- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.js`, reached from *Archive* beside each heading on the home page. In a list of both, *Your puzzles*, an acrostic says it's one: "Tue, Dec 22 · Acrostic".
 - **Rooms** already record their `kind`. A daily puzzle is matched to this browser's rooms by date and kind. A room without a kind, from before there were acrostics, is a crossword.
 - **The index** lists both kinds together, each entry with its `kind`. An entry of a kind this site doesn't know is skipped.
 - **Each stands alone.** An acrostic that's late, withdrawn or unreadable does nothing to the day's crossword. A crossword in an acrostic's file, or the other way round, is refused as unreadable. An index is up to date once it has today's crossword; the acrostic is published after it, and shows up at the next check.

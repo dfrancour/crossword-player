@@ -74,8 +74,8 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
   await page.goto(new URL('/', page.url()).href);
   await page.waitForSelector(`#acrostic-lead a[href="${room}"]`);
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Resume');
-  assert.ok((await page.textContent('#acrostic-lead .row-detail')).startsWith(`${said(days[0])} · `));
-  assert.match(await page.textContent('#acrostic-lead .room-status'), /\s· 0:00(\sso\sfar)?$/);
+  assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[0]));
+  assert.equal(await page.textContent('#acrostic-lead .went'), '0:00 so far');
   assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Resume: Acrostic for .*\. .*, acrostic\. 0%$/);
   assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play: /);
   assert.ok(await page.isHidden('#games-shelf'));
@@ -110,6 +110,16 @@ test('your puzzles are the unfinished ones not shown above, and then only the wa
   await page.locator('#games-shelf .shelf-head').click({ position: { x: 4, y: 20 } });
   await page.waitForURL(/my-puzzles/);
   await page.waitForSelector('.archive .row');
+
+  // They're by the month they were solved in, whatever day's puzzles they are.
+  const solvedAt = [Date.UTC(2026, 10, 15), Date.UTC(2026, 10, 3), Date.UTC(2025, 10, 15)];
+  await page.evaluate((solvedAt) => {
+    const [r] = JSON.parse(localStorage.getItem('xw.rooms'));
+    localStorage.setItem('xw.rooms', JSON.stringify(solvedAt.map((at, i) => ({ ...r, id: `${r.id}${i}`, solved: { ...r.solved, at } }))));
+  }, solvedAt);
+  await page.reload();
+  await page.waitForSelector('.archive .row');
+  assert.deepEqual(await page.$$eval('.archive .shelf', (e) => e.map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.row').length])), [['Solved in November 2026', 2], ['Solved in November 2025', 1]]);
 });
 
 test('a puzzle that can’t be opened says so in its own section', { timeout: 60_000 }, async (t) => {
@@ -123,7 +133,7 @@ test('a puzzle that can’t be opened says so in its own section', { timeout: 60
 test('a day without a new acrostic leads with the last one, and its date', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[9]]);
   assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
-  assert.match(await page.textContent('#acrostic-lead .row-detail'), /\d · \d+ letters$/);
+  assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[9]));
   assert.ok(await page.isHidden('#all-acrostics'), 'the only one there is');
 });
 
@@ -166,7 +176,34 @@ const adrift = (page) => page.evaluate(() => {
   check('.home > .shelf:not([hidden])', ['top', 'bottom', 'left', 'right']);
   check('.lead .thumb-box', ['top', 'left', 'right']);
   check('.lead .row-state', ['top', 'bottom', 'left', 'right']);
-  check('.row .thumb-box', ['top', 'bottom', 'left', 'right'], 0.5);
+  check('.row .thumb-box', ['top', 'bottom', 'left', 'right']);
+  return wrong;
+});
+// Words of a big title that are broken in two, and text that runs into the
+// picture beside it, or into the button under it.
+const crowded = (page) => page.evaluate(() => {
+  const wrong = [];
+  const boxes = (node, from, to) => {
+    const range = document.createRange();
+    if (to === undefined) range.selectNodeContents(node);
+    else { range.setStart(node, from); range.setEnd(node, to); }
+    return [...range.getClientRects()];
+  };
+  for (const lead of document.querySelectorAll('.lead-link')) {
+    const title = lead.querySelector('.row-title').firstChild;
+    for (const word of title.data.matchAll(/\S+/g)) {
+      if (new Set(boxes(title, word.index, word.index + word[0].length).map((r) => r.top)).size > 1) wrong.push(`${word[0]} is broken`);
+    }
+    const picture = lead.querySelector('.thumb-box').getBoundingClientRect(), button = lead.querySelector('.row-state')?.getBoundingClientRect();
+    for (const el of lead.querySelectorAll('.row-detail, .went > *')) {
+      // What's cut short is as wide as what shows of it.
+      const cut = getComputedStyle(el).overflow === 'hidden' && el.getBoundingClientRect();
+      for (const r of cut ? [cut] : boxes(el)) {
+        if (r.bottom > picture.top && r.top < picture.bottom && r.right > picture.left - 15) wrong.push(`${el.className} is ${Math.round(picture.left - r.right)}px from the picture`);
+        if (button && r.left < button.right && r.top < button.top && r.bottom > button.top - 4) wrong.push(`${el.className} is on the button`);
+      }
+    }
+  }
   return wrong;
 });
 const still = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
@@ -192,13 +229,26 @@ test('the home page is on the wordmark’s squares, whatever is on it', { timeou
     await page.reload();
     await page.waitForSelector('.lead-link');
     await still(page);
-    for (const width of [320, 360, 390, 430, 520, 1200]) {
+    for (const width of [320, 360, 390, 430, 520, 639, 640, 1200]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const title of ['Go', 'Double Letter Score', 'It’s the Most Wonderful Time of the Year']) {
+      for (const title of ['Go', 'Passing Acquaintance', 'A Misunderstanding', 'It’s the Most Wonderful Time of the Year']) {
         await page.$$eval('.lead .row-title', (e, title) => e.forEach((x) => { x.textContent = title; }), title);
         assert.deepEqual(await adrift(page), [], `${state}, ${width}px, ${title}`);
+        assert.deepEqual(await crowded(page), [], `${state}, ${width}px, ${title}`);
       }
     }
+  }
+  // On a page of their own too, each is a line for its title, its date and how
+  // it went, whoever it was with, and so every picture is in a square.
+  await page.evaluate((list) => localStorage.setItem('xw.rooms', JSON.stringify(list)), [...states.started, ...states.solved.map((r) => ({ ...r, id: `${r.id}2` }))]);
+  await page.goto(new URL('/my-puzzles', page.url()).href);
+  await page.waitForSelector('.archive .row');
+  for (const width of [320, 390, 480, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    const off = await page.$$eval('.archive .thumb-box, .archive .shelf', ([first, ...rest]) => rest
+      .map((e) => (e.getBoundingClientRect().top - first.getBoundingClientRect().top) / document.querySelector('.thumb-box').getBoundingClientRect().height)
+      .filter((n) => Math.abs(n - Math.round(n)) > 0.02));
+    assert.deepEqual(off, [], `rows in a list, ${width}px`);
   }
   // A day's own page has the same column, in the middle.
   await page.goto(new URL(`/crosswords/${crossword.date}`, page.url()).href);

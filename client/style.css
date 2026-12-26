@@ -195,7 +195,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   --line: max(var(--half), 1.12em); /* two to a square, unless the reader's text is larger */
   --pic: calc(4 * var(--sq)); --big: calc(1.1 * var(--sq));
 }
-@media (max-width: 559px) { .home, .archive { --pic: calc(3 * var(--sq)); --big: calc(0.92 * var(--sq)); } }
+@media (max-width: 639px) { .home, .archive { --pic: calc(3 * var(--sq)); --big: calc(0.92 * var(--sq)); } }
 /* 35px are the page's sides and the wordmark's frame. */
 @media (max-width: 479px) { .home, .archive { --sq: clamp(19px, (100vw - 35px) / 9, 49px); --col: calc(9 * var(--sq)); } }
 /* Whole pixels, so every line is as sharp as the next. */
@@ -349,29 +349,26 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .upload-types { margin-left: auto; color: var(--muted); font-size: var(--t-md); font-weight: 500; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; }
-/* How far along a room is, and its clock. */
-.room-meta {
-  display: flex; align-items: center; gap: 10px;
-  color: var(--muted); font-size: var(--t-sm); font-weight: 500;
-}
-/* A thin line of ink: the accent is for what's pressed. */
-/* The track is ink let through, so it shows on any fill a row can have. */
-.bar { flex: 0 1 200px; height: 2px; background: color-mix(in oklch, var(--ink) 16%, transparent); overflow: hidden; }
-.bar span { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--ink); }
-.room-status { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.room-status.live { color: var(--ink); }
-.room-status i {
+/* How it went in a room, or is going, and who with: one line in a row, two on
+   the lead. Names are what's cut short. */
+.went { display: flex; gap: 0.28em; min-width: 0; color: var(--muted); white-space: nowrap; }
+.went > * { flex: none; }
+.went > .solvers { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.went.live { color: var(--ink); }
+.went i {
   display: inline-block; width: 8px; height: 8px; margin-right: 3px; border-radius: 50%;
   background: var(--pc); vertical-align: 1px;
 }
-.room-status i:last-of-type { margin-right: 7px; }
+.went i:last-of-type { margin-right: 7px; }
 
 /* Rows on the page itself: the title, its date and what's known of it down
    the left edge, and its picture at the end. They hang a little past the
    column on both sides, as far as the line under their heading, and the row
    under the pointer fills to those edges, with square corners. Two lines of
-   text are as tall as the picture, a square, with half of one to the next row. */
-.rows { margin: calc(var(--sq) / 4) -8px 0; }
+   text are as tall as the picture, a square, with half of one to the next row,
+   so one with a room, and its third line, is two squares. Over the first is an
+   empty square, as over a big title. */
+.rows { margin: calc(0.75 * var(--sq)) -8px calc(var(--sq) / 4); }
 .row-link {
   display: flex; gap: 14px; align-items: flex-start; box-sizing: border-box; width: 100%;
   padding: calc(var(--sq) / 4) 8px; color: inherit; text-decoration: none;
@@ -383,24 +380,13 @@ a.row-link:hover { background: var(--hover); }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-detail { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .row-title { font-size: var(--t-base); }
-.row :is(.row-title, .row-detail, .room-meta, .room-status, .row-state) { line-height: var(--line); }
+.row-went { display: flex; font-size: var(--t-sm); }
+.row :is(.row-title, .row-detail, .row-went, .row-state) { line-height: var(--line); }
 .row .thumb-box { flex: none; width: var(--sq); height: var(--sq); }
-/* The section under them starts on a line too. On a phone each is two and a
-   half squares, so an odd number of them start half of one lower. */
-.home .rows { margin-bottom: calc(var(--sq) / -4); }
-@media (max-width: 479px) { .home .rows:has(> .row:last-child:nth-child(odd)) { margin-top: calc(0.75 * var(--sq)); } }
 /* Room for the × where there is one, beside the picture, and none for a label
    that says nothing. */
 .row:has(> .forget) .row-body { padding-right: 32px; }
 .row-state:empty { display: none; }
-/* With the width for it, who's there is beside how far along it is. */
-@media (min-width: 480px) {
-  .row .row-body { display: flex; flex-wrap: wrap; column-gap: 16px; }
-  .row .row-body > * { flex: 0 0 100%; min-width: 0; }
-  .row .row-body > .room-meta { flex: none; }
-  .row .room-meta .bar { width: calc(3 * var(--sq)); }
-  .row .row-body > .room-status { flex: 1 1 0; }
-}
 /* A solve's score, ahead of its time. */
 .score-mark { margin-right: 8px; color: var(--ink); font-weight: 700; }
 
@@ -448,13 +434,13 @@ a.row-link:hover { background: var(--hover); }
 .lead { margin: -8px; }
 /* Its rows are squares, so that a section ends on a line whatever is in it: one
    to a line of the title, half of one for the date, and one for the button,
-   with half a square or more over it. Who's there has that half and a square
-   more, for its two lines on a phone. */
+   with half a square or more over it. How it's going has that half and a
+   square more, for its two lines. */
 .lead .row-link {
   display: grid; align-items: start; gap: 0 24px; padding: 8px;
-  grid-template: "title pic" auto "detail pic" minmax(var(--half), auto) "who pic" minmax(var(--half), 1fr) "act pic" minmax(var(--sq), auto) / minmax(0, 1fr) var(--pic);
+  grid-template: "title pic" auto "detail pic" minmax(var(--half), auto) "went pic" minmax(var(--half), 1fr) "act pic" minmax(var(--sq), auto) / minmax(0, 1fr) var(--pic);
 }
-.lead .row-link:has(.room-status) { grid-template-rows: auto minmax(var(--half), auto) minmax(calc(1.5 * var(--sq)), 1fr) minmax(var(--sq), auto); }
+.lead .row-link > .went { grid-area: went; box-sizing: border-box; min-height: calc(1.5 * var(--sq)); padding-bottom: var(--half); }
 .lead .thumb-box { --frame-w: 1.5px; grid-area: pic; width: 100%; height: var(--pic); padding-top: var(--frame-w); place-items: start center; }
 .lead .thumb.tall { width: auto; height: calc(var(--pic) - 2 * var(--frame-w)); }
 /* The top of its capitals, 0.7em tall, is on the line, level with the picture's. */
@@ -464,11 +450,12 @@ a.row-link:hover { background: var(--hover); }
   font-size: var(--big); font-weight: 700; letter-spacing: -0.03em; line-height: var(--sq);
   overflow: visible; white-space: normal; overflow-wrap: break-word; text-wrap: balance;
 }
-.lead :is(.row-detail, .room-status) { font-size: var(--t-base); line-height: var(--line); white-space: normal; text-wrap: pretty; }
-.lead .row-detail { grid-area: detail; }
+.lead :is(.row-detail, .went) { font-size: var(--t-base); line-height: var(--line); }
+.lead .row-detail { grid-area: detail; white-space: normal; text-wrap: pretty; }
+.lead .went { display: block; }
+.lead .went > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 /* A little lower than its square's halves, clear of the title's descenders. */
-@media (min-width: 560px) { .lead :is(.row-detail, .room-status) { position: relative; top: calc(var(--sq) / 8); } }
-.lead .room-status { grid-area: who; }
+.lead .row-link > :is(.row-detail, .went) { position: relative; top: calc(var(--sq) / 8); }
 .lead-act { grid-area: act; align-self: end; display: flex; align-items: center; gap: 0 20px; min-height: var(--sq); }
 .lead .row-state {
   flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--pic); height: var(--sq);
@@ -479,33 +466,29 @@ a.row-link:hover { background: var(--hover); }
 .lead .row-link:hover .row-state { background: var(--accent-hover); }
 /* Solved, its score is where the button was, and the rest beside it, two lines
    to the square, the last level with the score. */
-.lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; color: var(--muted); font-size: var(--t-base); line-height: var(--line); text-wrap: pretty; }
+.lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
 .lead-solved .score-mark { margin: 0; font-size: 1.75rem; line-height: 0.8; letter-spacing: -0.02em; }
-/* With others, how it went is one line and they're the next, however long the names. */
-.solve-line:has(.solvers) > span { display: flex; white-space: nowrap; }
-.lead .solve-line > .said-dot { display: none; }
-.lead .solvers { overflow: hidden; text-overflow: ellipsis; }
-.lead .said-when { flex: none; white-space: pre; }
-.lead :is(.lead-solved, .solve-line) { min-width: 0; max-width: 100%; }
-/* Beside a button there's half the width: it all runs on, for two lines. */
-@media (min-width: 560px) {
-  .row-state + .lead-solved > .solve-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .lead .row-state + .lead-solved > .solve-line > span { display: inline; white-space: normal; }
+/* Too narrow for a title beside a picture, as a long word would break: the
+   title has the whole column, and the picture is on the line under it, three
+   squares with the rest beside it. The first capitals there are level with its
+   top, and what's last, a button or a line of text, with its bottom. */
+@media (max-width: 639px) {
+  .lead .row-link {
+    column-gap: 16px;
+    grid-template: "title title" auto "detail pic" minmax(var(--half), auto) "went pic" minmax(var(--half), 1fr) "act pic" auto / minmax(0, 1fr) var(--pic);
+  }
+  .lead .row-link > :is(.row-detail, .went) { top: calc((0.7em - var(--line)) / 2 + 0.04em); }
+  /* The score stands on the line two squares down, over its two lines, whether
+     or not there's a second. With its room gone there's a button too, a square
+     under them. */
+  .lead-act:has(> .lead-solved) { flex-direction: column-reverse; align-items: stretch; gap: var(--sq); min-height: 0; }
+  .lead-solved { display: block; }
+  .lead-solved .score-mark { display: block; position: relative; top: calc((var(--sq) - 0.7em) / 2); line-height: var(--sq); }
+  .lead-solved .went { position: relative; top: calc((var(--line) - 0.7em) / 2); min-height: var(--sq); }
+  .lead .row-link:has(.row-state + .lead-solved) .thumb-box { margin-bottom: calc(2 * var(--sq)); }
 }
-@media (max-width: 559px) {
-  .lead .row-link { column-gap: 16px; }
-  /* Who's there is a line of its own too. */
-  .lead .room-status:has(.solvers) > .said-dot { display: none; }
-  .lead .room-status:has(.solvers) > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* How a solve went has the whole width, under the picture. */
-  .lead .row-link:has(.lead-solved) { grid-template-areas: "title pic" "detail pic" "who pic" "act act"; }
-  /* With its room gone there's a button too, under that: three squares, the last half of one empty. */
-  .lead-act:has(.row-state + .lead-solved) { flex-direction: column-reverse; align-items: start; justify-content: end; gap: var(--half); height: calc(3 * var(--sq)); }
-  .lead-act .row-state + .lead-solved { min-height: var(--sq); }
-}
-@media (max-width: 379px) { .lead-solved { font-size: 0.86rem; } }
 /* As large as two lines to a square allow. */
-@media (max-width: 359px) { :is(.lead, .row) :is(.row-title, .row-detail, .room-status) { font-size: 0.86rem; } .lead .row-title { font-size: var(--big); } .row :is(.row-detail, .room-status) { font-size: var(--t-sm); } }
+@media (max-width: 359px) { .lead :is(.row-detail, .went), .row .row-title { font-size: 0.86rem; } }
 
 /* A day's puzzle not played yet: the whole row is the button. Opening… goes
    beside its picture. */
@@ -2125,7 +2108,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   ::view-transition-old(board):only-child { animation-duration: 220ms; animation-delay: 0s; }
   :root.room::view-transition-old(board) { display: none; }
   :root.room::view-transition-new(board) { animation: none; }
-  .room-status.live i { animation: breathe 2.4s ease-in-out infinite; }
+  .went.live i { animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: 0.35; } }
 }
 
