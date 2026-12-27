@@ -12,7 +12,7 @@ Before this, every page waited a round trip to check files it already had. On 20
 - The fonts have no hash: the CSS, the pages' preloads and `fx-worker.mjs` have to name the same address, or the font downloads twice. Browsers keep them by name, so **a font that changes needs a new name**; `test/hashes.test.mjs` fails until it has one.
 - Pages, icons, the manifest and link-preview pictures keep plain addresses.
 
-Still checked before each use: `fx-worker.mjs` and what it imports (import maps don't reach workers, so `fx-paint.mjs` is downloaded once for the page and once for the worker), the voice worklets, `gtcrn.wasm`, `words.txt` and `eggs.css`.
+Still checked before each use: `fx-worker.mjs` and what it imports (import maps don't reach workers, so `fx-paint.mjs` is downloaded once for the page and once for the worker), the voice worklets, `gtcrn.wasm`, `words.txt` and the wordmark's words (`client/eggs/`), left out of the import map as it would list them in the source of every page.
 
 A browser without import maps (Safari before 16.4) loads imports by their plain addresses and checks them as before. A module that's both a script on the page and imported then runs twice, which does no harm: the site plays the same.
 

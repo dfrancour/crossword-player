@@ -11,6 +11,7 @@
     "test:board": "node --test test/board.browser.mjs test/names.browser.mjs test/home.browser.mjs test/moved.browser.mjs",
     "test:acrostic": "node --test test/acrostic.browser.mjs test/acrostic-places.browser.mjs test/acrostic-layout.browser.mjs test/acrostic-punctuation.browser.mjs",
     "test:webkit": "ENGINE=webkit node --test --test-concurrency=2 test/board.browser.mjs test/acrostic.browser.mjs test/names.browser.mjs",
+    "eggs": "node test/eggs.mjs",
     "speed": "node test/speed.mjs",
     "test:voice": "node --test test/voice.browser.mjs && node --test test/call.browser.mjs",
     "test:calls": "node --test test/call-edges.browser.mjs"

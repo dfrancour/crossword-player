@@ -3,7 +3,8 @@
 // (docs/versioned-files.md). Wrangler runs this before it bundles, for
 // `wrangler dev` and `wrangler deploy` alike (wrangler.jsonc, build).
 //
-//   files      { "/static/game.js": "<hash>", … }, for all of client/ and core/
+//   files      { "/static/game.js": "<hash>", … }, for client/ and core/, but not
+//              client/eggs/ (docs/wordmark.md)
 //   importMap  JSON for the page's import map, which takes each module's plain
 //              address, as the imports have it, to the one with its hash
 //   csp        what lets the pages' Content-Security-Policy run that one map

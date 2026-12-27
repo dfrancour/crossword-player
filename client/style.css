@@ -260,7 +260,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   place-items: center;
   padding-top: calc(var(--size) * 0.12);
   background: var(--word);
-  /* Each square over the next, so a letter blown along (client/eggs.mjs) shows over its neighbor. */
+  /* Each square over the next, so a letter blown along (client/eggs/crosswind.mjs) shows over its neighbor. */
   z-index: calc(10 - var(--d, 0));
 }
 .wordmark:focus { outline: none; }
@@ -280,7 +280,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 }
 /* As on the board's selected square, the number sits in on the tile. */
 .wordmark span.sel i { top: calc(var(--size) * 0.1); left: calc(var(--size) * 0.14); color: var(--sel-ink); }
-/* It plays like the board, for anyone who tries (client/home.js): a field
+/* It plays like the board, for anyone who tries (client/wordmark.mjs): a field
    over the squares takes the keys, unseen. 16px, or iOS zooms in on it. */
 .wordmark { position: relative; }
 .wordmark-keys {
@@ -294,7 +294,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 /* The middle of its frame is on the page's lines. */
 .home .wordmark { margin: -1px 0 -2px -1px; }
 /* Its clue, set as one in the game's lists and lit as the current one there
-   while someone's in the wordmark (client/home.js): beside it, a square high
+   while someone's in the wordmark (client/wordmark.mjs): beside it, a square high
    and from half a square on, or below 676px in the square between it and the
    first section. Its fill hangs past its words, as a row's does. */
 .hero { position: relative; grid-template-columns: 100%; }

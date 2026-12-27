@@ -16,7 +16,7 @@
 //   GET  /move             at the old address only: hands over what the browser kept there (client/moved.mjs)
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
-//   GET  /static/<file>    client files (client/)
+//   GET  /static/<file>    client files (client/), and /static/eggs/<file>, the wordmark's words
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: an .ipuz or .puz file, or a puzzle (core/format.mjs)
 //                          -> { roomId, url, warnings? }
@@ -175,7 +175,7 @@ async function route(request, env) {
   if (/^\/r\/[A-Za-z0-9_-]+$/.test(p)) return roomPage(request, env, p.slice('/r/'.length));
   const preview = p.match(/^\/r\/([A-Za-z0-9_-]+)\/grid\.png$/);
   if (preview) return roomPicture(env, preview[1]);
-  if (/^\/static\/[A-Za-z0-9_-]+\.[a-z0-9]+$/.test(p)) {
+  if (/^\/static\/(?:eggs\/)?[A-Za-z0-9_-]+\.[a-z0-9]+$/.test(p)) {
     const res = await asset(request, env, `/client/${p.slice('/static/'.length)}`);
     if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
     return res;

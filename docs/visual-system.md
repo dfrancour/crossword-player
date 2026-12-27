@@ -71,11 +71,13 @@ Nothing on the page says there are any, or that there are more to find. Once one
 
 None of them points to another. WATERFALL has something behind it, for whoever parts the water to look. It's never needed: missed, the egg just ends, and it goes on a while longer for whoever is still looking about, or until Escape (`lingering`).
 
-`client/eggs.css` has two other looks for the home page, newspaper and blueprint. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
+How they're made is in `docs/wordmark.md`.
 
-Blueprint, and GRIDLINES (`client/eggs.mjs`), rule the page's squares, so anything off them shows.
+Two of them are other looks for the home page, `newspaper.css` and `blueprint.css` in `client/eggs/`. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
 
-WOODBLOCK (`client/eggs.mjs`) prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
+BLUEPRINT and GRIDLINES rule the page's squares, so anything off them shows.
+
+WOODBLOCK prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
 
 AMBERGRIS makes its whale from the same letters and the pictures' squares (`plankton`). Lines, icons and buttons aren't in it: they go when the water comes up, and are back with the page.
 

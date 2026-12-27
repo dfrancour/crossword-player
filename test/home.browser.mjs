@@ -4,6 +4,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { WORDS } from '../client/eggs.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
 import { fakeRepo, publish } from './repo.mjs';
 import { start, tempDir } from './wrangler.mjs';
@@ -424,7 +425,7 @@ describe('the home page', { concurrency: 4 }, () => {
   // The wordmark's words are only for fun, so what each looks like is seen to by
   // eye, and one more needs no test here. These are for what could get in the way
   // of the page: that nothing under one can be pressed, and all of it can after
-  // (cover() in eggs.mjs, for most of them); a phone's keyboard; the one that moves
+  // (cover() in eggs/stage.mjs, for most of them); a phone's keyboard; the one that moves
   // the page and is typed into; and the list of those found.
   test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[0]]);
@@ -551,7 +552,6 @@ describe('the home page', { concurrency: 4 }, () => {
   test('nothing says there are words that do more until one’s found, and then the clue opens those found', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[0]]);
     page.setDefaultTimeout(10_000);
-    const WORDS = 'CROSSWIND SCRAMBLED BACKWARDS NEWSPAPER THEMELESS TEAMMATES SPOTLIGHT CLOCKWISE AVALANCHE COUNTDOWN CONGALINE TICTACTOE WHIRLPOOL SHATTERED BLUEPRINT HEARTBEAT FIREFLIES WINGDINGS GRIDLINES CHRISTMAS WOODBLOCK AMBERGRIS CROSSWORD WATERFALL CATAMARAN'.split(' ');
     const clue = page.locator('.mark-text'), more = page.locator('.mark-more');
     const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.hero.busy'));
     const lit = () => page.evaluate(() => !!document.querySelector('.hero.lit'));

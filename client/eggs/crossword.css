@@ -1,0 +1,25 @@
+/* CROSSWORD: its clues, beside the three by three. A square's height each, in
+   two columns, so the acrosses are level with their rows; on a phone, half a
+   square, all six in the grid's height. The current one and the one crossing
+   it are marked as in the game's lists. */
+.mini-clues {
+  position: absolute; top: 0; right: 0; left: calc(4 * var(--sq)); z-index: 1;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(var(--sq), auto));
+  margin: 0; padding: 0; list-style: none;
+  font: var(--t-base) / 1.2 var(--font-clue);
+}
+.mini-clues li {
+  display: grid; grid-template-columns: 1.9em minmax(0, 1fr); column-gap: 0.4em; align-items: center; justify-items: start;
+  border-radius: var(--soft); padding-inline: 0.4em; cursor: pointer; touch-action: manipulation;
+}
+.mini-clues b { padding: 0.1em 0.35em; border-radius: var(--chip); font: 600 0.8em / 1.2 var(--font-ui); color: var(--muted); }
+.mini-clues span { text-wrap: balance; }
+.mini-clues .done { color: var(--muted); }
+.mini-clues .active { background: var(--word); color: var(--ink); }
+.mini-clues .cross b { background: var(--word); }
+.mini-clues :is(.active, .cross) b { color: var(--ink); }
+@media (hover: hover) { .mini-clues li:not(.active):hover { background: var(--hover); } }
+@media (max-width: 639px) {
+  .mini-clues { left: calc(3.25 * var(--sq)); grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: minmax(var(--half), auto); font-size: clamp(var(--t-sm), 0.36 * var(--sq), var(--t-md)); }
+}

@@ -1,0 +1,8 @@
+/* The page in another style (look.mjs). */
+
+/* It comes off the press left to right, over the page as it was. */
+@media (prefers-reduced-motion: no-preference) {
+  .printing::view-transition-old(root) { animation: none; }
+  .printing::view-transition-new(root) { animation: print 750ms cubic-bezier(0.3, 0.7, 0.2, 1); }
+  @keyframes print { from { clip-path: inset(0 100% 0 0); } }
+}
