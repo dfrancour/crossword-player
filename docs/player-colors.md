@@ -36,7 +36,7 @@ Each color, in each theme, was picked by eye and then checked:
 
 Wine and pink are the closest to the eye in light mode. Wine's tint is darker than the rest, and leans away from red, so that it looks like neither pink nor a wrong letter. Change it with both beside it.
 
-The hex values in `COLORS` (`core/room.mjs`) are only ids, on the wire and in saved rooms. Nothing draws them, and they never change. To change a color, change its tokens: light once, and dark in both of its blocks.
+The hex values in `COLORS` (`core/players.mjs`) are only ids, on the wire and in saved rooms. Nothing draws them, and they never change. To change a color, change its tokens: light once, and dark in both of its blocks.
 
 ## In motion
 

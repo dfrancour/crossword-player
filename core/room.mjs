@@ -15,6 +15,7 @@ import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
+import { COLORS, MAX_PLAYERS, NAME_MAX, RESEND_MOST, cleanName } from './players.mjs';
 import { wordsOf } from './quotation.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
@@ -80,15 +81,6 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @typedef {ReturnType<Room['serialize']>} SavedRoom
  */
 
-// Who has played in a room, not who's in it now, so each keeps a color of
-// their own for as long as the room lives.
-export const MAX_PLAYERS = 8;
-// Blue, orange, green, pink, cyan, wine, lime, indigo, the most distinct
-// first. No purple or yellow: those mark a player's own word and square; nor
-// red, which marks a wrong letter. These are only the players' ids, on the
-// wire and in saved rooms, so they stay as they are: client/style.css has the
-// colors that are drawn (--p0…--p7, and their tints).
-export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
 // Far more changes than a solve takes (a large, messy one is about 2,000). The
 // history is saved with the grid, so without a limit someone typing without end
 // could make a room too big to save.
@@ -96,7 +88,6 @@ export const HISTORY_MAX = 10_000;
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const POKE_GAP_MS = 200; // presses while waiting, per connection; client/game.js sends at most one each 250 ms
-const NAME_MAX = 24;
 const COUNTDOWN_MS = 3000; // from someone pressing Start to the grid opening
 // A player who was ready and drops out of the lobby is still ready if they're
 // back within this long.
@@ -107,8 +98,6 @@ const CALL_KEEP_MS = 3 * 60 * 60_000;
 // A call's id, like a room's, is all it takes to get into it.
 export const CALL_RE = /^[A-Za-z0-9_-]{22}$/;
 const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
-// How many edits one message can send again (resend).
-export const RESEND_MOST = 100;
 // How many page loads the room remembers the last edit of: eight for each of
 // eight players. They're saved with the grid, so there has to be a limit.
 const SESSIONS_KEEP = 64;
@@ -1234,12 +1223,6 @@ const defaultAfter = (fn, ms) => {
   const timer = setTimeout(fn, ms);
   return () => clearTimeout(timer);
 };
-
-// Display names: letters, digits, spaces and a little punctuation, 24 chars max.
-/** @param {unknown} s */
-export function cleanName(s) {
-  return String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, NAME_MAX);
-}
 
 // That many random bytes as base64url: 64 bits is 11 characters, and the 128 of
 // a room or a call, whose id is all it takes to get in, is 22.

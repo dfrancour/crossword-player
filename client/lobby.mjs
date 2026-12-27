@@ -5,9 +5,10 @@
 // together out of its squares, which is Start the other way round. While they
 // wait, pressing a letter makes them all hop, on everyone's screen.
 
+import { NAME_MAX } from '../core/players.mjs';
 import { paint } from './common.mjs';
 import { glow } from './glow.mjs';
-import { MAX_LETTERS, gridNames, layout } from './names.mjs';
+import { gridNames, layout } from './names.mjs';
 
 /**
  * @import { SnapshotPlayer } from '../core/protocol.mjs'
@@ -182,7 +183,7 @@ export function createLobby(stage, onPress) {
   }
 
   // The player's own name as it's drawn: its letters' squares, in order.
-  const own = () => Array.from({ length: MAX_LETTERS }, (_, i) => tiles.get(`${me?.peer}:${i}`)).filter((t) => t !== undefined);
+  const own = () => Array.from({ length: NAME_MAX }, (_, i) => tiles.get(`${me?.peer}:${i}`)).filter((t) => t !== undefined);
 
   // Takes their name out of the crossword while it's being written, its place
   // kept, and puts it back.

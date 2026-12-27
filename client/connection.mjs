@@ -2,7 +2,7 @@
 // and coming back when it drops. What the messages say is core/protocol.mjs.
 
 import { playerId } from './common.mjs';
-import { RESEND_MOST } from '../core/room.mjs';
+import { RESEND_MOST } from '../core/players.mjs';
 
 /**
  * @import { ClientMessage, Cursor, ServerMessage } from '../core/protocol.mjs'

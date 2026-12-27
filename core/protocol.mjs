@@ -67,7 +67,7 @@
  * to a word the other way, and an edit sent again comes long after its cursor.
  * resend: after a reconnect, the edits not yet acknowledged, or acknowledged but
  * not yet saved, oldest first, each a set with its own seq. Many to a message
- * (up to RESEND_MOST in core/room.mjs), as one each could be more messages than
+ * (up to RESEND_MOST in core/players.mjs), as one each could be more messages than
  * the host lets through in a second.
  * ready: in the lobby, for the others to see.
  * start: at once for someone alone, else after a countdown, once everyone's ready.

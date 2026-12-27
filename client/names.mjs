@@ -1,6 +1,8 @@
 // The lobby's crossword: the names of everyone in the room, crossing where
 // they share letters. Pure layout, in squares; client/lobby.mjs draws it.
 
+import { NAME_MAX } from '../core/players.mjs';
+
 /**
  * @typedef {object} Entry
  * @property {number} word  the name's place in the list given
@@ -20,8 +22,6 @@
  * @property {number} crossings
  */
 
-export const MAX_LETTERS = 24; // as long as a name can be (core/room.mjs)
-
 // What goes in the grid for each name: all of its letters, its words run
 // together as a crossword runs an answer's.
 /**
@@ -29,7 +29,7 @@ export const MAX_LETTERS = 24; // as long as a name can be (core/room.mjs)
  * @returns {string[]}
  */
 export function gridNames(names) {
-  return names.map((n) => [...n.toLocaleUpperCase().normalize('NFC')].filter((ch) => /[\p{L}\p{N}]/u.test(ch)).slice(0, MAX_LETTERS).join('') || '?');
+  return names.map((n) => [...n.toLocaleUpperCase().normalize('NFC')].filter((ch) => /[\p{L}\p{N}]/u.test(ch)).slice(0, NAME_MAX).join('') || '?');
 }
 
 // The orders to try putting the names down in: every one of them for a few

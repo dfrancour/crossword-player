@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HISTORY_MAX, MAX_PLAYERS, RESEND_MOST, Room } from '../core/room.mjs';
+import { MAX_PLAYERS, RESEND_MOST } from '../core/players.mjs';
+import { HISTORY_MAX, Room } from '../core/room.mjs';
 
 function puzzle() {
   const solution = [['C', 'A', 'T'], ['A', null, 'O'], ['B', 'E', 'D']];

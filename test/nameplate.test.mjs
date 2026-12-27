@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 // A browser's, read as the module loads.
 globalThis.matchMedia ??= () => ({ matches: false });
 const { fit, graphemes, tidy } = await import('../client/nameplate.mjs');
-const { cleanName } = await import('../core/room.mjs');
+const { cleanName } = await import('../core/players.mjs');
 
 const PHONE = [288, 124], WIDE = [720, 124];
 

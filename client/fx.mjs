@@ -4,7 +4,7 @@
 // the page does holds it up; in a browser that can't, or before the worker is
 // up, the same drawing runs here.
 
-import { COLORS } from '../core/room.mjs';
+import { COLORS } from '../core/players.mjs';
 import { createPainter } from './fx-paint.mjs';
 
 /**

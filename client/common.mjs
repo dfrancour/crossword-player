@@ -2,7 +2,7 @@
 // theme, time formatting and players' colors.
 
 import { BLOCK, FILLED } from '../core/grid.mjs';
-import { COLORS } from '../core/room.mjs';
+import { COLORS } from '../core/players.mjs';
 
 /**
  * @import { Kind } from '../core/format.mjs'

@@ -61,7 +61,7 @@
   --wrong: oklch(55% 0.19 25);
   --right: oklch(45% 0.18 310);
   --overlay: oklch(18% 0.008 220 / 0.45);
-  /* Players, in core/room.mjs's order: blue, orange, green, pink, cyan, wine
+  /* Players, in core/players.mjs's order: blue, orange, green, pink, cyan, wine
      (blush in dark mode), lime, indigo. Two colors each, and no others.
      --pN, the solid, says who: badges, rings, outlines, bars and names, and
      dark enough here, light enough in dark mode, to read as text on the page.

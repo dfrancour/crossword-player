@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createPainter } from '../client/fx-paint.mjs';
-import { COLORS, MAX_PLAYERS } from '../core/room.mjs';
+import { COLORS, MAX_PLAYERS } from '../core/players.mjs';
 
 const css = await readFile(new URL('../client/style.css', import.meta.url), 'utf8');
 

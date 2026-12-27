@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Call } from '../core/call.mjs';
-import { COLORS, MAX_PLAYERS } from '../core/room.mjs';
+import { COLORS, MAX_PLAYERS } from '../core/players.mjs';
 
 function conn(identity) {
   const inbox = [];

@@ -9,7 +9,7 @@
 // long as it's joining or in the call, and nothing is stored: a call nobody is
 // in is nothing.
 
-import { COLORS, MAX_PLAYERS, cleanName } from './room.mjs';
+import { COLORS, MAX_PLAYERS, cleanName } from './players.mjs';
 
 /**
  * @import { CallClientMessage, CallRoom, CallServerMessage, IceServer, Relayed } from './protocol.mjs'

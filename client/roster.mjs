@@ -3,6 +3,7 @@
 // voice from another room are among them, and everyone shows whether they're
 // in voice and lights up as they speak.
 
+import { MAX_PLAYERS } from '../core/players.mjs';
 import { initials, paint } from './common.mjs';
 import { setText } from './page.mjs';
 
@@ -25,7 +26,6 @@ import { setText } from './page.mjs';
  * @typedef {{ name: string, color: string | null, you: boolean, peer: string | null, voice: { muted: boolean, peer?: string } | null, far?: boolean, room?: Elsewhere['room'] }} Person
  */
 
-const MAX_PLAYERS = 8;   // as in core/room.mjs
 const ARRIVE_MS = 900;   // a badge's entrance (style.css)
 const SETTLE_MS = 400;   // a button that has just changed under the finger isn't what they meant to press
 

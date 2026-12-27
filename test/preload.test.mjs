@@ -24,6 +24,9 @@ for (const page of pages) {
     assert.ok(scripts.length);
     const reached = new Set(scripts);
     for (const url of reached) for (const to of await imports(url)) reached.add(to);
+    // All the rules of a solve, which only the server runs: what a page needs
+    // of them is in core/players.mjs.
+    assert.ok(!reached.has('/core/room.mjs'), 'no page loads the room');
     const preloads = all(html, /<link rel="modulepreload" href="([^"]+)"/g);
     assert.deepEqual(preloads.toSorted(), [...reached].filter((url) => !scripts.includes(url)).sort());
   });

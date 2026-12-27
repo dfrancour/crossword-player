@@ -11,7 +11,7 @@
 // The squares are only drawn from it: the yellow one is the letter it has
 // selected, or, on an empty square, its caret.
 
-import { cleanName } from '../core/room.mjs';
+import { NAME_MAX, cleanName } from '../core/players.mjs';
 import { paint } from './common.mjs';
 
 /**
@@ -26,7 +26,6 @@ import { paint } from './common.mjs';
  * @typedef {{ el: HTMLElement, ch: string, at: Spot | null }} Tile
  */
 
-const MAX = 24;        // characters, as in core/room.mjs
 const MAX_SQUARE = 64; // px, as in the lobby
 const GOOD = 36;       // px: no need of larger
 const LETTER = /[\p{L}\p{N}]/u;
@@ -147,7 +146,7 @@ export function createNameplate() {
     // managers and writing helpers.
     const input = make('textarea', '');
     input.id = 'plate-text';
-    Object.assign(input, { rows: 1, maxLength: MAX, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, dir: 'auto' });
+    Object.assign(input, { rows: 1, maxLength: NAME_MAX, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, dir: 'auto' });
     for (const [k, v] of Object.entries({
       'aria-labelledby': 'name-clue', autocorrect: 'off', writingsuggestions: 'false',
       'data-1p-ignore': '', 'data-bwignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', 'data-gramm': 'false',
@@ -241,7 +240,7 @@ export function createNameplate() {
   function settle() {
     if (!ui || composing || state !== 'asking') return;
     const { input } = ui, { value, selectionStart: at } = input;
-    if (at !== input.selectionEnd || (at === value.length && at < MAX)) hole = -1;
+    if (at !== input.selectionEnd || (at === value.length && at < NAME_MAX)) hole = -1;
     else if (at !== hole) {
       hole = -1;
       let from = 0, to = 0;
@@ -383,7 +382,7 @@ export function createNameplate() {
     // are at the end, while there's room for a letter, and where the caret is
     // between two.
     const chars = graphemes(text);
-    if (asking && text.length < MAX) chars.push('');
+    if (asking && text.length < NAME_MAX) chars.push('');
     let n = 0;
     if (asking && from === to && from < text.length) {
       let i = 0;
