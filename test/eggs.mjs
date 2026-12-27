@@ -34,12 +34,13 @@ const SCREENS = {
 };
 
 // What the hand does, and when, in ms from the last letter: moves to a place on
-// the screen, of the way across and down, or presses a key. Everything else is
-// left to play itself out.
+// the screen, of the way across and down, or to what there is to find, or presses
+// that, or a key. Everything else is left to play itself out.
 const HAND = {
   TICTACTOE: [[3500, 'x'], [5000, 'ArrowLeft'], [5200, 'x'], [7000, 'ArrowUp'], [7200, 'x'], [9000, 'Escape']],
   CROSSWORD: [[3500, 'p'], [3600, 'a'], [3700, 'l'], [3900, 'a'], [4000, 'v'], [4100, 'e'], [4300, 'r'], [4400, 'e'], [4500, 'x'], [5500, 'Backspace'], [5600, 'd']],
-  WATERFALL: [[3000, [0.3, 0.3]], [5000, 'chest'], [6500, 'press']],
+  WATERFALL: [[3000, [0.3, 0.3]], [5000, 'found'], [6500, 'press']],
+  SPOTLIGHT: [[2500, [0.7, 0.4]], [3500, 'found']],
 };
 const OTHERS = [[1500, [0.7, 0.4]], [2500, [0.3, 0.6]]];
 
@@ -141,7 +142,7 @@ async function* play(browser, base, screen, word) {
       const to = document.querySelector('.wordmark-keys');
       if (document.activeElement !== to) to.focus({ preventScroll: true });
       to.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
-    window.clockwork.holdAll();
+      window.clockwork.holdAll();
     }, k);
     await page.evaluate(() => window.clockwork.reseed());
     await key('ArrowLeft'); // in, at the first square
@@ -162,9 +163,9 @@ async function* play(browser, base, screen, word) {
     for (let n = 0; n < MOST; n++) {
       while (todo.length && todo[0][0] <= n * STEP_MS) {
         const [, what] = todo.shift();
-        if (typeof what === 'string' && what !== 'chest' && what !== 'press') await key(what);
+        if (typeof what === 'string' && what !== 'found' && what !== 'press') await key(what);
         else await page.evaluate(([what]) => {
-          const c = document.querySelector('body > canvas')?.dataset;
+          const c = /** @type {HTMLElement} */ (document.querySelector('body > [data-x]'))?.dataset;
           const [x, y] = Array.isArray(what) ? [what[0] * innerWidth, what[1] * innerHeight] : [Number(c?.x), Number(c?.y)];
           if (Number.isNaN(x)) return;
           (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(what === 'press' ? 'pointerdown' : 'pointermove', { clientX: x, clientY: y, bubbles: true }));

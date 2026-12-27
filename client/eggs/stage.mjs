@@ -105,6 +105,22 @@ export function createStage(left) {
     for (const name of ['pointermove', 'pointerdown', 'touchmove']) addEventListener(name, heard, { passive: true, signal });
   }
 
+  // For as long as someone's still looking about: until nothing has moved for a
+  // while, but no less than the one and no more than the other. Or until Escape,
+  // or whatever they were looking for.
+  /** @param {number} least @param {number} idle @param {number} most @param {() => boolean} until */
+  async function linger(least, idle, most, until) {
+    const start = performance.now();
+    let last = start, gone = false;
+    addEventListener('keydown', (e) => { gone ||= e.key === 'Escape'; }, { signal });
+    follow(() => { last = performance.now(); });
+    for (;;) {
+      await wait(100);
+      const now = performance.now();
+      if (gone || until() || now - start >= most || (now - start >= least && now - last >= idle)) return;
+    }
+  }
+
   // A canvas over the screen, or with a z of -1 under the page's words and
   // pictures, for add() once there's something on it. As fine as the screen is,
   // but no finer than `finest`, nor with more than `most` pixels.
@@ -134,5 +150,5 @@ export function createStage(left) {
   left.addEventListener('abort', strike);
   if (left.aborted) strike();
 
-  return { signal, add, dress, undo, clip, wait, frames, run, canvas, still, follow, cover, strike };
+  return { signal, add, dress, undo, clip, wait, frames, run, canvas, still, follow, linger, cover, strike };
 }

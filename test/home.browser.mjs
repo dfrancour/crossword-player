@@ -576,7 +576,7 @@ describe('the home page', { concurrency: 4 }, () => {
 
     // One found: the end of the clue opens it, while someone's in the wordmark.
     await clue.click();
-    await page.keyboard.type('HEARTBEAT');
+    await page.keyboard.type('CROSSWIND');
     await page.waitForSelector('.hero.busy');
     await back();
     assert.ok(await more.isVisible());
@@ -605,17 +605,17 @@ describe('the home page', { concurrency: 4 }, () => {
     }
 
     // Pressed, one plays again. What another tab finds meanwhile is kept too.
-    await seed({ found: ['HEARTBEAT'] });
+    await seed({ found: ['CROSSWIND'] });
     await again();
     await clue.click();
     await more.click();
     await still(page);
-    await seed({ found: ['HEARTBEAT', 'COUNTDOWN'] });
+    await seed({ found: ['CROSSWIND', 'COUNTDOWN'] });
     await page.click('.finds button');
     await page.waitForSelector('.hero.busy');
     assert.ok(!await page.locator('.finds').isVisible());
     await back();
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.wordmark')).found), ['HEARTBEAT', 'COUNTDOWN']);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.wordmark')).found), ['CROSSWIND', 'COUNTDOWN']);
 
     // By the keyboard too, and the place isn't lost.
     await more.click();

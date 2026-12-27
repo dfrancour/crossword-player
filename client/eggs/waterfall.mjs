@@ -91,20 +91,6 @@ function caveArt(W, H, dpr, at, s, look, chest = true) {
   return canvas;
 }
 
-// For as long as someone's still looking about: until nothing has moved for a
-// while, but no less than the one and no more than the other. Or until Escape.
-async function lingering(stage, least, idle, most, until) {
-  const start = performance.now();
-  let last = start, left = false;
-  addEventListener('keydown', (e) => { left ||= e.key === 'Escape'; }, { signal: stage.signal });
-  stage.follow(() => { last = performance.now(); });
-  for (;;) {
-    await stage.wait(100);
-    const now = performance.now();
-    if (left || until?.() || now - start >= most || (now - start >= least && now - last >= idle)) return;
-  }
-}
-
 export const covers = true;
 
 /** @type {import('./stage.mjs').Play} */
@@ -144,7 +130,7 @@ export async function play({ stage, squares, letters, calm }) {
   });
   if (calm) { state.pour = 1; await canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 }).finished; } else await ease(1900, (v) => { state.pour = v * (0.6 + 0.4 * v); });
   state.behind = 1;
-  await lingering(stage, 9000, 5000, 25000, () => found);
+  await stage.linger(9000, 5000, 25000, () => found);
   if (found) {
     // The water opens round it, and it's drawn again over that, to move.
     Object.assign(hand, { tx: at.x, ty: at.y - s, to: 1 });

@@ -69,7 +69,7 @@ They're in sentence case. The one thing in capitals is the stamp of a badge, on 
 
 Nothing on the page says there are any, or that there are more to find. Once one's been found, the clue ends in a chevron while someone's in the wordmark. It opens those found, each to play again, and says how many; how many there are in all is only said when that's all of them. This browser keeps them (`xw.wordmark`).
 
-None of them points to another. WATERFALL has something behind it, for whoever parts the water to look. It's never needed: missed, the egg just ends, and it goes on a while longer for whoever is still looking about, or until Escape (`lingering`).
+None of them points to another. WATERFALL has something behind it, for whoever parts the water to look. It's never needed: missed, the egg just ends, and it goes on a while longer for whoever is still looking about, or until Escape (`stage.linger`). In SPOTLIGHT the wordmark's tile gets away as the lights go down. Found and held in the light, it takes a bow; if not, it's caught out when they come up. Either way it goes home.
 
 How they're made is in `docs/wordmark.md`.
 

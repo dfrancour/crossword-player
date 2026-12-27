@@ -51,6 +51,7 @@ export async function play({ stage, calm }) {
 | `wait(ms)`, `run(ms, frame)`, `frames(frame)` | Time: a pause, a drawing this long, a drawing till it's over |
 | `canvas(how)` | One the size of the screen, with a limit on its pixels |
 | `follow(at)` | The pointer, or a finger |
+| `linger(…)` | For as long as someone's still looking about |
 | `still(els)` | For `calm`: one picture that comes, stays and goes |
 | `signal` | For listeners of its own |
 

@@ -37,8 +37,8 @@ export function loosen(stage, els) {
 }
 
 // Each letter of the page's text on screen, but the wordmark's: what it is, how
-// it's set, whose it is and where.
-/** @param {(letter: { ch: string, look: CSSStyleDeclaration, el: Element, r: DOMRect }) => void} each */
+// it's set, whose it is, where, and which one of its text.
+/** @param {(letter: { ch: string, look: CSSStyleDeclaration, el: Element, r: DOMRect, node: Text, i: number }) => void} each */
 export function eachLetter(each) {
   const walk = document.createTreeWalker(/** @type {Element} */ (document.querySelector('.home')), NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -50,7 +50,7 @@ export function eachLetter(each) {
       if (!node.data[i].trim()) continue;
       range.setStart(node, i); range.setEnd(node, i + 1);
       const r = range.getBoundingClientRect();
-      if (onScreen(r)) each({ ch: node.data[i], look, el, r });
+      if (onScreen(r)) each({ ch: node.data[i], look, el, r, node, i });
     }
   }
 }
