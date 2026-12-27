@@ -17,7 +17,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 - The site's own picture is the wordmark in three rows of three: square, hairlines between its squares, the yellow tile in the first. In a link's preview (`client/preview.png`) it has the board's frame, on the page's color, as a room's grid has in its own. The home-screen icons are the same on black, which is their frame, and only the phone rounds that. The browser tab's has a deeper lavender and wider lines, as at 16 pixels the wordmark's wash out.
 - A paused board is the wordmark's squares, as many as the grid has: its color, the board's lines and letters, and nothing drawn in them. It has no yellow tile, as that's where a player is. All of it is to play with, so Resume isn't on it: it's the button in the clue's place.
 
-- A grid's frame is black in light mode, as its black squares are. In dark mode it's the color of its white squares, so that it shows only where a black square is at the edge, and closes the grid's shape there. The wordmark and names have no black squares to close, and keep a black frame in both.
+- A grid's frame is black in light mode, as its black squares are. In dark mode it's the color of its white squares, so that it shows only where a black square is at the edge, and closes the grid's shape there. The wordmark, a player's name and any other word in squares have the same frame, as they're pieces of a board, and may have a black square too (NOT FOUND, a name of two words).
 
 ## No cards, no outlines, no lift
 

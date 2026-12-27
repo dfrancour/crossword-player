@@ -33,7 +33,7 @@
   /* The grid: hairlines between squares, a frame around them. */
   --grid-line: oklch(58% 0.012 220);
   --frame: oklch(18% 0.008 220);
-  --edge: var(--frame); --thumb-edge: var(--frame); /* the frame of a grid, and of its picture */
+  --edge: var(--frame); --thumb-edge: var(--frame); /* the frame of a grid and of any word in squares, and of a grid's picture */
   --wall: oklch(18% 0.008 220); /* bars between squares */
   --cell: #ffffff;
   --block: oklch(18% 0.008 220);
@@ -247,7 +247,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   margin: 0;
   padding: 0;
   background: var(--grid-line);
-  border: 2px solid var(--frame);
+  border: 2px solid var(--edge);
   overflow: hidden;
   font: 500 calc(var(--size) * 0.56) / 1 var(--font-grid);
   -webkit-user-select: none; user-select: none;
@@ -1180,7 +1180,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .name-frame {
   position: absolute; left: 0; top: 0; z-index: 1; translate: var(--x) var(--y);
   width: calc(var(--cols) * var(--s) - 1px); height: calc(var(--rows) * var(--s) - 1px);
-  box-shadow: 0 0 0 2px var(--frame); pointer-events: none;
+  box-shadow: 0 0 0 2px var(--edge); pointer-events: none;
 }
 /* Talking, in voice: a ring in their color, as on their badge, over the
    frames it crosses. */
@@ -1505,7 +1505,7 @@ body:has(> .scrim:not([hidden])) .notice {
   --line: 2px; --l1: calc(var(--l, 0) * -1 * var(--line)); --r1: calc(var(--r, 0) * var(--line)); --t1: calc(var(--t, 0) * -1 * var(--line)); --b1: calc(var(--b, 0) * var(--line));
   --r0: calc((1 - var(--r, 0)) * 1px); --b0: calc((1 - var(--b, 0)) * 1px);
   width: var(--s); height: var(--s); background: var(--word);
-  box-shadow: inset calc(-1 * var(--r0)) calc(-1 * var(--b0)) var(--grid-line), var(--l1) var(--t1) var(--frame), var(--r1) var(--t1) var(--frame), var(--l1) var(--b1) var(--frame), var(--r1) var(--b1) var(--frame);
+  box-shadow: inset calc(-1 * var(--r0)) calc(-1 * var(--b0)) var(--grid-line), var(--l1) var(--t1) var(--edge), var(--r1) var(--t1) var(--edge), var(--l1) var(--b1) var(--edge), var(--r1) var(--b1) var(--edge);
 }
 .plate .name-sq.k { background: var(--block); }
 .plate .name-sq::before { content: ""; position: absolute; inset: 0 var(--r0) var(--b0) 0; background: var(--c-tint); opacity: 0; }

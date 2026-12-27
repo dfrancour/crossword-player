@@ -1433,7 +1433,7 @@ async function christmas({ mark, letters, calm }) {
 
   const color = colors();
   const paint = (a, b = a, v = 0) => `rgb(${a.map((n, i) => Math.round(mix(n, b[i], v))).join(' ')})`;
-  const WORD = color('--word'), INK = color('--ink'), LINE = color('--grid-line'), FRAME = color('--frame'), TILE = color('--sel'), ON_TILE = color('--sel-ink'), NUM = color('--num');
+  const WORD = color('--word'), INK = color('--ink'), LINE = color('--grid-line'), FRAME = color('--edge'), TILE = color('--sel'), ON_TILE = color('--sel-ink'), NUM = color('--num');
   const TRIM = color('oklch(19% 0.045 168)'), SNOW = color('oklch(98% 0.008 240)'), SHADE = color('oklch(80% 0.045 250)'), GOLD = color('oklch(82% 0.15 80)');
   // By day, on a page as white as snow is, it's the blue of its shadows.
   const DAY = color('--bg')[0] > 128 ? [color('oklch(93.5% 0.032 238)'), color('oklch(76% 0.075 246)')] : [SNOW, SHADE];
