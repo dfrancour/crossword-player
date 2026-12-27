@@ -20,6 +20,7 @@ import { createKeys } from './keys.mjs';
 import { readingOf } from './kinds.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
+import { checkSays } from './marks.mjs';
 import { createMenus } from './menus.mjs';
 import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
@@ -79,6 +80,8 @@ export function show(signal) {
   /** @type {string | true | null} */
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
   let failed = false;           // an error dialog is up, with no room behind it
+  /** @type {Scope | null} */
+  let checked = null;           // what this player has just had checked, till a snapshot has the marks
 
   // Made once the puzzle is here (init).
   /** @type {ReturnType<typeof createBoard>} */
@@ -228,7 +231,10 @@ export function show(signal) {
       onPointless: () => notify('There’s nothing to check.'),
       onTheme: () => fx.theme(),
       acts: {
-        check: (scope) => sendAction({ t: 'check', scope, ...cursor.at }),
+        check(scope) {
+          $('announce').textContent = ''; // so that the same again is news
+          sendAction({ t: 'check', scope, ...cursor.at });
+        },
         reveal: (scope) => sendAction({ t: 'reveal', scope, ...cursor.at }),
         rebus: cursor.keys.rebus,
         invite,
@@ -434,6 +440,8 @@ export function show(signal) {
         clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
         if (msg.paused || msg.solved) cursor.drop();
         if (cursor.setOut()) connection.moved();
+        if (checked && canEdit()) $('announce').textContent = checkSays(checked, now, reading);
+        checked = null;
         // The letters set out first, for where the board lies under the lobby;
         // the page changes behind them a frame or two later, however long it takes.
         // A page in the background has no frames, and just changes.
@@ -509,6 +517,9 @@ export function show(signal) {
       case 'event':
         tell(msg, { now, reading, notify });
         if (msg.kind === 'notQuite') board.nearMiss(msg.last, msg.color);
+        // The one who asked for a check has its marks to look at, or to hear of
+        // once they're here: the room says so first, and the next snapshot has them.
+        if (msg.kind === 'check' && msg.you) checked = msg;
         break;
       case 'poke':
         ripple(msg, msg.color);

@@ -3,6 +3,7 @@
 
 import { blanks, drawCopies, inkCopies, pressedBlank } from './copies.mjs';
 import { readingOf } from './kinds.mjs';
+import { markOf } from './marks.mjs';
 import { readPunctuation } from './punctuation.mjs';
 import { createTile } from './tile.mjs';
 
@@ -290,7 +291,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
         // What a screen reader says for the entry input: no clue while they're hidden.
         const at = w.cells.findIndex(([x, y]) => x === cur.x && y === cur.y) + 1;
         if (shown === w) barTile?.to(at - 1, 0);
-        const here = cells[cur.y][cur.x]?.v || 'empty';
+        const own = cells[cur.y][cur.x], here = [own?.v || 'empty', markOf(own)].filter(Boolean).join(', ');
         const beside = w.dir === reading.onBoard ? punctuation.beside(w.cells) : '';
         const says = [[reading.spoken(w), textOf(w.clue)].filter(Boolean).join(': '), beside].filter(Boolean).join(', ');
         const label = readable ? `${says}. Square ${at} of ${w.cells.length}, ${here}.` : 'Answer';

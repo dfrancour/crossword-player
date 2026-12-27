@@ -190,6 +190,44 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       assert.equal(await square(me, 1, 0).locator('.v').textContent(), 'D');
     }),
 
+    t.test('a check says what it found to a screen reader, and shows nothing new', async () => {
+      const [me, pal] = await pair(5, { viewport: { width: 1280, height: 800 } });
+      const label = (says) => me.waitForFunction((says) => document.getElementById('entry').getAttribute('aria-label') === says, says);
+      const said = (page, says) => page.waitForFunction((says) => document.getElementById('announce').textContent === says, says);
+      const help = async (act, scope) => {
+        await me.click('[data-menu="help-menu"]');
+        await me.locator('#help label', { has: me.locator(`[value="${scope}"]`) }).click();
+        await me.click(`#${act}-btn`);
+        if (scope === 'puzzle') await me.click('#confirm-yes');
+      };
+      await dealt(me);
+      await me.keyboard.type('AXA');
+      await help('check', 'word');
+      await said(me, '1 across: 2 right, 1 wrong, square 2');
+      await said(pal, 'Me checked 1A.');
+      assert.equal(await me.locator('#notice').isVisible(), false);
+      // On the way round, each square says so too.
+      await square(me, 1, 0).click();
+      await label('1 across: Row 0. Square 2 of 5, X, wrong.');
+      await square(me, 0, 0).click();
+      await label('1 across: Row 0. Square 1 of 5, A, right.');
+      // The same again is said again: it went in between.
+      await me.evaluate(() => {
+        window.said = [];
+        new MutationObserver(() => window.said.push(document.getElementById('announce').textContent)).observe(document.getElementById('announce'), { childList: true });
+      });
+      await help('check', 'word');
+      await said(me, '1 across: 2 right, 1 wrong, square 2');
+      assert.deepEqual(await me.evaluate(() => window.said), ['', '1 across: 2 right, 1 wrong, square 2']);
+      await help('check', 'puzzle');
+      await said(me, 'The puzzle: 2 right, 1 wrong');
+      await square(me, 1, 0).click();
+      await help('check', 'square');
+      await said(me, 'X, wrong');
+      await help('reveal', 'square');
+      await label('1 across: Row 0. Square 2 of 5, A, revealed.');
+    }),
+
     t.test('a solve ends with the letters back and the clues under the results', async () => {
       const [me, pal] = await pair(5, { viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
       await dealt(me);

@@ -56,6 +56,16 @@ test('an acrostic in a browser', { timeout: 300_000, concurrency: 3 }, async (t)
       // Pal sees each of its squares outlined: no two are side by side here.
       await pal.waitForFunction(() => document.querySelectorAll('#board .pword').length === 2);
 
+      // A check says what it found to a screen reader: both are right.
+      await me.click('[data-menu="help-menu"]');
+      await me.click('#check-btn');
+      await says(me, await me.locator('#announce').elementHandle(), 'Clue A: 2 right');
+      await square(me, x, y).click();
+      await me.keyboard.press('Space');
+      await me.waitForFunction(() => document.getElementById('entry').getAttribute('aria-label') === 'Clue A: In favor of. Square 1 of 3, F, right.');
+      await me.keyboard.press('ArrowRight');
+      await me.keyboard.press('ArrowRight');
+
       // Space turns to the quotation.
       await me.keyboard.press('Space');
       assert.equal(await label(me), 'A word of the quotation. Square 8 of 9, empty.');
