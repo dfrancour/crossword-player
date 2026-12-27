@@ -78,8 +78,9 @@ const HASHES = hashes.files;
 const SECURITY_HEADERS = {
   // wasm-unsafe-eval lets voice chat's noise suppression compile its model;
   // it doesn't allow eval. The hash is the pages' import map, the one script
-  // written in them.
-  'Content-Security-Policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${hashes.csp}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  // written in them. Cloudflare adds its Web Analytics script to the pages as
+  // they go out; it reports to /cdn-cgi/rum here, so connect-src needn't name it.
+  'Content-Security-Policy': `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com ${hashes.csp}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   // Voice chat may use the microphone, only on this site; nothing else may.
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
