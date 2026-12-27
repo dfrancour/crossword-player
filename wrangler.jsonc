@@ -60,9 +60,13 @@
     // ...or this long after it was made, if nobody ever joined it.
     "UNJOINED_ROOM_SECONDS": "86400",
     // New rooms across the whole site, per UTC day.
-    "ROOMS_PER_DAY": "1000",
-    // ...and from one address (IPv6: one /64), per UTC day.
-    "ROOMS_PER_ADDRESS_PER_DAY": "30",
+    "ROOMS_PER_DAY": "2000",
+    // ...and from one address (IPv6: one /48), per UTC day. A service that opens
+    // rooms for its users may have only a few addresses for all of them.
+    "ROOMS_PER_ADDRESS_PER_DAY": "200",
+    // ...but only this many once half the site's are gone, so that a few
+    // addresses can't use up the rest.
+    "ROOMS_PER_ADDRESS_ONCE_BUSY": "30",
     // Crossbot's daily puzzles (docs/daily-puzzles.md): the repository's raw
     // files. Empty turns them off.
     "DAILY_SOURCE": "https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main"

@@ -21,7 +21,7 @@ The answer is `201`:
 
 - Give people `url`. It can't be guessed or looked up again, so keep it.
 - `warnings`, if it's there, lists likely mistakes, such as words without clues. The room is open all the same; to fix them, post the corrected file and use the new link.
-- `400` has an `error` that says what's wrong with the file. `429` means too many rooms: the limits are 10 a minute and 30 a day from one address.
+- `400` has an `error` that says what's wrong with the file. `429` means too many rooms: the limits from one address are 10 a minute and 200 a day, or 30 on a day when the whole site is busy.
 - **Rooms don't last.** One that nobody joins is deleted a day after it's made. Any other is deleted 3 days after the last player leaves. Keep the file, to open another.
 
 ## Make a crossword

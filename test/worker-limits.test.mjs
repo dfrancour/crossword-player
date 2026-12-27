@@ -53,6 +53,21 @@ describe('limits', { concurrency: 2 }, () => {
     assert.match((await res[2].json()).error, /You’ve opened a lot/);
   });
 
+  test('one address gets fewer once half the site’s rooms for the day are gone', { timeout: 60_000 }, async (t) => {
+    const dir = tempDir('xw-worker-');
+    const w = await start(dir, { ROOMS_PER_DAY: '8', ROOMS_PER_ADDRESS_PER_DAY: '5', ROOMS_PER_ADDRESS_ONCE_BUSY: '2' });
+    t.after(() => w.stop());
+    const from = async (ip) => (await createRoom(w.base, puzzle, { 'CF-Connecting-IP': ip })).status;
+    const codes = [];
+    // One takes the first half, and then no more, short of its five.
+    for (let i = 0; i < 5; i++) codes.push(await from('203.0.113.1'));
+    assert.deepEqual(codes, [201, 201, 201, 201, 429]);
+    // The rest is there for others, at two each: an IPv6 /48 is one of them,
+    // whichever of its /64s it asks from.
+    assert.deepEqual([await from('2001:db8:1:1::1'), await from('2001:db8:1:2::1'), await from('2001:db8:1:3::1')], [201, 201, 429]);
+    assert.deepEqual([await from('203.0.113.2'), await from('203.0.113.2'), await from('203.0.113.3')], [201, 201, 429]);
+  });
+
   test('limits how fast one address can create rooms', { timeout: 60_000 }, async (t) => {
     const dir = tempDir('xw-worker-');
     const w = await start(dir);

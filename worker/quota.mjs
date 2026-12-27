@@ -3,6 +3,11 @@
 // under a ceiling; the per-address count keeps one address from using up the
 // whole day's rooms for everyone else.
 //
+// An address may be one person, or a service opening rooms for many: which, it
+// can't be asked. So each can open a lot while there are plenty left, and once
+// half the day's have gone, only what one person would. The second half is
+// then there for everyone, however much a few addresses took of the first.
+//
 // The counts are keyed by address, so they're deleted when the day ends
 // rather than kept until the next room is made.
 
@@ -15,17 +20,18 @@ export class Quota extends DurableObject {
   // returns which limit is used up: 'site' or 'address'.
   /**
    * @param {string} key
-   * @param {{ perDay: number, perAddress: number }} limits
+   * @param {{ perDay: number, perAddress: number, onceBusy?: number }} limits
+   *   onceBusy: per address, after half of perDay
    * @returns {Promise<'ok' | 'site' | 'address'>}
    */
-  async take(key, { perDay, perAddress }) {
+  async take(key, { perDay, perAddress, onceBusy = perAddress }) {
     const day = new Date().toISOString().slice(0, 10);
     /** @type {{ day: string, used: number, by?: Record<string, number> } | undefined} */
     const saved = await this.ctx.storage.get('today');
     const today = saved?.day === day ? { by: {}, ...saved } : { day, used: 0, by: {} };
     const mine = today.by[key] ?? 0;
     if (today.used >= perDay) return 'site';
-    if (mine >= perAddress) return 'address';
+    if (mine >= (today.used < perDay / 2 ? perAddress : Math.min(perAddress, onceBusy))) return 'address';
     today.used++;
     today.by[key] = mine + 1;
     await Promise.all([

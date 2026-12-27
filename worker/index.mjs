@@ -68,8 +68,9 @@ const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
 const MAX_REPORT = 4 * 1024;
 const PAGES = ['game', 'home', 'crosswords', 'acrostics', 'mine'];
-const DEFAULT_ROOMS_PER_DAY = 1000;
-const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 30;
+const DEFAULT_ROOMS_PER_DAY = 2000;
+const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 200;
+const DEFAULT_ROOMS_PER_ADDRESS_ONCE_BUSY = 30;
 
 // Each client file's hash, by its address.
 /** @type {Record<string, string | undefined>} */
@@ -207,18 +208,18 @@ async function route(request, env) {
 /** @param {Request} request */
 const inPage = (request) => request.headers.get('Sec-Fetch-Site') === 'same-origin' && request.headers.get('Sec-Fetch-Mode') !== 'navigate';
 
-// The per-address key for room limits, or a 429 if this address is opening
-// rooms too fast.
+// What this address's rooms today are counted by, or a 429 if it's opening them
+// too fast. CF-Connecting-IP is Cloudflare's own: a client can't choose it.
 /**
  * @param {Request} request
  * @param {Env} env
  */
 async function rateLimit(request, env) {
-  const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
-  if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key })).success) {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+  if (env.CREATE_LIMIT && !(await env.CREATE_LIMIT.limit({ key: limitKey(ip) })).success) {
     return { refused: json(429, { error: 'Too many new rooms. Try again in a minute.' }) };
   }
-  return { key };
+  return { key: limitKey(ip, 48) };
 }
 
 /**
@@ -555,6 +556,7 @@ async function openRoom(env, key, puzzle, call) {
   const quota = await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(key, {
     perDay: Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY,
     perAddress: Number(env.ROOMS_PER_ADDRESS_PER_DAY) || DEFAULT_ROOMS_PER_ADDRESS_PER_DAY,
+    onceBusy: Number(env.ROOMS_PER_ADDRESS_ONCE_BUSY) || DEFAULT_ROOMS_PER_ADDRESS_ONCE_BUSY,
   });
   if (quota === 'site') return json(429, { error: 'Too many new rooms today. Try again tomorrow.' });
   if (quota === 'address') return json(429, { error: 'You’ve opened a lot of puzzles today. Try again tomorrow.' });
