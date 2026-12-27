@@ -1,7 +1,9 @@
 // @ts-nocheck: not typed yet (tsconfig.client.json)
 // The lobby: everyone in the room as a crossword of their names (names.mjs),
 // in their colors once they're ready to start and blank till then. Someone new rearranges it, the squares springing to their
-// new places, and Start sends them out for the board to grow from. While they
+// new places, and Start sends them out for the board to grow from. Coming from a
+// list, where the puzzle's picture has grown (arrive.mjs), they first come
+// together out of its squares, which is Start the other way round. While they
 // wait, pressing a letter makes them all hop, on everyone's screen.
 
 import { paint } from './common.mjs';
@@ -20,6 +22,7 @@ export function createLobby(stage, onPress) {
   const ghosts = [];        // the empty name, while the player is alone
   let people = [], me = null, drawn = '';
   let away = false;         // their own name is off being written (nameplate.mjs)
+  let gathering = [];       // letters on their way out of the puzzle's picture
 
   stage.addEventListener('click', (e) => {
     const t = e.target.closest('.name-sq');
@@ -215,9 +218,25 @@ export function createLobby(stage, onPress) {
       }
     },
 
+    // Brings the letters to their places from where Start will send them: squares
+    // of picture, which is of the grid and where its board will be.
+    gather(picture, kinds) {
+      const { goals, side, middle } = squaresIn(picture, kinds);
+      const letters = [...tiles.values()].filter((t) => !t.matches('.away'));
+      if (!goals.length) return;
+      for (const t of letters) t.classList.remove('in');
+      const from = letters.map((t) => t.getBoundingClientRect());
+      gathering = letters.map((t, i) => t.animate(flight(from[i], middle(landing(goals, i)), side), {
+        duration: FLY, delay: Number(t.dataset.i) * 26, easing: SWING, fill: 'backwards', direction: 'reverse',
+      }));
+      // The line around a name, once its letters are there.
+      for (const el of [...frames.values(), mine]) el.animate({ opacity: [0, 0, 1], offset: [0, 0.65, 1] }, 900);
+    },
+
     // The names as they stand, copied over the page, so they can leave the
     // lobby as it goes.
     lift() {
+      for (const a of gathering.splice(0)) a.finish();
       const layer = document.createElement('div');
       layer.className = 'dealt';
       layer.setAttribute('aria-hidden', 'true');
@@ -240,8 +259,32 @@ export function createLobby(stage, onPress) {
 }
 
 const FLY = 500;             // ms: a letter's flight
+const SWING = 'cubic-bezier(0.45, 0, 0.3, 1)';
 const STEP = 62, LONG = 900; // ms: how fast the board grows from a landing, a square at a time, and the longest it takes
 const BLACK = 920;           // ms: the black squares, after the white
+
+// The open squares in sight of a board, or of a picture of one in its place, for
+// letters to go to: a square's size, where its corner is, and its middle. kinds:
+// rows of what each is: 'open', 'block' or 'void'.
+function squaresIn(board, kinds) {
+  const view = board.parentElement.getBoundingClientRect(), b = board.getBoundingClientRect(), pitch = (b.width - 3) / kinds[0].length, side = pitch - 1;
+  const at = (s) => ({ left: b.left + 2 + s.x * pitch, top: b.top + 2 + s.y * pitch });
+  const middle = (s) => { const { left, top } = at(s); return { x: left + side / 2, y: top + side / 2 }; };
+  const open = kinds.flatMap((row, y) => row.flatMap((kind, x) => (kind === 'open' ? [{ x, y }] : [])));
+  const seen = open.filter((s) => { const r = at(s); return r.left >= view.left && r.left + side <= view.right && r.top >= view.top && r.top + side <= view.bottom; });
+  return { goals: seen.length ? seen : open, side, middle };
+}
+// The i-th letter's: spread over the board, each name's one after another.
+const landing = (goals, i) => goals[(i * 53 + 17) % goals.length];
+// A letter's way from its place, a rectangle, to the middle of a square.
+function flight(from, to, side) {
+  const dx = to.x - (from.left + from.right) / 2, dy = to.y - (from.top + from.bottom) / 2, k = side / from.width;
+  return [
+    { transform: 'none' },
+    { transform: `translate(${dx / 2}px, ${dy / 2 - 46}px) scale(${(1 + k) / 2 + 0.15})`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${k})` },
+  ];
+}
 
 // Start: each lifted letter flies to an open square, and the board grows from
 // every landing at once, each square in the color of whoever's letter is
@@ -261,25 +304,15 @@ export function deal(layer, board, kinds, row, fx, done) {
     return null;
   }
   board.classList.add('laid');
-  const view = board.parentElement.getBoundingClientRect(), b = board.getBoundingClientRect(), pitch = (b.width - 3) / kinds[0].length, side = pitch - 1;
-  const at = (s) => ({ left: b.left + 2 + s.x * pitch, top: b.top + 2 + s.y * pitch });
-  const seen = open.filter((s) => { const r = at(s); return r.left >= view.left && r.left + side <= view.right && r.top >= view.top && r.top + side <= view.bottom; });
-  const goals = seen.length ? seen : open;
+  const { goals, side, middle } = squaresIn(board, kinds);
 
   const anims = [];
   const run = (el, frames, how) => { const a = el.animate(frames, how); anims.push(a); return a; };
   for (const f of layer.querySelectorAll('.name-frame')) run(f, { opacity: [1, 0] }, { duration: 150, fill: 'forwards' });
-  // Spread over the board, each name's letters one after another.
   const from = letters.map((t) => t.getBoundingClientRect());
   const lands = letters.map((t, i) => {
-    const goal = goals[(i * 53 + 17) % goals.length], to = at(goal);
-    const dx = to.left + side / 2 - (from[i].left + from[i].right) / 2, dy = to.top + side / 2 - (from[i].top + from[i].bottom) / 2;
-    const k = side / from[i].width, wait = Number(t.dataset.i) * 26;
-    run(t, [
-      { transform: 'none' },
-      { transform: `translate(${dx / 2}px, ${dy / 2 - 46}px) scale(${(1 + k) / 2 + 0.15})`, offset: 0.5 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${k})` },
-    ], { duration: FLY, delay: wait, easing: 'cubic-bezier(0.45, 0, 0.3, 1)', fill: 'both' });
+    const goal = landing(goals, i), wait = Number(t.dataset.i) * 26;
+    run(t, flight(from[i], middle(goal), side), { duration: FLY, delay: wait, easing: SWING, fill: 'both' });
     run(t, { opacity: [1, 0] }, { duration: 280, delay: FLY + wait + 240, fill: 'forwards' });
     return { x: goal.x, y: goal.y, color: t._color, at: FLY + wait };
   });

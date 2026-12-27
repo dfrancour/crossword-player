@@ -44,6 +44,46 @@ test('with only crosswords there’s no section for acrostics', { timeout: 60_00
   assert.ok(await page.isVisible('#open'));
 });
 
+test('a new puzzle’s picture grows into its room, and its lobby’s names come out of it', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('named')) localStorage.setItem('xw.name', '"Robin"');
+    window.seen = { stood: false, flew: 0 };
+    new MutationObserver(() => {
+      window.seen.stood ||= !!document.querySelector('.standin');
+      window.seen.flew = Math.max(window.seen.flew, [...document.querySelectorAll('.name-sq')].filter((e) => e.getAnimations().some((a) => a.effect.getTiming().direction === 'reverse')).length);
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  const opens = async (path, at) => {
+    await page.goto(new URL(path, page.url()).href);
+    await page.locator(at).first().click();
+    await page.waitForURL(/\/r\//);
+    await page.waitForFunction(() => window.seen.stood && !document.querySelector('.standin'));
+    assert.equal(await page.locator('#board').isVisible(), false);
+    return page.evaluate(() => window.seen.flew);
+  };
+  // Someone new has a name to write first.
+  assert.equal(await opens('/', '#crossword-lead .lead-link'), 0);
+  assert.ok(await page.locator('.plate textarea').isVisible());
+  // It's one of theirs already.
+  await page.goto(new URL('/', page.url()).href);
+  assert.match(await page.locator('#crossword-lead .lead-link').getAttribute('href'), /^\/r\//);
+
+  await page.evaluate(() => sessionStorage.setItem('named', 'yes'));
+  for (const [path, at] of [['/', '#acrostic-lead .lead-link'], ['/crosswords', `[data-date="${days[3]}"] .row-link`], [`/crosswords/${days[5]}`, '.lead-link']]) {
+    assert.equal(await opens(path, at), 5, path);
+    assert.ok(await page.locator('#start').isVisible());
+  }
+  // Start, as they're still landing.
+  await page.goto(new URL(`/crosswords/${days[6]}`, page.url()).href);
+  await page.locator('.lead-link').click();
+  await page.waitForFunction(() => window.seen?.flew);
+  await page.locator('#start').click({ force: true });
+  await page.waitForFunction(() => document.body.dataset.phase === 'playing' && !document.body.hasAttribute('data-dealing'));
+  assert.equal(await page.locator('.standin, .stood, .dealt').count(), 0);
+  assert.ok(await page.locator('#board').isVisible());
+});
+
 test('acrostics have their own section, and keep their rooms in it', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0], days[4], days[8], days[11]]);
   assert.deepEqual(await sections(page), ['Crosswords', 'Acrostics']);

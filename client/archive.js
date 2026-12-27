@@ -43,7 +43,9 @@ export function show(signal) {
     render();
     try {
       const room = await openDaily(p, callOn());
-      if (!signal.aborted) go(room);
+      if (signal.aborted) return;
+      rowOf(p.date).querySelector('a').href = room; // it's the room's now, for its picture to go there (trip.mjs)
+      go(room);
     } catch (e) {
       said = { date: p.date, error: e.message };
       render();

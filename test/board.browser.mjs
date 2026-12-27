@@ -338,7 +338,11 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     const { roomId } = await (await createRoom(w.base, open(15))).json();
     await me.goto(`${w.base}/r/${roomId}`);
     await phase(me, 'lobby');
-    assert.equal(await opens(me, roomId), false, 'in its lobby');
+    assert.equal(await opens(me, roomId), true, 'in its lobby');
+    assert.ok(await me.locator('#start').isVisible());
+    assert.equal(await me.locator('#board').isVisible(), false, 'only its picture was there');
+    // From a lobby nothing shrinks into the list.
+    assert.equal(await me.evaluate(() => { dispatchEvent(new Event('pageswap')); return sessionStorage.getItem('xw.left'); }), '');
     assert.deepEqual(errors, []);
   });
 

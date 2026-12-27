@@ -255,6 +255,7 @@ export function show(signal) {
     keeper = createKeeper(roomId, P, signal);
 
     if (!myName) {
+      boardDrawn(); // they've a name to write first
       $('lobby').classList.add('joined');
       lobby.hold(true);
       myName = await plate.ask() ?? '';
@@ -591,7 +592,7 @@ export function show(signal) {
         // A solve seen before opens on its results, all told. Only as the page
         // opens: once they're closed, a reconnection leaves them so.
         if (first && msg.solved && keeper.shown === msg.solved.at) results.show(msg.solved, { again: true });
-        boardDrawn();
+        boardDrawn((/** @type {HTMLElement} */ picture) => lobby.gather(picture, board.kinds));
         if (turning && opening) turnBoard(msg.paused, pauser, true);
         call.heard(msg); // redraws the voice parts
         if (!msg.solved) clues.ink(board.ink(prevCells));

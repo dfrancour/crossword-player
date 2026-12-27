@@ -1,6 +1,8 @@
 // @ts-nocheck: not typed yet (tsconfig.client.json)
 // Between a list of puzzles and a room, the puzzle's picture grows into the
-// board, and going back the board shrinks into its place in the list. It's
+// board, and going back the board shrinks into its place in the list. A room
+// that hasn't started has no board to stay as: what grew becomes the names in
+// its lobby, and going back is only from page to page. It's
 // the browser's own transition between pages (style.css, @view-transition):
 // each page only says which of its elements is the board, as it's left and as
 // it's arrived at (for a room, arrive.mjs). During a voice call, visit.mjs puts
@@ -12,8 +14,8 @@ import { rooms } from './common.mjs';
 // The room a page's address is for, or undefined.
 export const roomIn = (url) => (url ? /^\/r\/([\w-]+)$/.exec(new URL(url, location.href).pathname)?.[1] : undefined);
 
-// The room this tab has just come from, left in a note for the next page: the
-// browser won't say, as the site sends no referrers.
+// The room whose board this tab has just come from, if it was up, left in a note
+// for the next page: the browser won't say, as the site sends no referrers.
 export const leaving = (id) => { try { sessionStorage.setItem('xw.left', id); } catch { /* storage unavailable */ } };
 function left() {
   try {
@@ -31,10 +33,9 @@ document.documentElement.getBoundingClientRect();
 // and not an error to report.
 for (const t of ['pageswap', 'pagereveal']) addEventListener(t, (e) => { e.viewTransition?.ready.catch(() => {}); });
 
-// Whether a room's board is there to be seen, as far as this browser knows:
-// before it's started, and while it's paused, its grid is hidden, so no
-// picture of it goes anywhere.
-export const showing = (r) => !!r && (!!r.solved || (r.elapsedMs > 0 && !r.paused));
+// Whether a room's grid can be seen, as far as this browser knows: while it's
+// paused it's hidden, so no picture of it goes anywhere.
+export const showing = (r) => !!r && (!!r.solved || !r.paused);
 
 // Names an element as the board for one transition.
 export function carry(el, transition) {

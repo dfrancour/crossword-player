@@ -26,7 +26,9 @@ export function show(signal) {
     label.textContent = 'Opening…';
     try {
       const room = await openDaily(p, callOn());
-      if (!signal.aborted) go(room);
+      if (signal.aborted) return;
+      label.closest('a').href = room; // it's the room's now, for its picture to go there (trip.mjs)
+      go(room);
     } catch (e) {
       $('status').textContent = e.message;
       opening = false;

@@ -4,7 +4,7 @@
 // opening one. The Worker reads the puzzles and opens the rooms
 // (docs/daily-puzzles.md); the answers never come here.
 
-import { fmtTime, progress, rooms, sizeOf } from './common.mjs';
+import { fmtTime, progress, rooms, saveRoom, sizeOf } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
 // Who makes the daily puzzles, so the lists needn't say it on every row.
@@ -56,15 +56,17 @@ export function roomHref(state) {
   return state.room && !state.room.gone ? `/r/${state.room.id}` : null;
 }
 
-// Opens a new room for a daily puzzle ({ date, kind }). Returns its address, to go to, or
-// throws an Error to show.
+// Opens a new room for a daily puzzle, from the list. Returns its address, to go
+// to, or throws an Error to show. This browser has it as one of its rooms from
+// here on, so the puzzle's picture can grow into its board (trip.mjs).
 // call: the voice call this browser is in, if any, which goes on there.
-export async function openDaily({ date, kind }, call = null) {
+export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
   // Without a connection, what the browser says isn't for people.
   const failed = 'Couldn’t open that puzzle.';
   const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' }).catch(() => { throw new Error(failed); });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.roomId) throw new Error(body.error || failed);
+  if (w && h && blocks) saveRoom(body.roomId, { title, author, w, h, kind, daily: date, grid: blocks });
   return `/r/${body.roomId}`;
 }
 

@@ -2,8 +2,10 @@
 // The room's side of the trip from a list and back (trip.mjs). The board
 // isn't there yet as the page comes in: its squares come with the room's
 // first message. So the same picture the list had stands in for it, the size
-// the board will be, until that's drawn under it. Not for a puzzle that hasn't
-// been started, or is paused: nothing of its grid shows then.
+// the board will be, until that's drawn under it. In a room that hasn't started
+// the lobby comes instead: the names' letters come out of the picture as it goes
+// (lobby.mjs, gather). Not for a puzzle that's paused: nothing of its grid shows
+// then.
 //
 // Coming from another of the site's pages, this one waits for it before it's
 // first drawn (game.html, data-trip; worker/index.mjs), so it needs little.
@@ -22,7 +24,7 @@ addEventListener('pagereveal', (e) => {
   standin = null;
   const r = rooms().find((r) => r.id === id);
   // Come back to with its board already drawn, it needs nothing.
-  if (!id || !e.viewTransition || !showing(r) || !r.w || !r.h || document.body.dataset.phase !== 'connecting') return;
+  if (!id || !e.viewTransition || !showing(r) || !r.w || !r.h || !r.grid || document.body.dataset.phase !== 'connecting') return;
   // An acrostic's row takes some of the height (acrostic-row.mjs).
   document.body.dataset.kind = r.kind ?? 'crossword';
   if (r.clues) document.documentElement.style.setProperty('--row-cols', r.clues);
@@ -36,6 +38,7 @@ addEventListener('pagereveal', (e) => {
   $('board-scroll').append(standin);
   $('board-scroll').classList.add('stood');
   $('board-scroll').parentElement.classList.add('stood-in');
+  document.body.dataset.arriving = '';
   fitBoard(standin, r);
   landed = e.viewTransition.finished.catch(() => {});
   carry(inView(standin), e.viewTransition);
@@ -43,8 +46,9 @@ addEventListener('pagereveal', (e) => {
 
 addEventListener('pageswap', (e) => {
   if (!id) return;
-  leaving(id);
-  if (e.viewTransition && document.body.dataset.phase === 'playing') carry(inView($('board')), e.viewTransition);
+  const playing = document.body.dataset.phase === 'playing';
+  leaving(playing ? id : '');
+  if (e.viewTransition && playing) carry(inView($('board')), e.viewTransition);
 });
 
 // A grid that scrolls is the part of it in view.
@@ -53,17 +57,27 @@ function inView(board) {
   return view.scrollWidth > view.clientWidth + 1 || view.scrollHeight > view.clientHeight + 1 ? view : board;
 }
 
-// The board is drawn, or never will be: the picture over it goes.
-export async function boardDrawn() {
+// What the room shows is drawn, or never will be: the picture goes. Over the
+// board it fades into it. With no board to be seen it fades away: gather(picture)
+// makes the lobby's names of it, if that's what is up.
+export async function boardDrawn(gather) {
   if (!standin) return;
-  const box = standin;
+  const box = standin, view = box.parentElement, { body } = document;
   standin = null;
-  $('board').classList.add('laid');
-  // Someone has paused it since: the grid isn't to be seen.
-  const gone = () => { box.remove(); $('board-scroll').classList.remove('stood'); $('board-scroll').parentElement.classList.remove('stood-in'); };
-  if (document.body.dataset.phase === 'paused') return gone();
+  const phase = () => body.dataset.phase;
+  const gone = () => {
+    box.remove();
+    view.classList.remove('stood');
+    view.parentElement.classList.remove('stood-in');
+    delete body.dataset.arriving;
+  };
+  if (phase() === 'playing') $('board').classList.add('laid');
+  // Someone has paused it since: the grid isn't to be seen. Nor if there's no room.
+  if (['paused', 'error'].includes(phase())) return gone();
   await landed;
-  $('board-scroll').classList.remove('stood');
+  delete body.dataset.arriving;
+  if (phase() === 'playing') view.classList.remove('stood');
+  else if (phase() === 'lobby') gather?.(box);
   await box.animate({ opacity: [1, 0] }, { duration: 260, fill: 'forwards' }).finished;
   gone();
 }
