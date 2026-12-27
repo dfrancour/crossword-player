@@ -59,6 +59,10 @@ export const indexOf = (dates, acrostics = []) => indexText([
   ...dates.map((date) => entry(date, `Puzzle for ${date}`)),
   ...acrostics.map((date) => entry(date, `Acrostic for ${date}`, 'acrostic')),
 ]);
+// Called before start(), unless the test is of an empty repository: on some
+// computers something asks each new port for /, and the home page reads the
+// index. One that isn't there yet isn't asked for again for a moment, and the
+// test's own first request would get an empty list.
 export const publish = (repo, dates, { files = dates, acrostics = [] } = {}) => {
   repo.files.set('index.json', indexOf(dates, acrostics));
   for (const d of acrostics) {

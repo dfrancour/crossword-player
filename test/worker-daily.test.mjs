@@ -186,6 +186,8 @@ test('a day’s acrostic: listed after its crossword, and opened beside it', { t
   t.after(() => rm(dir, { recursive: true, force: true }));
   const repo = await fakeRepo();
   t.after(() => repo.close());
+  const dates = Array.from({ length: 9 }, (_, i) => `2026-01-${String(9 - i).padStart(2, '0')}`);
+  publish(repo, dates, { acrostics: ['2026-01-09', '2026-01-02'] });
   const w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
   t.after(() => w.stop());
   const open = (at) => fetch(`${w.base}/api/daily/${at}`, { method: 'POST' });
@@ -195,8 +197,6 @@ test('a day’s acrostic: listed after its crossword, and opened beside it', { t
     return { roomId, text: await (await fetch(`${w.base}/api/room/${roomId}`)).text() };
   };
 
-  const dates = Array.from({ length: 9 }, (_, i) => `2026-01-${String(9 - i).padStart(2, '0')}`);
-  publish(repo, dates, { acrostics: ['2026-01-09', '2026-01-02'] });
   const { puzzles, more } = await (await fetch(`${w.base}/api/daily`)).json();
   assert.deepEqual(puzzles.map((p) => `${p.date} ${p.kind}`).slice(0, 3), ['2026-01-09 crossword', '2026-01-09 acrostic', '2026-01-08 crossword']);
   assert.equal(puzzles.length, 9, 'the newest seven crosswords, and both acrostics');
@@ -247,21 +247,22 @@ test('a new puzzle is fetched before anyone opens it, and the repository is aske
   t.after(() => rm(dir, { recursive: true, force: true }));
   const repo = await fakeRepo();
   t.after(() => repo.close());
-  let w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
-  t.after(() => w.stop());
-  const list = async () => (await (await fetch(`${w.base}/api/daily`)).json()).puzzles;
-  const open = async (date, kind = 'crossword') => (await fetch(`${w.base}/api/daily/${kind}/${date}`, { method: 'POST' })).status;
   const asked = (at) => repo.log.filter((r) => r.path === `/${at}`);
-  const until = async (is) => {
-    for (let i = 0; i < 100 && !is(); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.ok(is());
-  };
 
   // The newest of each kind, and only those, refused the first time.
   const dates = ['2026-01-04', '2026-01-03', '2026-01-02', '2026-01-01'];
   const newest = [pathOf('2026-01-04'), pathOf('2026-01-03', 'acrostic')];
   publish(repo, dates, { acrostics: ['2026-01-03', '2026-01-01'] });
   repo.refuse = (at) => newest.includes(at) && asked(at).length === 1 && [503];
+  let w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
+  t.after(() => w.stop());
+  const list = async () => (await (await fetch(`${w.base}/api/daily`)).json()).puzzles;
+  const open = async (date, kind = 'crossword') => (await fetch(`${w.base}/api/daily/${kind}/${date}`, { method: 'POST' })).status;
+  const until = async (is) => {
+    for (let i = 0; i < 100 && !is(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(is());
+  };
+
   await list();
   await until(() => newest.every((at) => asked(at).length === 2));
   await settle();
