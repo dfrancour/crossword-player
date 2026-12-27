@@ -10,8 +10,8 @@ import { createPainter } from './fx-paint.mjs';
 
 const TOKENS = {
   bg: 'bg', line: 'grid-line', block: 'block', onBlock: 'on-block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
-  ink: 'ink', num: 'num', numSoft: 'num-soft', wrong: 'wrong', right: 'right', circle: 'circle', accent: 'accent', muted: 'muted',
-  playerInk: 'player-ink', pauseBack: 'pause-back', pauseGround: 'pause-ground', pauseLine: 'pause-line',
+  ink: 'ink', num: 'num', numSoft: 'num-soft', wrong: 'wrong', right: 'right', circle: 'circle', muted: 'muted',
+  playerInk: 'player-ink', pauseBack: 'pause-back', pauseGround: 'pause-ground',
 };
 const MAX_SIDE = 4096; // device pixels a side: past it, drawn smaller
 
@@ -70,7 +70,6 @@ export function createFx(board, signal) {
     look = Object.fromEntries(Object.entries(TOKENS).map(([k, v]) => [k, of(v)]));
     look.pauseShade = of('pause-shade');
     look.shadow = 'oklch(18% 0.008 220 / 0.3)';
-    look.backLine = mix(look.accent, '12%', 'transparent');
     look.mark = mix(look.right, '55%', 'transparent');
     colors = new Map(COLORS.map((c, i) => [c, { c: of(`p${i}`), t: of(`p${i}-tint`) }]));
     resend = true;

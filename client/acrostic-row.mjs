@@ -56,7 +56,12 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     line.append(cell);
     return copyOf(cell, v, square);
   });
-  el.append(line);
+  // On two lines of an odd number there's a black square left over, that turns
+  // over too.
+  const spare = make('div', 'spare');
+  backs.push(make('s', 'back'));
+  spare.append(backs[n]);
+  el.append(line, spare);
   const tile = createTile(el); // while it's typed along (.typed)
   wrap.replaceChildren(el);
   wrap.hidden = false;
@@ -95,6 +100,7 @@ export function createRow({ $, puzzle: P, now, onPress }) {
       cols = Math.ceil(n / lines);
       root.style.setProperty('--row-cols', String(cols));
       root.style.setProperty('--row-lines', String(lines));
+      spare.hidden = cols * lines === n;
       seat();
     }
     // On a phone on its side it's beside the board, with a width of its own.
@@ -151,8 +157,6 @@ export function createRow({ $, puzzle: P, now, onPress }) {
   let anims = [];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let halfway;         // through a turn
   let covered = false; // its letters come and go as the solve ends, and aren't the board's
   /** @type {(number | undefined)[]} */
   let shown = [];      // while it's replayed, how far along each square is in its turns
@@ -163,10 +167,9 @@ export function createRow({ $, puzzle: P, now, onPress }) {
   const run = (target, frames, how) => { anims.push(target.animate(frames, how)); };
   function stop() {
     clearTimeout(timer);
-    clearTimeout(halfway);
     for (const a of anims) a.cancel();
     anims = [];
-    el.classList.remove('turning', 'late');
+    el.classList.remove('turning');
   }
   /** @param {boolean} on */
   function cover(on) {
@@ -175,9 +178,15 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     // Nor are those by the clue over the board.
     bar.classList.toggle('covered', on);
   }
+  // When a wave comes to a square, in ms.
+  /** @param {Wave} wave @param {number} k */
+  function reach({ x, y, step }, k) {
+    const at = place(k);
+    return Math.hypot(at.x - x, at.y - y) * step;
+  }
   /** @param {Wave} wave @param {(k: number, wait: number) => void} each */
-  function ripple({ x, y, step }, each) {
-    squares.forEach((_, k) => { const at = place(k); each(k, Math.hypot(at.x - x, at.y - y) * step); });
+  function ripple(wave, each) {
+    squares.forEach((_, k) => each(k, reach(wave, k)));
   }
 
   function draw() {
@@ -207,19 +216,20 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     turn(down, wave) {
       stop();
       if (!wave) return;
-      el.classList.add('turning', 'late');
+      el.classList.add('turning');
       const [away, back] = TURN;
       let last = 0;
-      ripple(wave, (k, wait) => {
+      const turn = (/** @type {number} */ k, /** @type {number} */ wait) => {
         last = Math.max(last, wait);
-        run(squares[k].el, [
+        run(squares[k]?.el ?? spare, [
           { transform: 'none', easing: 'ease-in' },
           { transform: 'scaleY(0)', offset: away / (away + back), easing: 'ease-out' },
           { transform: 'none' },
         ], { duration: away + back, delay: wait });
         run(backs[k], [{ opacity: down ? 0 : 1 }, { opacity: down ? 1 : 0 }], { duration: 1, delay: wait + away, fill: 'both' });
-      });
-      halfway = setTimeout(() => el.classList.remove('late'), last / 2 + away);
+      };
+      ripple(wave, turn);
+      if (!spare.hidden) turn(n, reach(wave, n));
       timer = setTimeout(stop, last + away + back);
     },
 

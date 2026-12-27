@@ -53,7 +53,7 @@
   /* Paused: the squares' backs, what shows between them, the lines they draw
      around themselves, and the shade on one as it tips. In dark mode a whole
      board of the word's color is too bright, so its backs are deeper. */
-  --pause-back: var(--word); --pause-ground: oklch(79% 0.085 310); --pause-line: oklch(66% 0.09 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
+  --pause-back: var(--word); --pause-ground: oklch(79% 0.085 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
   --accent: oklch(45% 0.18 310);
   --accent-hover: oklch(50% 0.2 310);
   --accent-ink: #ffffff;
@@ -110,7 +110,7 @@
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
     --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
     --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
-    --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
+    --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
     --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
     --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
@@ -132,7 +132,7 @@
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
   --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
   --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
-  --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310); --pause-line: oklch(44% 0.08 310);
+  --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
   --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
   --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
   --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
@@ -754,22 +754,22 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-solved] .cluebar { background: var(--me-tint, var(--word)); }
 [data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--player-ink); }
 [data-solved] .clues li::before { background: var(--me-tint, var(--word)); }
-.cluebar button {
+.cluebar > button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
   border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
   transition: background-color 150ms;
 }
-.cluebar button .icon { opacity: 0.75; stroke-width: 2.25; }
+.cluebar > button .icon { opacity: 0.75; stroke-width: 2.25; }
 /* The chevrons sit in from their buttons' middles, so the gap to the number
    chip is close to the gap from the chip to the clue. */
 #prev-clue .icon { translate: 4px 0; }
 /* Among the most pressed controls on a phone: their targets reach 44px wide. */
-.cluebar button { position: relative; z-index: 1; }
-.cluebar button::after { content: ""; position: absolute; inset: 0 -6px; }
+.cluebar > button { position: relative; z-index: 1; }
+.cluebar > button::after { content: ""; position: absolute; inset: 0 -6px; }
 #next-clue .icon { translate: -4px 0; }
 @media (hover: hover) {
-  .cluebar button:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); }
-  .cluebar button:hover .icon { opacity: 1; }
+  .cluebar > button:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); }
+  .cluebar > button:hover .icon { opacity: 1; }
 }
 .cluebar .text {
   --lh: 1.3;
@@ -1044,17 +1044,9 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 
 /* Paused: every square face down (client/pause.mjs), the message spelled on
-   the backs. What's under them is hidden outright as well, once they're down:
-   a pressed square turns over again, and must turn over nothing. */
-.down.go {
-  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
-  position: absolute; z-index: 5; width: var(--sq); height: var(--sq);
-  left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px));
-}
-/* The yellow square itself is drawn with the backs. */
-.down button { position: absolute; inset: 7%; padding: 0; border: 0; border-radius: 18%; background: none; cursor: pointer; }
-/* A target a thumb can hit, whatever the square's size. */
-.down button::after { content: ""; position: absolute; inset: min(0px, (var(--in) / var(--w) - 48px) / 2); }
+   the backs, as on the wordmark: its color, and the board's lines and letters.
+   What's under them is hidden outright as well, once they're down: a pressed
+   square turns over again, and must turn over nothing. */
 /* The board's big moments are drawn on this, over it (client/fx.mjs). */
 .fx { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
 /* The frame stays over the backs' corners. */
@@ -1062,9 +1054,14 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
 [data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
 .board.covered > :is(.flag, .pword) { z-index: 5; }
-[data-phase="paused"] .cluebar { position: relative; }
-.paused-by { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; font-size: var(--t-lg); letter-spacing: -0.01em; }
-.paused-by strong { font-weight: 650; }
+[data-phase="paused"] .cluebar { position: relative; z-index: 1; }
+/* As tall as the clue's bar, or taller, upward, for a title of many lines. */
+.paused {
+  position: absolute; inset: auto 0 0; min-height: 100%; padding: 6px 12px; border-radius: inherit; background: inherit;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.paused-by { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; font-size: var(--clue-size); line-height: 1.25; overflow-wrap: anywhere; }
+.paused .btn { flex: none; min-height: 40px; padding: 0 18px; }
 
 /* While the grid scrolls, a partner out of view is a pin on the edge
    nearest them, its point toward their square: not a circle, which would
@@ -1104,7 +1101,7 @@ body:has(> .scrim:not([hidden])) .notice {
 [data-phase="connecting"] .cluebar,
 [data-phase="connecting"] .board-wrap:not(.stood-in),
 [data-phase="connecting"] .main > .clues { visibility: hidden; opacity: 0; }
-[data-phase="paused"] .cluebar > :not(.paused-by),
+[data-phase="paused"] .cluebar > :not(.paused),
 [data-phase="paused"] .clues :is(li > *, .note p) { visibility: hidden; }
 /* Nor does a row say which clue they're on, under the mouse or not. */
 [data-phase="paused"] .clues li { background: none; pointer-events: none; }
@@ -1779,8 +1776,8 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   :is([data-phase="playing"], [data-phase="paused"]) .app .topbar { grid-template-areas: "back people timer tools"; }
   :is([data-phase="playing"], [data-phase="paused"]) .topbar .titles { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
   .own-title { display: block; }
-  .paused-by { padding: 0 12px; }
-  .paused-by strong { color: var(--muted); font-size: var(--t-md); font-weight: 500; }
+  .paused-by { gap: 2px 8px; font-size: var(--t-md); }
+  .paused-by .own-title { grid-column: 1 / -1; text-align: left; }
   .results { --name: 1; }
   #done-name { grid-row: 1; padding: 4px 0 2px; text-align: left; }
 }
@@ -1855,6 +1852,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   .board-col > .board-wrap { margin: 0 -4px -4px; }
   .board-scroll { padding: var(--clue-gap) 4px 4px; --pad: var(--clue-gap); --pad-x: 4px; }
   .cluebar, [data-solved] .cluebar { margin: 0; background: none; }
+  .paused { padding: 0; }
   .main > .clues { display: grid; padding: 0; gap: 0 20px; overflow: hidden; }
   /* Each list's name over a line. */
   .main > .clues h2 { padding: 8px 4px 8px; border-bottom: 1px solid var(--border); }
@@ -2244,7 +2242,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
    still too long scrolls over it. */
 [data-kind="acrostic"] .app { --chip-w: calc(var(--clue-size) * 1.2); --blank-max: calc(var(--clue-size) * 1.6); --clue-h: calc(2 * var(--clue-line) + var(--blank-max) + 16px); }
 [data-kind="acrostic"] .cluebar .text { max-height: none; height: calc(var(--clue-h) - 8px); overflow: visible; container-type: inline-size; }
-[data-kind="acrostic"] .cluebar button { align-self: start; height: calc(2 * var(--clue-line) + 6px); }
+[data-kind="acrostic"] .cluebar > button { align-self: start; height: calc(2 * var(--clue-line) + 6px); }
 [data-kind="acrostic"] .cluebar .clue { height: 100%; grid-template-rows: minmax(0, 1fr) auto; align-items: center; }
 [data-kind="acrostic"] .cluebar .num { margin: 0; padding: 0; width: var(--chip-w); text-align: center; }
 .cluebar .blanks {
@@ -2388,19 +2386,16 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 .acrostic:is(.covered, .spot) > :is(.flag, .pword) { opacity: 0; }
 
 /* Paused: face down with the board, and its letters hidden outright. */
-.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--pause-back); opacity: 0; pointer-events: none; }
-.acrostic .back::after { content: ""; position: absolute; inset: 14%; border: 1px solid color-mix(in oklab, var(--accent) 12%, transparent); border-radius: 12%; }
+.acrostic .back { position: absolute; inset: 0; z-index: 2; background: var(--pause-back); box-shadow: 0 0 0 1px var(--grid-line); opacity: 0; pointer-events: none; }
+.acrostic .spare { position: relative; background: var(--block); }
 [data-phase="paused"] .acrostic .back { opacity: 1; }
-/* The lines between them are the board's then. They change at once, halfway
-   through the turn (late: not yet), as one by one takes far more drawing. */
-:is([data-phase="paused"] .acrostic:not(.late), [data-phase="playing"] .acrostic.late) .cell { box-shadow: 0 0 0 1px var(--pause-line); }
 [data-phase="paused"] .acrostic:not(.turning) .cell > :is(.n, .v) { visibility: hidden; }
 [data-phase="paused"] .acrostic-wrap { pointer-events: none; }
 :is([data-phase="paused"] .acrostic, .acrostic.turning) > :is(.flag, .pword) { opacity: 0; }
 /* Between the squares as they turn, as on the board. */
 .acrostic.turning { background: var(--pause-ground); }
 .acrostic.dealing { border-color: transparent; background: none; }
-.acrostic.dealing > :is(.flag, .pword) { display: none; }
+.acrostic.dealing > :is(.flag, .pword, .spare) { display: none; }
 .acrostic.dealing .cell:is(.word, .sel) { background: var(--cell); }
 [data-phase="connecting"] .acrostic-wrap { visibility: hidden; opacity: 0; }
 

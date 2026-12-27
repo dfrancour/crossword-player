@@ -11,7 +11,7 @@ const label = (page) => page.locator('#entry').getAttribute('aria-label');
 const row = (page, k) => page.locator('#acrostic .cell').nth(k);
 const li = (page, clue) => page.locator(`#down li:nth-child(${clue + 1})`);
 const blank = (page, clue, k) => li(page, clue).locator('.blanks i').nth(k);
-const arrows = (page) => page.locator('.cluebar button').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
+const arrows = (page) => page.locator('.cluebar > button').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
 const inBar = (page, k) => page.locator('#cluebar .blanks i').nth(k);
 // The squares that are yellow, and those lit with them, on the board, in the
 // list, in the bar and in the row; whether the bar's clue is the one gone along;

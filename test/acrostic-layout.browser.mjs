@@ -175,7 +175,7 @@ test('an acrostic’s parts, window by window', { timeout: 300_000 }, async (t) 
     await me.waitForFunction(() => document.body.dataset.phase === 'paused');
     const [drawn, line] = await me.evaluate(() => {
       const probe = document.body.appendChild(document.createElement('i')), of = (q) => getComputedStyle(document.querySelector(`#acrostic ${q}`));
-      probe.style.color = 'var(--pause-line)';
+      probe.style.color = 'var(--grid-line)';
       return [of('.back').opacity === '1' && of('.cell').boxShadow, getComputedStyle(probe).color];
     });
     assert.ok(drawn && drawn.startsWith(line), `${drawn}, not ${line}`);

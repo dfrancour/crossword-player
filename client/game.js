@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, paint, store } from './common.mjs';
+import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
 import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
@@ -144,7 +144,6 @@ export function show(signal) {
   const fx = createFx($('board'), signal); // what draws the board's big moments
   const pause = createPause({
     board: $('board'), scroller: $('board-scroll'), fx,
-    onResume: () => { sendAction({ t: 'resume' }); focusGrid(); },
     onPress: (/** @type {number} */ x, /** @type {number} */ y) => poke({ x, y }),
   });
 
@@ -293,6 +292,7 @@ export function show(signal) {
       if (snap?.solved) results.show(snap.solved, { again: true });
       else sendAction({ t: snap?.paused ? 'resume' : 'pause' });
     });
+    $('resume').addEventListener('click', () => { sendAction({ t: 'resume' }); focusGrid(); });
 
     // lobby
     $('lobby-invite').addEventListener('click', invite);
@@ -742,9 +742,16 @@ export function show(signal) {
     view.drawPins();
     scrollTo.forEach(bring);
     fx.changed();
-    // In the clue's place, and who paused it when it's someone else.
+    // In the clue's place: who paused it, when it's someone else, and Resume.
+    const pauser = snap?.pausedBy ?? '';
     setHidden($('paused'), phase !== 'paused');
-    setText($('paused-title'), snap?.pausedBy ? `Paused by ${snap.pausedBy}` : 'Paused');
+    setHidden($('paused-badge'), !pauser);
+    if (pauser) {
+      setText($('paused-badge'), initials(pauser));
+      paint($('paused-badge'), colorOf(pauser));
+    }
+    setText($('paused-title'), pauser ? `Paused by ${pauser}` : 'Paused');
+    $('paused-title').classList.toggle('sr-only', !pauser); // the board says it
     const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
     if ($('timer').title !== does) $('timer').title = does;
     setText($('mode-key'), reading.key?.[cur.dir] ?? (rebus !== null ? 'Enter' : 'Rebus'));

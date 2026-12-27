@@ -22,7 +22,6 @@ const bezier = (x1, y1, x2, y2) => {
   }
   return (x) => table[Math.max(0, Math.min(256, Math.round(x * 256)))];
 };
-const play = typeof Path2D === 'undefined' ? null : new Path2D('m8 5 11 7-11 7z');
 const easeIn = bezier(0.42, 0, 1, 1), easeOut = bezier(0, 0, 0.58, 1), easeInOut = bezier(0.42, 0, 0.58, 1);
 const SPRING = [0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1];
 const spring = (x) => {
@@ -49,7 +48,7 @@ export function createPainter(canvas, surface, frame) {
   let cells = [];          // each square's face: { block, void, signs, n, v, bg, ... }
   let faces = null, fx = null; // the sheet, and its context
   let stale = new Set();   // faces to draw again
-  let backs = null;        // the few backs there are: plain, the message's letters, and play
+  let backs = null;        // the few backs there are: plain, and the message's letters
   let scene = null, ripples = [], running = false;
   const now = () => performance.timeOrigin + performance.now();
 
@@ -171,42 +170,14 @@ export function createPainter(canvas, surface, frame) {
   const round = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
   const back = (c, ch) => {
     const { cw, ch: h, d, sq1: s } = g;
-    c.fillStyle = look.pauseLine;
+    c.fillStyle = look.line;
     c.fillRect(-d, -d, cw + 2 * d, h + 2 * d);
     c.fillStyle = look.pauseBack;
     c.fillRect(0, 0, cw, h);
-    if (!ch) {
-      const i = cw * 0.14, e = Math.max(1, Math.floor(g.dpr)); // as a border is, rounded down
-      c.strokeStyle = look.backLine;
-      c.lineWidth = e;
-      round(c, i + e / 2, i + e / 2, cw - 2 * i - e, h - 2 * i - e, (cw - 2 * i) * 0.12);
-      c.stroke();
-    } else if (ch !== '▶') {
-      text(c, ch, s * 0.6, 700, look.ink, cw / 2, baseline(c, s * 0.6, 700, s * 0.14, h - s * 0.14));
-    }
-  };
-  const go = (c) => {
-    // The yellow square that resumes. The button itself is the page's, over this.
-    const { cw, ch: h } = g, i = cw * 0.07, b = cw - 2 * i, k = (b * 0.56) / 24;
-    c.save();
-    c.shadowColor = look.shadow;
-    c.shadowBlur = 2 * g.dpr;
-    c.shadowOffsetY = g.dpr;
-    c.fillStyle = look.sel;
-    round(c, i, i, b, h - 2 * i, b * 0.18);
-    c.fill();
-    c.shadowColor = 'transparent';
-    c.translate(cw / 2 - 12 * k, h / 2 - 12 * k);
-    c.scale(k, k);
-    c.fillStyle = c.strokeStyle = look.selInk;
-    c.lineWidth = 2;
-    c.lineCap = c.lineJoin = 'round';
-    c.fill(play);
-    c.stroke(play);
-    c.restore();
+    if (ch) text(c, ch, s * 0.6, 500, look.ink, cw / 2, baseline(c, s * 0.6, 500, s * 0.14, h - s * 0.14));
   };
   const buildBacks = () => {
-    const kinds = ['', ...new Set('PAUSED'), '▶'], sizes = [];
+    const kinds = ['', ...new Set('PAUSED')], sizes = [];
     for (const w of new Set(g.ws)) for (const h of new Set(g.hs)) sizes.push([w, h]);
     const sheet = surface(kinds.length * step(), sizes.length * step()), c = sheet.getContext('2d');
     backs = { sheet, x: new Map(kinds.map((k, i) => [k, i * step()])), y: new Map(sizes.map(([w, h], i) => [w * 4096 + h, i * step()])) };
@@ -234,7 +205,7 @@ export function createPainter(canvas, surface, frame) {
     ctx.setTransform(a, b, b, e, xs[x] + cw / 2 - (a * cw + b * ch) / 2, ys[y] + ch / 2 - (b * cw + e * ch) / 2);
   };
   const stampFace = (i) => { const [w, h] = CUT(), [x, y] = slot(i); ctx.drawImage(faces, x, y, w, h, -g.d, -g.d, w, h); };
-  const said = (ch) => text(ctx, ch, g.sq1 * 0.6, 700, look.ink, g.cw / 2, baseline(ctx, g.sq1 * 0.6, 700, g.sq1 * 0.14, g.ch - g.sq1 * 0.14));
+  const said = (ch) => text(ctx, ch, g.sq1 * 0.6, 500, look.ink, g.cw / 2, baseline(ctx, g.sq1 * 0.6, 500, g.sq1 * 0.14, g.ch - g.sq1 * 0.14));
   const stampBack = (ch) => { const [w, h] = CUT(); ctx.drawImage(backs.sheet, backs.x.get(ch), backs.y.get(g.cw * 4096 + g.ch), w, h, -g.d, -g.d, w, h); };
   const flat = (line, fill) => { const [w, h] = CUT(); ctx.fillStyle = line; ctx.fillRect(-g.d, -g.d, w, h); ctx.fillStyle = fill; ctx.fillRect(0, 0, g.cw, g.ch); };
   // A square's face or back, shaded, and as two plain shapes where it's too
@@ -252,12 +223,10 @@ export function createPainter(canvas, surface, frame) {
     letter(ctx, q, g.cw, g.ch, ink(q));
   };
   const showBack = (ch, shade, thin) => {
-    const lit = ch && ch !== '▶';
-    if (thin || (lit && shade)) flat(look.pauseLine, look.pauseBack);
+    if (thin || (ch && shade)) flat(look.line, look.pauseBack);
     else stampBack(ch);
     wash(look.pauseShade, shade);
-    if (ch === '▶') go(ctx);
-    else if (lit && (shade || thin)) said(ch);
+    if (ch && (shade || thin)) said(ch);
   };
   const wash = (color, alpha, pad = 0) => {
     if (alpha <= 0) return;
@@ -331,7 +300,7 @@ export function createPainter(canvas, surface, frame) {
         const ch = s.said[i] ?? '';
         put(x, y);
         const washes = [];
-        if (ch !== '▶') for (const r of ripples) {
+        for (const r of ripples) {
           const dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy), p = (at - r.at - d * 58) / 620;
           if (d >= r.reach || p <= 0 || p >= 1) continue;
           const f = 1 - d / r.reach;
@@ -339,9 +308,8 @@ export function createPainter(canvas, surface, frame) {
           // The whole tint till near its reach: part of one is brown over purple.
           washes.push([r.color, Math.min(1, 2.5 * f) * stops([[0, 0], [0.15, 1], [0.4, 1], [0.75, 0]], p)]);
         }
-        if (ch && washes.length) flat(look.pauseLine, look.pauseBack);
+        if (ch && washes.length) flat(look.line, look.pauseBack);
         else stampBack(ch);
-        if (ch === '▶') go(ctx);
         for (const [c, a] of washes) wash(c, a);
         if (washes.length && ch) said(ch);
       });

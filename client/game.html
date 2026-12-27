@@ -173,7 +173,10 @@
       <div class="cluebar">
         <button type="button" id="prev-clue" aria-label="Previous clue"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
-        <div class="paused-by" id="paused" hidden><span class="own-title" id="paused-name" aria-hidden="true"></span><strong id="paused-title"></strong></div>
+        <div class="paused" id="paused" hidden>
+          <div class="paused-by"><span class="own-title" id="paused-name" aria-hidden="true"></span><span class="dot" id="paused-badge" aria-hidden="true"></span><span id="paused-title"></span></div>
+          <button class="btn primary" type="button" id="resume">Resume</button>
+        </div>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <!-- A badge pressed in the results: what it was for. -->

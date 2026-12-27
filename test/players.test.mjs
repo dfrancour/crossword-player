@@ -87,7 +87,7 @@ function painted(scene, ms) {
   });
   const canvas = (note) => { const c = context(note); return { getContext: () => c }; };
   const painter = createPainter(canvas(true), () => canvas(false), () => {});
-  const look = Object.fromEntries(['bg', 'line', 'block', 'cell', 'word', 'sel', 'selInk', 'ink', 'num', 'wrong', 'muted', 'playerInk', 'pauseGround', 'pauseLine'].map((k) => [k, k]));
+  const look = Object.fromEntries(['bg', 'line', 'block', 'cell', 'word', 'sel', 'selInk', 'ink', 'num', 'wrong', 'muted', 'playerInk', 'pauseGround'].map((k) => [k, k]));
   const grid = { w: 3, h: 1, dpr: 1, d: 1, sq1: 40, ws: [40, 40, 40], hs: [40], most: 40, xs: [0, 41, 82], ys: [0], W: 124, H: 42 };
   const cells = [0, 1, 2].map((i) => [i, { v: 'ABC'[i], base: 'cell', bg: `tint${i}`, tint: `tint${i}`, own: `solid${i}`, solved: true }]);
   painter.take({ grid, look, cur: { x: 0, y: 0 }, cells });

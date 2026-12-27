@@ -139,6 +139,11 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
     await phase(me, 'paused');
     await me.waitForTimeout(1500); // the squares are all face down
     for (const page of [me, pal]) assert.equal(await showing(page), 0, 'squares or clues show while paused');
+    // The whole board is to play with, its message too: none of it resumes.
+    const board = await pal.locator('#board').boundingBox();
+    for (const x of [0.5, 0.62, 0.72]) await pal.mouse.click(board.x + board.width * x, board.y + board.height / 2);
+    await pal.waitForTimeout(300);
+    for (const page of [me, pal]) assert.equal(await page.evaluate(() => document.body.dataset.phase), 'paused', 'a press on the board resumed it');
     await pal.click('#resume', { timeout: 3000 });
     await phase(me, 'playing');
     // "Pal resumed the puzzle." is over the timer: a tap there puts it away.
