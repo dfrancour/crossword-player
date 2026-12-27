@@ -170,15 +170,15 @@ test('an acrostic’s parts, window by window', { timeout: 300_000 }, async (t) 
       assert.deepEqual(await fixed(), was);
       assert.deepEqual(await across(), at);
     }
-    // Face down, the row's lines are the board's.
+    // Face down, the row's lines are the board's: its own ground, between its squares.
     await me.click('#timer');
     await me.waitForFunction(() => document.body.dataset.phase === 'paused');
     const [drawn, line] = await me.evaluate(() => {
-      const probe = document.body.appendChild(document.createElement('i')), of = (q) => getComputedStyle(document.querySelector(`#acrostic ${q}`));
+      const probe = document.body.appendChild(document.createElement('i')), of = (q) => getComputedStyle(document.querySelector(q));
       probe.style.color = 'var(--grid-line)';
-      return [of('.back').opacity === '1' && of('.cell').boxShadow, getComputedStyle(probe).color];
+      return [of('.acrostic .back').opacity === '1' && of('.acrostic').backgroundColor, getComputedStyle(probe).color];
     });
-    assert.ok(drawn && drawn.startsWith(line), `${drawn}, not ${line}`);
+    assert.equal(drawn, line);
   });
 
   await t.test('a long answer is whole in a phone’s bar, and the letters in the corners can be read', async () => {

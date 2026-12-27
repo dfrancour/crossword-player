@@ -33,6 +33,7 @@
   /* The grid: hairlines between squares, a frame around them. */
   --grid-line: oklch(58% 0.012 220);
   --frame: oklch(18% 0.008 220);
+  --edge: var(--frame); --thumb-edge: var(--frame); /* the frame of a grid, and of its picture */
   --wall: oklch(18% 0.008 220); /* bars between squares */
   --cell: #ffffff;
   --block: oklch(18% 0.008 220);
@@ -101,14 +102,16 @@
 /* Dark: the white squares are well up from the page, as next to black that's
    all that shows the grid's shape: a darker black hardly does. Its lines are
    darker than its squares, as in light mode, since lighter ones glow. What's
-   on a square is light enough to read on it, and on the word's color. The
+   on a square is light enough to read on it, and on the word's color. A
+   grid's frame is its white squares' color: a black one is lost on the page,
+   and the black squares at the edge with it, as if bitten out of the grid. The
    selected square stays a bright yellow with dark letters, as in light mode,
    so it's the first thing seen. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-    --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
+    --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
     --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
     --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
     --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
@@ -130,7 +133,7 @@
 :root[data-theme="dark"] {
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
-  --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220);
+  --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
   --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
   --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
   --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
@@ -408,7 +411,7 @@ a.row-link:hover { background: var(--hover); }
 .thumb-box { --frame-w: 1px; width: 88px; height: 88px; display: grid; place-items: center; }
 /* Its own ground is the frame's color: where its edge falls inside a pixel, no
    line of the page shows between the two. */
-.thumb { display: block; background: var(--frame); box-shadow: 0 0 0 var(--frame-w) var(--frame); }
+.thumb { display: block; background: var(--thumb-edge); box-shadow: 0 0 0 var(--frame-w) var(--thumb-edge); }
 .thumb.wide { width: calc(100% - 2 * var(--frame-w)); }
 .thumb.tall { height: calc(100% - 2 * var(--frame-w)); }
 .thumb rect { --c: var(--thumb-cell, var(--cell)); fill: var(--c); }
@@ -846,7 +849,7 @@ body:has(> .scrim:not([hidden])) .notice {
    The frame goes over the edge, one width all round, square as they are. */
 .board::after {
   content: ""; position: absolute; inset: -2px; pointer-events: none;
-  border: 2px solid var(--frame);
+  border: 2px solid var(--edge);
 }
 .board-row { display: contents; }
 .cell {
@@ -1051,7 +1054,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The frame stays over the backs' corners. */
 .board.covered::after { z-index: 5; }
 [data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
-[data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
+[data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .acrostic .cell.at::before, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
 .board.covered > :is(.flag, .pword) { z-index: 5; }
 [data-phase="paused"] .cluebar { position: relative; z-index: 1; }
 /* As tall as the clue's bar, or taller, upward, for a title of many lines. */
@@ -2357,13 +2360,16 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   width: calc(var(--in) + 4px); height: calc((var(--in) + 1px) * var(--row-lines) / var(--row-cols) + 3px);
   display: grid; gap: 1px;
   grid-template: repeat(var(--h), minmax(0, 1fr)) / repeat(var(--w), minmax(0, 1fr));
-  border: 2px solid var(--frame); background: var(--block);
+  border: 2px solid var(--edge); background: var(--grid-line) padding-box;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
+/* Its lines are the gaps between its squares, clear of its frame: every square
+   is at the edge. As they turn or are dealt, each has its own again. */
+.acrostic:not(.turning, .dealing) :is(.cell, .back) { box-shadow: none; }
 .acrostic:not(.typed) > .tile, .acrostic:is(.turning, .dealing) > .tile { display: none; }
 /* Typed along, it's all lit, and framed in the same color. Otherwise it only
    shows whose first letter the player's answer has. */
-:where(body:not([data-solved])) .acrostic.typed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+:where(body:not([data-solved])) .acrostic.typed { border-color: var(--accent); }
 :where(body:not([data-solved])) .acrostic:not(.typed) .cell.word { background: var(--pale); }
 .acrostic .cell.at { overflow: visible; }
 [data-solved] .acrostic .cell.at::before { inset: 0; border-radius: 0; box-shadow: inset 0 0 0 1.5px var(--me, var(--accent)); }
