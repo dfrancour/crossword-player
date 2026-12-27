@@ -506,6 +506,40 @@ test('AMBERGRIS takes the page to the deep and back, and leaves nothing behind',
   assert.deepEqual(await around(), before);
 });
 
+test('CATAMARAN draws its kolam on the page, and leaves nothing behind', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await still(page);
+  const around = () => page.evaluate(() => [document.body.children.length, document.querySelectorAll('.wordmark *').length, document.querySelector('.wordmark').style.opacity, document.querySelector('.home').textContent]);
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
+  // The colors of the whole screen, on average: the sea before dawn, and then warm.
+  const sea = (is) => page.waitForFunction((is) => {
+    const el = document.querySelector('body > canvas');
+    if (!el || el.style.opacity === '0') return false;
+    const copy = Object.assign(document.createElement('canvas'), { width: 39, height: 84 }).getContext('2d');
+    copy.drawImage(el, 0, 0, 39, 84);
+    const { data } = copy.getImageData(0, 0, 39, 84);
+    const [r, , b, a] = [0, 1, 2, 3].map((c) => data.reduce((sum, v, i) => (i % 4 === c ? sum + v : sum), 0) / (data.length / 4));
+    return a > 250 && (is === 'night' ? b < 100 && b > r * 1.8 : r > 80 && r > b * 0.9);
+  }, is, { polling: 100, timeout: 30_000 });
+  const before = await around();
+  await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+  await page.keyboard.type('CATAMARAN');
+  await sea('night');
+  await sea('day');
+  await back();
+  assert.deepEqual(await around(), before);
+
+  // Without motion, one picture of it done.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+  await page.keyboard.type('CATAMARAN');
+  await sea('day');
+  assert.equal(await page.evaluate(() => document.querySelector('.wordmark').style.opacity), '');
+  await back();
+  assert.deepEqual(await around(), before);
+});
+
 test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   const link = await page.locator('.lead-link').first().boundingBox();
@@ -687,7 +721,7 @@ test('CROSSWORD is a crossword, and its answer is the wordmark', { timeout: 60_0
 test('nothing says there are words that do more until one’s found, and then the clue opens those found', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, [days[0]]);
   page.setDefaultTimeout(10_000);
-  const WORDS = 'CROSSWIND SCRAMBLED BACKWARDS NEWSPAPER THEMELESS TEAMMATES SPOTLIGHT CLOCKWISE AVALANCHE COUNTDOWN CONGALINE TICTACTOE WHIRLPOOL SHATTERED BLUEPRINT HEARTBEAT FIREFLIES WINGDINGS GRIDLINES CHRISTMAS WOODBLOCK AMBERGRIS CROSSWORD WATERFALL'.split(' ');
+  const WORDS = 'CROSSWIND SCRAMBLED BACKWARDS NEWSPAPER THEMELESS TEAMMATES SPOTLIGHT CLOCKWISE AVALANCHE COUNTDOWN CONGALINE TICTACTOE WHIRLPOOL SHATTERED BLUEPRINT HEARTBEAT FIREFLIES WINGDINGS GRIDLINES CHRISTMAS WOODBLOCK AMBERGRIS CROSSWORD WATERFALL CATAMARAN'.split(' ');
   const clue = page.locator('.mark-text'), more = page.locator('.mark-more');
   const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.hero.busy'));
   const lit = () => page.evaluate(() => !!document.querySelector('.hero.lit'));

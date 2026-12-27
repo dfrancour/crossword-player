@@ -78,3 +78,5 @@ Blueprint, and GRIDLINES (`client/eggs.mjs`), rule the page's squares, so anythi
 WOODBLOCK (`client/eggs.mjs`) prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
 
 AMBERGRIS makes its whale from the same letters and the pictures' squares (`plankton`). Lines, icons and buttons aren't in it: they go when the water comes up, and are back with the page.
+
+CATAMARAN is Tamil: the word is *kattumaram*, “tied wood”. Its raft is after the three-log one in T. R. Menon’s survey (FAO, BOBP/WP/2, 1980), widened to carry the letters. Its wake draws a sikku kolam, a closed line round every dot (`KOLAMS`), in white with a border of brick-red kaavi; one drawn on the sea is made up here. The water comes and goes as a tide, never a surge: that coast lost thousands to the tsunami of 26 December 2004.

@@ -100,7 +100,7 @@ export function show(signal) {
       'COUNTDOWN', 'CONGALINE', 'TICTACTOE', 'WHIRLPOOL', 'SHATTERED',
       'BLUEPRINT', 'HEARTBEAT', 'FIREFLIES', 'WINGDINGS',
       'GRIDLINES', 'CHRISTMAS', 'WOODBLOCK', 'AMBERGRIS',
-      'CROSSWORD', 'WATERFALL',
+      'CROSSWORD', 'WATERFALL', 'CATAMARAN',
     ];
     let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
     const loadEggs = () => (eggs ??= import('./eggs.mjs'));
