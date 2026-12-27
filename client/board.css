@@ -1,0 +1,410 @@
+/* ---------- the clue ---------- */
+/* The clue: a band in a softened word color, on the board's edges, its
+   number a chip in the accent. Beside the clue lists it has no band: it's
+   on the page, over the board. It's always two lines tall, so a clue that
+   wraps doesn't move the board. Longer clues get smaller type (data-fit),
+   then scroll. */
+.cluebar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  height: var(--clue-h);
+  margin: 0 8px; padding: 0 2px;
+  border-radius: var(--soft);
+  background: color-mix(in srgb, var(--word) 60%, var(--surface));
+}
+/* Solved: the clue card, its number and the clue list's rows in the
+   player's color, as their word on the board is. */
+[data-solved] .cluebar { background: var(--me-tint, var(--word)); }
+[data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--player-ink); }
+[data-solved] .clues li::before { background: var(--me-tint, var(--word)); }
+.cluebar > button {
+  display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
+  border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
+  transition: background-color 150ms;
+}
+.cluebar > button .icon { opacity: 0.75; stroke-width: 2.25; }
+/* The chevrons sit in from their buttons' middles, so the gap to the number
+   chip is close to the gap from the chip to the clue. */
+#prev-clue .icon { translate: 4px 0; }
+/* Among the most pressed controls on a phone: their targets reach 44px wide. */
+.cluebar > button { position: relative; z-index: 1; }
+.cluebar > button::after { content: ""; position: absolute; inset: 0 -6px; }
+#next-clue .icon { translate: -4px 0; }
+@media (hover: hover) {
+  .cluebar > button:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); }
+  .cluebar > button:hover .icon { opacity: 1; }
+}
+.cluebar .text {
+  --lh: 1.3;
+  max-height: calc(2 * var(--clue-line)); overflow: hidden; padding: 0 1px;
+  font-family: var(--font-clue); font-size: var(--clue-size); line-height: var(--lh); cursor: pointer;
+}
+/* The number chip in its own column, centered on the first line, so a clue
+   that wraps lines up under its first word, not under the chip. */
+.cluebar .clue { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: start; }
+.cluebar .text[data-fit="1"] { font-size: calc(var(--clue-size) * 0.88); --lh: 1.2; }
+.cluebar .text[data-fit="2"] { font-size: calc(var(--clue-size) * 0.78); --lh: 1.1; }
+.cluebar .text[data-fit="3"] { font-size: calc(var(--clue-size) * 0.78); --lh: 1.1; overflow-y: auto; }
+.cluebar .num {
+  --size: 0.8;
+  padding: 0 5px; border-radius: var(--chip);
+  background: var(--accent); color: var(--accent-ink);
+  font: 700 calc(var(--size) * 1em) / 1.55 var(--font-ui); letter-spacing: 0.02em;
+  /* Half the first line's leftover height, in the chip's own em. */
+  margin-top: calc((var(--lh) / var(--size) - 1.55) * 0.5em);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A new clue settles into its card. */
+  .cluebar .clue { --from: 0, 4px; animation: clue-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .cluebar .clue[data-from="next"] { --from: 12px, 0; }
+  .cluebar .clue[data-from="prev"] { --from: -12px, 0; }
+  @keyframes clue-in { from { opacity: 0; transform: translate(var(--from)); } }
+}
+
+/* ---------- the board ---------- */
+/* Typing goes into this input, out of sight over the board, so phone
+   keyboards, input methods and focus work as they do anywhere else. */
+.entry {
+  position: absolute; top: 8px; left: 50%;
+  width: 1px; height: 1px; padding: 0; border: 0;
+  opacity: 0; caret-color: transparent; pointer-events: none;
+  font-size: 16px; /* smaller makes iOS zoom in on focus */
+}
+
+.board-wrap {
+  position: relative;
+  display: grid;
+  min-height: 0; min-width: 0;
+}
+/* The grid as large as fits, but never with squares under --sq-min: then
+   it scrolls, and follows the player's word (view.mjs, follow). Auto margins
+   center it while it fits and give way to scrolling when it doesn't. */
+/* (--pad, --pad-x: its padding, for the board.) */
+.board-scroll {
+  position: relative;
+  display: grid;
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.board {
+  /* --in is set to fit the room it has (client/fit.mjs): as a container of
+     the board's, the scroller would have every square's style worked out again
+     whenever anything beside it was laid out. */
+  width: calc(var(--in) + 4px);
+  /* Out of the way of the layouts that measure the page around it: each would
+     size the board anew, and work every square's styles out again with it. */
+  position: absolute; top: var(--pad, 8px); left: var(--pad-x, 8px); right: var(--pad-x, 8px); margin: 0 auto;
+  aspect-ratio: var(--w) / var(--h);
+  display: grid;
+  grid-template-columns: repeat(var(--w), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--h), minmax(0, 1fr));
+  border: 2px solid transparent;
+  background: var(--block);
+  gap: 1px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  isolation: isolate; /* so a gap in the shape (z-index -1) stays above the board's background */
+}
+/* The picture from a list, in the board's place until it's drawn under it
+   (client/arrive.mjs). In a lobby, or where a name is still to be written, that
+   waits for the picture to land, and is over it as it goes. */
+.board-scroll.stood > .board:not(.standin) { opacity: 0; }
+.standin { visibility: visible; pointer-events: none; }
+[data-arriving] :is(.lobby-card, .plate-in) { opacity: 0; }
+.standin .thumb { grid-area: 1 / 1 / -1 / -1; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+/* The gaps between squares take the black squares' color and each white
+   square draws its own hairline, so runs of black squares are solid shapes.
+   The frame goes over the edge, one width all round, square as they are. */
+.board::after {
+  content: ""; position: absolute; inset: -2px; pointer-events: none;
+  border: 2px solid var(--edge);
+}
+.board-row { display: contents; }
+.cell {
+  --sq1: calc(var(--in) / var(--w));
+  position: relative;
+  background: var(--cell);
+  box-shadow: 0 0 0 1px var(--grid-line);
+  cursor: pointer;
+  overflow: hidden;
+  font-family: var(--font-grid);
+}
+.cell.block { background: var(--block); box-shadow: none; cursor: default; }
+/* A gap in the grid's shape covers the lines around it with the page, under
+   its neighbors' hairlines. */
+.cell.void { z-index: -1; background: var(--bg); box-shadow: 0 0 0 1px var(--bg); }
+/* Puzzle colors are chosen for white squares; soften them in dark mode. */
+.cell.shaded { background: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
+.cell.linked { background: var(--linked); }
+.cell.word { background: var(--word); }
+/* The selected square: a rounded yellow tile set into the word. It's one
+   element that slides from square to square (client/tile.mjs), over the
+   squares' backgrounds and under their letters. An acrostic's row and the
+   answer in its bar have their own, and a clue's small squares one that stays. */
+.cell.sel {
+  background: var(--word); color: var(--sel-ink);
+  --num: var(--sel-ink); --wrong: var(--sel-wrong); --right: var(--sel-right);
+}
+.cell :is(.n, .v), .cell.sel::before { z-index: 1; }
+.cell.sel .n { top: calc(var(--sq1) * 0.1); left: calc(var(--sq1) * 0.13); }
+.tile {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  position: absolute; left: 0; top: 0; width: var(--sq); height: var(--sq); pointer-events: none;
+  translate: calc(var(--x, 0) * (var(--sq) + 1px)) calc(var(--y, 0) * (var(--sq) + 1px));
+}
+.tile::before, .clues .blanks i.sel::before {
+  content: ""; position: absolute; inset: 7%;
+  background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
+}
+[data-solved] .tile, [data-solved] .blanks i::before { display: none; }
+/* The scroller's padding past the board's far edges, for one that scrolls. */
+.board::before { content: ""; position: absolute; inset: 0 calc(-1.5px - var(--pad-x, 8px)) calc(-1.5px - var(--pad-x, 8px)) 0; z-index: -1; pointer-events: none; }
+/* A flash of color over a square, under its letter and the yellow tile
+   (client/glow.mjs): a word just filled, one named in chat, a press. */
+.glows {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  position: absolute; inset: 0; pointer-events: none;
+}
+.glows .glow { inset: auto; left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px)); width: var(--sq); height: var(--sq); }
+.glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc-tint); opacity: 0; pointer-events: none; }
+.glow.gray { background: var(--pc); }
+.glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc); }
+/* Another player's word: an outline over the squares and the lines around
+   them, so it shows on top of the player's own filled word. Players on the
+   same word each draw their length of the one line (client/partners.mjs). Their
+   badge marks their square. */
+.pword {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  --t: clamp(1.5px, var(--sq) * 0.045, 2px);
+  position: absolute; overflow: visible;
+  left: calc(var(--x) * (var(--sq) + 1px) - 1px);
+  top: calc(var(--y) * (var(--sq) + 1px) - 1px);
+  width: calc(var(--cols) * (var(--sq) + 1px) + 1px);
+  height: calc(var(--rows) * (var(--sq) + 1px) + 1px);
+  pointer-events: none;
+}
+.pword.shared { --t: clamp(2px, var(--sq) * 0.055, 2.5px); }
+.pword.gone { opacity: 0; }
+.pword rect {
+  x: calc(var(--t) / 2); y: calc(var(--t) / 2);
+  width: calc(100% - var(--t)); height: calc(100% - var(--t));
+  fill: none; stroke: color-mix(in srgb, var(--pc) var(--peer-line), var(--cell)); stroke-width: var(--t);
+}
+/* Another player's initials, pinned to the bottom-right corner of the square
+   they're on: the corner that covers the least of their letter and of the
+   neighbors' numbers. Others on the same square (--n of them in all) fan out
+   to its right, and the fan moves left where the board's edge would cut it. */
+.flag {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  --size: clamp(min(16px, var(--sq) * 0.7), var(--sq) * 0.42, 24px);
+  --corner: calc((var(--x) + 1) * (var(--sq) + 1px) - var(--size) * 0.55);
+  --fan: calc(var(--size) * 0.78);
+  position: absolute; z-index: 1;
+  left: calc(min(var(--corner), var(--in) + 4px - var(--size) - var(--fan) * (var(--n, 1) - 1)) + var(--fan) * var(--k, 0));
+  top: min(calc((var(--y) + 1) * (var(--sq) + 1px) - var(--size) * 0.55), calc(var(--h) * (var(--sq) + 1px) - var(--size) + 3px));
+  width: var(--size); height: var(--size); border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--pc); color: var(--player-ink);
+  font: 700 calc(var(--size) * 0.44) / 1 var(--font-ui);
+  letter-spacing: -0.02em;
+  box-shadow: 0 0 0 1.5px var(--cell), 0 1px 4px oklch(18% 0.008 220 / 0.35);
+  pointer-events: none;
+}
+.flag.rest { background: var(--muted); color: var(--surface); }
+.cell .n {
+  position: absolute; top: calc(var(--sq1) * 0.05); left: calc(var(--sq1) * 0.07);
+  color: var(--num);
+  font-size: max(calc(var(--sq1) * 0.25), min(7px, calc(var(--sq1) * 0.32))); font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  pointer-events: none;
+}
+.cell .v {
+  /* In squares under 30px the number takes more of the room, so the letter is
+     a little smaller and lower, clear of it. */
+  --low: clamp(0px, (30px - var(--sq1)) * 100, var(--sq1) * 0.02);
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  padding-top: calc(var(--sq1) * 0.14 + 3 * var(--low));
+  font-size: calc(var(--sq1) * 0.6 - 2 * var(--low));
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: none;
+}
+.cell .v.rebus { font-size: calc(var(--in) / var(--w) * 0.3); letter-spacing: -0.02em; }
+/* Typing several letters into one square: a box over the square, big enough
+   to read, that grows sideways as letters go in. */
+.rebus-box {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  --pad: 3px;
+  position: absolute; z-index: 3; /* above the players' badges */
+  left: calc(var(--x) * (var(--sq) + 1px) - var(--pad));
+  top: calc(var(--y) * (var(--sq) + 1px) - var(--pad));
+  min-width: calc(var(--sq) + 2 * var(--pad));
+  height: calc(var(--sq) + 2 * var(--pad));
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 6px;
+  background: var(--sel); color: var(--sel-ink);
+  border: 2px solid var(--accent); border-radius: var(--soft);
+  box-shadow: var(--shadow);
+  font: 600 clamp(15px, var(--sq) * 0.5, 26px) / 1 var(--font-grid);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rebus-box.from-right { left: auto; right: calc((var(--w) - 1 - var(--x)) * (var(--sq) + 1px) - var(--pad)); }
+.rebus-box::after { content: ""; width: 2px; height: 1.1em; margin-left: 1px; background: var(--accent); }
+.rebus-box .hint {
+  position: absolute; left: -2px; top: calc(100% + 4px);
+  padding: 3px 7px; border-radius: var(--chip);
+  background: var(--ink); color: var(--bg);
+  font: 500 var(--t-sm) / 1.2 var(--font-ui);
+}
+.rebus-box.from-right .hint { left: auto; right: -2px; }
+.rebus-box.hint-up .hint { top: auto; bottom: calc(100% + 4px); }
+.cell.circle::before {
+  content: ""; position: absolute; inset: 1px; border-radius: 50%;
+  border: 1px solid var(--circle); pointer-events: none;
+}
+/* Bars: drawn inside the square, since the next square would paint over them. */
+.cell.wall-r { box-shadow: 0 0 0 1px var(--grid-line), inset calc(-0.06 * var(--sq1)) 0 0 var(--wall); }
+.cell.wall-b { box-shadow: 0 0 0 1px var(--grid-line), inset 0 calc(-0.06 * var(--sq1)) 0 var(--wall); }
+.cell.wall-r.wall-b {
+  box-shadow: 0 0 0 1px var(--grid-line), inset calc(-0.06 * var(--sq1)) 0 0 var(--wall), inset 0 calc(-0.06 * var(--sq1)) 0 var(--wall);
+}
+/* A wrong letter is struck through, short of the clue number. It's drawn
+   behind the letter, not in ::before, so a circled square keeps its circle. */
+.cell.wrong .v {
+  --slash: calc(var(--sq1) * 0.055);
+  color: var(--wrong);
+  background-image: linear-gradient(to top right,
+    transparent calc(50% - var(--slash) / 2), var(--wrong) calc(50% - var(--slash) / 2),
+    var(--wrong) calc(50% + var(--slash) / 2), transparent calc(50% + var(--slash) / 2));
+  background-repeat: no-repeat;
+  background-size: calc(var(--sq1) * 0.56) calc(var(--sq1) * 0.56);
+  background-position: calc(50% + var(--sq1) * 0.06) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--low));
+}
+/* A checked letter stays ink, so red is the only alarm: its square's corner
+   is turned down. A revealed one is in the accent, with a dot there instead. */
+.cell:is(.right, .revealed)::after {
+  content: ""; position: absolute; top: 0; right: 0; pointer-events: none;
+  width: calc(var(--sq1) * 0.18); height: calc(var(--sq1) * 0.18);
+  background: color-mix(in oklab, var(--right) 55%, transparent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.cell.revealed .v { color: var(--right); }
+.cell.revealed::after {
+  top: calc(var(--sq1) * 0.07); right: calc(var(--sq1) * 0.07); width: calc(var(--sq1) * 0.12); height: calc(var(--sq1) * 0.12);
+  clip-path: none; border-radius: 50%;
+}
+/* Solved: each player's squares take a soft wash of their color, the
+   puzzle's own shading still drawn as it is, and numbers are ink, to read on
+   all of them. The player's word gives up its fill for an outline in
+   their color, as everyone else's is drawn, and the selected square is a
+   ring in it inside the square. */
+[data-solved] .cell:is(.word, .sel, .linked) { background-color: var(--cell); }
+[data-solved] .cell.shaded { background-color: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
+[data-solved] .cell[data-own]:not([data-own=""]):not(.shaded) {
+  background-color: var(--own-tint);
+}
+[data-solved] .board { --num: var(--ink); --peer-line: 100%; }
+[data-solved] .cell.sel { color: inherit; --num: inherit; --wrong: inherit; --right: inherit; }
+[data-solved] .cell.sel .v {
+  inset: calc(var(--sq1) * 0.07); padding-top: calc(var(--sq1) * 0.07 + 3 * var(--low)); border-radius: calc(var(--sq1) * 0.16);
+  box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.06, 2.5px) var(--me, var(--accent));
+}
+
+/* ---------- pauses, and when the board shows ---------- */
+/* Paused: every square face down (client/pause.mjs), the message spelled on
+   the backs, as on the wordmark: its color, and the board's lines and letters.
+   What's under them is hidden outright as well, once they're down: a pressed
+   square turns over again, and must turn over nothing. */
+/* The board's big moments are drawn on this, over it (client/fx.mjs). */
+.fx { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
+/* The frame stays over the backs' corners. */
+.board.covered::after { z-index: 5; }
+[data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
+[data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .acrostic .cell.at::before, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
+.board.covered > :is(.flag, .pword) { z-index: 5; }
+[data-phase="paused"] .cluebar { position: relative; z-index: 1; }
+/* As tall as the clue's bar, or taller, upward, for a title of many lines. */
+.paused {
+  position: absolute; inset: auto 0 0; min-height: 100%; padding: 6px 12px; border-radius: inherit; background: inherit;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.paused-by { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; font-size: var(--clue-size); line-height: 1.25; overflow-wrap: anywhere; }
+.paused .btn { flex: none; min-height: 40px; padding: 0 18px; }
+
+/* While the grid scrolls, a partner out of view is a pin on the edge
+   nearest them, its point toward their square: not a circle, which would
+   read as a partner on a square at the edge. The player's own, once they've
+   looked away from it, is in the cursor's yellow. Pressing one shows the
+   square. */
+.offscreen { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.offscreen button {
+  position: absolute; left: var(--px); top: var(--py); translate: -50% -50%;
+  isolation: isolate;
+  width: 26px; height: 26px; padding: 0; border: 0; background: none;
+  display: grid; place-items: center;
+  color: var(--player-ink);
+  font: 700 var(--t-xs) / 1 var(--font-ui); letter-spacing: -0.02em;
+  pointer-events: auto; cursor: pointer;
+}
+.offscreen button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--pc); border-radius: 50% 50% 50% 0;
+  rotate: calc(var(--a) - 135deg);
+  box-shadow: 0 0 0 2px var(--bg), 0 2px 8px oklch(18% 0.008 220 / 0.35);
+}
+.offscreen button[data-me] { color: var(--sel-ink); }
+.offscreen button[data-me]::before { background: var(--sel); box-shadow: 0 0 0 2px var(--accent), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .offscreen:not(.moving) button { transition: left 120ms ease-out, top 120ms ease-out; }
+}
+:is([data-phase="paused"], [data-solved]) .offscreen { display: none; }
+/* On a phone, under the title (.own-title). */
+@media (max-width: 639px) {
+  .paused-by { gap: 2px 8px; font-size: var(--t-md); }
+  .paused-by .own-title { grid-column: 1 / -1; text-align: left; }
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Another player's letter lands in their color, then settles to ink. */
+  .cell.inked .v { animation: ink 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes ink {
+    0% { color: var(--pc); scale: 0.6; opacity: 0; }
+    30% { color: var(--pc); scale: 1.05; opacity: 1; }
+    60% { color: var(--pc); scale: 1; }
+  }
+  /* On this player's yellow square it's the tile's ink, as every letter is. */
+  .cell.sel.inked .v { animation-name: ink-tile; }
+  @keyframes ink-tile {
+    0% { scale: 0.6; opacity: 0; }
+    30% { scale: 1.05; opacity: 1; }
+    60% { scale: 1; }
+  }
+  /* Start: the squares grow from where the names land (client/lobby.mjs). The
+     frame, the player's word and everyone's badges and outlines come once
+     they're all in; until then, what's behind the squares isn't black. */
+  .board.dealing { background: transparent; }
+  .board.dealing::after { opacity: 0; transition: none; }
+  .board::after { transition: opacity 250ms; }
+  .board.dealing > .flag { display: none; }
+  /* Its word fades in from here once they are. */
+  .board.dealing .cell:is(.word, .linked) { background: var(--cell); }
+  .board.turning-up > :is(.flag, .pword) { opacity: 0; }
+  .tile { transition: translate 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 100ms; }
+  .flag { transition: left 140ms ease-out, top 140ms ease-out, opacity 200ms; animation: pop 180ms calc(var(--k, 0) * 50ms) ease-out backwards; }
+  .pword { transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out, opacity 250ms; }
+  .pword rect { transition: stroke-dasharray 250ms, stroke-dashoffset 250ms; }
+  .board.dealing > .pword rect { stroke-dasharray: 0 100 !important; transition: none; }
+  .rebus-box::after { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .cell { transition: background-color 90ms ease-out; }
+  :is([data-phase="playing"], [data-phase="paused"]) .board:not(.laid) { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }
+}

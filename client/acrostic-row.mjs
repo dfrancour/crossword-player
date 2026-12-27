@@ -2,7 +2,7 @@
 // board. They're squares of the quotation, so a letter in one is in the other,
 // and the row is part of the board: it's dealt in with it (lobby.mjs), turns
 // face down with it at a pause, and its letters lift off and come again with
-// the board's as a solve ends. To style.css it's a board of its own, as many
+// the board's as a solve ends. To acrostic.css it's a board of its own, as many
 // squares across as there are clues, or on two lines where they'd be small.
 
 import { copyOf, drawCopies, setLetter } from './copies.mjs';
@@ -211,7 +211,7 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     },
 
     // Face down or up again with the board's squares, or with no wave, at once:
-    // style.css has how it lies while it's paused.
+    // acrostic.css has how it lies while it's paused.
     /** @param {boolean} down @param {Wave | null} wave */
     turn(down, wave) {
       stop();

@@ -251,7 +251,7 @@ export function show(signal) {
 
     fx.faces(board.faces);
     renderTitle('connecting');
-    // In the bar, and where a phone has it instead (style.css): over who paused
+    // In the bar, and where a phone has it instead (player.css): over who paused
     // it, and over the results.
     for (const id of ['title', 'paused-name', 'done-name']) $(id).textContent = P.title;
     $('byline').textContent = byline({ ...P, date: P.daily }, today(), true);
@@ -541,7 +541,7 @@ export function show(signal) {
   const litBoard = () => !!snap?.started && !snap.paused;
 
   // Ends the board's arrival after Start, if it's still on its way. Till then the
-  // clues are hidden (style.css, data-dealing) and the cursor can't be moved or
+  // clues are hidden (player.css, data-dealing) and the cursor can't be moved or
   // typed with, so nobody reads ahead of a board they can't use yet.
   /** @type {(() => void) | null} */
   let endDeal = null;

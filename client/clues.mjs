@@ -94,7 +94,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
   }
 
   // The clue numbers' widths, in their own ems, which size the pill round the
-  // crossing clue's (style.css). The page's font has narrow ones, so a 1 takes
+  // crossing clue's (player.css). The page's font has narrow ones, so a 1 takes
   // less than a 0. Measured once its font is in, without laying anything out.
   function sizeNums() {
     const font = `600 100px ${getComputedStyle(document.documentElement).getPropertyValue('--font-ui')}`;
@@ -203,7 +203,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     fit();
   }
 
-  // Beside the board an acrostic's clues are in columns (style.css), as large as
+  // Beside the board an acrostic's clues are in columns (acrostic.css), as large as
   // they can be with all of them in view. This lays the page out again for each
   // size it tries, so it's only for a new window or font, or the chat or the
   // results coming or going, not for what's typed or pressed.
@@ -274,7 +274,7 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
         if (was === look) continue;
         looks.set(word.i, look);
         // The crossing clue moves with every letter typed: it jumps, and only a
-        // change of the current clue is animated (style.css).
+        // change of the current clue is animated (player.css).
         const hop = !((was ^ look) & 1);
         for (const li of els.get(word.i) ?? []) {
           li.classList.toggle('hop', hop);

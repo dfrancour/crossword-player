@@ -47,7 +47,7 @@ export function createNotices($, { onChat, onGo }) {
   function draw() {
     /** @type {About & { text: string } | null} */
     const n = up ?? (down ? { text: 'Reconnecting…' } : null);
-    // On its way out it keeps its words (style.css).
+    // On its way out it keeps its words (player.css).
     el.hidden = !n;
     if (!n) {
       $('announce').textContent = '';
@@ -58,7 +58,7 @@ export function createNotices($, { onChat, onGo }) {
     el.toggleAttribute('data-who', !!n.color);
     if (n.color) paint(el, n.color);
     words.textContent = n.text;
-    // A press goes there, as from the chat (style.css).
+    // A press goes there, as from the chat (player.css).
     if (n.to) words.replaceChildren(n.text.slice(0, -n.to.title.length), Object.assign(document.createElement('u'), { textContent: n.to.title }));
     if (!up) $('announce').textContent = n.text;
   }

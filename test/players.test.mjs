@@ -7,7 +7,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createPainter } from '../client/fx-paint.mjs';
 import { COLORS, MAX_PLAYERS } from '../core/players.mjs';
 
-const css = await readFile(new URL('../client/style.css', import.meta.url), 'utf8');
+const css = await readFile(new URL('../client/base.css', import.meta.url), 'utf8');
 
 // The tokens each theme's block sets: light, then dark by the system's choice
 // and by the page's.

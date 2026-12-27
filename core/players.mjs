@@ -8,7 +8,7 @@ export const MAX_PLAYERS = 8;
 // Blue, orange, green, pink, cyan, wine, lime, indigo, the most distinct
 // first. No purple or yellow: those mark a player's own word and square; nor
 // red, which marks a wrong letter. These are only the players' ids, on the
-// wire and in saved rooms, so they stay as they are: client/style.css has the
+// wire and in saved rooms, so they stay as they are: client/base.css has the
 // colors that are drawn (--p0…--p7, and their tints).
 export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
 export const NAME_MAX = 24; // characters

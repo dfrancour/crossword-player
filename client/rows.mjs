@@ -237,7 +237,7 @@ function icon(d) {
 
 // People by name, as say() puts them: all of them if there's the width, or else
 // the first and how many others, or else only how many. Never part of a name,
-// unless there's only the one. style.css picks (.solvers); it's read out in full.
+// unless there's only the one. pages.css picks (.solvers); it's read out in full.
 /** @param {string[]} list @param {(names: string) => string} say */
 function whoever(list, say, count = `${list.length} others`) {
   const and = (/** @type {string[]} */ names) => say(new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names));
@@ -250,7 +250,7 @@ function whoever(list, say, count = `${list.length} others`) {
 }
 
 // Says which rows have a title of two lines, as those get half a square more
-// under them (style.css), so that the next is on the page's squares.
+// under them (pages.css), so that the next is on the page's squares.
 const titles = new ResizeObserver((sized) => {
   for (const { target, contentRect } of sized) {
     target.closest('.row')?.classList.toggle('two', Math.round(contentRect.height / parseFloat(getComputedStyle(target).lineHeight)) === 2);

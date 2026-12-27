@@ -17,7 +17,7 @@ const AREA = 546; // the grid's longer side fits this
 const FRAME = 5;
 const BAR = 6;
 
-// Light mode's colors in client/style.css: --bg, --frame and --block, --cell,
+// Light mode's colors in client/base.css: --bg, --frame and --block, --cell,
 // --grid-line, --word, --sel.
 const PALETTE = [0xf5f9fb, 0x0e1214, 0xffffff, 0x737c7f, 0xefdcfe, 0xfcd863];
 const [BG, INK, CELL, LINE, WORD, SEL] = PALETTE.keys();
@@ -67,7 +67,7 @@ export function gridImage({ w, h, blocks, styles, words }) {
     if (open(x + 1, y)) rect(sx + size, sy, line, size, LINE);
     if (open(x, y + 1)) rect(sx, sy + size, open(x + 1, y) ? pitch : size, line, LINE);
   });
-  // The tile, in by and as round as client/style.css has it (.cell.sel .v).
+  // The tile, in by and as round as client/board.css has it (.cell.sel .v).
   if (first) {
     const [x, y] = first.cells[0];
     const inset = Math.round(size * 0.07), side = size - 2 * inset, radius = size * 0.16;

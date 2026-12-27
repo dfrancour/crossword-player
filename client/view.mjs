@@ -1,5 +1,5 @@
 // The grid's view. A grid too big to show whole with squares a finger can pick
-// scrolls (style.css, --sq-min). It follows the player: when they type or move
+// scrolls (layout.css, --sq-min). It follows the player: when they type or move
 // by key or clue, their word comes into view with a square around it, or, if
 // the word is too long for that, their square does. Taps on the grid and
 // partners' moves never move it, and nothing does while the player looks

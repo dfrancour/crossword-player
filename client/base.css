@@ -1,0 +1,234 @@
+/* The site's styles, in seven files. Every page loads all of them, in this
+   order, as going from page to page in a voice call keeps the first page's
+   (client/visit.mjs), and a later one wins over an earlier:
+     base      type, colors and sizes, and what every page has
+     pages     the home page, the lists, and nothing here
+     player    a room but for its board: the bar, the lobby, the clues, the keys, the chat
+     board     the squares, what's on them, and the clue over them
+     results   a solve's results, and its replay
+     layout    where all of that goes on each size of screen
+     acrostic  what an acrostic has that a crossword doesn't
+   A part's hover, its motion and what little a phone changes of it are with
+   the part. */
+/* One typeface, so the letters are the same on every device (its license is
+   schibsted-grotesk-license.txt). Names it has no letters for fall to the
+   device's own. */
+@font-face {
+  font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap;
+  src: url("schibsted-grotesk.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap;
+  src: url("schibsted-grotesk-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* The two halves of a square of a name in the lobby, so that they can fade. */
+@property --cf { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --df { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --wash { syntax: "<color>"; inherits: false; initial-value: transparent; }
+/* The width of the board within its frame, worked out once, on the board. Its
+   squares are sized from it rather than from the board as a container: a
+   container's layout takes its contents' styles with it every time. */
+@property --in { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root {
+  --spring: linear(0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1);
+  /* Palette from dfrancour.dev: cool neutrals, purple accent. */
+  --bg: oklch(98% 0.005 220);
+  --surface: #ffffff;
+  --ink: oklch(18% 0.008 220);
+  --muted: oklch(52% 0.02 220);
+  --border: oklch(88% 0.012 220);
+  --hover: oklch(95% 0.008 220);
+  /* The grid: hairlines between squares, a frame around them. */
+  --grid-line: oklch(58% 0.012 220);
+  --frame: oklch(18% 0.008 220);
+  --edge: var(--frame); --thumb-edge: var(--frame); /* the frame of a grid and of any word in squares, and of a grid's picture */
+  --wall: oklch(18% 0.008 220); /* bars between squares */
+  --cell: #ffffff;
+  --block: oklch(18% 0.008 220);
+  --on-block: oklch(88% 0.01 220); /* an acrostic's punctuation */
+  --word: oklch(92% 0.05 310);
+  --sel: oklch(89% 0.14 92);
+  /* Letters, checks and numbers on the selected square, and the clue numbers. */
+  --sel-ink: var(--ink); --sel-wrong: var(--wrong); --sel-right: var(--right);
+  --num: var(--ink); --num-soft: var(--muted); /* soft: in an acrostic, off the player's own word */
+  /* How much of their color another player's word outline takes while solving;
+     the rest is the square. Toned down in dark mode, where their colors are
+     light enough to outshine the player's own word. */
+  --peer-line: 100%;
+  /* Circled squares: lighter than the hairlines' ink, so a circle never outshouts a letter or number. */
+  --circle: oklch(70% 0.012 220);
+  --linked: oklch(96% 0.025 310);
+  --on-word: var(--accent); /* text in the accent, on the word's color */
+  /* Paused: the squares' backs, what shows between them, the lines they draw
+     around themselves, and the shade on one as it tips. In dark mode a whole
+     board of the word's color is too bright, so its backs are deeper. */
+  --pause-back: var(--word); --pause-ground: oklch(79% 0.085 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
+  --accent: oklch(45% 0.18 310);
+  --accent-hover: oklch(50% 0.2 310);
+  --accent-ink: #ffffff;
+  --wrong: oklch(55% 0.19 25);
+  --right: oklch(45% 0.18 310);
+  --overlay: oklch(18% 0.008 220 / 0.45);
+  /* Players, in core/players.mjs's order: blue, orange, green, pink, cyan, wine
+     (blush in dark mode), lime, indigo. Two colors each, and no others.
+     --pN, the solid, says who: badges, rings, outlines, bars and names, and
+     dark enough here, light enough in dark mode, to read as text on the page.
+     --pN-tint says whose: a fill behind ink, never behind the solid as text.
+     Each is picked, not mixed: mixed, they go to mud, two alike. Which goes
+     where, and how they move: docs/player-colors.md. */
+  --p0: oklch(55% 0.205 260); --p1: oklch(56.5% 0.155 47); --p2: oklch(46.5% 0.125 152); --p3: oklch(58% 0.22 355);
+  --p4: oklch(54% 0.096 215); --p5: oklch(38% 0.135 8); --p6: oklch(54.5% 0.137 124); --p7: oklch(37% 0.18 267);
+  --p0-tint: oklch(87.5% 0.06 252); --p1-tint: oklch(90% 0.066 62); --p2-tint: oklch(87.5% 0.08 152); --p3-tint: oklch(89% 0.066 348);
+  --p4-tint: oklch(92% 0.05 205); --p5-tint: oklch(78% 0.085 0); --p6-tint: oklch(94% 0.1 120); --p7-tint: oklch(81% 0.073 275);
+  --player-ink: #ffffff; /* on a solid */
+  /* The on-screen keyboard: keys raised off a tray, like a phone's. */
+  --kbd-tray: oklch(94.5% 0.008 220);
+  --key: #ffffff; --key-fn: oklch(87% 0.012 220); --key-press: oklch(85% 0.012 220);
+  --key-ink: oklch(18% 0.008 220); --key-base: oklch(18% 0.008 220 / 0.2);
+  /* Nothing on the page is raised: lists and panels are rows between lines.
+     --shadow is for what floats over it (menus, sheets, dialogs). */
+  --shadow: 0 1px 2px oklch(18% 0.008 220 / 0.06), 0 8px 28px oklch(18% 0.008 220 / 0.12);
+  /* A control with no outline: a fill a little off the page. */
+  --quiet: oklch(94% 0.009 220);
+  /* The chosen one of a few, raised off a quiet track. */
+  --raised: #ffffff;
+  /* Corners. Square is the puzzle's: the board, its pictures, the wordmark,
+     and the lines that rule the page. Soft is anything pressed (--soft), its
+     small marks (--chip), and what floats (--float). Round is people, and
+     the puzzle's own circles. The yellow tile keeps its own corner.
+     docs/visual-system.md has the rest: fills, lines and edges. */
+  --chip: 3px; --soft: 4px; --float: 6px;
+  /* Type: these sizes, and two that stand alone: the clue (--clue-size) and
+     the score beside a solved board. */
+  --t-xs: 0.7rem; --t-sm: 0.8rem; --t-md: 0.92rem; --t-base: 1rem; --t-lg: 1.15rem; --t-xl: 1.35rem; --t-2xl: 1.75rem; --t-3xl: 2.9rem;
+  --w: 15; --h: 15; /* the puzzle's shape, set by client/board.mjs */
+  --font-ui: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-grid: var(--font-ui);
+  --font-clue: var(--font-ui);
+  color-scheme: light;
+}
+/* Dark: the white squares are well up from the page, as next to black that's
+   all that shows the grid's shape: a darker black hardly does. Its lines are
+   darker than its squares, as in light mode, since lighter ones glow. What's
+   on a square is light enough to read on it, and on the word's color. A
+   grid's frame is its white squares' color: a black one is lost on the page,
+   and the black squares at the edge with it, as if bitten out of the grid. The
+   selected square stays a bright yellow with dark letters, as in light mode,
+   so it's the first thing seen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
+    --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
+    --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
+    --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
+    --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
+    --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
+    --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
+    --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
+    --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+    --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
+    --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
+    --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
+    --p0: oklch(75.5% 0.126 246); --p1: oklch(77% 0.155 55); --p2: oklch(76% 0.185 151); --p3: oklch(71% 0.19 355);
+    --p4: oklch(85% 0.13 205); --p5: oklch(84% 0.08 8); --p6: oklch(88% 0.2 125); --p7: oklch(63% 0.168 271);
+    --p0-tint: oklch(42.5% 0.115 252); --p1-tint: oklch(46% 0.11 45); --p2-tint: oklch(41% 0.1 151); --p3-tint: oklch(42% 0.135 355);
+    --p4-tint: oklch(46.5% 0.078 208); --p5-tint: oklch(32% 0.085 12); --p6-tint: oklch(48.5% 0.11 124); --p7-tint: oklch(33% 0.13 271);
+    --player-ink: oklch(18% 0.008 220);
+    --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
+  --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
+  --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
+  --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
+  --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
+  --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
+  --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
+  --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
+  --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+  --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
+  --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
+  --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
+  --p0: oklch(75.5% 0.126 246); --p1: oklch(77% 0.155 55); --p2: oklch(76% 0.185 151); --p3: oklch(71% 0.19 355);
+  --p4: oklch(85% 0.13 205); --p5: oklch(84% 0.08 8); --p6: oklch(88% 0.2 125); --p7: oklch(63% 0.168 271);
+  --p0-tint: oklch(42.5% 0.115 252); --p1-tint: oklch(46% 0.11 45); --p2-tint: oklch(41% 0.1 151); --p3-tint: oklch(42% 0.135 355);
+  --p4-tint: oklch(46.5% 0.078 208); --p5-tint: oklch(32% 0.085 12); --p6-tint: oklch(48.5% 0.11 124); --p7-tint: oklch(33% 0.13 271);
+  --player-ink: oklch(18% 0.008 220);
+  --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
+  color-scheme: dark;
+}
+
+/* ---------- every page ---------- */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.4 var(--font-ui);
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; touch-action: manipulation; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="checkbox"] { accent-color: var(--accent); }
+
+a.btn { display: inline-block; text-decoration: none; color: inherit; }
+/* A button is a quiet fill with no outline; the one that matters is filled
+   in the accent. Touch screens keep :hover after a tap, which would leave a
+   button lit: so here, as everywhere, it's only for what can hover. */
+.btn {
+  border: 1px solid transparent;
+  background: var(--quiet);
+  border-radius: var(--soft);
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms, border-color 150ms;
+}
+@media (hover: hover) { .btn:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+@media (hover: hover) { .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } }
+/* There's no going back. */
+.btn.danger { background: var(--wrong); border-color: var(--wrong); color: var(--player-ink); }
+@media (hover: hover) { .btn.danger:hover { background: color-mix(in oklab, var(--wrong) 88%, var(--ink)); border-color: transparent; } }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn.quiet { border-color: transparent; background: transparent; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+.icon {
+  width: 18px; height: 18px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- motion ---------- */
+/* Movements more than one part has. */
+@keyframes clues-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+  @keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes breathe { 50% { opacity: 0.35; } }
+
+  /* From page to page they cross over, and a puzzle's picture grows into the
+     board, or the board shrinks to it (client/trip.mjs). Growing, it's the
+     board's own drawing from the start, which is sharp; shrinking, the
+     picture takes over as it lands. */
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; }
+  ::view-transition-group(board) { animation-duration: 380ms; animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1); }
+  ::view-transition-old(board), ::view-transition-new(board) {
+    width: 100%; height: 100%; object-fit: cover; animation-duration: 140ms; animation-delay: 240ms; animation-fill-mode: both;
+  }
+  /* With no row to go to, the board goes with its page. */
+  ::view-transition-old(board):only-child { animation-duration: 220ms; animation-delay: 0s; }
+  :root.room::view-transition-old(board) { display: none; }
+  :root.room::view-transition-new(board) { animation: none; }
+}

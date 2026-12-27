@@ -1,5 +1,5 @@
 // A flash of color over a square: in from nothing and out again, over the
-// square's background and under its letter (style.css, .glow). It's the color's
+// square's background and under its letter (board.css, .glow). It's the color's
 // tint, and all of it: a little of the color itself over a square is mud. Each
 // is a layer of its own, so two that cross mix, and the square under them never
 // changes.

@@ -19,7 +19,7 @@
  * @property {number} h
  * @property {number} dpr
  * @property {number} d      a hairline
- * @property {number} sq1    a square, as style.css sizes what's on it
+ * @property {number} sq1    a square, as board.css sizes what's on it
  * @property {number} pitch  from one to the next, in the page's own pixels
  * @property {number[]} ws   how wide each column is, and how high each row
  * @property {number[]} hs
@@ -186,7 +186,7 @@ export function createPainter(canvas, surface, frame) {
     }
     return top + (height - size) / 2 + (size - m.a - m.b) / 2 + m.a;
   };
-  // How much lower a letter is, and smaller, in a small square (style.css).
+  // How much lower a letter is, and smaller, in a small square (board.css).
   const lowIn = (/** @type {Pick<Face, 'lettered'>} */ q) => Math.max(0, Math.min(g.sq1 * (q.lettered ? 0.03 : 0.02), (30 * g.dpr - g.sq1) * 100));
   /** @type {(c: Context, q: Face, w: number, h: number, color: string) => void} */
   const letter = (c, q, w, h, color) => {

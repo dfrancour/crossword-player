@@ -26,7 +26,7 @@ import { setText } from './page.mjs';
  * @typedef {{ name: string, color: string | null, you: boolean, peer: string | null, voice: { muted: boolean, peer?: string } | null, far?: boolean, room?: Elsewhere['room'] }} Person
  */
 
-const ARRIVE_MS = 900;   // a badge's entrance (style.css)
+const ARRIVE_MS = 900;   // a badge's entrance (player.css)
 const SETTLE_MS = 400;   // a button that has just changed under the finger isn't what they meant to press
 
 /**

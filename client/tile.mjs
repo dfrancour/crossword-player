@@ -1,5 +1,5 @@
 // The player's own square: a yellow tile that slides from square to square,
-// over the squares and under their letters (style.css, .tile). It's on the
+// over the squares and under their letters (board.css, .tile). It's on the
 // board, and in an acrostic on its row and on the answer over the board too.
 
 /** @param {HTMLElement} on what holds the squares */

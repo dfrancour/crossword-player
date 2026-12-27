@@ -1,0 +1,245 @@
+/* Where everything in a room goes, on each size of screen. An acrostic's own
+   rows are in acrostic.css. */
+/* Layout: one-screen app. Phones stack board / clue bar / keyboard; wide
+   screens put the board beside two scrolling clue columns. */
+
+/* ---------- game shell ---------- */
+
+.app {
+  /* The clue card's line and height, which the desktop layout sizes the board around. */
+  --clue-size: 1.12rem;
+  --clue-line: calc(var(--clue-size) * 1.3);
+  --clue-h: calc(2 * var(--clue-line) + 20px);
+  /* A grid that shows whole with squares of --sq-fits or more does. One
+     that doesn't is drawn with squares of --sq-min instead, and scrolls:
+     below --sq-fits, scrolling is worth its cost, and a little larger than
+     that isn't. Larger on touch screens, where a finger picks the square.
+     Each width that decides works out --fit, the width showing the grid
+     whole, then takes the larger of it and --need: --board-min if squares
+     at --fit come out under --sq-fits, otherwise nothing. */
+  --sq-min: 20px;
+  --sq-fits: 16px;
+  --board-min: calc(var(--w) * var(--sq-min) + (var(--w) - 1) * 1px + 4px);
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr); /* topbar, notices, main */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  overflow-x: clip; /* the board shakes past the edge of a phone */
+}
+@media (pointer: coarse) { .app { --sq-min: 22px; --sq-fits: 17px; } }
+/* The board, with the keyboard under it on touch screens. */
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  position: relative;
+}
+.board-col {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "clue" "board";
+  min-height: 0; min-width: 0;
+}
+.board-col > .cluebar { grid-area: clue; }
+.board-col > .board-wrap { grid-area: board; }
+
+/* Stacked: the board hangs from the top bar, as large at full width as the
+   height allows, with the clue right under it and height to spare below.
+   With a keyboard, and over 600px of height, the clue sits on the keys
+   instead, its arrows by the thumbs, and the spare height is over it. */
+@media (max-width: 899px) {
+  .main {
+    container-type: inline-size;
+    grid-template-rows: minmax(0, max-content) auto minmax(0, 1fr) auto;
+    grid-template-areas: "board" "clue" "." "kbd";
+  }
+  .board-col { display: contents; }
+  .board-col > .board-wrap {
+    --fit: calc(100cqw - 16px);
+    --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+    grid-template-rows: minmax(0, calc(max(var(--fit), var(--need)) * var(--h) / var(--w) + 16px));
+  }
+  .cluebar { margin: 0 8px 8px; }
+  .main > .kbd { grid-area: kbd; }
+}
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px) {
+  .main {
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr) auto auto;
+    grid-template-areas: "board" "." "clue" "kbd";
+  }
+}
+
+/* Wide screens: the board's column is exactly the board, as large as the
+   height allows, with the clue over it on the page. The clue lists are beside
+   it and take the width that's left; on very wide screens the pair sits in
+   the middle. */
+@media (min-width: 900px) {
+  .app { --clue-size: 1.22rem; }
+  .cluebar .num { --size: 0.72; }
+  .main {
+    --clue-gap: 10px; --panel-min: 340px;
+    container-type: size;
+    grid-template-columns: auto minmax(var(--panel-min), 760px); grid-template-rows: minmax(0, 1fr) auto auto; /* clues, chat, keys */
+    justify-content: center; gap: 0 24px;
+    padding: var(--main-pad); --main-pad: 16px 20px 20px;
+  }
+  /* As tall as the height allows, or, for a grid that scrolls, as wide as
+     squares of --sq-min need, but leaving the clues most of half the width. */
+  .board-col {
+    --fit: min(calc((100cqh - var(--clue-h) - var(--clue-gap)) * var(--w) / var(--h)), calc(100cqw - 24px - var(--panel-min)));
+    --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+    grid-row: 1 / -1;
+    width: max(var(--fit), min(var(--need), calc(100cqw - 24px - max(var(--panel-min), 45cqw))));
+  }
+  /* Partners' badges and the rebus box reach a little over the board's
+     edge. The view has room for them past the column's, or the grid would
+     scroll by that much. */
+  .board-col > .board-wrap { margin: 0 -4px -4px; }
+  .board-scroll { padding: var(--clue-gap) 4px 4px; --pad: var(--clue-gap); --pad-x: 4px; }
+  .cluebar, [data-solved] .cluebar { margin: 0; background: none; }
+  .paused { padding: 0; }
+  .main > .clues { display: grid; padding: 0; gap: 0 20px; overflow: hidden; }
+  /* Each list's name over a line. */
+  .main > .clues h2 { padding: 8px 4px 8px; border-bottom: 1px solid var(--border); }
+  .main > .clues ol { padding-inline: 0; }
+  .main > .clues > .note { border-bottom: 1px solid var(--border); }
+  .main > .clues > .note :is(h2, p) { padding-inline: 4px; }
+  .main > .clues > .note h2 { border: 0; }
+  .clues-btn { display: none; }
+  /* On a tablet the keyboard sits under the clues, so the board keeps the
+     height. */
+  .main > .kbd {
+    grid-column: 2; grid-row: 3; margin-top: 12px;
+    padding: 8px 6px; border-radius: var(--float);
+  }
+}
+/* Side by side, the lists' names stand as tall as the clue and the gap under
+   it, so the line under them runs on from the board's top edge. A note over
+   them takes that place instead. */
+@media (min-width: 1200px) {
+  .main > .clues:not(:has(> .note:not([hidden]))) section:not(.note) > h2 {
+    display: flex; align-items: flex-end; box-sizing: border-box; height: calc(var(--clue-h) + var(--clue-gap) + 1px);
+  }
+}
+/* Between tablet and desktop widths, two clue columns would wrap most clues
+   onto three lines: Across sits over Down in one column, each scrolling. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .main { --panel-min: 280px; }
+  .main > .clues { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .main > .clues:has(> .note:not([hidden])) { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* A phone on its side: the board down the left at full height, the clue
+   resting on the keyboard beside it. The top bar slims down to make room. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .topbar { padding-top: 4px; padding-bottom: 4px; }
+  .topbar .byline { display: none; }
+  .main {
+    container-type: size;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: "board ." "board clue" "board kbd";
+    justify-content: stretch; gap: 0; padding: 0;
+  }
+  .board-col { display: contents; }
+  .board-col > .board-wrap {
+    --fit: min(calc((100cqh - 16px) * var(--w) / var(--h)), calc(100cqw - 336px));
+    --need: min(var(--board-min), max(0px, (var(--sq-fits) - (var(--fit) - 4px - (var(--w) - 1) * 1px) / var(--w)) * 100000));
+    grid-area: board; grid-template-rows: minmax(0, 1fr); margin: 0;
+    width: min(calc(max(var(--fit), var(--need)) + 16px), calc(100cqw - 320px));
+  }
+  .board-col > .cluebar { grid-area: clue; margin: 0 8px 8px; }
+  .board-scroll { padding: 8px; --pad: 8px; --pad-x: 8px; }
+  .board { top: calc(8px + var(--over, 0px)); }
+  .main > .kbd { grid-area: kbd; margin-top: 0; padding: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 0; box-shadow: none; }
+  .main > .clues { display: none; }
+  .clues-btn { display: flex; }
+  .kbd { gap: 6px; }
+  .kbd button { height: 36px; font-size: var(--t-lg); }
+}
+/* The smallest phones on their side leave the keys little width. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .main > .kbd { padding-left: 2px; padding-right: 2px; }
+  .kbd-row { gap: 4px; }
+}
+
+/* Solved, where the clue sat on the keys: they go but keep their room, so
+   the board and the clue stay where they were, and the clue lists take it.
+   The lists' own length doesn't count (contain), or they'd stretch it, and
+   they open at the clue rather than gliding there. A stacked screen of 600px
+   or less lets the board have the room. */
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px),
+       (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  [data-solved] .kbd { display: grid; visibility: hidden; opacity: 0; }
+  [data-solved] .main > .clues {
+    display: grid; grid-area: kbd; contain: size;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    gap: 0 8px; margin: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0;
+    overflow: hidden;
+  }
+  [data-solved] .main > .clues > .note { display: none; }
+  [data-solved] .main > .clues h2 { padding: 8px 12px 2px; }
+  [data-solved] .main > .clues ol { padding: 4px 4px 20px; mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 22px), transparent); scroll-behavior: auto; }
+  [data-solved] .main > .clues li { padding-right: 24px; font-size: var(--t-md); }
+  [data-solved] .main > .clues .here { right: 5px; }
+  /* The keys fade, then the clues come in. */
+  @media (prefers-reduced-motion: no-preference) {
+    .kbd, [data-results] .board-col > .cluebar { transition: opacity 250ms, visibility 250ms; }
+    [data-solved] .main > .clues { animation: clues-in 300ms 200ms ease-out both; }
+  }
+}
+/* The results under the board, or beside it on a phone on its side. Where the
+   clue and the keys keep their room they're over it, and the board doesn't
+   move; a shorter or a desktop screen gives up the clue for them. A grid too
+   big to show whole is shown whole all the same: now it's a picture. */
+[data-results]:not([data-below]) .main > .clues { display: none !important; }
+[data-results] :is(.board, .board-col, .board-col > .board-wrap) { --need: 0px; }
+@media (max-width: 899px) {
+  .results { grid-area: 2 / 1 / -1 / -1; }
+  [data-results] .main { grid-template-rows: minmax(0, max-content) minmax(208px, 1fr); grid-template-areas: "board" "done"; }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: none; }
+}
+@media (pointer: coarse) and (max-width: 899px) and (min-height: 601px) {
+  [data-results] .main {
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr) auto auto;
+    grid-template-areas: "board" "." "clue" "kbd";
+  }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
+}
+/* With room beside the board: the clues' panel. */
+@media (min-width: 900px) and (min-height: 501px) {
+  .results { grid-column: 2; grid-row: 1 / -1; }
+  /* The chat stands under them, as under the clues. */
+  [data-chat] .results { grid-row: 1; }
+}
+/* Beside the board with height to spare, the clue lists are under the
+   results, the two one panel (client/results.mjs, place): the score, the
+   time and Replay down the left, the players beside them. */
+[data-below] .main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+[data-below] .results { grid-row: 1; padding: 8px 4px 20px; gap: 18px 36px; }
+[data-below] .main > .clues { grid-row: 2; }
+[data-below] .sheet.docked { grid-row: 3; }
+[data-below] .main > .kbd { grid-row: 4; }
+[data-below] #done-close { display: none; }
+[data-below] .done-num .score { font-size: 4.5rem; }
+[data-below]:not([data-told]) .main > .clues > * { visibility: hidden; opacity: 0; }
+@media (min-width: 1200px) {
+  [data-below] .results { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  [data-below] .score-box { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 1); grid-template: none / auto; gap: 10px; }
+  [data-below] :is(.done-num, .record, .hist) { grid-column: 1; grid-row: auto; }
+  [data-below] .hist { height: 40px; }
+  [data-below] .results > .actions { grid-row: calc(var(--name, 0) + var(--lead) + 2); align-items: start; }
+  [data-below] .results .players-done { grid-column: 2; grid-row: calc(var(--name, 0) + var(--lead) + 1) / span 2; max-width: none; gap: 9px; align-content: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The clue lists come back under the results once it's all been told. */
+  [data-told] .main > .clues > * { transition: opacity 400ms; }
+}
+@media (min-width: 900px) and (max-height: 500px) { .results { grid-column: 2; grid-row: 1 / -1; } }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .results { grid-area: 1 / 2 / -1 / -1; }
+  [data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
+  [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
+}

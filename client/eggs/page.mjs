@@ -55,7 +55,7 @@ export function eachLetter(each) {
   }
 }
 
-// The wordmark's squares, which the page is laid out on (style.css), for the
+// The wordmark's squares, which the page is laid out on (pages.css), for the
 // words that draw them: a square and its line, and the first one's corner on
 // the page.
 /** @param {HTMLElement[]} squares */

@@ -2,7 +2,7 @@
 // its scripts: search engines, AI agents and the like. The scripts draw the
 // same puzzles with what this browser has done with each (client/rows.mjs), and
 // take these away; till then a browser that runs scripts doesn't show them
-// (style.css, .plain).
+// (pages.css, .plain).
 
 import { dayPath } from '../core/daily.mjs';
 

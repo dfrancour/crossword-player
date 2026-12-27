@@ -31,3 +31,14 @@ for (const page of pages) {
     assert.deepEqual(preloads.toSorted(), [...reached].filter((url) => !scripts.includes(url)).sort());
   });
 }
+
+// Which styles win goes by the order of their files, and in a voice call a page
+// is shown with the styles of the page before it (client/visit.mjs).
+test('every page has all of the stylesheets, in the same order', async () => {
+  const styles = ['base', 'pages', 'player', 'board', 'results', 'layout', 'acrostic'].map((f) => `${f}.css`);
+  const there = (await readdir(new URL('client/', root))).filter((f) => f.endsWith('.css'));
+  assert.deepEqual(there.sort(), styles.toSorted());
+  for (const page of pages.filter((f) => f !== 'move.html')) { // which shows nothing
+    assert.deepEqual(all(await read(`/static/${page}`), /<link rel="stylesheet" href="\/static\/([^"]+)"/g), styles, page);
+  }
+});

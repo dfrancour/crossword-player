@@ -146,7 +146,7 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 | `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
 | `core/read-ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
 | `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
-| `client/index.html`, `home.js`, `style.css` | the lead puzzles, your puzzles and uploading one |
+| `client/index.html`, `home.js`, `pages.css` | the lead puzzles, your puzzles and uploading one |
 | `client/mine.html`, `mine.js` | every room this browser has played |
 | `client/crosswords.html`, `archive.js` | new: the archive |
 | `client/game.html`, `game.js` | save `daily`, the date and author in the byline, the note on the solved screen |

@@ -133,7 +133,7 @@ export function createStage(left) {
   }
 
   // Over the page, so that nothing on it can be pressed, but under a call's bar
-  // (style.css), which goes on working.
+  // (player.css), which goes on working.
   function cover() {
     const el = add(document.createElement('div'));
     Object.assign(el.style, { position: 'fixed', inset: '0', zIndex: '39', touchAction: 'none' });

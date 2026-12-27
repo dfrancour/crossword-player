@@ -18,7 +18,7 @@ import { setHidden, setText } from './page.mjs';
 const HERE_MAX = 3; // on a clue: past this many, the last counts the rest
 const FLAGS_MAX = 4; // and on a square
 const WHOLE_MAX = 3; // others in the room: past this many, a scattered word is outlined only where they are
-const GONE_MS = 260; // an outline closing up (style.css)
+const GONE_MS = 260; // an outline closing up (board.css)
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** @type {<K, V>(map: Map<K, V[]>, key: K, item: V) => void} */

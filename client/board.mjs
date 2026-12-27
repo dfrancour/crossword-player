@@ -31,7 +31,7 @@ const LOOKS = ['sel', 'word', 'linked', 'wrong', 'right', 'revealed'];
 const STEP_MS = 45;      // a wash or a glow, from one square of a word to the next
 const SHOWN_MS = 1500;   // an answer the player has gone on from
 const GRAY_PEAK = 0.36;  // nobody's color is stronger than a player's
-const INKED_MS = 800;    // someone else's letter landing (style.css)
+const INKED_MS = 800;    // someone else's letter landing (board.css)
 const NEAR = 3.6;        // squares, how far a near miss gets
 
 /**
@@ -69,7 +69,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
 
   /** @type {Drawn[][]} */
   const squares = P.blocks.map((blocks, y) => {
-    // For screen readers: the squares lie in the board's own grid (style.css).
+    // For screen readers: the squares lie in the board's own grid (board.css).
     const row = make('div', 'board-row');
     row.setAttribute('role', 'row');
     board.append(row);

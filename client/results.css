@@ -1,0 +1,188 @@
+/* ---------- the results ---------- */
+/* The results of a solve, on the page: beside the board where the clues
+   were, or on a phone under it, or beside it, where the clue and the keys
+   were (layout.css). Either way the board is the grid that replays. This is
+   the phone's: the score, the time and the buttons on a line that stays; the
+   players; then the run of scores and the rest, scrolling. */
+.results {
+  min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start;
+  padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  --lead: 0; /* rows of its own over these */
+}
+.results > * { grid-column: 1 / -1; }
+.results .actions { display: flex; gap: 8px; }
+.results .actions .btn { padding: 9px 14px; font-weight: 600; }
+.score-box { display: contents; }
+.done-num { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 1); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.results > .actions { grid-column: 2; grid-row: calc(var(--name, 0) + var(--lead) + 1); align-items: center; }
+.results :is(.done-num, .actions) { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--bg); }
+/* The line across the scores is a little wider than they are. */
+.results .done-num { margin-left: -4px; padding-left: 4px; }
+.results .players-done { grid-row: calc(var(--name, 0) + var(--lead) + 2); margin-top: 4px; }
+.hist { grid-column: 1; grid-row: calc(var(--name, 0) + var(--lead) + 3) / span 2; margin-top: 16px; }
+.record { grid-column: 2; align-self: end; justify-self: end; margin-top: 8px; }
+#done-fastest { grid-row: calc(var(--name, 0) + var(--lead) + 3); } #done-best { grid-row: calc(var(--name, 0) + var(--lead) + 4); }
+.results .tally { margin-top: 14px; }
+.results .done-note { margin-top: 18px; }
+
+/* The score, the time, and the run of recent scores it joins: today's bar
+   last, the best before it as a line across. A record is in the accent: its
+   name, and today's bar. The score and the time stay ink. */
+.done-num .score { font-size: var(--t-3xl); font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; }
+.done-num .time { font-size: var(--t-xl); font-weight: 600; color: var(--muted); line-height: 1.1; }
+.record { font-size: var(--t-md); font-weight: 600; color: var(--muted); line-height: 1.2; }
+.record:empty { display: none; }
+.record.new { color: var(--accent); }
+.done-num.fastest .time { color: var(--ink); }
+.hist { position: relative; display: flex; align-items: flex-end; gap: 2px; width: 112px; height: 30px; }
+.hist[hidden] { display: none; }
+.hist i { flex: 1; min-width: 0; background: color-mix(in oklch, var(--ink) 16%, transparent); height: var(--h); }
+.hist i.today { background: var(--ink); }
+.hist .line { position: absolute; left: -3px; right: -3px; height: 0; border-top: 1px solid color-mix(in oklch, var(--ink) 45%, transparent); }
+.done-num.high ~ .hist i.today { background: var(--accent); }
+/* While the solve replays: the clock counts; the score, its run and its
+   record wait for the end. */
+.score-box.replaying :is(.score, .hist, .record) { opacity: 0; }
+.score-box.replaying .time { color: var(--ink); }
+.score-box.bare :is(.score, .hist, .record) { display: none; }
+
+/* A row for each player: their squares, and a bar for their share of all
+   there were, in the color of their badge. Then the
+   squares a reveal filled, hatched. The bars grow as the replay fills the grid. */
+.players-done { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.players-done li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+/* A name is whole: what comes after it goes on a line of its own first. */
+.players-done .name { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 550; }
+.players-done .pname { min-width: 0; overflow-wrap: anywhere; }
+.players-done .you { flex: none; font-size: var(--t-sm); font-weight: 500; color: var(--muted); }
+.players-done :is(.pname, .you) { align-self: baseline; }
+.players-done .n { font-weight: 700; }
+.players-done .bar { flex: none; grid-column: 2 / -1; height: 4px; background: color-mix(in oklch, var(--ink) 7%, transparent); overflow: hidden; }
+.players-done .bar i { display: block; height: 100%; translate: calc(var(--share, 0%) - 100%) 0; background: var(--pc); }
+.players-done .revealed .dot { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
+.players-done .revealed .dot .icon { width: 12px; height: 12px; }
+.players-done .revealed :is(.name, .n) { color: var(--muted); font-weight: 450; }
+.players-done .revealed .bar i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 4.5px); opacity: 0.6; }
+/* A badge: stamped on the row in its player's color, its mark and its name,
+   a little crooked. It's a stamp, so it alone is in capitals. Pressing it
+   lights its squares on the board, and fills it as they are. */
+.stamp {
+  flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px 3px 5px; border: 1.5px solid var(--pc); border-radius: var(--chip);
+  color: var(--pc); background: none;
+  font: inherit; font-size: var(--t-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1;
+  rotate: var(--tilt, 0deg); cursor: pointer;
+}
+.stamp .icon { width: 12px; height: 12px; stroke-width: 2.6; }
+:is(.stamp, .badgebar .mark)[data-where="Northeast"] .icon { rotate: 90deg; }
+:is(.stamp, .badgebar .mark)[data-where="Southeast"] .icon { rotate: 180deg; }
+:is(.stamp, .badgebar .mark)[data-where="Southwest"] .icon { rotate: 270deg; }
+.stamp.lit { background: var(--pc-tint); color: var(--ink); }
+.stamp.wait { visibility: hidden; }
+/* What a pressed badge was for: in the clue's place, set as a clue is, its mark
+   in its player's color. A phone's results have that place, so there it's in
+   the player's row, under the badge itself, which has the mark. */
+.badgebar { font-size: var(--clue-size); line-height: 1.2; }
+.board-col > .badgebar { grid-area: clue; display: flex; align-items: center; gap: 8px; height: var(--clue-h); }
+.cluebar:has(+ .badgebar:not([hidden])) { visibility: hidden; }
+.players-done .badgebar { grid-column: 2 / -1; padding: 2px 0 4px; font-size: var(--t-md); line-height: 1.35; }
+.players-done .badgebar .mark { display: none; }
+.badgebar .mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--chip); background: var(--pc); color: var(--player-ink); }
+.badgebar .icon { width: 14px; height: 14px; stroke-width: 2.6; }
+/* The checks asked for. */
+.tally {
+  list-style: none; margin: 0; padding: 0; display: flex; gap: 18px;
+  color: var(--muted); font-size: var(--t-md);
+}
+.tally[hidden] { display: none; }
+.tally li { display: inline-flex; align-items: center; gap: 6px; }
+.tally i {
+  --s: 16px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s);
+  background: var(--cell); box-shadow: 0 0 0 1px var(--grid-line);
+}
+.tally .checked i { color: var(--right); }
+.tally .checked .icon { width: 12px; height: 12px; stroke-width: 3; }
+
+.done-note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.done-note h3 { margin: 0 0 6px; font-size: var(--t-md); font-weight: 600; }
+
+/* Beside the score, neither button outshines it. */
+@media not ((min-width: 900px) and (min-height: 501px)) {
+  .results .btn.primary { background: var(--quiet); border-color: transparent; color: inherit; }
+  @media (hover: hover) { .results .btn.primary:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
+}
+/* With room beside the board, everything is larger. */
+@media (min-width: 900px) and (min-height: 501px) {
+  .results { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 12px 4px 4px; }
+  .score-box { display: grid; grid-template: auto 1fr auto / auto auto; justify-content: start; gap: 6px 36px; }
+  .results :is(.done-num, .actions) { position: static; margin: 0; padding: 0; background: none; }
+  .done-num { grid-row: 1 / -1; align-self: end; display: grid; justify-items: start; gap: 12px; }
+  .done-num .score { font-size: 5.5rem; line-height: 0.8; letter-spacing: -0.05em; margin-left: -0.04em; }
+  .done-num .time { font-size: var(--t-lg); }
+  :is(.record, .hist) { grid-column: 2; grid-row: auto; justify-self: start; margin: 0; }
+  #done-fastest, #done-best { grid-row: auto; }
+  .hist { width: 150px; height: 64px; align-self: end; }
+  .results .players-done { grid-row: auto; gap: 11px; max-width: 520px; margin: 0; }
+  .players-done li { row-gap: 5px; }
+  .results :is(.tally, .done-note) { margin: 0; }
+  .done-note p { max-width: 60ch; }
+  .results > .actions { grid-column: 1; grid-row: auto; }
+  .results .actions .btn { padding: 10px 20px; }
+}
+/* The board while it replays: a square is empty until it's solved again. */
+.board:is(.wave, .replaying, .spot) > :is(.flag, .pword) { opacity: 0; }
+[data-solved] .board.spot .cell.sel .v { box-shadow: none; }
+/* A badge lit on it: only its squares keep their color. */
+[data-solved] .board.spot .cell[data-own]:not(.on, .key, .shaded) { background-color: var(--cell); }
+.board.spot .cell.key .v { inset: 0; box-shadow: inset 0 0 0 clamp(2px, var(--sq1) * 0.07, 3px) var(--own); }
+.board .zone { position: absolute; z-index: 2; border: 2.5px dashed var(--pc); pointer-events: none; }
+
+/* The puzzle's letters, thrown from the last square once the score is in. */
+.thrown { position: fixed; inset: 0; z-index: 55; pointer-events: none; }
+.thrown i {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center; width: var(--s); height: var(--s);
+  background: var(--pc, var(--accent)); color: var(--player-ink); border-radius: 16%;
+  font: normal 700 calc(var(--s) * 0.6) / 1 var(--font-grid);
+}
+
+/* On a phone the title is over them (.own-title). */
+@media (max-width: 639px) {
+  .results { --name: 1; }
+  #done-name { grid-row: 1; padding: 4px 0 2px; text-align: left; }
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .results:not([hidden]) { animation: clues-in 300ms ease-out; }
+  .badgebar:not([hidden]) { animation: clues-in 160ms ease-out; }
+  /* The replay: each square pops in as it's solved, and the labels come
+     in once the bar is full. The score lands with a bounce. */
+  @keyframes pip { from { scale: 0.3; } }
+  .score-box :is(.score, .hist, .record) { transition: opacity 240ms ease-out; }
+  .score-box .time { transition: color 420ms; }
+  .score-box.scored .score { animation: bump 320ms ease-out; }
+  .score-box.scored .hist i.today { animation: bar-rise 520ms var(--spring) both; transform-origin: bottom; }
+  .score-box.scored .record.new { animation: land 520ms var(--spring) 120ms both; }
+  @keyframes bump { 50% { scale: 1.1; } }
+  @keyframes land { from { scale: 0.86; } }
+  @keyframes bar-rise { from { scale: 1 0; } }
+  .players-done .bar i { transition: translate 120ms linear; }
+  /* A badge comes down from above like a stamp, leaves a ring of ink, and
+     the row gives under it. */
+  .stamp.in { animation: stamp-down 480ms cubic-bezier(0.55, 0, 0.3, 1) both; }
+  .stamp.in::after {
+    content: ""; position: absolute; inset: -4px; border: 1.5px solid var(--pc); border-radius: var(--chip); opacity: 0;
+    animation: ink-ring 550ms 200ms ease-out;
+  }
+  @keyframes stamp-down {
+    0% { scale: 2; rotate: calc(var(--tilt, 0deg) - 8deg); opacity: 0; }
+    40% { scale: 0.94; rotate: var(--tilt, 0deg); opacity: 1; }
+    62% { scale: 1.03; }
+  }
+  @keyframes ink-ring { from { opacity: 0.5; } to { opacity: 0; scale: 1.3 1.7; } }
+  .players-done li.thump { animation: thump 350ms 180ms ease-out; }
+  @keyframes thump { 30% { translate: 0 1.5px; } }
+  .board.spot .cell { transition: background-color 240ms; }
+  .stamp { transition: background-color 240ms, color 240ms; }
+}

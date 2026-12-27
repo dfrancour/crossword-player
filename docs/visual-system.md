@@ -1,6 +1,6 @@
 # Corners, lines and fills
 
-What a shape says here, so that a new control, list or screen says the same thing as the rest. The values are in `client/style.css` (the tokens at its top). Players' colors have their own page, `docs/player-colors.md`.
+What a shape says here, so that a new control, list or screen says the same thing as the rest. The values are in `client/base.css` (the tokens at its top). Players' colors have their own page, `docs/player-colors.md`.
 
 ## Corners say what a thing is
 

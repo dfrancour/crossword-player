@@ -20,6 +20,8 @@ Answers stay on the server while players solve. Players' browsers get the grid a
 
 `client/game.js` holds the room's state on the page: the last snapshot and the player's own edits still on their way. It takes the socket's messages and what the player does, and draws the page in one order (`render`). Each part of the page is a module that keeps only its own business. It reads the room from `now` (`page.mjs`) and never changes it, and says what the player did through the functions it's given.
 
+The styles are seven files, in the order every page loads them: `base.css`, `pages.css`, `player.css`, `board.css`, `results.css`, `layout.css` and `acrostic.css`, all in `client/`. The top of `base.css` says what goes in each. A new rule goes with the part it styles, its hover, its motion and its phone version beside it; where the parts of a room go on each size of screen is `layout.css`.
+
 It plays crosswords and acrostics (`docs/acrostics.md`). What differs between them in how words are gone through and named is in one place, `kinds.mjs`: which have clues, which way is the other way through a square, where typing goes next, and what a word is called. The modules ask that, not which kind a puzzle is. The acrostic's row is null in a crossword.
 
 | | |

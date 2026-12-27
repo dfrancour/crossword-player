@@ -1,6 +1,6 @@
 # Player colors
 
-Each player in a room has a color, and it's how the others know who did what. This is what it may look like and where, so that a new badge, effect or screen says the same thing as the rest. The values are in `client/style.css` (the player tokens, `--p0` to `--p7`), and `test/players.test.mjs` holds what a test can.
+Each player in a room has a color, and it's how the others know who did what. This is what it may look like and where, so that a new badge, effect or screen says the same thing as the rest. The values are in `client/base.css` (the player tokens, `--p0` to `--p7`), and `test/players.test.mjs` holds what a test can.
 
 ## Two colors each
 

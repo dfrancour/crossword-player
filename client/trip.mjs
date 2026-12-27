@@ -2,7 +2,7 @@
 // board, and going back the board shrinks into its place in the list. A room
 // that hasn't started has no board to stay as: what grew becomes the names in
 // its lobby, or the square to write one in, and going back is only from page to
-// page. It's the browser's own transition between pages (style.css, @view-transition):
+// page. It's the browser's own transition between pages (base.css, @view-transition):
 // each page only says which of its elements is the board, as it's left and as
 // it's arrived at (for a room, arrive.mjs). During a voice call, visit.mjs puts
 // the pages up and says the same things at the same times. A browser without them, or anyone

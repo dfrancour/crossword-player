@@ -117,7 +117,7 @@ async function visit(to, back = false) {
     put(next, now, to, back);
     fire('pagereveal', { viewTransition: transition });
   };
-  // The same as between documents (style.css, trip.mjs).
+  // The same as between documents (base.css, trip.mjs).
   if (document.startViewTransition && !calm.matches) transition = document.startViewTransition(change);
   fire('pageswap', { viewTransition: transition, activation: { entry: { url: to.href } } });
   if (!transition) change();

@@ -237,7 +237,7 @@ export function forgetRoom(id) {
   store.set('rooms', rooms().filter((r) => r.id !== id));
 }
 
-// A player's color as CSS: its theme's version from style.css. Anything not
+// A player's color as CSS: its theme's version from base.css. Anything not
 // in the palette (an older room's chat) is drawn as given.
 /** @param {string} color */
 function playerColor(color) {

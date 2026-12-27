@@ -1,5 +1,5 @@
 // The board's size in the room it has: the grid as large as shows whole, or,
-// where that would make its squares too small to pick (style.css, --sq-fits),
+// where that would make its squares too small to pick (layout.css, --sq-fits),
 // squares of --sq-min, and the board scrolls. Solved, it's a picture, and
 // always shows whole.
 

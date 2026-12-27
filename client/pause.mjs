@@ -1,6 +1,6 @@
 // Pausing turns the board's squares face down, in a wave from the square of
 // whoever paused, and the backs spell it out: PAUSED. Resuming turns them up
-// again. The squares under the backs are hidden outright too (style.css). The
+// again. The squares under the backs are hidden outright too (board.css). The
 // turning is drawn by fx-paint.mjs.
 //
 // Every square tips the way the wave is going, about an axis across its path,
