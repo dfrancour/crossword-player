@@ -169,7 +169,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 a.btn { display: inline-block; text-decoration: none; color: inherit; }
 /* A button is a quiet fill with no outline; the one that matters is filled
-   in the accent. */
+   in the accent. Touch screens keep :hover after a tap, which would leave a
+   button lit: so here, as everywhere, it's only for what can hover. */
 .btn {
   border: 1px solid transparent;
   background: var(--quiet);
@@ -179,12 +180,12 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   white-space: nowrap;
   transition: background-color 150ms, border-color 150ms;
 }
-.btn:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); }
+@media (hover: hover) { .btn:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (hover: hover) { .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } }
 /* There's no going back. */
 .btn.danger { background: var(--wrong); border-color: var(--wrong); color: var(--player-ink); }
-.btn.danger:hover { background: color-mix(in oklab, var(--wrong) 88%, var(--ink)); border-color: transparent; }
+@media (hover: hover) { .btn.danger:hover { background: color-mix(in oklab, var(--wrong) 88%, var(--ink)); border-color: transparent; } }
 .btn:disabled { opacity: 0.6; cursor: default; }
 .btn.quiet { border-color: transparent; background: transparent; }
 
@@ -230,7 +231,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   min-height: 36px; padding-inline: 4px;
   color: var(--muted); text-decoration: none; transition: color 150ms;
 }
-.foot a:hover { color: var(--ink); }
+@media (hover: hover) { .foot a:hover { color: var(--ink); } }
 .foot img { border-radius: var(--chip); }
 .hero {
   --mark: calc(var(--sq) - 1px);
@@ -375,7 +376,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   transition: color 150ms;
 }
 .shelf-more[hidden] { display: none; }
-.shelf-more:hover { color: var(--ink); }
+@media (hover: hover) { .shelf-more:hover { color: var(--ink); } }
 .shelf-more .icon { width: 16px; height: 16px; stroke-width: 2.25; }
 /* With nothing under it, a heading is itself the way: the whole line presses,
    and the next section is right under it. */
@@ -384,14 +385,14 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .shelf.bare .shelf-more::after { content: ""; position: absolute; inset: 0 -8px; }
 .shelf.bare .shelf-more:focus-visible { outline: none; }
 .shelf.bare .shelf-more:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
-.shelf.bare .shelf-head:hover .shelf-more { color: var(--ink); }
+@media (hover: hover) { .shelf.bare .shelf-head:hover .shelf-more { color: var(--ink); } }
 /* Uploading a puzzle: a line like those, what it takes at its end. */
 .upload {
   display: flex; align-items: center; gap: 8px; height: calc(var(--sq) + 7px); margin-bottom: -8px; padding: 0 0 8px;
   border: 0; background: none; color: inherit; font: inherit; font-size: var(--t-base); font-weight: 600; text-align: left; cursor: pointer;
 }
 .upload .icon { width: 18px; height: 18px; stroke-width: 2.25; color: var(--muted); transition: color 150ms; }
-.upload:hover .icon { color: var(--ink); }
+@media (hover: hover) { .upload:hover .icon { color: var(--ink); } }
 .upload:disabled { cursor: default; }
 .upload-types { margin-left: auto; color: var(--muted); font-size: var(--t-md); font-weight: 500; }
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -432,7 +433,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   padding: calc(var(--sq) / 4) 8px; color: inherit; text-decoration: none;
   transition: background-color 150ms;
 }
-a.row-link:hover { background: var(--hover); }
+@media (hover: hover) { a.row-link:hover { background: var(--hover); } }
 .row-link.gone { opacity: 0.55; }
 .row-body { flex: 1; min-width: 0; }
 .row-title { font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
@@ -480,8 +481,9 @@ a.row-link:hover { background: var(--hover); }
 }
 .row .forget { top: calc(0.75 * var(--sq)); right: calc(var(--sq) + 16px); transform: translateY(-50%); } /* level with the picture */
 .forget .icon { width: 16px; height: 16px; }
-.forget:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); color: var(--ink); }
-.row:hover .forget, .forget:focus-visible { opacity: 1; }
+@media (hover: hover) { .forget:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); color: var(--ink); } }
+.forget:focus-visible { opacity: 1; }
+@media (hover: hover) { .row:hover .forget { opacity: 1; } }
 @media (hover: none) { .forget { opacity: 1; } }
 
 /* ---------- daily puzzles ---------- */
@@ -522,7 +524,7 @@ a.row-link:hover { background: var(--hover); }
   background: var(--accent); color: var(--accent-ink); font-size: var(--t-base);
   transition: background-color 150ms;
 }
-.lead .row-link:hover .row-state { background: var(--accent-hover); }
+@media (hover: hover) { .lead .row-link:hover .row-state { background: var(--accent-hover); } }
 /* Solved, its score is where the button was, and the rest beside it, two lines
    to the square, the last level with the score. */
 .lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
@@ -634,7 +636,7 @@ a.row-link:hover { background: var(--hover); }
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .topbar .back { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -4px; border-radius: var(--soft); color: var(--muted); }
-.topbar .back:hover { background: var(--hover); color: var(--ink); }
+@media (hover: hover) { .topbar .back:hover { background: var(--hover); color: var(--ink); } }
 .topbar .titles { min-width: 0; flex: 1; }
 .topbar .title { margin: 0; font-size: var(--t-base); font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .byline { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -646,7 +648,7 @@ a.row-link:hover { background: var(--hover); }
   font-size: var(--t-md); font-weight: 600; letter-spacing: 0.01em;
   transition: background-color 150ms;
 }
-.timer:hover { background: var(--hover); }
+@media (hover: hover) { .timer:hover { background: var(--hover); } }
 /* A clock's digits keep their places as it runs (showTime in page.mjs). */
 :is(.timer, .done-num) i { display: inline-block; width: 0.63em; font-style: normal; text-align: center; }
 /* Its digits are new each second: a press that began on one would come to nothing. */
@@ -671,10 +673,7 @@ a.row-link:hover { background: var(--hover); }
   transition: background-color 150ms;
 }
 .tool[aria-expanded="true"] { background: var(--hover); }
-/* Touch screens keep :hover after a tap, which left Chat lit once its sheet closed. */
-@media (hover: hover) {
-  .tool:hover { background: var(--hover); }
-}
+@media (hover: hover) { .tool:hover { background: var(--hover); } }
 .tool .caret { width: 14px; height: 14px; margin-left: -2px; color: var(--muted); }
 .unread {
   position: absolute; top: 3px; left: 22px;
@@ -700,7 +699,7 @@ a.dot { text-decoration: none; }
   color: var(--muted); cursor: pointer;
   transition: border-color 150ms, color 150ms;
 }
-.invite:hover { border-color: var(--accent); color: var(--accent); }
+@media (hover: hover) { .invite:hover { border-color: var(--accent); color: var(--accent); } }
 .invite .icon { width: 13px; height: 13px; stroke-width: 2.5; }
 .dot {
   width: 24px; height: 24px; border-radius: 50%;
@@ -722,7 +721,8 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 .dot .vmark.off { color: var(--muted); }
 .dot.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc, var(--muted)); }
 .players .dot.speaking { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc, var(--muted)); }
-:is(button, a).dot:is(:hover, :focus-visible) { outline: 2px solid var(--pc, var(--muted)); outline-offset: 1px; }
+:is(button, a).dot:focus-visible { outline: 2px solid var(--pc, var(--muted)); outline-offset: 1px; }
+@media (hover: hover) { :is(button, a).dot:hover { outline: 2px solid var(--pc, var(--muted)); outline-offset: 1px; } }
 
 /* What just happened, with a dot for whoever did it, between the bar's title
    and its buttons. Narrower, it's over the bar up to the icons for the few
@@ -1241,7 +1241,8 @@ body:has(> .scrim:not([hidden])) .notice {
   width: calc(var(--cols) * var(--s) - 1px); height: calc(var(--rows) * var(--s) - 1px);
   padding: 0; border: 0; background: none; cursor: pointer;
 }
-.my-name:is(:hover, :focus-visible) { outline: 2px solid var(--pc); outline-offset: 3px; }
+.my-name:focus-visible { outline: 2px solid var(--pc); outline-offset: 3px; }
+@media (hover: hover) { .my-name:hover { outline: 2px solid var(--pc); outline-offset: 3px; } }
 .my-name .edit {
   position: absolute; left: calc(100% + 6px); top: calc(50% - 10px);
   width: 20px; height: 20px; border-radius: var(--chip);
@@ -1379,12 +1380,12 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 .menu button, .menu a { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: var(--soft); cursor: pointer; }
 .menu a { color: inherit; text-decoration: none; }
-.menu button:hover, .menu a:hover { background: var(--hover); }
+@media (hover: hover) { .menu button:hover, .menu a:hover { background: var(--hover); } }
 .menu kbd { margin-left: 6px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--chip); color: var(--muted); font: var(--t-sm) var(--font-ui); }
 @media (pointer: coarse) { .menu kbd { display: none; } }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
 .menu label { display: flex; gap: 16px; white-space: nowrap; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: var(--soft); cursor: pointer; }
-.menu label:hover { background: var(--hover); }
+@media (hover: hover) { .menu label:hover { background: var(--hover); } }
 /* Settings in menus are switches. */
 .menu input[type="checkbox"] {
   appearance: none; flex: none; margin: 0; cursor: pointer;
@@ -1405,7 +1406,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .help { display: grid; gap: 8px; }
 .scope { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: var(--float); background: var(--quiet); }
 .menu .scope label { justify-content: center; padding: 5px 0; border-radius: var(--chip); font-size: var(--t-md); color: var(--muted); }
-.menu .scope label:hover { background: none; color: inherit; }
+@media (hover: hover) { .menu .scope label:hover { background: none; color: inherit; } }
 .menu .scope label:has(:checked) { background: var(--raised); color: inherit; font-weight: 600; box-shadow: 0 1px 2px oklch(0% 0 0 / 0.15); }
 .menu .scope label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .scope input { position: absolute; opacity: 0; pointer-events: none; }
@@ -1414,7 +1415,7 @@ body:has(> .scrim:not([hidden])) .notice {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px; background: var(--quiet); font-weight: 500;
 }
-.menu .help-acts button:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); }
+@media (hover: hover) { .menu .help-acts button:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
 .menu .help-acts .icon { width: 16px; height: 16px; }
 .menu .help-acts button.danger, .menu > button.danger { color: var(--wrong); }
 
@@ -1437,7 +1438,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .sheet header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 12px 12px 18px; }
 .sheet header h2 { margin: 0; font-size: var(--t-lg); letter-spacing: -0.01em; }
 .sheet header .close { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--soft); background: var(--quiet); color: var(--ink); }
-.sheet header .close:hover { background: var(--border); }
+@media (hover: hover) { .sheet header .close:hover { background: var(--border); } }
 .sheet header .close .icon { width: 16px; height: 16px; }
 .chat-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .chat-log { overflow-y: auto; padding: 12px 18px; display: grid; align-content: start; gap: 10px; }
@@ -1452,7 +1453,7 @@ body:has(> .scrim:not([hidden])) .notice {
   background: var(--word); color: var(--on-word);
   font: 700 0.86em / 1.5 var(--font-ui); letter-spacing: 0.02em;
 }
-.chat-log .ref:hover { background: color-mix(in oklab, var(--accent) 16%, var(--word)); }
+@media (hover: hover) { .chat-log .ref:hover { background: color-mix(in oklab, var(--accent) 16%, var(--word)); } }
 /* A puzzle someone has opened. */
 .chat-log .m a { position: relative; color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 @media (pointer: coarse) { .chat-log :is(.ref, .m a)::after { content: ""; position: absolute; inset: -11px -6px; } }
@@ -1699,7 +1700,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* Beside the score, neither button outshines it. */
 @media not ((min-width: 900px) and (min-height: 501px)) {
   .results .btn.primary { background: var(--quiet); border-color: transparent; color: inherit; }
-  .results .btn.primary:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); }
+  @media (hover: hover) { .results .btn.primary:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
 }
 /* With room beside the board: the clues' panel, and everything larger. */
 @media (min-width: 900px) and (min-height: 501px) {
@@ -1767,7 +1768,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* Over whatever says there's no room to be in. */
 [data-phase="error"] > .call-bar { z-index: 61; }
 .call-room { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px 8px; border-radius: var(--soft); color: inherit; font-weight: 600; text-decoration: none; }
-.call-room[href]:hover { background: var(--hover); }
+@media (hover: hover) { .call-room[href]:hover { background: var(--hover); } }
 /* The badges as in a room, set on the bar rather than the page. */
 .call-who { --bg: var(--surface); flex: none; }
 .call-who:empty { display: none; }
