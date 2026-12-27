@@ -1,4 +1,4 @@
-# Corners, lines and fills
+# Corners, lines, fills and motion
 
 What a shape says here, so that a new control, list or screen says the same thing as the rest. The values are in `client/base.css` (the tokens at its top). Players' colors have their own page, `docs/player-colors.md`.
 
@@ -64,6 +64,57 @@ A puzzle in a list, or large on the home page, says at most three things: its ti
 **Nor is a name cut short.** Everyone is named if there's the width, or else the first and how many others, "with Alexandra and 2 others", or else only how many.
 
 They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
+
+## Motion
+
+It's all under `prefers-reduced-motion: no-preference`, but for a control's own answer: its color, a switch's knob, a chevron that turns.
+
+| Token | It's for |
+| --- | --- |
+| `--press` (150ms) | A control answering: its fill or its color, under the pointer or pressed. |
+| `--follow` (140ms) | A partner's badge and outline going after them. |
+| `--ease` | Something coming in and settling: a letter, a clue, a section of the home page, the tile on its way. |
+| `--spring` | The same with a bounce, for people and for scores. |
+
+Any other time is its part's own, set against what goes on around it. Some are in a script as well, which waits for them.
+
+## Widths
+
+| | What changes |
+| --- | --- |
+| 360px | Below, a list's titles, and what's known of a big puzzle, are a little smaller. |
+| 480px | Below, the pages' column is nine squares, not sixteen. |
+| **560px** | Below is a phone: the top bar is two lines in the lobby, sheets come up from the bottom, the lobby is the whole screen. |
+| **640px** | Below, a title has a line of its own: over its picture on the pages, over the board in a room. |
+| 676px | From here the wordmark's clue is beside it. |
+| 760px | From here the tools have their names, not only icons. |
+| **900px** | From here the clue lists are beside the board. Below, the clue is under it. |
+| 1000px | From here a notice is as wide as its words. |
+| **1200px** | From here there are two clue lists side by side, not one over the other. |
+
+And by height: over 600px a phone's clue sits on the keys; to 720px its keys are shorter; to 700px an acrostic's results are tighter; to 500px, on its side, the board is on the left and the rest on the right. From 501px, at 900px wide, the results are larger, beside the board.
+
+A new rule takes one of these, not one near it. Media queries can't read a token, so some are written again in scripts, and go with them: 560px in `menus.mjs`, 900px in `game.js`, `chat.mjs` and `results.mjs`, 1200px in `results.mjs`.
+
+## What's over what
+
+Only what's over the whole page is here. A part's own layers, as the board's, are 1 to 5 (the wordmark's to 11), within it.
+
+| `z-index` | |
+| --- | --- |
+| 5 | An archive's bar, as its list scrolls under |
+| 10 | Where a file can be dropped |
+| 20 | Squares on their way from the lobby to the board |
+| 30 | Menus |
+| 35 | The shade behind a sheet |
+| 39 | What keeps presses off the page while an easter egg plays |
+| 40 | Sheets, and a call's bar outside its room |
+| 44 | Writing a name |
+| 45 | The shade behind a dialog; the top bar while a name is written |
+| 50 | Dialogs |
+| 55 | Letters thrown at the end of a solve |
+| 60 | A notice; a page that isn't there. Easter eggs that darken the page are here and up |
+| 61 | A call's bar on a page that isn't there |
 
 ## The easter eggs
 

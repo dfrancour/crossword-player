@@ -33,6 +33,11 @@
 @property --in { syntax: "<length>"; inherits: true; initial-value: 0px; }
 :root {
   --spring: linear(0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1);
+  /* Motion that more than one part has: --press is how soon a control answers,
+     --follow how a partner's marks go after them, --ease how something comes in
+     and settles, and --spring the same with a bounce. Every other time is its
+     own part's, set against what goes on around it, or against a script. */
+  --press: 150ms; --follow: 140ms ease-out; --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Palette from dfrancour.dev: cool neutrals, purple accent. */
   --bg: oklch(98% 0.005 220);
   --surface: #ffffff;
@@ -100,9 +105,10 @@
      the puzzle's own circles. The yellow tile keeps its own corner.
      docs/visual-system.md has the rest: fills, lines and edges. */
   --chip: 3px; --soft: 4px; --float: 6px;
-  /* Type: these sizes, and two that stand alone: the clue (--clue-size) and
-     the score beside a solved board. */
-  --t-xs: 0.7rem; --t-sm: 0.8rem; --t-md: 0.92rem; --t-base: 1rem; --t-lg: 1.15rem; --t-xl: 1.35rem; --t-2xl: 1.75rem; --t-3xl: 2.9rem;
+  /* Type: these sizes, and those that stand alone: the clue (--clue-size), the
+     score beside a solved board and an acrostic's quotation. Its weights are
+     400 to 800, by the hundred. */
+  --t-2xs: 0.6rem; --t-xs: 0.7rem; --t-sm: 0.8rem; --t-md: 0.92rem; --t-base: 1rem; --t-lg: 1.15rem; --t-xl: 1.35rem; --t-2xl: 1.75rem; --t-3xl: 2.9rem;
   --w: 15; --h: 15; /* the puzzle's shape, set by client/board.mjs */
   --font-ui: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-grid: var(--font-ui);
@@ -188,7 +194,7 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   padding: 6px 12px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 150ms, border-color 150ms;
+  transition: background-color var(--press), border-color var(--press);
 }
 @media (hover: hover) { .btn:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }

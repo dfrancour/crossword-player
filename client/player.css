@@ -21,7 +21,7 @@
   min-width: 5.2em; height: 32px; padding: 0 12px;
   border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
   font-size: var(--t-md); font-weight: 600; letter-spacing: 0.01em;
-  transition: background-color 150ms;
+  transition: background-color var(--press);
 }
 @media (hover: hover) { .timer:hover { background: var(--hover); } }
 /* A clock's digits keep their places as it runs (showTime in page.mjs). */
@@ -45,7 +45,7 @@
   height: 30px; padding: 0 10px;
   border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
   font-size: var(--t-md); font-weight: 500; white-space: nowrap;
-  transition: background-color 150ms;
+  transition: background-color var(--press);
 }
 .tool[aria-expanded="true"] { background: var(--hover); }
 @media (hover: hover) { .tool:hover { background: var(--hover); } }
@@ -72,7 +72,7 @@ a.dot { text-decoration: none; }
   width: 24px; height: 24px; margin-left: 3px; padding: 0;
   border: 1.5px dashed var(--border); border-radius: 50%; background: transparent;
   color: var(--muted); cursor: pointer;
-  transition: border-color 150ms, color 150ms;
+  transition: border-color var(--press), color var(--press);
 }
 @media (hover: hover) { .invite:hover { border-color: var(--accent); color: var(--accent); } }
 .invite .icon { width: 13px; height: 13px; stroke-width: 2.5; }
@@ -321,7 +321,7 @@ body:has(> .scrim:not([hidden])) .notice {
   .stage:not(.still) .my-name { transition: translate 500ms ease-out, width 300ms, height 300ms; }
   .name-sq.in { animation: pop-in 500ms var(--spring) calc(var(--n, 0) * 18ms) backwards; }
   .name-sq.open { animation: breathe 2.4s ease-in-out infinite; }
-  .lobby-card { animation: card-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .lobby-card { animation: card-in 320ms var(--ease); }
   .lobby-card { transition: opacity 160ms; }
   /* From the name they've just typed, which goes to its place on it: that
      stays where it is. */
@@ -391,10 +391,10 @@ body:has(> .scrim:not([hidden])) .notice {
 @media (prefers-reduced-motion: no-preference) {
   /* Growing eases out long, so the row seems to unroll from the number;
      shrinking and fading are quicker, so moving on never trails. */
-  .clues li { --out: cubic-bezier(0.22, 1, 0.36, 1); }
-  .clues li::before { transition: clip-path 200ms var(--out), opacity 140ms ease-out; }
-  .clues li.cross::before { transition: clip-path 280ms var(--out), opacity 120ms ease-out; }
-  .clues li.active::before { transition: clip-path 340ms var(--out), opacity 100ms ease-out; }
+  .clues li { --unroll: cubic-bezier(0.22, 1, 0.36, 1); }
+  .clues li::before { transition: clip-path 200ms var(--unroll), opacity 140ms ease-out; }
+  .clues li.cross::before { transition: clip-path 280ms var(--unroll), opacity 120ms ease-out; }
+  .clues li.active::before { transition: clip-path 340ms var(--unroll), opacity 100ms ease-out; }
   .clues li b { transition: color 200ms ease-out; }
   .clues li.hop::before, .clues li.hop b { transition: none; }
 }
@@ -403,7 +403,7 @@ body:has(> .scrim:not([hidden])) .notice {
   position: absolute; top: 6px; right: 11px; width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center;
   background: var(--pc); color: var(--player-ink); box-shadow: 0 0 0 1.5px var(--surface);
-  font: 700 0.6rem / 1 var(--font-ui); letter-spacing: -0.02em;
+  font: 700 var(--t-2xs) / 1 var(--font-ui); letter-spacing: -0.02em;
   pointer-events: none;
 }
 .here.rest { background: var(--muted); color: var(--surface); }
@@ -417,7 +417,7 @@ body:has(> .scrim:not([hidden])) .notice {
   /* The lists glide to the clue, and the highlight follows the cursor. */
   .clues ol { scroll-behavior: smooth; }
   .clues li { transition: background-color 160ms ease-out, box-shadow 160ms ease-out, color 160ms ease-out; }
-  .here { transition: translate 140ms ease-out; animation: pop 180ms ease-out; }
+  .here { transition: translate var(--follow); animation: pop 180ms ease-out; }
 }
 
 /* ---------- the keys on the page ---------- */
@@ -476,13 +476,13 @@ body:has(> .scrim:not([hidden])) .notice {
 .menu input[type="checkbox"] {
   appearance: none; flex: none; margin: 0; cursor: pointer;
   position: relative; width: 32px; height: 18px; border-radius: 9px;
-  background: var(--border); transition: background-color 150ms;
+  background: var(--border); transition: background-color var(--press);
 }
 .menu input[type="checkbox"]::after {
   content: ""; position: absolute; top: 2px; left: 2px;
   width: 14px; height: 14px; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 2px oklch(0% 0 0 / 0.25);
-  transition: transform 150ms;
+  transition: transform var(--press);
 }
 .menu input[type="checkbox"]:checked { background: var(--accent); }
 .menu input[type="checkbox"]:checked::after { transform: translateX(14px); }
@@ -633,7 +633,7 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 .plate-acts { display: flex; gap: 10px; }
 .plate-acts .btn { min-width: 132px; padding: 12px 14px; font-weight: 600; }
-.plate-acts .primary { transition: opacity 200ms, background-color 150ms; }
+.plate-acts .primary { transition: opacity 200ms, background-color var(--press); }
 .plate.blank .plate-acts .primary { opacity: 0.45; }
 .plate.waiting .plate-acts { pointer-events: none; }
 /* Its squares are the lobby's (.name-sq), in the color of the player's word
@@ -720,7 +720,7 @@ body:has(> .scrim:not([hidden])) .notice {
   .call-bar .btn { min-height: 40px; }
   .call-bar .btn .icon + span, .call-who .over { display: none; }
   .call-room { gap: 8px; }
-  .call-who .dot { width: 19px; height: 19px; font-size: 0.6rem; }
+  .call-who .dot { width: 19px; height: 19px; font-size: var(--t-2xs); }
   .call-who .dot + .dot { margin-left: -3px; }
   .call-who .vmark { width: 11px; height: 11px; padding: 1px; }
   /* What has just happened has the badges' place, and a second line. */

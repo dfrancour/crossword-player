@@ -21,7 +21,7 @@
 .cluebar > button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
   border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
-  transition: background-color 150ms;
+  transition: background-color var(--press);
 }
 .cluebar > button .icon { opacity: 0.75; stroke-width: 2.25; }
 /* The chevrons sit in from their buttons' middles, so the gap to the number
@@ -56,7 +56,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   /* A new clue settles into its card. */
-  .cluebar .clue { --from: 0, 4px; animation: clue-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .cluebar .clue { --from: 0, 4px; animation: clue-in 200ms var(--ease) both; }
   .cluebar .clue[data-from="next"] { --from: 12px, 0; }
   .cluebar .clue[data-from="prev"] { --from: -12px, 0; }
   @keyframes clue-in { from { opacity: 0; transform: translate(var(--from)); } }
@@ -374,7 +374,7 @@
 /* ---------- motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* Another player's letter lands in their color, then settles to ink. */
-  .cell.inked .v { animation: ink 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .cell.inked .v { animation: ink 700ms var(--ease); }
   @keyframes ink {
     0% { color: var(--pc); scale: 0.6; opacity: 0; }
     30% { color: var(--pc); scale: 1.05; opacity: 1; }
@@ -397,14 +397,14 @@
   /* Its word fades in from here once they are. */
   .board.dealing .cell:is(.word, .linked) { background: var(--cell); }
   .board.turning-up > :is(.flag, .pword) { opacity: 0; }
-  .tile { transition: translate 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 100ms; }
-  .flag { transition: left 140ms ease-out, top 140ms ease-out, opacity 200ms; animation: pop 180ms calc(var(--k, 0) * 50ms) ease-out backwards; }
-  .pword { transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out, opacity 250ms; }
+  .tile { transition: translate 110ms var(--ease), opacity 100ms; }
+  .flag { transition: left var(--follow), top var(--follow), opacity 200ms; animation: pop 180ms calc(var(--k, 0) * 50ms) ease-out backwards; }
+  .pword { transition: left var(--follow), top var(--follow), width var(--follow), height var(--follow), opacity 250ms; }
   .pword rect { transition: stroke-dasharray 250ms, stroke-dashoffset 250ms; }
   .board.dealing > .pword rect { stroke-dasharray: 0 100 !important; transition: none; }
   .rebus-box::after { animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .cell { transition: background-color 90ms ease-out; }
-  :is([data-phase="playing"], [data-phase="paused"]) .board:not(.laid) { animation: board-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :is([data-phase="playing"], [data-phase="paused"]) .board:not(.laid) { animation: board-in 360ms var(--ease); }
   @keyframes board-in { from { opacity: 0; transform: scale(0.985); } }
 }

@@ -169,7 +169,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   margin: 0; text-indent: -0.46em; /* its opening mark hangs */
   font-size: calc(1.06 * var(--t-base)); line-height: 1.45; letter-spacing: -0.005em; text-wrap: pretty; overflow-wrap: anywhere;
 }
-.done-quote figcaption { margin-top: 8px; font-weight: 650; }
+.done-quote figcaption { margin-top: 8px; font-weight: 600; }
 .done-quote blockquote[hidden] + figcaption { margin: 0; }
 .done-quote i { font-style: normal; }
 .done-quote.filling i:not(.in) { color: transparent; text-decoration: underline 1px color-mix(in oklab, var(--ink) 50%, transparent); text-underline-offset: 0.12em; text-decoration-skip-ink: none; }
@@ -194,13 +194,13 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   [data-kind="acrostic"] .results { margin-left: -12px; padding-left: 16px; }
   [data-kind="acrostic"] .done-quote { padding: 0 0 8px; }
 }
-@media (min-width: 900px) and (max-width: 1199px) { .done-quote blockquote { font-size: 1.2rem; } }
+@media (min-width: 900px) and (max-width: 1199px) { .done-quote blockquote { font-size: calc(1.2 * var(--t-base)); } }
 @media (min-width: 1200px) {
   [data-kind="acrostic"][data-below] .results { grid-template-rows: auto auto 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .columns { scroll-behavior: smooth; }
-  [data-kind="acrostic"] .clues li:not(.hop)::before { transition: clip-path 200ms var(--out), background-color 140ms ease-out, opacity 140ms ease-out; }
+  [data-kind="acrostic"] .clues li:not(.hop)::before { transition: clip-path 200ms var(--unroll), background-color 140ms ease-out, opacity 140ms ease-out; }
   [data-kind="acrostic"] .clues li:not(.hop) b { transition: color 140ms ease-out; }
   .cluebar .clue[data-from="here"] { animation: none; }
   [data-kind="acrostic"] .cluebar:has(> .covered) { transition: opacity 200ms, visibility 200ms; }
