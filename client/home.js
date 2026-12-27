@@ -3,7 +3,7 @@
 
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from '../core/read-puz.mjs';
-import { applyTheme, rooms } from './common.mjs';
+import { applyTheme, rooms, store } from './common.mjs';
 import { KINDS, today } from '../core/daily.mjs';
 import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
@@ -83,8 +83,10 @@ export function show(signal) {
   // Spelled out again it plays the solve's wave; any other nine-letter word
   // (words.txt) washes with a player's color, as a word another player finishes
   // does; a full word that isn't one shakes, as a wrong answer would; a few
-  // words do more (eggs.mjs). Both load only once someone taps here. It keeps
-  // nothing: leave it, or let a word play out, and it's PALAVERED again.
+  // words do more (eggs.mjs). Both load only once someone taps here. Leave it,
+  // or let a word play out, and it's PALAVERED again. Its clue is the way in
+  // too, and lit meanwhile. Nothing says there are words that do more until one
+  // is found; from then on the end of the clue opens those found.
   {
     const mark = document.querySelector('.wordmark');
     const squares = [...mark.querySelectorAll('span')];
@@ -98,7 +100,7 @@ export function show(signal) {
       'COUNTDOWN', 'CONGALINE', 'TICTACTOE', 'WHIRLPOOL', 'SHATTERED',
       'BLUEPRINT', 'HEARTBEAT', 'FIREFLIES', 'WINGDINGS',
       'GRIDLINES', 'CHRISTMAS', 'WOODBLOCK', 'AMBERGRIS',
-      'CROSSWORD',
+      'CROSSWORD', 'WATERFALL',
     ];
     let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
     const loadEggs = () => (eggs ??= import('./eggs.mjs'));
@@ -118,7 +120,7 @@ export function show(signal) {
     Object.assign(keys, { type: 'text', tabIndex: -1, autocomplete: 'off', spellcheck: false, value: ' ' });
     keys.setAttribute('autocapitalize', 'characters');
     keys.setAttribute('autocorrect', 'off');
-    keys.setAttribute('aria-hidden', 'true');
+    keys.setAttribute('aria-label', '1 Across: Talked and talked, 9 letters');
     mark.append(keys);
 
     const word = () => letters.map((b) => b.textContent).join('');
@@ -126,7 +128,64 @@ export function show(signal) {
       at = Math.max(0, Math.min(squares.length - 1, i));
       squares.forEach((s, j) => s.classList.toggle('sel', j === at));
     };
-    const restore = () => { letters.forEach((b, i) => { b.textContent = WORD[i]; }); select(0); };
+    const hero = mark.parentElement, clue = hero.querySelector('.mark-clue');
+    const finds = hero.querySelector('.finds'), more = clue.querySelector('.mark-more');
+    const light = (on) => hero.classList.toggle('lit', on);
+    const restore = () => { letters.forEach((b, i) => { b.textContent = WORD[i]; }); select(0); light(false); };
+
+    // The words found in this browser, by another tab too.
+    let found = [];
+    const recall = () => {
+      const kept = store.get('wordmark', {}).found ?? [];
+      found = [...new Set([...kept, ...found])].filter((w) => EGGS.includes(w));
+      more.hidden = !found.length;
+    };
+    recall();
+
+    // The page moves down for the words found, and each plays again. A phone's
+    // keyboard makes way for them.
+    async function showFinds(on) {
+      if (on) {
+        recall();
+        hero.classList.add('open');
+        await putKeyboardAway();
+        if (!hero.classList.contains('open')) return; // pressed again meanwhile
+      }
+      const below = [...hero.parentElement.children].filter((el) => el !== hero), top = (el) => el.getBoundingClientRect().top;
+      const tops = below.map(top);
+      if (on) {
+        finds.replaceChildren(...found.map((w) => {
+          const b = document.createElement('button'), row = document.createElement('span');
+          b.type = 'button';
+          b.setAttribute('aria-label', w[0] + w.slice(1).toLowerCase());
+          row.append(...[...w].map((ch) => Object.assign(document.createElement('b'), { textContent: ch })));
+          b.append(row);
+          b.addEventListener('click', () => again(w));
+          return b;
+        }));
+        // How many there are in all is only said once that's how many it is.
+        const n = found.length;
+        finds.append(Object.assign(document.createElement('p'), { textContent: n === EGGS.length ? `All ${n} found` : `${n} found` }));
+      }
+      finds.hidden = !on;
+      hero.classList.toggle('open', on);
+      more.setAttribute('aria-expanded', String(on));
+      if (calm.matches) return;
+      const moves = below.map((el, i) => el.animate([{ translate: `0 ${tops[i] - top(el)}px` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' }));
+      if (on) finds.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+      await Promise.all(moves.map((a) => a.finished.catch(() => {})));
+    }
+    async function again(w) {
+      if (playing) return;
+      // CROSSWORD is typed into. By the keyboard, the place isn't to be lost.
+      if (w === 'CROSSWORD' || finds.contains(document.activeElement)) enter();
+      else if (document.activeElement !== keys) full = height();
+      playing = true;
+      await showFinds(false);
+      scrollTo({ top: 0 });
+      letters.forEach((b, i) => { b.textContent = w[i]; });
+      play(w);
+    }
     const replay = (name, ms) => {
       mark.classList.remove('wave', 'miss', 'taken');
       void mark.offsetWidth;
@@ -143,6 +202,7 @@ export function show(signal) {
     const height = () => (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
     const BAR = 120; // px; less than this is the browser's own bars, coming or going
     let full = 0;
+    const enter = () => { if (document.activeElement !== keys) full = height(); keys.focus({ preventScroll: true }); };
     async function putKeyboardAway() {
       if (height() > full - BAR) return;
       keys.blur();
@@ -157,12 +217,20 @@ export function show(signal) {
 
     async function play(w) {
       playing = true;
+      light(false);
+      hero.classList.add('busy');
+      if (hero.classList.contains('open')) await showFinds(false);
+      found.push(w);
+      recall();
+      store.set('wordmark', { found });
       try {
         const loaded = loadEggs();
         await Promise.all([loaded, w === 'CROSSWORD' ? null : putKeyboardAway()]);
         await (await loaded).play(w, { mark, letters, word: WORD, calm: calm.matches });
       } catch { /* an egg that fails just ends */ }
       // Back to the wordmark, typed out again, the wave and all.
+      hero.classList.remove('busy');
+      light(document.activeElement === keys);
       for (let i = 0; i < squares.length; i++) {
         select(i);
         letters[i].textContent = WORD[i];
@@ -201,11 +269,20 @@ export function show(signal) {
       const i = squares.findIndex((s) => e.clientX < s.getBoundingClientRect().right);
       select(i < 0 ? squares.length - 1 : i);
     });
+    hero.addEventListener('mousedown', (e) => { if (e.target !== keys) e.preventDefault(); }); // the keys stay where they are
+    clue.querySelector('.mark-text').addEventListener('click', enter);
+    more.addEventListener('click', () => showFinds(!hero.classList.contains('open')));
+    hero.addEventListener('focusout', (e) => { if (!playing && !hero.contains(e.relatedTarget)) restore(); });
+    hero.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || playing) return;
+      if (hero.classList.contains('open')) showFinds(false);
+      document.activeElement.blur();
+    });
     keys.addEventListener('focus', () => {
+      if (!playing) light(true);
       loadEggs().catch(() => { eggs = null; });
       loadWords().catch(() => { words = null; });
     });
-    keys.addEventListener('blur', () => { if (!playing) restore(); });
     keys.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key;

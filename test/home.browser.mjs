@@ -313,6 +313,10 @@ const adrift = (page) => page.evaluate(() => {
   check('.lead .thumb-box', ['top', 'left', 'right']);
   check('.lead .row-state', ['top', 'bottom', 'left', 'right']);
   check('.row .thumb-box', ['top', 'bottom', 'left', 'right']);
+  if (innerWidth >= 676) {
+    check('.mark-clue', ['top', 'bottom']);
+    check('.mark-clue b', ['left'], 0.5);
+  }
   return wrong;
 });
 // Words of a big title that are broken in two, and text that runs into the
@@ -678,4 +682,120 @@ test('CROSSWORD is a crossword, and its answer is the wordmark', { timeout: 60_0
     await back();
     assert.deepEqual([await tops(), await around()], before);
   }
+});
+
+test('nothing says there are words that do more until one’s found, and then the clue opens those found', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  page.setDefaultTimeout(10_000);
+  const WORDS = 'CROSSWIND SCRAMBLED BACKWARDS NEWSPAPER THEMELESS TEAMMATES SPOTLIGHT CLOCKWISE AVALANCHE COUNTDOWN CONGALINE TICTACTOE WHIRLPOOL SHATTERED BLUEPRINT HEARTBEAT FIREFLIES WINGDINGS GRIDLINES CHRISTMAS WOODBLOCK AMBERGRIS CROSSWORD WATERFALL'.split(' ');
+  const clue = page.locator('.mark-text'), more = page.locator('.mark-more');
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.hero.busy'));
+  const lit = () => page.evaluate(() => !!document.querySelector('.hero.lit'));
+  const found = () => page.$$eval('.finds button', (e) => e.map((b) => b.textContent));
+  const seed = (kept) => page.evaluate((kept) => localStorage.setItem('xw.wordmark', JSON.stringify(kept)), kept);
+  const again = async () => { await page.reload(); await page.waitForSelector('.lead-link'); await still(page); };
+
+  // Pressed, the clue is the way in. Lit while someone's there, and no more to it.
+  assert.equal(await clue.textContent(), '1ATalked and talked');
+  assert.ok(!await lit());
+  await clue.click();
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+  assert.ok(await lit());
+  assert.ok(!await more.isVisible());
+  await page.waitForFunction(() => performance.getEntriesByName(new URL('/static/words.txt', location.href).href).length);
+  await page.keyboard.type('PINEAPPLE');
+  await page.waitForSelector('.wordmark.taken');
+  assert.ok(!await more.isVisible());
+  assert.equal(await page.evaluate(() => localStorage.getItem('xw.wordmark')), null);
+  await page.keyboard.press('Escape');
+  assert.ok(!await lit());
+
+  // One found: the end of the clue opens it, while someone's in the wordmark.
+  await clue.click();
+  await page.keyboard.type('HEARTBEAT');
+  await page.waitForSelector('.hero.busy');
+  await back();
+  assert.ok(await more.isVisible());
+  await page.keyboard.press('Escape');
+  assert.ok(!await more.isVisible());
+
+  // The page makes room for them in whole squares.
+  for (const width of [390, 1100]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [n, says] of [[1, '1 found'], [3, '3 found'], [7, '7 found'], [WORDS.length, `All ${WORDS.length} found`]]) {
+      await seed({ found: WORDS.slice(0, n) });
+      await again();
+      const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+      const before = await tops();
+      assert.ok(!await more.isVisible());
+      await clue.click();
+      await more.click();
+      await still(page);
+      assert.equal(await page.textContent('.finds p'), says);
+      assert.deepEqual(await found(), WORDS.slice(0, n));
+      assert.deepEqual(await adrift(page), [], `${width}px, ${n} found`);
+      await more.click();
+      await still(page);
+      assert.deepEqual(await tops(), before);
+    }
+  }
+
+  // Pressed, one plays again. What another tab finds meanwhile is kept too.
+  await seed({ found: ['HEARTBEAT'] });
+  await again();
+  await clue.click();
+  await more.click();
+  await still(page);
+  await seed({ found: ['HEARTBEAT', 'COUNTDOWN'] });
+  await page.click('.finds button');
+  await page.waitForSelector('.hero.busy');
+  assert.ok(!await page.locator('.finds').isVisible());
+  await back();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.wordmark')).found), ['HEARTBEAT', 'COUNTDOWN']);
+
+  // By the keyboard too, and the place isn't lost.
+  await more.click();
+  await still(page);
+  await page.focus('.finds button');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.hero.busy');
+  await back();
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+  assert.ok(await more.isVisible());
+});
+
+const played = (page) => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.hero.busy'));
+
+test('WATERFALL comes down over the page, and has something behind it', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  page.setDefaultTimeout(15_000);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const around = () => page.evaluate(() => [document.body.children.length, scrollY, location.href]);
+  const before = await around();
+  await page.click('.mark-text');
+  await page.keyboard.type('WATERFALL');
+  const at = await page.waitForFunction(() => { const c = document.querySelector('canvas[data-x]'); return c && { x: +c.dataset.x, y: +c.dataset.y }; }).then((h) => h.jsonValue());
+  await page.waitForTimeout(3500);
+  // The pointer says the chest can be pressed, and says so of nothing else.
+  const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)).cursor, at);
+  await page.mouse.move(at.x, 60);
+  await page.waitForTimeout(1200);
+  assert.equal(await cursor(), 'auto');
+  await page.mouse.move(at.x, at.y, { steps: 5 });
+  await page.waitForTimeout(1200);
+  assert.equal(await cursor(), 'pointer');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForFunction(() => [...document.querySelectorAll('body > div')].filter((e) => e.textContent.length === 1).length > 20); // letters, out of it
+  assert.equal(await cursor(), 'auto');
+  await played(page);
+  assert.deepEqual(await around(), before);
+
+  // Whoever wants the page back has it, however much they move.
+  await page.keyboard.type('WATERFALL');
+  await page.waitForSelector('canvas[data-x]');
+  await page.waitForTimeout(3000);
+  await page.mouse.move(20, 60);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('canvas[data-x]', { state: 'detached', timeout: 4500 });
 });

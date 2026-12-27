@@ -292,6 +292,49 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
 .wordmark-keys:focus { outline: none; }
 /* The middle of its frame is on the page's lines. */
 .home .wordmark { margin: -1px 0 -2px -1px; }
+/* Its clue, set as one in the game's lists and lit as the current one there
+   while someone's in the wordmark (client/home.js): beside it, a square high
+   and from half a square on, or below 676px in the square between it and the
+   first section. Its fill hangs past its words, as a row's does. */
+.hero { position: relative; grid-template-columns: 100%; }
+.hero .wordmark { justify-self: start; }
+.mark-clue {
+  position: absolute; left: -8px; right: -8px; top: calc(var(--sq) + 7px); height: max(22px, var(--sq) - 13px);
+  display: flex; align-items: stretch; border-radius: var(--soft);
+  font: clamp(var(--t-md), 0.42 * var(--sq), var(--t-lg)) / 1.2 var(--font-clue); white-space: nowrap;
+  transition: background-color 150ms;
+}
+@media (min-width: 676px) { .mark-clue { top: 0; height: var(--sq); left: calc(9.5 * var(--sq) - 8px); font-size: var(--t-base); } }
+.mark-clue button { display: flex; align-items: center; padding: 0; border: 0; background: none; border-radius: var(--soft); cursor: pointer; font: inherit; color: inherit; }
+.mark-clue .mark-text { flex: 1; gap: 10px; padding-left: 8px; min-width: 0; }
+.mark-clue b { font: 600 0.8em / 1.2 var(--font-ui); color: var(--muted); transition: color 150ms; }
+/* On to the words found, under the archive's chevron and as light as it. */
+.mark-clue .mark-more { justify-content: flex-end; width: 48px; padding-right: 6px; color: var(--muted); }
+.hero.lit .mark-more { color: color-mix(in oklch, var(--ink) 65%, var(--word)); }
+.mark-more .icon { width: 16px; height: 16px; stroke-width: 2.25; transition: rotate 200ms; }
+.hero.open .mark-more .icon { rotate: 180deg; }
+.mark-more[hidden], .hero:not(.lit, .open) .mark-more { display: none; }
+.hero.lit .mark-clue { background: var(--word); }
+.hero.lit .mark-clue b { color: var(--ink); }
+.hero.busy .mark-clue { pointer-events: none; }
+@media (hover: hover) { .hero:not(.lit) .mark-clue:hover { background: var(--hover); } }
+/* The words found, each a small wordmark that plays again. A row's a square. */
+.finds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: var(--col); margin-top: var(--sq); }
+.finds[hidden] { display: none; }
+.finds button {
+  --size: calc((4.25 * var(--sq) - 11px) / 9);
+  height: var(--sq); padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; border-radius: var(--soft);
+  display: flex; align-items: center;
+}
+.finds button:nth-child(even) { justify-content: flex-end; }
+.finds button > span { display: grid; grid-template-columns: repeat(9, var(--size)); gap: 1px; background: var(--grid-line); border: 1.5px solid var(--edge); }
+.finds b { display: grid; place-items: center; height: var(--size); padding-top: 0.1em; background: var(--word); font: 500 calc(var(--size) * 0.62) / 1 var(--font-grid); transition: background-color 150ms; }
+.finds p { grid-column: 1 / -1; display: flex; align-items: center; height: var(--sq); margin: 0; color: var(--muted); font-size: var(--t-md); }
+@media (hover: hover) { .finds button:hover b { background: color-mix(in oklch, var(--word) 88%, var(--ink)); } }
+@media (min-width: 676px) {
+  .finds { grid-template-columns: repeat(3, max-content); justify-content: space-between; margin-top: calc(0.5 * var(--sq)); margin-bottom: calc(0.5 * var(--sq)); }
+  .finds button { --size: 21px; }
+}
 /* A black square in it (the lost page). */
 .wordmark span.k { background: var(--block); }
 /* A full word that isn't one. */

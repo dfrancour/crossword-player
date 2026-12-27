@@ -59,11 +59,17 @@ A puzzle in a list, or large on the home page, says at most three things: its ti
 
 **What takes the clue's place is set as a clue is**, in its size and with no fill of its own: who paused, and what a pressed badge was for. It starts at the board's edge. Where a phone's results have that place, the badge's words are in its player's row, under the badge, so that nothing is covered.
 
+**The wordmark has a clue**, "1A Talked and talked", as the name is an odd word. It's what a clue is in the game's lists, and lit as the current one is there while someone's in the wordmark: beside it, a square high as its fill has no frame, or below 676px in the square under it. It's the one thing on the page that says what the name means, and it says no more than a clue does.
+
 **Nor is a name cut short.** Everyone is named if there's the width, or else the first and how many others, "with Alexandra and 2 others", or else only how many.
 
 They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
 
 ## The easter eggs
+
+Nothing on the page says there are any, or that there are more to find. Once one's been found, the clue ends in a chevron while someone's in the wordmark. It opens those found, each to play again, and says how many; how many there are in all is only said when that's all of them. This browser keeps them (`xw.wordmark`).
+
+None of them points to another. WATERFALL has something behind it, for whoever parts the water to look. It's never needed: missed, the egg just ends, and it goes on a while longer for whoever is still looking about, or until Escape (`lingering`).
 
 `client/eggs.css` has two other looks for the home page, newspaper and blueprint. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
 

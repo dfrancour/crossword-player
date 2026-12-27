@@ -26,6 +26,7 @@
   background-size: 3px 3px;
 }
 [data-egg="newspaper"] .hero { padding-bottom: 14px; border-bottom: 3px double var(--ink); }
+@media (max-width: 675px) { [data-egg="newspaper"] .hero { padding-bottom: 0; border-bottom: 0; } }
 [data-egg="newspaper"] .wordmark { font-weight: 700; }
 [data-egg="newspaper"] .wordmark span.sel::before { inset: 0; border-radius: 0; box-shadow: none; }
 /* Its sections are ruled off in ink, under headings in small capitals. */
