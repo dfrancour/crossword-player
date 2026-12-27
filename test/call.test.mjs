@@ -6,7 +6,7 @@ import { COLORS, MAX_PLAYERS } from '../core/players.mjs';
 
 function conn(identity) {
   const inbox = [];
-  const c = { identity, name: identity, peer: `peer-${identity}`, voice: null, inbox, closed: false, send: (m) => inbox.push(m) };
+  const c = { identity, name: identity, peer: `peer-${identity}`, voice: null, authorized: true, authorizedUntil: Infinity, inbox, closed: false, send: (m) => inbox.push(m) };
   c.close = () => { c.closed = true; };
   return c;
 }
@@ -203,6 +203,17 @@ test('turn hands out the host’s relay servers, or says voice is unavailable', 
   const servers = { iceServers, expiresAt: t + 5000 };
   let calls = 0;
   const call = new Call({ now: () => t, turn: async () => { calls++; return servers; } });
+  const outsider = conn('outsider');
+  outsider.authorized = false;
+  call.join(outsider);
+  await call.handle(outsider, { t: 'turn' });
+  assert.deepEqual(outsider.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', error: 'Voice isn’t available right now.' });
+  const expired = conn('expired');
+  expired.authorizedUntil = t;
+  call.join(expired);
+  await call.handle(expired, { t: 'turn' });
+  assert.deepEqual(expired.inbox.findLast((m) => m.t === 'turn'), { t: 'turn', error: 'Voice isn’t available right now.' });
+  assert.equal(calls, 0, 'an unauthorized socket never reaches the credential host');
   const a = conn('a');
   call.join(a);
   await call.handle(a, { t: 'turn' });

@@ -56,7 +56,9 @@ A call that nobody is in is nothing: it stores no list of people and no history.
 
 ## Protocol
 
-These go over the call's WebSocket, `/call?call=&player=&name=`, unless they say otherwise. `core/protocol.mjs` has them all. A page connects when its player presses Join voice, and closes the socket with code 4001 when they press Leave voice, so the others are told; any other close is a drop, and they aren't.
+These go over the call's WebSocket, `/call?call=&room=&capability=&player=&name=`, unless they say otherwise. `core/protocol.mjs` has them all. The room first sends that player a 192-bit opaque capability, stored by the named call with the room, player and a 15-minute expiry. A page connects when its player presses Join voice, and closes the socket with code 4001 when they press Leave voice, so the others are told; any other close is a drop, and they aren't.
+
+The call replaces the capability after accepting it and every five minutes while the socket stays open. That lets a legitimate connection reconnect or carry its call into a new room without turning a call id into authority. A capability for another call, room, player, or an expired grant is refused before the call accepts the socket. The room also asks the call to confirm the player's server-issued peer before accepting a claim that the player moved there from another call.
 
 ### Peer ids
 
@@ -122,7 +124,13 @@ Session descriptions and connection candidates for one peer. The call forwards i
 { t: 'turn' }
 ```
 
-Asks for relay credentials (below). Any connection to the call may ask; at most one a second per connection.
+Asks for relay credentials (below). Only a connection admitted with a room-issued capability may ask; the authorization is checked again at this operation, and requests are limited to one a second per connection.
+
+```
+{ t: 'auth' }
+```
+
+Renews the short-lived capability on an already authorized connection. The server answers with `{ t: 'auth', call, room, capability, expiresIn }`. The room socket similarly answers `{ t: 'callAuth' }` with `{ t: 'callAuth', call, room, capability, expiresIn }` for one of that room's players.
 
 ### Server → client
 
@@ -156,12 +164,13 @@ Setting up one pair takes 3–6 messages. Everyone joining a full room is about 
 ## Server changes
 
 - `core/call.mjs`: who's in a call, and the checks above. It gets relay credentials from a `turn()` function its host supplies, so it has no network code and the tests can fake it.
-- `worker/call-object.mjs`: a Durable Object per call. Its sockets hibernate, and who's in the call is kept on them. An alarm every 30 seconds, only while someone is connected, closes sockets that have gone quiet.
+- `worker/call-object.mjs`: a Durable Object per call. It stores short-lived room/player capability grants, validates them before accepting sockets, and keeps authorization with hibernating sockets. An alarm closes sockets that have gone quiet and removes expired grants.
+- `worker/call-capability.mjs`: capability length, lifetime, generation and exact room/expiry matching.
 - `worker/turn.mjs`: asks Cloudflare for credentials (below).
 - `core/room.mjs`: `voiceCall`, `setVoice`, `opened` (the message that someone has opened another room) and `news` (whether a room is one to say that of). A room from before calls is given one as it wakes.
-- `worker/index.mjs`: `/call`; `?call=` on the requests that open a room; the `Permissions-Policy` header.
+- `worker/index.mjs`: `/call`; validated call capabilities on requests that open a room; the `Permissions-Policy` header.
 
-Tested in `test/call.test.mjs`, `test/room.test.mjs` and `test/worker-call.test.mjs`.
+Tested in `test/call.test.mjs`, `test/call-capability.test.mjs`, `test/room.test.mjs` and `test/worker-call.test.mjs`.
 
 ## Client
 
@@ -209,7 +218,7 @@ Reload, closing the tab, and links out of the site still end voice. Two things m
 
 ### Credentials over time
 
-Credentials last 4 hours, and the call hands out the same ones while more than half of that is left. The client asks again when less than 30 minutes remain, then calls `setConfiguration()` on each connection with the new servers, and the offerer of each pair restarts ICE so the relay allocation is made again with them. The answerer gathers with its new configuration when the restart offer arrives. The restart is needed: Cloudflare disconnects an allocation shortly after its credentials expire.
+Credentials last 1 hour, and the call hands out the same ones while more than half of that is left. The client asks again when less than 10 minutes remain, then calls `setConfiguration()` on each connection with the new servers, and the offerer of each pair restarts ICE so the relay allocation is made again with them. The answerer gathers with its new configuration when the restart offer arrives. The restart is needed: Cloudflare disconnects an allocation shortly after its credentials expire.
 
 ### Audio
 
@@ -260,15 +269,16 @@ The server already sees every player's IP address (`CF-Connecting-IP`), and so d
 5. **No rejoin on reload.** Microphone permission may persist in the browser, but a page never starts voice without a click. After a reload it may offer Rejoin, which is that click.
 6. **Relay or nothing.** Without the secrets there are no voice controls. If the call can't get TURN credentials (the API is down, the key is revoked), Join voice says voice is unavailable right now and stays out of voice; a player already in voice keeps their existing connections but makes no new ones until credentials come back. There's no fallback to a direct connection.
 7. **Lock the microphone to this site.** `Permissions-Policy: microphone=(self), camera=(), geolocation=()` in `SECURITY_HEADERS` in `worker/index.mjs`. The CSP's `frame-ancestors 'none'` already stops other sites from framing the player. Its `'wasm-unsafe-eval'` is only for noise suppression's model.
+8. **A call id is not authority.** The room issues an expiring capability bound to its id, the player's private id and its current call. `/call`, call carryover when opening a room, room-to-call movement, and the TURN operation each enforce the corresponding server-side authorization.
 
 ### TURN credentials
 
 The TURN key is a secret that can mint unlimited relay credentials, and anything relayed beyond the free 1,000 GB a month costs $0.05/GB. So:
 
 - The key id and API token live in Worker secrets (`wrangler secret put TURN_KEY_ID`, `TURN_KEY_API_TOKEN`), never in the client.
-- Credentials are handed out only over a call's WebSocket: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresIn }`. There's no HTTP endpoint for them. Any well-formed id is a call, whether or not a room names it, so each address can connect to calls 60 times a minute (`CALL_LIMIT`).
-- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 14400 }` (4 hours) and gives everyone in the call the same credentials while more than half the time is left. It keeps them in memory, so a call asks again after it hibernates: about one API call per voice session, and at most one every 2 hours while a session runs. After a failed call it answers "unavailable" for 30 seconds without asking again, so a down API isn't called once per player per second. It drops STUN and `:53` URLs, which relay-only doesn't use and browsers block.
-- Anyone can join a call, copy the credentials and relay other traffic until they expire. That's bounded by the 4 hours and by a Cloudflare usage notification on Realtime egress set well under 1,000 GB. The notification only tells; acting on it means deleting the `TURN_KEY_API_TOKEN` secret (which turns voice off for new joins, rule 6), revoking the credentials (`POST …/credentials/<username>/revoke`), or deleting the key in the dashboard.
+- Credentials are handed out only over an authorized call WebSocket: `{ t: 'turn' }` → `{ t: 'turn', iceServers, expiresIn }`. There's no HTTP endpoint for them. Syntax-valid call ids without a current room/player capability are rejected, and each address can attempt call connections 60 times a minute (`CALL_LIMIT`).
+- The Durable Object calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers` with `{ ttl: 3600 }` (1 hour) and gives authorized players in the call the same credentials while more than half the time is left. It keeps them in memory, so a call asks again after it hibernates and no more than about once every 30 minutes while a session runs. After a failed call it answers "unavailable" for 30 seconds without asking again, so a down API isn't called once per player per second. It drops STUN and `:53` URLs, which relay-only doesn't use and browsers block.
+- A room participant can still copy credentials and relay other traffic until they expire. That exposure is bounded to 1 hour; keep a hard Realtime egress or spend cutoff where the provider supports one, in addition to a usage notification set well under 1,000 GB. Revocation remains deleting the `TURN_KEY_API_TOKEN` secret (which turns voice off for new joins, rule 6), revoking a credential (`POST …/credentials/<username>/revoke`), or deleting the key in the dashboard.
 - For local development, `VOICE_DEV_DIRECT=1` (in `.dev.vars`, never in production) makes the call answer `turn` with no servers and `policy: 'all'`, so the client allows host candidates, so two tabs on one machine can talk without a TURN key. Without the secrets and without that flag, voice is unavailable, as in production.
 
 ### Encryption
@@ -286,11 +296,12 @@ A player who joined with the link can be loud. Mute-for-me covers it; there's no
 | Durable Object requests | ~9 billed requests per full-room voice setup; nothing per minute of talking | 100,000 a day |
 | Durable Object duration | Signaling wakes the object briefly; audio never does | 13,000 GB-s a day |
 | TURN | ~22 MB an hour per relayed stream (≈50 kbps on the wire); a full room, everyone unmuted ≈ 8 × 7 × 22 MB ≈ 1.2 GB an hour. Muted players send nothing. | 1,000 GB a month shared with the SFU, ≈ 800 full-room hours |
-| TURN API | About one credential request per voice session, and one per ~2 hours while it runs | — |
+| TURN API | About one credential request per voice session, and one per ~30–50 minutes while it runs | — |
 
 ## Testing
 
-- **`test/call.test.mjs`:** `rtc` is forwarded only between people in the call, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join and leave throttling, and the snapshot that answers a refused one; `resume` isn't announced; joining from another tab takes the old one out; `turn` answers with the host's credentials or an error.
+- **`test/call.test.mjs`:** `rtc` is forwarded only between people in the call, with `from` set by the server and `cid`/`rcid` passed through; size, count and shape limits; join and leave throttling, and the snapshot that answers a refused one; `resume` isn't announced; joining from another tab takes the old one out; unauthorized `turn` never reaches the credential host.
+- **`test/call-capability.test.mjs`:** capability entropy and exact token, room and expiry matching.
 - **`test/room.test.mjs`:** what a room shows of the call, and when it takes an arriving player's.
 - **`test/worker-call.test.mjs`:** two sockets join a call and exchange an `rtc` message through `wrangler dev`; a third, not in voice, can't send to them or receive from them; a room opened by someone in voice has their call.
 - **`test/call-edges.browser.mjs`** (`npm run test:calls`): what could leave a microphone on unseen, a listener unseen, or people in one room in two calls: a join overtaken by another tab, by Back or by someone else's call; a room that has gone; two people of one name; two tabs; a page that fails to load; being alone.

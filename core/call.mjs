@@ -27,6 +27,9 @@ import { COLORS, MAX_PLAYERS, cleanName } from './players.mjs';
  * @property {boolean} [tookOver]  they were in voice in another tab, which this one ended
  * @property {number} [lastVoiceAt]
  * @property {number} [lastTurnAt]
+ * @property {boolean} authorized  the host validated a room-issued call
+ *   capability for this player before accepting the socket
+ * @property {number} authorizedUntil  expiry on the host's clock
  * @property {(msg: CallServerMessage) => void} send
  * @property {() => void} close
  *
@@ -205,11 +208,13 @@ export class Call {
     target.send(out);
   }
 
-  // Relay credentials, from the host. Anyone who can reach the call may ask:
-  // they could join it anyway.
+  // Relay credentials, from the host. The host admits only a player holding a
+  // current capability from a room in this call; keep that check at the sink
+  // too, so another host or an old hibernated socket can't expose credentials.
   /** @param {Caller} conn */
   async giveTurn(conn) {
     const now = this.now();
+    if (!conn.authorized || !(conn.authorizedUntil > now)) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
     if (now - (conn.lastTurnAt ?? -Infinity) < TURN_GAP_MS) return conn.send({ t: 'turn', error: VOICE_UNAVAILABLE });
     conn.lastTurnAt = now;
     let servers = null;

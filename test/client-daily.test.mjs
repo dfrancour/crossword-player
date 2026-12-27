@@ -42,6 +42,9 @@ test('each opens at its own address', async (t) => {
     return Response.json({ roomId: 'r' }, { status: 201 });
   });
   assert.equal(await openDaily({ date, kind: 'crossword' }), '/r/r');
-  await openDaily({ date, kind: 'acrostic' }, 'c');
-  assert.deepEqual(asked, [`POST /api/daily/crossword/${date}`, `POST /api/daily/acrostic/${date}?call=c`]);
+  await openDaily({ date, kind: 'acrostic' }, { call: 'c', room: 'r', player: 'p', capability: 'proof' });
+  assert.deepEqual(asked, [
+    `POST /api/daily/crossword/${date}`,
+    `POST /api/daily/acrostic/${date}?call=c&room=r&player=p&capability=proof`,
+  ]);
 });

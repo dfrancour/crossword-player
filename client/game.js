@@ -427,6 +427,9 @@ export function show(signal) {
         plate.wear(myColor);
         voice.setAvailable(msg.voice === true);
         break;
+      case 'callAuth':
+        call.authorized(msg);
+        break;
       case 'state': {
         const prevCells = snap?.started && !snap.solved ? cells : null;
         const first = !snap, wasSolved = !snap || !!snap.solved;

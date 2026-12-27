@@ -9,7 +9,8 @@
 // UNJOINED_ROOM_SECONDS (default 1 day) after it was made.
 
 import { DurableObject } from 'cloudflare:workers';
-import { Room } from '../core/room.mjs';
+import { RTC_ID_RE } from '../core/call.mjs';
+import { CALL_RE, Room } from '../core/room.mjs';
 import { publicPuzzle } from '../core/format.mjs';
 import { voiceConfigured } from './turn.mjs';
 
@@ -20,7 +21,7 @@ import { voiceConfigured } from './turn.mjs';
  * What the room stores under 'state'.
  * @typedef {SavedRoom & { lastActive: number }} Stored
  * A connection, with what the object keeps for itself.
- * @typedef {Conn & { lastSeen: number, windowStart: number, count: number, flooded: boolean, gone: boolean }} HostConn
+ * @typedef {Conn & { roomId: string, lastSeen: number, windowStart: number, count: number, flooded: boolean, gone: boolean }} HostConn
  */
 
 const FLOOD_PER_SECOND = 60;
@@ -35,7 +36,7 @@ const DEFAULT_UNJOINED_SECONDS = 24 * 60 * 60;
 // after which nothing would ever delete the room, so it never throws.
 const ALARM_RETRY_MS = 10 * 60_000;
 /** @type {(keyof HostConn)[]} */
-const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice', 'ready'];
+const CONN_FIELDS = ['identity', 'session', 'name', 'color', 'cursor', 'lastSeq', 'lastSeen', 'peer', 'voice', 'ready', 'roomId'];
 
 // Opens a socket and closes it at once with a reason. A plain HTTP error
 // reaches the browser's WebSocket only as a failed connection, which it would
@@ -231,6 +232,7 @@ export class RoomObject extends DurableObject {
     this.ctx.acceptWebSocket(server);
     const conn = this.attach(server, {
       identity: `p:${request.headers.get('X-Player')}`,
+      roomId: request.headers.get('X-Room'),
       session: request.headers.get('X-Session'), // null from a page loaded before sessions
       name: decodeURIComponent(/** @type {string} */ (request.headers.get('X-Name'))),
       color: null, cursor: null, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
@@ -243,6 +245,7 @@ export class RoomObject extends DurableObject {
     } else {
       conn.send({ t: 'welcome', name: conn.name, color: conn.color, voice: voiceConfigured(this.env) });
       this.remember(server, conn);
+      await this.grantCapability(conn, this.room.voiceCall());
       await this.armSweep();
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -268,9 +271,63 @@ export class RoomObject extends DurableObject {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     conn.lastSeen = now;
+    if (msg?.t === 'callAuth') {
+      this.remember(ws, conn);
+      return this.grantCapability(conn, this.room.voiceCall());
+    }
+    if (msg?.t === 'voice' && msg.on === true) {
+      this.remember(ws, conn);
+      return this.authorizeVoice(ws, conn, msg);
+    }
     const done = this.room.handle(conn, msg);
     if (this.room) this.remember(ws, conn); // no room: the message deleted it
     return done; // a promise while deleting it, so the object waits for it
+  }
+
+  // Give one of this room's players a short-lived capability for its call.
+  // The grant is stored by that call's Durable Object and bound there to this
+  // room and identity; the browser receives only its opaque handle.
+  /** @param {HostConn} conn @param {string} call */
+  async grantCapability(conn, call) {
+    if (!CALL_RE.test(call) || conn.gone || !this.room?.conns.has(conn)) return;
+    try {
+      const grant = await this.env.CALLS.get(this.env.CALLS.idFromName(call)).issueCapability(conn.roomId, conn.identity);
+      if (!grant || conn.gone) return;
+      conn.send({
+        t: 'callAuth', call, room: conn.roomId, capability: grant.capability,
+        expiresIn: Math.max(0, grant.expiresAt - Date.now()),
+      });
+    } catch (e) {
+      console.error('room: authorizing voice:', e);
+    }
+  }
+
+  /** @param {string} call */
+  async grantRoom(call) {
+    await Promise.all([...(this.room?.conns ?? [])].map((conn) => this.grantCapability(/** @type {HostConn} */ (conn), call)));
+  }
+
+  // A page cannot move a room to an attacker-chosen call merely by claiming
+  // to be in it. The call itself confirms this identity and server-issued peer
+  // before the room accepts the voice state or grants anyone else access.
+  /** @param {WebSocket} ws @param {HostConn} conn @param {any} msg */
+  async authorizeVoice(ws, conn, msg) {
+    if (!this.room || !CALL_RE.test(msg.call ?? '') || !RTC_ID_RE.test(msg.peer ?? '')) return;
+    const here = [...this.room.conns].some((c) => c.voice);
+    if (here && msg.call !== this.room.voiceCall()) {
+      this.room.handle(conn, msg);
+      this.remember(ws, conn);
+      return;
+    }
+    try {
+      const call = this.env.CALLS.get(this.env.CALLS.idFromName(msg.call));
+      if (!(await call.hasAuthorizedCaller(conn.identity, msg.peer))) return;
+      await this.grantRoom(msg.call);
+      this.room.handle(conn, msg);
+      if (this.room) this.remember(ws, conn);
+    } catch (e) {
+      console.error('room: checking voice:', e);
+    }
   }
 
   // Closes our end too, or the browser's socket waits in CLOSING.

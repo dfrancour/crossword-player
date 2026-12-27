@@ -20,16 +20,16 @@
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: an .ipuz or .puz file, or a puzzle (core/format.mjs)
 //                          -> { roomId, url, warnings? }
-//                          ?call=, the voice call whoever opens it is in
+//                          ?call=&room=&player=&capability= carries an authorized voice call
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
-//                          ?call=, as for /api/rooms
+//                          authorized call parameters, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=   WebSocket into a room
-//   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
+//   GET  /call?call=&room=&capability=&player=&name=   authorized WebSocket into a voice call
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
 //   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives and each day's puzzles
@@ -47,6 +47,7 @@ import { cleanName } from '../core/players.mjs';
 import { CALL_RE, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
+import { CALL_CAPABILITY_RE } from './call-capability.mjs';
 import { limitKey } from './limit-key.mjs';
 import { detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
 import { readPuzzle, warningsFor } from './read-puzzle.mjs';
@@ -148,10 +149,10 @@ async function route(request, env) {
     if (p === '/move') return page(request, await pageFile(request, env, '/client/move.html'));
   }
 
-  if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
+  if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, url);
   const day = p.match(/^\/api\/daily\/([a-z]+)\/(\d{4}-\d{2}-\d{2})$/);
   const kind = KINDS.find((k) => k === day?.[1]);
-  if (day && kind && request.method === 'POST') return createDailyRoom(env, request, day[2], kind, callId(url.searchParams.get('call')));
+  if (day && kind && request.method === 'POST') return createDailyRoom(env, request, url, day[2], kind);
   if (p === '/api/log' && request.method === 'POST') return clientError(request, env, url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method not allowed.' });
 
@@ -226,11 +227,12 @@ async function rateLimit(request, env) {
 /**
  * @param {Request} request
  * @param {Env} env
- * @param {string | null} call
+ * @param {URL} url
  */
-async function createRoom(request, env, call) {
+async function createRoom(request, env, url) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
+  const call = await carriedCall(env, url);
   const body = await readBytes(request, MAX_UPLOAD);
   if (body === null) return json(413, { error: 'That puzzle is too large.' });
   let puzzle;
@@ -249,13 +251,14 @@ async function createRoom(request, env, call) {
 /**
  * @param {Env} env
  * @param {Request} request
+ * @param {URL} url
  * @param {string} date
  * @param {DailyKind} kind
- * @param {string | null} call
  */
-async function createDailyRoom(env, request, date, kind, call) {
+async function createDailyRoom(env, request, url, date, kind) {
   const { key, refused } = await rateLimit(request, env);
   if (refused) return refused;
+  const call = await carriedCall(env, url);
   const got = await daily(env).puzzle(date, kind);
   if (got.missing) return json(404, { error: `There’s no ${kind} for that day.` });
   if (got.unavailable) return json(503, { error: 'That puzzle isn’t available right now. Try again in a minute.' });
@@ -270,8 +273,19 @@ async function createDailyRoom(env, request, date, kind, call) {
   return openRoom(env, key, { ...puzzle, daily: date }, call);
 }
 
-/** @param {unknown} id */
-const callId = (id) => (typeof id === 'string' && CALL_RE.test(id) ? id : null);
+// A new room may carry on a call only with an unexpired capability issued to
+// this player by the room named in it. Invalid or old parameters simply open a
+// room with a fresh call, as requests without a call always have.
+/** @param {Env} env @param {URL} url */
+async function carriedCall(env, url) {
+  const call = url.searchParams.get('call') ?? '';
+  const roomId = url.searchParams.get('room') ?? '';
+  const player = url.searchParams.get('player') ?? '';
+  const capability = url.searchParams.get('capability') ?? '';
+  if (!CALL_RE.test(call) || !ROOM_RE.test(roomId) || !PLAYER_RE.test(player) || !CALL_CAPABILITY_RE.test(capability)) return null;
+  const accepted = await env.CALLS.get(env.CALLS.idFromName(call)).acceptsCapability(capability, roomId, `p:${player}`);
+  return accepted ? call : null;
+}
 
 // The newest puzzles for the home page, or all of them for the archive. No
 // puzzles, or none to be had, is an empty list: the site works without them.
@@ -577,6 +591,7 @@ async function socket(request, env, url) {
   const headers = socketHeaders(request, url);
   if (headers instanceof Response) return headers;
   if (!ROOM_RE.test(roomId)) return json(404, { error: 'No such room.' });
+  headers.set('X-Room', roomId);
   // The page load the socket is from, which tells an edit sent again after a
   // reconnect from a new one (Room.resent). Pages from before it send none.
   const session = url.searchParams.get('session') ?? '';
@@ -593,11 +608,14 @@ async function socket(request, env, url) {
  */
 async function callSocket(request, env, url) {
   const id = url.searchParams.get('call') ?? '';
+  const roomId = url.searchParams.get('room') ?? '';
+  const capability = url.searchParams.get('capability') ?? '';
   const headers = socketHeaders(request, url);
   if (headers instanceof Response) return headers;
-  if (!CALL_RE.test(id)) return json(404, { error: 'No such call.' });
+  if (!CALL_RE.test(id) || !ROOM_RE.test(roomId) || !CALL_CAPABILITY_RE.test(capability)) return json(404, { error: 'No such call.' });
   headers.set('X-Call', id);
-  // Any id is a call, and a call hands out relay credentials.
+  headers.set('X-Call-Room', roomId);
+  headers.set('X-Call-Capability', capability);
   const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
   if (env.CALL_LIMIT && !(await env.CALL_LIMIT.limit({ key })).success) return json(429, { error: 'Too many connections.' });
   return env.CALLS.get(env.CALLS.idFromName(id)).fetch(new Request(request, { headers }));
@@ -616,6 +634,8 @@ function socketHeaders(request, url) {
   const name = cleanName(url.searchParams.get('name'));
   if (!PLAYER_RE.test(player) || !name) return json(400, { error: 'Missing player or name.' });
   const headers = new Headers(request.headers);
+  // These are Worker-to-Durable-Object authority, never client assertions.
+  for (const name of ['X-Player', 'X-Name', 'X-Room', 'X-Call', 'X-Call-Room', 'X-Call-Capability']) headers.delete(name);
   // Names can be any letters; header values can't, so encode.
   headers.set('X-Player', player);
   headers.set('X-Name', encodeURIComponent(name));

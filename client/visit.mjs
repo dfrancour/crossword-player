@@ -46,10 +46,15 @@ export function finder(signal) {
 
 /** @type {() => string | null} */
 let onCall = () => null;
-/** @param {() => string | null} is  the call's id, while there's one */
-export const staysFor = (is) => { onCall = is; };
+/** @type {() => { call: string, room: string, player: string, capability: string } | null} */
+let proofOfCall = () => null;
+/**
+ * @param {() => string | null} is  the call's id, while there's one
+ * @param {() => { call: string, room: string, player: string, capability: string } | null} [proof]
+ */
+export const staysFor = (is, proof = () => null) => { onCall = is; proofOfCall = proof; };
 // For opening a room, which carries on the call its opener is in.
-export const callOn = () => onCall();
+export const callOn = () => proofOfCall();
 
 /** @typedef {{ doc: Document, show: (signal: AbortSignal) => void }} Page */
 /** @type {Map<string, Promise<Page>>} */

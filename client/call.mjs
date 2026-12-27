@@ -28,6 +28,7 @@ const RETELL_MS = 1000;
 const SETTLE_MS = 1500;        // the call and the room hear of a change this far apart, at most
 const LATE_MS = 1500;          // a room that takes longer to come up has the bar meanwhile
 const ALONE_MS = 30 * 60_000;  // with nobody else in it, voice ends by itself: an open microphone nobody remembers
+const AUTH_REFRESH_MS = 5 * 60_000;
 const LEFT = 4001;             // as in worker/call-object.mjs
 
 let id = '';                   // the call, once one has been joined
@@ -41,6 +42,8 @@ let name = '';                 // theirs, from the room
 /** @type {WebSocket | null} */
 let ws = null;
 let retryMs = 1000, retryTimer = 0;
+/** @type {Map<string, { call: string, room: string, capability: string, expiresAt: number }>} */
+const authorizations = new Map();
 /** @type {ReturnType<typeof deferred> | null} */
 let opened = null;             // whether the socket opens, while a join waits for it
 /** @type {CallPlayer[]} */
@@ -82,13 +85,30 @@ function deferred() {
 }
 
 const wanted = () => voice.on || voice.joining;
-staysFor(() => (wanted() ? id : null));
+/** @param {string} call */
+const authorizationFor = (call) => {
+  const auth = authorizations.get(call);
+  return auth && auth.expiresAt > Date.now() ? auth : null;
+};
+staysFor(
+  () => (wanted() ? id : null),
+  () => {
+    const auth = wanted() && authorizationFor(id);
+    return auth ? { call: id, room: auth.room, player: playerId(), capability: auth.capability } : null;
+  },
+);
 
 // ---------- its connection ----------
 
 function connect() {
   clearTimeout(retryTimer);
-  const qs = new URLSearchParams({ call: id, player: playerId(), name });
+  const auth = authorizationFor(id);
+  if (!auth) {
+    room?.send({ t: 'callAuth' });
+    retryTimer = setTimeout(connect, retryMs);
+    return;
+  }
+  const qs = new URLSearchParams({ call: id, room: auth.room, capability: auth.capability, player: playerId(), name });
   const socket = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/call?${qs}`);
   socket.onopen = () => {
     if (ws !== socket) return;
@@ -150,6 +170,7 @@ function send(msg) {
 
 // The host closes connections that are silent for a minute.
 setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 20_000);
+setInterval(() => { if (wanted()) send({ t: 'auth' }); }, AUTH_REFRESH_MS);
 
 /** @param {CallServerMessage} msg */
 function onMessage(msg) {
@@ -165,7 +186,18 @@ function onMessage(msg) {
     if (!room) notice(' opened a puzzle.', msg.name);
   } else if (msg.t === 'rtc') voice.onRtc(msg);
   else if (msg.t === 'turn') voice.onTurn(msg);
+  else if (msg.t === 'auth') authorized(msg);
   else if (msg.t === 'event') notice(` ${msg.on ? 'joined' : 'left'} voice.`, msg.name);
+}
+
+/** @param {{ call: string, room: string, capability: string, expiresIn: number }} msg */
+export function authorized(msg) {
+  if (typeof msg.call !== 'string' || typeof msg.room !== 'string' || typeof msg.capability !== 'string'
+      || !(Number.isFinite(msg.expiresIn) && msg.expiresIn > 0)) return;
+  const auth = { ...msg, expiresAt: Date.now() + msg.expiresIn };
+  const old = authorizations.get(msg.call);
+  if (!old || auth.expiresAt > old.expiresAt) authorizations.set(msg.call, auth);
+  if (wanted() && id === msg.call && !ws) connect();
 }
 
 // ---------- joining and leaving ----------
