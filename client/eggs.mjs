@@ -645,7 +645,7 @@ function folding({ mark, letters, calm }, from) {
   mark.style.overflow = 'visible';
   mark.append(frame);
   keys.style.pointerEvents = 'none';
-  const clue = mark.parentElement.querySelector('.mark-clue');
+  const clue = mark.parentElement.querySelector('.mark-clue'), says = keys.getAttribute('aria-label');
   clue.style.visibility = 'hidden';
   squares.forEach((sq) => { sq.style.cursor = 'pointer'; sq.style.touchAction = 'manipulation'; });
   return {
@@ -667,6 +667,7 @@ function folding({ mark, letters, calm }, from) {
       anims.forEach((a) => a.cancel());
       frame.remove();
       keys.style.pointerEvents = clue.style.visibility = '';
+      keys.setAttribute('aria-label', says);
       squares.forEach((sq) => { sq.style.cursor = sq.style.touchAction = ''; });
       mark.style.zIndex = mark.style.overflow = '';
     },
@@ -704,7 +705,11 @@ async function tictactoe({ mark, letters, calm }) {
   // The player's moves. One made while it isn't their turn waits for it.
   const heard = new AbortController(), { signal } = heard;
   let at = 4, open = false, left = false, asked = null, answer = () => {};
-  const select = (k) => { at = k; tile(k); };
+  // What a screen reader says: what has just happened, then the square they're
+  // on, and what's there.
+  const place = (k) => `row ${Math.floor(k / 3) + 1}, column ${k % 3 + 1}`;
+  const name = (news = 'Tic-tac-toe') => keys.setAttribute('aria-label', `${news}. You’re on ${place(at)}, ${board[at] || 'empty'}.`);
+  const select = (k) => { at = k; tile(k); name(); };
   const say = (k) => { if (open) { asked = k; answer(); } };
   const leave = () => { left = true; answer(); };
   // The next one's square; null once they've left, or after ms without one.
@@ -742,6 +747,7 @@ async function tictactoe({ mark, letters, calm }) {
   const put = (k, who) => {
     board[k] = who;
     letters[k].textContent = who;
+    name(`${who} in ${place(k)}`);
     if (who === 'O') letters[k].style.color = `var(--p${other})`;
     if (calm) return;
     letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
@@ -772,6 +778,7 @@ async function tictactoe({ mark, letters, calm }) {
     await wait(350);
     tile(-1);
     const won = line(board);
+    name(won ? `${board[won[0]]} wins` : 'A draw');
     if (!won) {
       letters.forEach((b) => { b.style.transition = 'opacity 300ms'; b.style.opacity = '0.35'; });
       return;
@@ -877,6 +884,9 @@ async function crossword({ mark, letters, word, calm }) {
       li.classList.toggle('cross', i === other.i);
       li.classList.toggle('done', words[i].cells.every(([x, y]) => cells[y][x].v));
     });
+    // As the board's is (clues.mjs).
+    const [num, dir, , clue] = MINI[now.i], k = now.cells.findIndex(([x, y]) => x === cur.x && y === cur.y);
+    keys.setAttribute('aria-label', `${num} ${dir === 'across' ? 'Across' : 'Down'}: ${clue}. Square ${k + 1} of 3, ${cells[cur.y][cur.x].v || 'empty'}.`);
   }
   function move(to) {
     if (to) { cur = to; jumped = null; }

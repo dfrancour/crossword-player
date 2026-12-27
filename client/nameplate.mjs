@@ -546,6 +546,18 @@ export function createNameplate() {
       return new Promise((resolve) => { answer = resolve; });
     },
 
+    // Its one empty square comes out of the first of a puzzle's picture, which
+    // has grown to where its board will be (arrive.mjs).
+    /** @param {HTMLElement} picture @param {string[][]} kinds */
+    rise(picture, kinds) {
+      const t = tiles[0];
+      if (!ui || state !== 'asking' || ui.input.value || !t?.at || calm.matches) return;
+      const b = picture.getBoundingClientRect(), box = ui.row.getBoundingClientRect(), pitch = (b.width - 3) / kinds[0].length;
+      const y = kinds.findIndex((row) => row.includes('open')), x = kinds[y].indexOf('open');
+      for (const a of t.el.getAnimations({ subtree: true })) a.cancel();
+      move(t, { x: b.left + 2 + (x + 0.5) * pitch - box.left, y: b.top + 2 + (y + 0.5) * pitch - box.top, s: pitch }, { duration: 620, easing: 'cubic-bezier(0.45, 0, 0.3, 1)' });
+    },
+
     // The player's color, as the room gives it: the squares take it.
     /** @param {string | null} color */
     wear(color) {

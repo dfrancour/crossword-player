@@ -101,7 +101,20 @@ describe('the home page', { concurrency: 4 }, () => {
     const page = await visit(t, days, [days[0]]);
     await page.addInitScript(() => {
       if (sessionStorage.getItem('named')) localStorage.setItem('xw.name', '"Robin"');
-      window.seen = { stood: false, flew: 0 };
+      window.seen = { stood: false, flew: 0, bars: [], rose: false, tools: false };
+      const look = () => {
+        const view = document.querySelector('.board-scroll.stood'), square = document.querySelector('.plate .name-sq'), first = document.querySelector('.standin');
+        const bar = document.querySelector('.topbar')?.offsetHeight;
+        if (view && !window.seen.bars.includes(bar)) window.seen.bars.push(bar);
+        if (first && square) {
+          const [a, b] = [first, square].map((e) => e.getBoundingClientRect());
+          window.seen.rose ||= b.width > 0 && Math.hypot(b.left - a.left, b.top - a.top) < 40;
+        }
+        const tools = document.querySelector('.tools');
+        window.seen.tools ||= !!tools && getComputedStyle(tools).visibility === 'visible';
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
       new MutationObserver(() => {
         window.seen.stood ||= !!document.querySelector('.standin');
         window.seen.flew = Math.max(window.seen.flew, [...document.querySelectorAll('.name-sq')].filter((e) => e.getAnimations().some((a) => a.effect.getTiming().direction === 'reverse')).length);
@@ -118,6 +131,14 @@ describe('the home page', { concurrency: 4 }, () => {
     // Someone new has a name to write first.
     assert.equal(await opens('/', '#crossword-lead .lead-link'), 0);
     assert.ok(await page.locator('.plate textarea').isVisible());
+    // The square for it comes out of the picture's first. The bar over that
+    // stays as high as it was when the picture was fitted under it, and there's
+    // nothing of the room to press yet.
+    assert.deepEqual(await page.evaluate(() => [window.seen.rose, window.seen.bars.length, window.seen.tools]), [true, 1, false]);
+    // Nor for anyone who comes by its link.
+    await page.reload();
+    await page.waitForSelector('.plate textarea');
+    assert.equal(await page.evaluate(() => window.seen.tools), false);
     // It's one of theirs already.
     await page.goto(new URL('/', page.url()).href);
     assert.match(await page.locator('#crossword-lead .lead-link').getAttribute('href'), /^\/r\//);
@@ -478,6 +499,8 @@ describe('the home page', { concurrency: 4 }, () => {
     }, before[0][1] + 2 * 39);
     assert.deepEqual(await adrift(page), []);
     assert.equal(await page.locator('.mini-clues li').count(), 6);
+    const label = () => page.getAttribute('.wordmark-keys', 'aria-label');
+    assert.equal(await label(), '1 Across: Mate, in America. Square 1 of 3, empty.');
 
     // By the keys, as on the board: over what's filled, and on to the next clue.
     assert.deepEqual(await at(), [0, '1A']);
@@ -521,6 +544,7 @@ describe('the home page', { concurrency: 4 }, () => {
       await leave();
       await back();
       assert.deepEqual([await tops(), await around()], before);
+      assert.equal(await label(), '1 Across: Talked and talked, 9 letters');
     }
   });
 

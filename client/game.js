@@ -262,10 +262,11 @@ export function show(signal) {
     keeper = createKeeper(roomId, P, signal);
 
     if (!myName) {
-      boardDrawn(); // they've a name to write first
       $('lobby').classList.add('joined');
       lobby.hold(true);
-      myName = await plate.ask() ?? '';
+      const asked = plate.ask();
+      boardDrawn((picture) => plate.rise(picture, board.kinds)); // they've a name to write first
+      myName = await asked ?? '';
       store.set('name', myName);
     }
     connection.open();
