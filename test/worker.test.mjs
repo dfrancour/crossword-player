@@ -3,21 +3,17 @@
 // file runs at the same time as the others.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { createConnection } from '../client/connection.mjs';
 import { createEdits } from '../client/edits.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { connect, dial } from './sockets.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 // Two at a time: each has a server to itself, and some do little but wait.
 describe('a room', { concurrency: 2 }, () => {
   test('any player can delete the room for everyone', { timeout: 120_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -34,8 +30,7 @@ describe('a room', { concurrency: 2 }, () => {
   });
 
   test('create a room, play, and persist across a restart', { timeout: 120_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     let w = await start(dir);
     t.after(() => w.stop());
 
@@ -210,8 +205,7 @@ describe('a room', { concurrency: 2 }, () => {
   });
 
   test('a flooding connection is closed rather than silently losing edits', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -222,8 +216,7 @@ describe('a room', { concurrency: 2 }, () => {
   });
 
   test('a cursor move reaches the others as just the cursor', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -265,8 +258,7 @@ function pageIn(t, roomId, base) {
 }
 
 test('a letter acknowledged but not saved when the server dies is back once the page is', { timeout: 120_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   let w = await start(dir);
   t.after(() => w.stop());
   const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -297,8 +289,7 @@ test('a letter acknowledged but not saved when the server dies is back once the 
 });
 
 test('a page back online with more edits than messages allowed a second sends them in one go', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir);
   t.after(() => w.stop());
   const { roomId } = await (await createRoom(w.base, puzzle)).json();

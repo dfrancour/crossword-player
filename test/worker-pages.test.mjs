@@ -3,17 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { acrostic } from './acrostics.mjs';
 import { connect } from './sockets.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 test('pages report errors to the log, without what leads to a room', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir);
   t.after(() => w.stop());
   // The local limiter counts in windows on the clock's minutes; see the room
@@ -64,8 +61,7 @@ test('pages report errors to the log, without what leads to a room', { timeout: 
 });
 
 test('a room’s link unfurls as its puzzle, and search engines get only the public pages', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir);
   t.after(() => w.stop());
   const get = async (p) => {
@@ -176,8 +172,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
 });
 
 test('the old address sends pages to the new one, and the API still answers there', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir, {}, undefined, 'crossword.dfrancour.dev');
   t.after(() => w.stop());
   const ask = (p, headers = {}, method = 'GET') => fetch(`${w.base}${p}`, { method, headers, redirect: 'manual' });

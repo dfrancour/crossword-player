@@ -1,16 +1,12 @@
 // End to end, under `wrangler dev`: voice calls, and the rooms they go on to.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { fakeRepo, publish } from './repo.mjs';
 import { connect, dial } from './sockets.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 test('a voice call passes setup between those in it, and goes on from room to room', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir, { VOICE_DEV_DIRECT: '1' });
   t.after(() => w.stop());
   const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -56,8 +52,7 @@ test('a puzzle opened by someone in voice, from the archive or a file, carries o
   const repo = await fakeRepo();
   t.after(() => repo.close());
   publish(repo, ['2026-01-08']);
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir, { DAILY_SOURCE: repo.base });
   t.after(() => w.stop());
   const CALL = 'c'.repeat(22);
@@ -80,8 +75,7 @@ test('a puzzle opened by someone in voice, from the archive or a file, carries o
 });
 
 test('a new room is said where the others in the call are, by whoever opened it', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir, { VOICE_DEV_DIRECT: '1' });
   t.after(() => w.stop());
   const COLOR = '#0267c7', CALL = 'c'.repeat(22);

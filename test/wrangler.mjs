@@ -14,9 +14,13 @@ const wrangler = path.join(rootDir, 'node_modules/.bin/wrangler');
 // a file saved, or .git written by `git status`. So it runs on a copy of what it
 // serves, made once so that a test file sees the same code from start to end.
 export const SERVED = ['client', 'core', 'worker', 'wrangler.jsonc', '.assetsignore', 'hashes.mjs'];
+// A directory that's deleted as the tests' process ends. No sooner, as a server
+// still running may write in one while it's being deleted, which then fails.
+const dirs = [];
+process.on('exit', () => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
 export function tempDir(prefix) {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  dirs.push(dir);
   return dir;
 }
 const copy = tempDir('xw-repo-');

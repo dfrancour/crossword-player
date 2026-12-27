@@ -2,21 +2,18 @@
 // repository (repo.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { dayBefore, today } from '../core/daily.mjs';
 import { toIpuz } from '../core/ipuz.mjs';
 import { acrostic } from './acrostics.mjs';
 import { dailyIpuz, entry, fakeRepo, indexOf, indexText, pathOf, publish } from './repo.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 const FRESH_MS = 1000; // DAILY_FRESH_SECONDS, below
 const settle = () => new Promise((r) => setTimeout(r, FRESH_MS + 100));
 
 test('daily puzzles: listed, opened as rooms, and served from the saved copy when the repository is down', { timeout: 120_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   const vars = { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' };
@@ -116,8 +113,7 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
 });
 
 test('the home page comes with the newest puzzles and /crosswords with them all, and neither waits on the repository once it has today’s', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   const w = await start(dir, { DAILY_SOURCE: repo.base, DAILY_FRESH_SECONDS: '1' });
@@ -182,8 +178,7 @@ test('the home page comes with the newest puzzles and /crosswords with them all,
 });
 
 test('a day’s acrostic: listed after its crossword, and opened beside it', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   const dates = Array.from({ length: 9 }, (_, i) => `2026-01-${String(9 - i).padStart(2, '0')}`);
@@ -243,8 +238,7 @@ test('a day’s acrostic: listed after its crossword, and opened beside it', { t
 });
 
 test('a new puzzle is fetched before anyone opens it, and the repository is asked no more than it need be', { timeout: 120_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   const asked = (at) => repo.log.filter((r) => r.path === `/${at}`);
@@ -309,8 +303,7 @@ test('a new puzzle is fetched before anyone opens it, and the repository is aske
 });
 
 test('no daily source: no puzzles, and uploads work as before', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir, { DAILY_SOURCE: '' });
   t.after(() => w.stop());
   assert.deepEqual((await (await fetch(`${w.base}/api/daily`)).json()).puzzles, []);

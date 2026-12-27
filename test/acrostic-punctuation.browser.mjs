@@ -1,7 +1,6 @@
 // An acrostic's punctuation in a real browser: what the page gets and shows of
 // it, before the start, during play, at a pause and once it's solved. Where it
-// goes is acrostic-punctuation.test.mjs's. Part of `npm run test:board`
-// (board.browser.mjs).
+// goes is acrostic-punctuation.test.mjs's. Part of `npm run test:acrostic`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { long } from './acrostics.mjs';

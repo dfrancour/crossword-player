@@ -37,13 +37,15 @@ npm run dev     # http://localhost:8787, with local Durable Objects
 npm run check   # types: the JSDoc in core/, worker/ and the player, with tsc
 npm test        # every test, all at once: about a minute and a half; first: npx playwright-core install chromium
 npm run test:unit    # only those that need no browser: about 20 seconds
-npm run test:board   # only the board, acrostics, names, the home page and the move from the old address, in headless Chromium
+npm run test:board   # only the board, names, the home page and the move from the old address, in headless Chromium: about a minute, as the next three are
+npm run test:acrostic   # only acrostics, the same way
 npm run test:voice   # only voice chat, in several headless Chromiums
+npm run test:calls   # only what could go wrong in a call, the same way
 npm run test:webkit  # the board, acrostics and names in WebKit, Safari's engine; first: npx playwright-core install webkit
 npm run speed   # how hard the player works a slowed phone, next to the last commit; first: the same
 ```
 
-Run `npm test` before a commit, rather than the three parts of it one after another, which takes twice as long. CI runs all three. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, or what's on the home page; `test:voice` for voice chat, or how a page starts and is left. Neither `npm test` nor CI runs `test:webkit`: it's for a change that Safari may take differently, and no stand-in for a look on a real iPhone.
+Run `npm test` before a commit, rather than the parts of it one after another, which takes far longer. CI runs each part in a job of its own, all at once. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, or what's on the home page; `test:acrostic` for acrostics; `test:voice` and `test:calls` for voice chat, or how a page starts and is left. Neither `npm test` nor CI runs `test:webkit`: it's for a change that Safari may take differently, and no stand-in for a look on a real iPhone.
 
 One file is `node --test test/nav.test.mjs`. One test of a browser file goes by a few words of its name:
 
@@ -51,9 +53,11 @@ One file is `node --test test/nav.test.mjs`. One test of a browser file goes by 
 ONLY='too big for a phone' node --test test/board.browser.mjs
 ```
 
-`ENGINE=webkit` in front of either runs it in WebKit, for the files `test:board` runs except `home.browser.mjs`.
+`ENGINE=webkit` in front of either runs it in WebKit, for the files `test:board` and `test:acrostic` run except `home.browser.mjs`.
 
 Node's `--test-name-pattern` can't pick one of those, as they're tests within a test: it would run none, and the file fails to say so. The tests in `voice.browser.mjs` and `call.browser.mjs` carry on from each other, so run the whole file.
+
+The browser tests mostly wait, so those in a file run a few at once, each with rooms of its own; a new one can't count on the one before it, except in the two files above. The wordmark's words are only for fun: a new one needs no test unless it could get in the way of the page.
 
 `npm run speed <commit>` compares with any commit, and `npm run speed <commit> acrostic` does it at an acrostic. It isn't in CI, where a busy machine would skew it: run it after changing what's drawn as people type, or at Start, a pause or the end.
 

@@ -4,15 +4,13 @@
 // lists as HTML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { today } from '../core/daily.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { readPuzzle, warningsFor } from '../worker/read-puzzle.mjs';
 import { acrostic } from './acrostics.mjs';
 import { dailyIpuz, entry, fakeRepo, indexText, publish } from './repo.mjs';
-import { puzzle, start } from './wrangler.mjs';
+import { puzzle, start, tempDir } from './wrangler.mjs';
 
 const guide = await readFile(new URL('../client/llms.txt', import.meta.url), 'utf8');
 const [example, acrosticExample] = [...guide.matchAll(/```json\n(\{\n {2}"version".*?)```/gs)].map((m) => m[1]);
@@ -56,8 +54,7 @@ test('clues that are missing are named', () => {
 });
 
 test('files post as they are, and the guide says how', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir);
   t.after(() => w.stop());
   // As curl sends it: --data-binary calls anything a form.
@@ -101,8 +98,7 @@ test('files post as they are, and the guide says how', { timeout: 60_000 }, asyn
 });
 
 test('each daily puzzle has a page, and the lists are there without scripts', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   publish(repo, ['2026-01-02'], { acrostics: ['2026-01-02'] });

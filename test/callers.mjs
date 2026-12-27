@@ -1,22 +1,20 @@
 // A site and players for the browser tests of calls: a private server, and
 // Chromiums whose microphones play made-up speech.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { today } from '../core/daily.mjs';
 import { only } from './only.mjs';
 import { fakeRepo, publish } from './repo.mjs';
 import { speech, wav } from './sound.mjs';
-import { puzzle, start } from './wrangler.mjs';
+import { puzzle, start, tempDir } from './wrangler.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const BAR = '.call-bar:not([hidden])';
 
 export async function callers(t) {
   only(t);
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-call-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-call-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
   publish(repo, [today(), ...Array.from({ length: 8 }, (_, i) => `2026-01-0${8 - i}`)]); // enough for an archive

@@ -2,17 +2,13 @@
 // and that a player is in one once.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { connect } from './sockets.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 // Two at a time: each has a server to itself, and some do little but wait.
 describe('limits', { concurrency: 2 }, () => {
   test('rooms delete themselves: sooner once solved, soonest if nobody joined', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir, { UNJOINED_ROOM_SECONDS: '2', SOLVED_ROOM_SECONDS: '2', ROOM_IDLE_SECONDS: '7' });
     t.after(() => w.stop());
     const make = async () => (await (await createRoom(w.base, puzzle)).json()).roomId;
@@ -37,8 +33,7 @@ describe('limits', { concurrency: 2 }, () => {
   });
 
   test('limits how many rooms the whole site creates a day', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir, { ROOMS_PER_DAY: '2' });
     t.after(() => w.stop());
     // Invalid puzzles don't use up the day's rooms.
@@ -49,8 +44,7 @@ describe('limits', { concurrency: 2 }, () => {
   });
 
   test('limits how many rooms one address creates a day', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir, { ROOMS_PER_ADDRESS_PER_DAY: '2' });
     t.after(() => w.stop());
     const res = [];
@@ -60,8 +54,7 @@ describe('limits', { concurrency: 2 }, () => {
   });
 
   test('limits how fast one address can create rooms', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const minute = () => Math.floor(Date.now() / 60_000), began = minute();
@@ -75,8 +68,7 @@ describe('limits', { concurrency: 2 }, () => {
   });
 
   test('opening a room in a second tab closes the first', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const { roomId } = await (await createRoom(w.base, puzzle)).json();
@@ -91,8 +83,7 @@ describe('limits', { concurrency: 2 }, () => {
   });
 
   test('a puzzle too large is refused, whatever its sender says of its size', { timeout: 60_000 }, async (t) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
     const large = 'x'.repeat(300 * 1024);

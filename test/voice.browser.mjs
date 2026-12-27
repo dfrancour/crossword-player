@@ -6,20 +6,18 @@
 // `npx playwright-core install chromium`. Run it with `npm run test:voice`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { only } from './only.mjs';
 import { noise, speech, wav } from './sound.mjs';
-import { createRoom, puzzle, start } from './wrangler.mjs';
+import { createRoom, puzzle, start, tempDir } from './wrangler.mjs';
 
 const CONNECT_MS = 20_000; // client/voice.mjs restarts a connection that hasn't come up by then
 
 test('voice chat between three browsers', { timeout: 300_000 }, async (t) => {
   only(t);
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-voice-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-voice-');
   const w = await start(dir, { VOICE_DEV_DIRECT: '1' });
   t.after(() => w.stop());
   // Each browser's fake microphone plays one file.

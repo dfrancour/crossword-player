@@ -1,13 +1,13 @@
 // Where voice could go wrong for someone: a microphone on with nothing to show
 // it, a listener nobody sees, people in one room in two calls. In real browsers,
-// by `npm run test:voice`.
+// by `npm run test:calls`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAR, callers, hears, joinVoice, sleep } from './callers.mjs';
 
 const label = (p) => p.textContent('#voice-btn .label');
 
-test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
+test('voice at its edges', { timeout: 180_000, concurrency: 3 }, async (t) => {
   const { base, player, room, errors } = await callers(t);
   const close = (...pages) => Promise.all(pages.map((p) => p.context().close()));
   const go = (p, to) => p.evaluate((to) => { const a = document.createElement('a'); a.href = to; document.body.append(a); a.click(); }, to);

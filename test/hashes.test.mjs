@@ -2,10 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { start } from './wrangler.mjs';
+import { readFile } from 'node:fs/promises';
+import { start, tempDir } from './wrangler.mjs';
 
 const sha256 = (data, as) => createHash('sha256').update(data).digest(as);
 
@@ -23,8 +21,7 @@ test('a font that changes gets a new name, as browsers keep it by its name', asy
 });
 
 test('pages ask for files by their hashes, and browsers keep those', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = tempDir('xw-worker-');
   const w = await start(dir);
   t.after(() => w.stop());
   const get = (at, headers = {}) => fetch(`${w.base}${at}`, { headers });

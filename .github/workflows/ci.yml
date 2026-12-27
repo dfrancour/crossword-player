@@ -28,14 +28,15 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: "false"
 
-  # The tests that need a browser: the board and names, and voice chat.
+  # The tests that need a browser, in jobs of about a minute each: they mostly
+  # wait, and the slowest is how long a deploy takes.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        suite: [board, voice]
+        suite: [board, acrostic, voice, calls]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
