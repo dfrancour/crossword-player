@@ -108,6 +108,7 @@ test('a call goes on from page to page', { timeout: 90_000 }, async (t) => {
       await a.waitForSelector('#seats li');
     });
     await b.waitForSelector(`#notice span:has-text("Ann opened Puzzle for ${today()}")`);
+    await sleep(500); // nor is a notice that has just come up pressed
     await through('Bo follows, by a press on the notice', async () => {
       await b.click('#notice');
       // The room he's leaving had two seats as well.
