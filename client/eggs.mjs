@@ -1,3 +1,4 @@
+// @ts-nocheck: not typed (tsconfig.client.json)
 // The wordmark's other words (client/home.js plays them). Each one does its
 // thing to the page and resolves when it's over; home.js then types
 // PALAVERED back. With reduced motion each still does something, but nothing

@@ -9,7 +9,10 @@ import { refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, finder } from './visit.mjs';
 
+/** @import { RoomRecord } from './common.mjs' */
+
 // The page, while it's up (visit.mjs).
+/** @param {AbortSignal} signal */
 export function show(signal) {
   const $ = finder(signal);
 
@@ -21,16 +24,18 @@ export function show(signal) {
     const active = all.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
     const done = all.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at);
     const day = today();
-    const shelf = (name, list) => el('section', 'shelf', [
+    const shelf = (/** @type {string} */ name, /** @type {RoomRecord[]} */ list) => el('section', 'shelf', [
       el('h2', null, name),
       el('ul', 'rows', list.map((r) => roomRow(r, day, render))),
     ]);
     $('status').textContent = active.length || done.length ? '' : 'No puzzles yet.';
+    /** @type {Map<string, RoomRecord[]>} */
     const months = new Map(); // "Solved in December 2026" -> rooms, latest first
     for (const r of done) {
       const name = `Solved in ${new Date(r.solved.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`;
-      if (!months.has(name)) months.set(name, []);
-      months.get(name).push(r);
+      const list = months.get(name);
+      if (list) list.push(r);
+      else months.set(name, [r]);
     }
     $('months').replaceChildren(...(active.length ? [shelf('In progress', active)] : []), ...[...months].map(([name, list]) => shelf(name, list)));
   }

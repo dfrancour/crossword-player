@@ -8,7 +8,10 @@ import { dailyLead, refreshRooms } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
 
+/** @import { DailyList, Listed } from './daily.mjs' */
+
 // The page, while it's up (visit.mjs).
+/** @param {AbortSignal} signal */
 export function show(signal) {
   const $ = finder(signal);
 
@@ -16,9 +19,10 @@ export function show(signal) {
   listTrips(signal);
 
   // The Worker puts the puzzle in the page, or there's no such page.
-  const { today, puzzles: [puzzle] } = dailyInPage();
+  const { today, puzzles: [puzzle] } = /** @type {DailyList} */ (dailyInPage());
   let opening = false;
 
+  /** @param {Listed} p @param {HTMLElement} label */
   async function play(p, label) {
     if (opening) return;
     opening = true;
@@ -27,10 +31,11 @@ export function show(signal) {
     try {
       const room = await openDaily(p, callOn());
       if (signal.aborted) return;
-      label.closest('a').href = room; // it's the room's now, for its picture to go there (trip.mjs)
+      const link = label.closest('a');
+      if (link) link.href = room; // it's the room's now, for its picture to go there (trip.mjs)
       go(room);
     } catch (e) {
-      $('status').textContent = e.message;
+      $('status').textContent = /** @type {Error} */ (e).message;
       opening = false;
       render();
     }

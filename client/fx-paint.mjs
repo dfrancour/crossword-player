@@ -1,4 +1,3 @@
-// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Draws the board's big moments on one canvas over it: the squares growing in
 // after Start, turning face down and up again, the ripples between, the wave
 // that ends a solve and its replay. It runs in a worker (fx-worker.mjs) where
@@ -11,8 +10,93 @@
 // A square is washed in its player's tint, and is the solid only in the wave
 // that ends a solve (docs/player-colors.md).
 
+/**
+ * @import { Turn } from './replay.mjs'
+ *
+ * The grid, in device pixels.
+ * @typedef {object} Grid
+ * @property {number} w      squares across, and down
+ * @property {number} h
+ * @property {number} dpr
+ * @property {number} d      a hairline
+ * @property {number} sq1    a square, as style.css sizes what's on it
+ * @property {number} pitch  from one to the next, in the page's own pixels
+ * @property {number[]} ws   how wide each column is, and how high each row
+ * @property {number[]} hs
+ * @property {number} most   the largest of those
+ * @property {number[]} xs   where each starts
+ * @property {number[]} ys
+ * @property {number} W      the whole canvas
+ * @property {number} H
+ *
+ * The player's square. ring: only an outline, as they're typing elsewhere.
+ * @typedef {{ x: number, y: number, ring?: boolean }} Cur
+ *
+ * A square's face (board.mjs, faces). A black one says only that, and what's
+ * drawn in it.
+ * @typedef {object} Face
+ * @property {boolean} [block]
+ * @property {boolean} [void]
+ * @property {{ after: string, middle: string, before: string, fit: number }} [signs]
+ * @property {string} [n]        its number, or an acrostic's letter
+ * @property {string} [v]        what's typed in it
+ * @property {string} base       its color with nothing on it, and as it is
+ * @property {string} bg
+ * @property {string} [was]      and before the solve
+ * @property {boolean} [lettered]
+ * @property {boolean} [soft]
+ * @property {boolean} [solved]
+ * @property {string} [own]      its solver's color, and that color's tint
+ * @property {string} [tint]
+ * @property {boolean} [given]
+ * @property {boolean} [sel]     the player's, as the tile and otherwise
+ * @property {boolean} [here]
+ * @property {'wrong' | 'revealed' | 'right'} [mark]
+ * @property {boolean} [circle]
+ * @property {boolean} [wallR]
+ * @property {boolean} [wallB]
+ *
+ * What a scene of each kind needs. ms: how long it takes. step: ms from one
+ * square to the next. said: the paused board's message, by square.
+ * @typedef {object} Moments
+ * @property {Turning & { then?: 'paused' }} down
+ * @property {Turning} up
+ * @property {{ said: Record<number, string> }} paused
+ * @property {{ at: number[], colors: string[], ms: number }} deal  when each square comes, and in what color
+ * @property {{ d: number[], step: number, again: boolean, ms: number }} wave  d: how far each square is
+ * @property {{ turns: (Turn[] | null)[], full: number, last?: { x: number, y: number } | null, ms: number }} replay
+ * @typedef {{ x: number, y: number, step: number, said: Record<number, string>, ms: number }} Turning
+ */
+/**
+ * One of them, that started at t0.
+ * @template {keyof Moments} [K=keyof Moments]
+ * @typedef {{ [P in K]: { k: P, t0: number } & Moments[P] }[K]} Playing
+ */
+/**
+ * at: when it began. reach: squares it runs. calm: without rocking them.
+ * @typedef {{ x: number, y: number, color: string, reach: number, calm: boolean, at: number }} Ripple
+ *
+ * What the page sends (fx.mjs).
+ * @typedef {object} Message
+ * @property {Grid} [grid]
+ * @property {Record<string, string>} [look]   the page's colors, with the grid
+ * @property {Cur} [cur]
+ * @property {[i: number, face: Face][]} [cells]
+ * @property {Ripple} [ripple]
+ * @property {Playing} [scene]
+ * @property {number} [t0]     when the scene that's up really started
+ * @property {boolean} [clear]
+ *
+ * @typedef {HTMLCanvasElement | OffscreenCanvas} Canvas
+ * @typedef {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D} Context
+ */
+
+/** @type {(canvas: Canvas) => Context} */
+const contextOf = (canvas) => /** @type {Context} */ (canvas.getContext('2d'));
+
+/** @type {(x1: number, y1: number, x2: number, y2: number) => (x: number) => number} */
 const bezier = (x1, y1, x2, y2) => {
-  const at = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
+  const at = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
   const table = new Float32Array(257);
   let t = 0;
   for (let i = 0; i <= 256; i++) {
@@ -24,16 +108,18 @@ const bezier = (x1, y1, x2, y2) => {
 };
 const easeIn = bezier(0.42, 0, 1, 1), easeOut = bezier(0, 0, 0.58, 1), easeInOut = bezier(0.42, 0, 0.58, 1);
 const SPRING = [0, 0.09, 0.3, 0.549, 0.782, 0.965, 1.087, 1.149, 1.163, 1.144, 1.109, 1.068, 1.031, 1.002, 0.984, 0.975, 0.974, 0.977, 0.983, 0.99, 0.996, 1, 1.003, 1.004, 1];
-const spring = (x) => {
+const spring = (/** @type {number} */ x) => {
   const i = Math.max(0, Math.min(1, x)) * (SPRING.length - 1), k = Math.min(SPRING.length - 2, Math.floor(i));
   return SPRING[k] + (SPRING[k + 1] - SPRING[k]) * (i - k);
 };
+/** @type {(a: number, b: number, k: number) => number} */
 const lerp = (a, b, k) => a + (b - a) * k;
 // Through [offset, value] stops, each stretch eased by ease.
+/** @type {(list: [offset: number, value: number][], p: number, ease?: (x: number) => number) => number} */
 const stops = (list, p, ease = (x) => x) => {
   if (p <= 0) return list[0][1];
   for (let i = 1; i < list.length; i++) if (p <= list[i][0]) return lerp(list[i - 1][1], list[i][1], ease((p - list[i - 1][0]) / (list[i][0] - list[i - 1][0])));
-  return list.at(-1)[1];
+  return list[list.length - 1][1];
 };
 
 const THIN = 72; // degrees
@@ -41,15 +127,33 @@ const AWAY = 170, IN = 200; // ms: one square's turn, as pause.mjs's TURN
 const FONT = '"Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 // surface(w, h): a new canvas to draw on ahead of time.
+/**
+ * @param {Canvas} canvas
+ * @param {(w: number, h: number) => Canvas} surface
+ * @param {(draw: () => void) => void} frame  runs it for the next frame
+ */
 export function createPainter(canvas, surface, frame) {
-  const ctx = canvas.getContext('2d');
-  let g = null;            // the grid: w, h, sq1 and where each square is, in device pixels
-  let look = null;         // colors
-  let cells = [];          // each square's face: { block, void, signs, n, v, bg, ... }
-  let faces = null, fx = null; // the sheet, and its context
+  const ctx = contextOf(canvas);
+  // The grid comes before anything that's to be drawn on it (take).
+  /** @type {Grid & { cur: Cur, cw: number, ch: number }} */
+  let g;                   // with the size of the square being drawn (sized)
+  /** @type {Record<string, string>} */
+  let look;                // colors
+  /** @type {Face[]} */
+  let cells = [];
+  /** @type {Canvas} */
+  let faces;               // the sheet, and its context
+  /** @type {Context} */
+  let fx;
+  /** @type {Set<number>} */
   let stale = new Set();   // faces to draw again
+  /** @type {{ sheet: Canvas, x: Map<string, number>, y: Map<number, number> } | null} */
   let backs = null;        // the few backs there are: plain, and the message's letters
-  let scene = null, ripples = [], running = false;
+  /** @type {Playing | null} */
+  let scene = null;
+  /** @type {Ripple[]} */
+  let ripples = [];
+  let running = false;
   const now = () => performance.timeOrigin + performance.now();
 
   // ---------- faces ----------
@@ -57,9 +161,10 @@ export function createPainter(canvas, surface, frame) {
   const PAD = 2;
   // Squares are whole pixels, so some are one wider than others: cw and ch are
   // those of the square being drawn.
-  const sized = (x, y) => { g.cw = g.ws[x]; g.ch = g.hs[y]; };
+  const sized = (/** @type {number} */ x, /** @type {number} */ y) => { g.cw = g.ws[x]; g.ch = g.hs[y]; };
   const step = () => g.most + 2 * g.d + PAD;
-  const slot = (i) => [(i % g.w) * step(), Math.floor(i / g.w) * step()];
+  const slot = (/** @type {number} */ i) => [(i % g.w) * step(), Math.floor(i / g.w) * step()];
+  /** @type {(c: Context, ch: string, size: number, weight: number, color: string, x: number, y: number, align?: CanvasTextAlign, spacing?: number) => void} */
   const text = (c, ch, size, weight, color, x, y, align = 'center', spacing = 0) => {
     c.font = `${weight} ${size}px ${FONT}`;
     if ('letterSpacing' in c) c.letterSpacing = `${spacing * size}px`;
@@ -68,7 +173,9 @@ export function createPainter(canvas, surface, frame) {
     c.fillText(ch, x, y);
   };
   // Where a line of text sits in a box this tall, its line as tall as its type.
+  /** @type {Map<string, { a: number, b: number }>} */
   const metrics = new Map();
+  /** @type {(c: Context, size: number, weight: number, top: number, height: number) => number} */
   const baseline = (c, size, weight, top, height) => {
     const key = `${weight} ${size}`;
     let m = metrics.get(key);
@@ -80,18 +187,21 @@ export function createPainter(canvas, surface, frame) {
     return top + (height - size) / 2 + (size - m.a - m.b) / 2 + m.a;
   };
   // How much lower a letter is, and smaller, in a small square (style.css).
-  const lowIn = (q) => Math.max(0, Math.min(g.sq1 * (q.lettered ? 0.03 : 0.02), (30 * g.dpr - g.sq1) * 100));
-  const letter = (c, q, w, h, color = q.ink) => {
+  const lowIn = (/** @type {Pick<Face, 'lettered'>} */ q) => Math.max(0, Math.min(g.sq1 * (q.lettered ? 0.03 : 0.02), (30 * g.dpr - g.sq1) * 100));
+  /** @type {(c: Context, q: Face, w: number, h: number, color: string) => void} */
+  const letter = (c, q, w, h, color) => {
     if (!q.v) return;
     const s = g.sq1, low = lowIn(q);
     const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + (q.lettered ? 4 : 3) * low;
     text(c, q.v, size, 500, color, w / 2 + (q.lettered ? 2 * low : 0), baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
   };
   // An acrostic's punctuation, on the letters' line in a black square.
+  /** @type {(c: Context, q: Face, w: number, h: number) => void} */
   const signs = (c, q, w, h) => {
     if (!q.signs) return;
     const s = g.sq1, low = lowIn({ lettered: true }), size = s * 0.6 - 2 * low, top = s * 0.14 + 4 * low, y = baseline(c, size, 500, top, h - top);
     const { after, middle, before, fit } = q.signs;
+    /** @type {(ch: string, x: number, align: CanvasTextAlign) => void} */
     const put = (ch, x, align) => { if (ch) text(c, ch, s * 0.64 * fit, 600, look.onBlock, x, y, align, 0.03); };
     put(after, s * 0.07, 'left');
     put(middle, w / 2, 'center');
@@ -99,7 +209,8 @@ export function createPainter(canvas, surface, frame) {
   };
   // An acrostic's squares each have a letter for one (lettered), quieter but in
   // the player's word (soft).
-  const numInk = (q) => (q.soft ? look.numSoft : q.solved ? look.ink : look.num);
+  const numInk = (/** @type {Face} */ q) => (q.soft ? look.numSoft : q.solved ? look.ink : look.num);
+  /** @type {(c: Context, q: Face, sel?: boolean, color?: string) => void} */
   const number = (c, q, sel, color = sel ? look.selInk : numInk(q)) => {
     if (!q.n) return;
     const s = g.sq1, size = Math.max(s * 0.25, q.lettered ? Math.min(9 * g.dpr, s * 0.4) : Math.min(7 * g.dpr, s * 0.32));
@@ -107,6 +218,7 @@ export function createPainter(canvas, surface, frame) {
     text(c, q.n, size, q.lettered ? 600 : 500, color, s * (inset ? 0.13 : 0.07), baseline(c, size, 500, top, size), 'left', -0.02);
   };
   // What's drawn on a square besides its letter and number.
+  /** @type {(c: Context, q: Face, w: number, h: number) => void} */
   const marks = (c, q, w, h) => {
     const s = g.sq1, d = g.d;
     if (q.circle) {
@@ -141,8 +253,9 @@ export function createPainter(canvas, surface, frame) {
       c.fill();
     }
   };
-  const ink = (q) => (q.mark === 'wrong' ? look.wrong : q.mark === 'revealed' ? look.right : look.ink);
+  const ink = (/** @type {Face} */ q) => (q.mark === 'wrong' ? look.wrong : q.mark === 'revealed' ? look.right : look.ink);
   // A square as it lies, with its hairline round it, its corner at 0, 0.
+  /** @type {(c: Context, q: Face, how?: { plain?: boolean, letters?: boolean, numbers?: boolean }) => void} */
   const face = (c, q, { plain = false, letters = true, numbers = true } = {}) => {
     const { cw, ch, d } = g;
     c.fillStyle = q.void ? look.bg : q.block ? look.block : look.line;
@@ -167,8 +280,9 @@ export function createPainter(canvas, surface, frame) {
     stale.clear();
   };
 
+  /** @type {(c: Context, x: number, y: number, w: number, h: number, r: number) => void} */
   const round = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
-  const back = (c, ch) => {
+  const back = (/** @type {Context} */ c, /** @type {string} */ ch) => {
     const { cw, ch: h, d, sq1: s } = g;
     c.fillStyle = look.line;
     c.fillRect(-d, -d, cw + 2 * d, h + 2 * d);
@@ -177,39 +291,46 @@ export function createPainter(canvas, surface, frame) {
     if (ch) text(c, ch, s * 0.6, 500, look.ink, cw / 2, baseline(c, s * 0.6, 500, s * 0.14, h - s * 0.14));
   };
   const buildBacks = () => {
-    const kinds = ['', ...new Set('PAUSED')], sizes = [];
+    const kinds = ['', ...new Set('PAUSED')];
+    /** @type {[w: number, h: number][]} */
+    const sizes = [];
     for (const w of new Set(g.ws)) for (const h of new Set(g.hs)) sizes.push([w, h]);
-    const sheet = surface(kinds.length * step(), sizes.length * step()), c = sheet.getContext('2d');
+    const sheet = surface(kinds.length * step(), sizes.length * step()), c = contextOf(sheet);
     backs = { sheet, x: new Map(kinds.map((k, i) => [k, i * step()])), y: new Map(sizes.map(([w, h], i) => [w * 4096 + h, i * step()])) };
-    for (const [w, h] of sizes) for (const [k, x] of backs.x) {
+    sizes.forEach(([w, h], i) => kinds.forEach((k, j) => {
       g.cw = w; g.ch = h;
-      c.setTransform(1, 0, 0, 1, x + g.d, backs.y.get(w * 4096 + h) + g.d);
+      c.setTransform(1, 0, 0, 1, j * step() + g.d, i * step() + g.d);
       back(c, k);
-    }
+    }));
   };
 
   // ---------- frames ----------
 
   const CUT = () => [g.cw + 2 * g.d, g.ch + 2 * g.d];
   // Sets the origin to a square's corner, scaled about its middle.
-  const put = (x, y, k = 1) => {
+  const put = (/** @type {number} */ x, /** @type {number} */ y, k = 1) => {
     sized(x, y);
     const { xs, ys, cw, ch } = g;
     ctx.setTransform(k, 0, 0, k, xs[x] + (cw * (1 - k)) / 2, ys[y] + (ch * (1 - k)) / 2);
   };
   // Tipped some degrees about an axis through its middle.
+  /** @type {(x: number, y: number, ax: number, ay: number, deg: number) => void} */
   const tip = (x, y, ax, ay, deg) => {
     sized(x, y);
     const { xs, ys, cw, ch } = g, cos = Math.cos((deg * Math.PI) / 180), k = 1 - cos;
     const a = cos + k * ax * ax, b = k * ax * ay, e = cos + k * ay * ay;
     ctx.setTransform(a, b, b, e, xs[x] + cw / 2 - (a * cw + b * ch) / 2, ys[y] + ch / 2 - (b * cw + e * ch) / 2);
   };
-  const stampFace = (i) => { const [w, h] = CUT(), [x, y] = slot(i); ctx.drawImage(faces, x, y, w, h, -g.d, -g.d, w, h); };
-  const said = (ch) => text(ctx, ch, g.sq1 * 0.6, 500, look.ink, g.cw / 2, baseline(ctx, g.sq1 * 0.6, 500, g.sq1 * 0.14, g.ch - g.sq1 * 0.14));
-  const stampBack = (ch) => { const [w, h] = CUT(); ctx.drawImage(backs.sheet, backs.x.get(ch), backs.y.get(g.cw * 4096 + g.ch), w, h, -g.d, -g.d, w, h); };
-  const flat = (line, fill) => { const [w, h] = CUT(); ctx.fillStyle = line; ctx.fillRect(-g.d, -g.d, w, h); ctx.fillStyle = fill; ctx.fillRect(0, 0, g.cw, g.ch); };
+  const stampFace = (/** @type {number} */ i) => { const [w, h] = CUT(), [x, y] = slot(i); ctx.drawImage(faces, x, y, w, h, -g.d, -g.d, w, h); };
+  const said = (/** @type {string} */ ch) => text(ctx, ch, g.sq1 * 0.6, 500, look.ink, g.cw / 2, baseline(ctx, g.sq1 * 0.6, 500, g.sq1 * 0.14, g.ch - g.sq1 * 0.14));
+  const stampBack = (/** @type {string} */ ch) => {
+    const [w, h] = CUT(), x = backs?.x.get(ch), y = backs?.y.get(g.cw * 4096 + g.ch);
+    if (backs && x !== undefined && y !== undefined) ctx.drawImage(backs.sheet, x, y, w, h, -g.d, -g.d, w, h);
+  };
+  const flat = (/** @type {string} */ line, /** @type {string} */ fill) => { const [w, h] = CUT(); ctx.fillStyle = line; ctx.fillRect(-g.d, -g.d, w, h); ctx.fillStyle = fill; ctx.fillRect(0, 0, g.cw, g.ch); };
   // A square's face or back, shaded, and as two plain shapes where it's too
   // near edge on to read.
+  /** @type {(i: number, shade: number, thin: boolean) => void} */
   const showFace = (i, shade, thin) => {
     const q = cells[i];
     if (thin) flat(q.block ? look.block : look.line, q.block ? look.block : q.bg);
@@ -222,20 +343,21 @@ export function createPainter(canvas, surface, frame) {
     number(ctx, q, q.sel);
     letter(ctx, q, g.cw, g.ch, ink(q));
   };
+  /** @type {(ch: string, shade: number, thin: boolean) => void} */
   const showBack = (ch, shade, thin) => {
     if (thin || (ch && shade)) flat(look.line, look.pauseBack);
     else stampBack(ch);
     wash(look.pauseShade, shade);
     if (ch && (shade || thin)) said(ch);
   };
-  const wash = (color, alpha, pad = 0) => {
+  const wash = (/** @type {string} */ color, /** @type {number} */ alpha, pad = 0) => {
     if (alpha <= 0) return;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
     ctx.fillRect(-pad, -pad, g.cw + 2 * pad, g.ch + 2 * pad);
     ctx.globalAlpha = 1;
   };
-  const tile = (x, y, alpha = 1, k = 1) => {
+  const tile = (/** @type {number} */ x, /** @type {number} */ y, alpha = 1, k = 1) => {
     if (alpha <= 0 || k <= 0) return;
     put(x, y, k);
     if (g.cur.ring) {
@@ -259,12 +381,12 @@ export function createPainter(canvas, surface, frame) {
     ctx.shadowColor = 'transparent';
     ctx.globalAlpha = 1;
   };
-  const ground = (color) => {
+  const ground = (/** @type {string} */ color) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
-  const each = (f) => { for (let y = 0, i = 0; y < g.h; y++) for (let x = 0; x < g.w; x++, i++) f(cells[i], x, y, i); };
+  const each = (/** @type {(q: Face, x: number, y: number, i: number) => void} */ f) => { for (let y = 0, i = 0; y < g.h; y++) for (let x = 0; x < g.w; x++, i++) f(cells[i], x, y, i); };
 
   // The black squares, under the hairlines of the rest.
   const dark = () => each((q, x, y, i) => { if (q.block || q.void) { put(x, y); stampFace(i); } });
@@ -279,6 +401,9 @@ export function createPainter(canvas, surface, frame) {
     letter(ctx, q, g.cw, g.ch, ink(q));
   };
 
+  // Each draws its scene t ms in, at a time (at), and says whether there's more
+  // of it to come.
+  /** @type {{ [K in keyof Moments]: (t: number, s: Playing<K>, at: number) => boolean }} */
   const scenes = {
     // Each square turns away as the wave reaches it, and its back comes round.
     down(t, s) {
@@ -299,6 +424,7 @@ export function createPainter(canvas, surface, frame) {
         if (q.void) return;
         const ch = s.said[i] ?? '';
         put(x, y);
+        /** @type {[color: string, alpha: number][]} */
         const washes = [];
         for (const r of ripples) {
           const dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy), p = (at - r.at - d * 58) / 620;
@@ -346,7 +472,7 @@ export function createPainter(canvas, surface, frame) {
     // square is a tile in its solver's color as it goes. It comes and goes by
     // way of the color's tint. s.again: the squares are in their tints already.
     wave(t, s) {
-      const line = (q, x, y, i) => (t - s.d[i] * s.step);
+      const line = (/** @type {number} */ i) => t - s.d[i] * s.step;
       ground(look.block);
       dark();
       each((q, x, y, i) => {
@@ -354,7 +480,7 @@ export function createPainter(canvas, surface, frame) {
         put(x, y);
         face(ctx, q, { plain: true, letters: false, numbers: false });
         if (!s.again && t < 90 && q.was && q.was !== q.base) wash(q.was, 1 - t / 90);
-        const p = line(q, x, y, i) / 520;
+        const p = line(i) / 520;
         if (s.again && p < 0.18 && q.bg !== q.base) wash(q.bg, 1);
         if (p > 0 && p < 1) {
           if (q.own) {
@@ -366,7 +492,7 @@ export function createPainter(canvas, surface, frame) {
       });
       each((q, x, y, i) => {
         if (q.block || q.void || !q.v) return;
-        const e = line(q, x, y, i), p = q.given ? 0 : e / 420;
+        const e = line(i), p = q.given ? 0 : e / 420;
         if (p >= 1) return;
         const up = p <= 0 ? 0 : p < 0.45 ? lerp(0, 0.26, easeOut(p / 0.45)) : lerp(0.26, 0.8, easeIn((p - 0.45) / 0.55));
         put(x, y);
@@ -389,8 +515,8 @@ export function createPainter(canvas, surface, frame) {
         put(x, y);
         const turns = s.turns[i];
         let j = turns ? turns.length - 1 : -1;
-        while (j >= 0 && turns[j][0] >= t) j--;
-        const e = j < 0 ? (turns ? -1 : 1e4) : t - turns[j][0], v = j < 0 ? null : turns[j][1];
+        while (turns && j >= 0 && turns[j][0] >= t) j--;
+        const turn = turns?.[j], e = turn ? t - turn[0] : turns ? -1 : 1e4, v = turn ? turn[1] : null;
         if (e >= 420 && v === null) return stampFace(i);
         face(ctx, q, { plain: true, letters: false, numbers: false });
         if (v !== null) {
@@ -430,6 +556,14 @@ export function createPainter(canvas, surface, frame) {
   const ease = bezier(0.25, 0.1, 0.25, 1);
 
   // from: what's there before the wave, to: after it. under: drawn between.
+  /**
+   * @param {number} t
+   * @param {Turning} s
+   * @param {(i: number, shade: number, thin: boolean) => void} from
+   * @param {(i: number, shade: number, thin: boolean) => void} to
+   * @param {(() => void) | null} [under]
+   * @param {(x: number, y: number) => void} [settled]
+   */
   function turn(t, s, from, to, under, settled) {
     each((q, x, y, i) => {
       if (q.void) { put(x, y); stampFace(i); return; }
@@ -455,15 +589,16 @@ export function createPainter(canvas, surface, frame) {
     under?.();
   }
 
-  const draw = () => {
-    if (!scene || !g) return false;
+  /** @template {keyof Moments} K @param {Playing<K>} s */
+  const drawn = (s) => {
     const at = now();
-    return scenes[scene.k](Math.max(0, at - scene.t0), scene, at);
+    return scenes[s.k](Math.max(0, at - s.t0), s, at);
   };
+  const draw = () => !!scene && !!g && drawn(scene);
   const loop = () => {
     running = draw();
     if (running) return frame(loop);
-    if (scene?.then) { scene = { ...scene, k: scene.then, then: null }; if (draw()) { running = true; frame(loop); } }
+    if (scene?.k === 'down' && scene.then) { scene = { k: scene.then, t0: scene.t0, said: scene.said }; if (draw()) { running = true; frame(loop); } }
   };
   const wake = () => { if (!running) { running = true; loop(); } };
 
@@ -478,14 +613,15 @@ export function createPainter(canvas, surface, frame) {
   };
 
   return {
-    // m: what the page sends (fx.mjs). Grid and faces first, then a scene.
+    // Grid and faces first, then a scene.
+    /** @param {Message} m */
     take(m) {
-      if (m.grid) {
-        g = m.grid;
+      if (m.grid && m.look && m.cur) {
+        g = { ...m.grid, cur: m.cur, cw: 0, ch: 0 }; // its own, as it may be the page's
         look = m.look;
         if (canvas.width !== g.W || canvas.height !== g.H) { canvas.width = g.W; canvas.height = g.H; }
         faces = surface(g.w * step(), g.h * step());
-        fx = faces.getContext('2d');
+        fx = contextOf(faces);
         metrics.clear();
         backs = null;
         stale = new Set(cells.keys());

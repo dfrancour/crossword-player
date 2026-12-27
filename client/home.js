@@ -10,9 +10,16 @@ import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
 
+/**
+ * @import { DailyKind } from '../core/daily.mjs'
+ * @import { Listed } from './daily.mjs'
+ */
+
 // The page, while it's up (visit.mjs).
+/** @param {AbortSignal} signal */
 export function show(signal) {
   const $ = finder(signal);
+  const opener = /** @type {HTMLButtonElement} */ ($('open')), chooser = /** @type {HTMLInputElement} */ ($('file'));
 
   applyTheme();
   listTrips(signal);
@@ -25,24 +32,27 @@ export function show(signal) {
   // While a puzzle is opening, every way to open one waits; label, the
   // upload button's or a puzzle's, says so.
   let opening = false;
+  /** @param {boolean} on */
   function busy(on, label = $('open-label')) {
     opening = on;
-    $('open').disabled = on;
+    opener.disabled = on;
     for (const b of document.querySelectorAll('.row-link:not([href^="/r/"])')) b.toggleAttribute('aria-disabled', on);
     if (on) {
-      label.dataset.label = label.textContent;
+      label.dataset.label = label.textContent ?? '';
       label.textContent = 'Opening…';
     } else {
-      for (const b of document.querySelectorAll('[data-label]')) { b.textContent = b.dataset.label; delete b.dataset.label; }
+      for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-label]'))) { b.textContent = b.dataset.label ?? ''; delete b.dataset.label; }
     }
   }
 
   // What went wrong is said in the section whose button was pressed.
+  /** @param {Element | null} shelf */
   function clearStatus(shelf) {
     $('status').textContent = '';
-    shelf.append($('status'));
+    shelf?.append($('status'));
   }
 
+  /** @param {File | undefined} file */
   async function open(file) {
     if (!file || opening) return;
     clearStatus($('upload-shelf'));
@@ -61,20 +71,21 @@ export function show(signal) {
       if (!res.ok) throw new Error(body.error || 'Couldn’t open that puzzle.');
       if (!signal.aborted) go(`/r/${body.roomId}`);
     } catch (e) {
-      $('status').textContent = e.message;
-      $('file').value = '';
+      $('status').textContent = /** @type {Error} */ (e).message;
+      chooser.value = '';
       busy(false);
     }
   }
 
   // .ipuz is JSON; .puz is binary. Go by the contents when the name doesn't say.
+  /** @param {File} file @param {ArrayBuffer} bytes */
   function isIpuz(file, bytes) {
     if (/\.ipuz$/i.test(file.name)) return true;
     if (/\.puz$/i.test(file.name)) return false;
     return /^\s*(\{|ipuz\()/.test(new TextDecoder().decode(bytes.slice(0, 64)));
   }
 
-  $('open').addEventListener('click', () => $('file').click());
+  opener.addEventListener('click', () => chooser.click());
 
   // ---------- the wordmark ----------
 
@@ -88,9 +99,9 @@ export function show(signal) {
   // too, and lit meanwhile. Nothing says there are words that do more until one
   // is found; from then on the end of the clue opens those found.
   {
-    const mark = document.querySelector('.wordmark');
+    const mark = /** @type {HTMLElement} */ (document.querySelector('.wordmark'));
     const squares = [...mark.querySelectorAll('span')];
-    const letters = squares.map((s) => s.querySelector('b'));
+    const letters = squares.map((s) => /** @type {HTMLElement} */ (s.querySelector('b')));
     const WORD = letters.map((b) => b.textContent).join('');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     // The words that do more; eggs.mjs plays them.
@@ -102,14 +113,22 @@ export function show(signal) {
       'GRIDLINES', 'CHRISTMAS', 'WOODBLOCK', 'AMBERGRIS',
       'CROSSWORD', 'WATERFALL', 'CATAMARAN',
     ];
-    let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
+    let at = 0, playing = false;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let waveTimer;
+    /** @type {Promise<typeof import('./eggs.mjs')> | null} */
+    let eggs = null;
+    /** @type {Promise<void> | null} */
+    let words = null;
+    /** @type {Set<string> | null} */
+    let dictionary = null;
     const loadEggs = () => (eggs ??= import('./eggs.mjs'));
     const loadWords = () => (words ??= fetch('/static/words.txt')
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText))))
       .then((text) => {
         dictionary = new Set(text.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.toUpperCase()));
       }));
-    squares.forEach((s, i) => s.style.setProperty('--d', i));
+    squares.forEach((s, i) => s.style.setProperty('--d', String(i)));
 
     // The keys come through a field laid over the squares, so a tap on a phone
     // brings up its keyboard. Phones that don't say which key was pressed
@@ -124,16 +143,18 @@ export function show(signal) {
     mark.append(keys);
 
     const word = () => letters.map((b) => b.textContent).join('');
-    const select = (i) => {
+    const select = (/** @type {number} */ i) => {
       at = Math.max(0, Math.min(squares.length - 1, i));
       squares.forEach((s, j) => s.classList.toggle('sel', j === at));
     };
-    const hero = mark.parentElement, clue = hero.querySelector('.mark-clue');
-    const finds = hero.querySelector('.finds'), more = clue.querySelector('.mark-more');
-    const light = (on) => hero.classList.toggle('lit', on);
+    const hero = /** @type {HTMLElement} */ (mark.parentElement);
+    const part = (/** @type {string} */ q) => /** @type {HTMLElement} */ (hero.querySelector(q));
+    const finds = part('.finds'), more = part('.mark-more');
+    const light = (/** @type {boolean} */ on) => hero.classList.toggle('lit', on);
     const restore = () => { letters.forEach((b, i) => { b.textContent = WORD[i]; }); select(0); light(false); };
 
     // The words found in this browser, by another tab too.
+    /** @type {string[]} */
     let found = [];
     const recall = () => {
       const kept = store.get('wordmark', {}).found ?? [];
@@ -144,6 +165,7 @@ export function show(signal) {
 
     // The page moves down for the words found, and each plays again. A phone's
     // keyboard makes way for them.
+    /** @param {boolean} on */
     async function showFinds(on) {
       if (on) {
         recall();
@@ -151,7 +173,7 @@ export function show(signal) {
         await putKeyboardAway();
         if (!hero.classList.contains('open')) return; // pressed again meanwhile
       }
-      const below = [...hero.parentElement.children].filter((el) => el !== hero), top = (el) => el.getBoundingClientRect().top;
+      const below = [...hero.parentElement?.children ?? []].filter((el) => el !== hero), top = (/** @type {Element} */ el) => el.getBoundingClientRect().top;
       const tops = below.map(top);
       if (on) {
         finds.replaceChildren(...found.map((w) => {
@@ -175,6 +197,7 @@ export function show(signal) {
       if (on) finds.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
       await Promise.all(moves.map((a) => a.finished.catch(() => {})));
     }
+    /** @param {string} w */
     async function again(w) {
       if (playing) return;
       // CROSSWORD is typed into. By the keyboard, the place isn't to be lost.
@@ -186,7 +209,7 @@ export function show(signal) {
       letters.forEach((b, i) => { b.textContent = w[i]; });
       play(w);
     }
-    const replay = (name, ms) => {
+    const replay = (/** @type {string} */ name, /** @type {number} */ ms) => {
       mark.classList.remove('wave', 'miss', 'taken');
       void mark.offsetWidth;
       mark.classList.add(name);
@@ -215,6 +238,7 @@ export function show(signal) {
       }
     }
 
+    /** @param {string} w */
     async function play(w) {
       playing = true;
       light(false);
@@ -243,6 +267,7 @@ export function show(signal) {
 
     // A letter typed (or cleared) at the tile. Filling the last square is
     // answering: the word plays, if it's one; otherwise the wordmark shakes.
+    /** @param {string} ch */
     function put(ch) {
       const last = at === squares.length - 1;
       const changed = letters[at].textContent !== ch;
@@ -261,6 +286,7 @@ export function show(signal) {
       }
       if (last) replay('miss', 500);
     }
+    /** @param {string} ch */
     function type(ch) { put(ch.toUpperCase()); if (!playing) select(at + 1); }
     function erase() { if (!letters[at].textContent) select(at - 1); put(''); }
 
@@ -270,13 +296,13 @@ export function show(signal) {
       select(i < 0 ? squares.length - 1 : i);
     });
     hero.addEventListener('mousedown', (e) => { if (e.target !== keys) e.preventDefault(); }); // the keys stay where they are
-    clue.querySelector('.mark-text').addEventListener('click', enter);
+    part('.mark-text').addEventListener('click', enter);
     more.addEventListener('click', () => showFinds(!hero.classList.contains('open')));
-    hero.addEventListener('focusout', (e) => { if (!playing && !hero.contains(e.relatedTarget)) restore(); });
+    hero.addEventListener('focusout', (e) => { if (!playing && !hero.contains(/** @type {Node | null} */ (e.relatedTarget))) restore(); });
     hero.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || playing) return;
       if (hero.classList.contains('open')) showFinds(false);
-      document.activeElement.blur();
+      /** @type {HTMLElement} */ (document.activeElement).blur();
     });
     keys.addEventListener('focus', () => {
       if (!playing) light(true);
@@ -304,24 +330,24 @@ export function show(signal) {
       else for (const ch of v.replace(/[^a-z0-9]/gi, '')) type(ch);
     });
   }
-  $('file').addEventListener('change', () => open($('file').files[0]));
+  chooser.addEventListener('change', () => open(chooser.files?.[0]));
 
   // The whole page takes a dropped file, and only a file: dragging a room's row
   // (a link) or some text shows nothing and drops nowhere.
   let depth = 0;
-  const dropping = (on) => { $('dropzone').hidden = !on; };
-  const files = (e) => e.dataTransfer?.types.includes('Files');
+  const dropping = (/** @type {boolean} */ on) => { $('dropzone').hidden = !on; };
+  const files = (/** @type {DragEvent} */ e) => !!e.dataTransfer?.types.includes('Files');
   addEventListener('dragenter', (e) => { if (!files(e)) return; e.preventDefault(); depth++; dropping(true); }, { signal });
   addEventListener('dragleave', (e) => { if (!files(e)) return; if (--depth <= 0) { depth = 0; dropping(false); } }, { signal });
   // Cancelled either way, so the browser never handles a drop itself (Firefox
   // would follow a dropped link); 'none' refuses what isn't a file.
-  addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = files(e) ? 'copy' : 'none'; }, { signal });
+  addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = files(e) ? 'copy' : 'none'; }, { signal });
   addEventListener('drop', (e) => {
     e.preventDefault();
     if (!files(e)) return;
     depth = 0;
     dropping(false);
-    open(e.dataTransfer.files[0]);
+    open(e.dataTransfer?.files[0]);
   }, { signal });
 
   // ---------- the daily puzzle ----------
@@ -340,6 +366,7 @@ export function show(signal) {
   }
 
   // label is the element that will say Opening….
+  /** @param {Listed} p @param {HTMLElement} label */
   async function play(p, label) {
     if (opening) return;
     clearStatus(label.closest('.shelf'));
@@ -347,23 +374,24 @@ export function show(signal) {
     try {
       const room = await openDaily(p, callOn());
       if (signal.aborted) return;
-      label.closest('a').href = room; // it's the room's now, for its picture to go there (trip.mjs)
+      const link = label.closest('a');
+      if (link) link.href = room; // it's the room's now, for its picture to go there (trip.mjs)
       go(room);
     } catch (e) {
-      $('status').textContent = e.message;
+      $('status').textContent = /** @type {Error} */ (e).message;
       busy(false);
     }
   }
 
   // The newest of each kind, with the way to the rest once there are others.
-  const newest = (kind) => daily?.puzzles.find((p) => p.kind === kind);
+  const newest = (/** @type {DailyKind} */ kind) => daily?.puzzles.find((p) => p.kind === kind);
 
   function renderDaily() {
     for (const kind of KINDS) {
       const p = newest(kind);
       $(`${kind}-shelf`).hidden = !p;
       // While one is opening, leave them be: it says so.
-      if (!p || opening) continue;
+      if (!daily || !p || opening) continue;
       $(`${kind}-lead`).replaceChildren(dailyLead(p, daily.today, play, rooms()));
       $(`all-${kind}s`).hidden = daily.puzzles.filter((q) => q.kind === kind).length < 2;
     }
@@ -395,7 +423,7 @@ export function show(signal) {
   function render() {
     // A daily puzzle shown above stands for its room, so that room isn't listed again.
     const all = rooms();
-    const shown = new Set(KINDS.map(newest).filter(Boolean).map((p) => stateFor(p, all).room?.id));
+    const shown = new Set(KINDS.map(newest).filter((p) => p !== undefined).map((p) => stateFor(p, all).room?.id));
     const list = all.filter((r) => !shown.has(r.id));
     const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
     const day = daily?.today ?? today();

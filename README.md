@@ -34,7 +34,7 @@ It plays crosswords and acrostics (`docs/acrostics.md`). What differs between th
 ```sh
 npm install
 npm run dev     # http://localhost:8787, with local Durable Objects
-npm run check   # types: the JSDoc in core/, worker/ and the player, with tsc
+npm run check   # types: the JSDoc in core/, worker/ and client/, with tsc
 npm test        # every test, all at once: about a minute and a half; first: npx playwright-core install chromium
 npm run test:unit    # only those that need no browser: about 20 seconds
 npm run test:board   # only the board, names, the home page and the move from the old address, in headless Chromium: about a minute, as the next three are

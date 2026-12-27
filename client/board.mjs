@@ -13,6 +13,7 @@ import { createTile } from './tile.mjs';
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
  * @import { Row } from './acrostic-row.mjs'
+ * @import { Cur, Face } from './fx-paint.mjs'
  * @import { Cells, Find, Now } from './page.mjs'
  * @typedef {'open' | 'block' | 'void'} Kind
  *
@@ -21,7 +22,7 @@ import { createTile } from './tile.mjs';
  * @typedef {{ el: HTMLElement, v: HTMLElement, look: number, text?: string, own?: string }} Drawn
  *
  * The colors things are drawn in (fx.mjs, readLook).
- * @typedef {{ look: Record<string, string>, color: (c: string) => string, colors: Map<string, { t: string }>, mix: (a: string, share: string, b: string, space: string) => string }} Look
+ * @typedef {{ look: Record<string, string>, color: (c: string) => string, colors: Map<string, { c: string, t: string }>, mix: (a: string, share: string, b: string, space?: string) => string }} Look
  */
 
 // A square's classes, by their bit in its look.
@@ -278,7 +279,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
 
     // How each square looks now, for the canvas that draws the big moments to
     // have its face ready (fx.mjs).
-    /** @param {Look} colors */
+    /** @param {Look} colors @returns {{ cur: Cur, cells: Face[] }} */
     faces({ look, color, colors, mix }) {
       const { cells, cur, word } = now, solved = !!now.snap?.solved, pale = elsewhere();
       /** @param {Square[] | undefined} list */
@@ -290,7 +291,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
           const st = styleAt(x, y), k = y * P.w + x, here = x === cur.x && y === cur.y;
           if (!c) {
             const read = punctuation.at(x, y);
-            return { block: !st?.void, void: !!st?.void, ...read && { signs: punctuation.drawn(read) } };
+            return { block: !st?.void, void: !!st?.void, base: '', bg: '', ...read && { signs: punctuation.drawn(read) } };
           }
           const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
           const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;

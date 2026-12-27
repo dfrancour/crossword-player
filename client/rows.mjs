@@ -10,17 +10,28 @@ import { dayPath } from '../core/daily.mjs';
 import { DAILY_AUTHOR, byline, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
 
+/**
+ * @import { Room } from '../core/room.mjs'
+ * @import { RoomRecord } from './common.mjs'
+ * @import { Listed, byline as Byline } from './daily.mjs'
+ * What a room says of itself now.
+ * @typedef {ReturnType<Room['summary']>} Summary
+ */
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 // ---------- rooms, as they are now ----------
 
+/** @type {Map<string, Pick<Summary, 'players' | 'started'>>} */
 const live = new Map(); // room id -> { players connected now, started }, from the server
 
 // Asks each of this browser's rooms how it's doing now: others may have
 // filled squares or finished it, or it may have expired. Saves what it hears.
 export async function refreshRooms() {
   await Promise.all(rooms().filter((r) => !r.gone).map(async (r) => {
-    let res, s;
+    let res;
+    /** @type {Summary | null} */
+    let s;
     try {
       res = await fetch(`/api/room/${encodeURIComponent(r.id)}/summary`);
       s = res.ok ? await res.json() : null;
@@ -40,6 +51,7 @@ export async function refreshRooms() {
 // "Solved in 25:40 with Ana and Theo". Or, while others are there, who: "Ana is
 // solving now". It reads as a sentence, on one line in a row and two on the
 // lead.
+/** @param {RoomRecord} r */
 function howItWent(r) {
   const { players = [], started } = live.get(r.id) ?? {};
   if (!r.solved && players.length) {
@@ -60,6 +72,7 @@ function howItWent(r) {
 
 // A solve's score, ahead of the time it took. A room from before there were
 // scores has none.
+/** @param {{ score?: number }} solved */
 function scoreMark({ score }) {
   if (!Number.isFinite(score)) return [];
   const mark = el('span', 'score-mark', String(score));
@@ -74,11 +87,19 @@ function scoreMark({ score }) {
 // mine: this browser's rooms, read once for the whole list.
 // said: what came of pressing it, { opening } or, if it couldn't be opened,
 // { error }: why, in place of how it went.
+/**
+ * @param {Listed} p
+ * @param {string} today
+ * @param {(p: Listed) => void} open
+ * @param {RoomRecord[]} mine
+ * @param {{ opening?: boolean, error?: string }} [said]
+ */
 export function dailyRow(p, today, open, mine, { opening = false, error = '' } = {}) {
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
   if (href) error = ''; // it's been opened since
   const main = pressed(href, dayPath(p), () => open(p));
+  /** @type {Parts} */
   const parts = { title: p.title, line: dailyLine(p, today), room: r, error, picture: dailyPicture(p, r) };
   // In its date's place, so nothing moves.
   main.append(...rowParts(opening ? { ...parts, line: el('span', 'row-state', 'Opening…') } : parts));
@@ -92,12 +113,18 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
 // its title large, its date, and a button's shape that says Play, or Resume
 // under its clock. Solved, it has its score there instead, and Play again only
 // once that room has expired. All of it presses.
+/**
+ * @param {Listed} p
+ * @param {string} today
+ * @param {(p: Listed, label: HTMLElement) => void} open  label: what says so, while it opens
+ * @param {RoomRecord[]} mine
+ */
 export function dailyLead(p, today, open, mine) {
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
-  const main = pressed(href, dayPath(p), (label) => open(p, label));
+  const main = pressed(href, dayPath(p), (label) => { if (label) open(p, label); });
   main.classList.add('lead-link');
-  const unfinished = state.kind === 'resume';
+  const unfinished = state.kind === 'resume' ? state.room : null;
   const says = unfinished ? 'Resume' : href ? '' : 'Play';
   const act = el('div', 'lead-act');
   if (says) act.append(el('span', 'row-state', says));
@@ -105,7 +132,7 @@ export function dailyLead(p, today, open, mine) {
   main.append(
     el('div', 'row-title', p.title),
     el('div', 'row-detail', dailyLine(p, today)),
-    ...(unfinished ? [howItWent(r)] : []),
+    ...(unfinished ? [howItWent(unfinished)] : []),
     act,
     dailyPicture(p, r),
   );
@@ -113,17 +140,20 @@ export function dailyLead(p, today, open, mine) {
   main.setAttribute('aria-label', [
     says ? `${says}: ${p.title}` : p.title,
     `${shortDate(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
-    unfinished ? `${Math.round(progress(r.grid) * 100)}%` : r && stateLabel(state),
+    unfinished ? `${Math.round(progress(unfinished.grid) * 100)}%` : r && stateLabel(state),
   ].filter(Boolean).join('. '));
   return main;
 }
 
 // Its line in a list, where the daily puzzles' author would be on every row.
+/** @type {typeof Byline} */
 const lineOf = (p, today, apart) => byline({ ...p, author: p.date && p.author === DAILY_AUTHOR ? '' : p.author }, today, apart);
 
+/** @type {(p: Listed, today: string) => string} */
 const dailyLine = (p, today) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, true);
 
 // This browser's room for it, filled in as far as it got, or else its shape.
+/** @param {Listed} p @param {RoomRecord | undefined} r */
 function dailyPicture(p, r) {
   if (r?.w && r?.h) return thumb(r);
   return p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : el('div', 'thumb-box');
@@ -131,6 +161,7 @@ function dailyPicture(p, r) {
 
 // One of this browser's rooms and, given forgot, a button to forget it, which
 // forgot() follows. One that has expired is just what it was.
+/** @param {RoomRecord} r @param {string} today @param {() => void} [forgot] */
 export function roomRow(r, today, forgot) {
   const main = r.gone ? el('div', 'row-link gone') : pressed(`/r/${r.id}`);
   if (r.gone) main.title = 'This room has expired';
@@ -153,8 +184,13 @@ export function roomRow(r, today, forgot) {
 
 // A link to a room, or without one to the puzzle's own page (day), to copy, open
 // in another tab or be found by: just pressed, it opens a room instead, with
-// open, given what says so.
-function pressed(href, day, open) {
+// open, given what says so, if the link has that.
+/**
+ * @param {string | null} href
+ * @param {string} [day]
+ * @param {(label: HTMLElement | null) => void} [open]
+ */
+function pressed(href, day = '', open = () => {}) {
   const main = el('a', 'row-link');
   main.href = href || day;
   if (!href) {
@@ -167,6 +203,15 @@ function pressed(href, day, open) {
   return main;
 }
 
+/**
+ * @typedef {object} Parts
+ * @property {string} [title]
+ * @property {string | Node} line
+ * @property {RoomRecord} [room]
+ * @property {string} [error]
+ * @property {HTMLElement} picture
+ * @param {Parts} parts
+ */
 function rowParts({ title, line, room, error, picture }) {
   const name = el('div', 'row-title', title);
   titles.observe(name);
@@ -178,6 +223,7 @@ function rowParts({ title, line, room, error, picture }) {
 }
 
 // A line icon, as the player's are.
+/** @param {string} d */
 function icon(d) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'icon');
@@ -192,8 +238,9 @@ function icon(d) {
 // People by name, as say() puts them: all of them if there's the width, or else
 // the first and how many others, or else only how many. Never part of a name,
 // unless there's only the one. style.css picks (.solvers); it's read out in full.
+/** @param {string[]} list @param {(names: string) => string} say */
 function whoever(list, say, count = `${list.length} others`) {
-  const and = (names) => say(new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names));
+  const and = (/** @type {string[]} */ names) => say(new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names));
   if (list.length === 1) return el('span', 'solvers one', and(list));
   const less = el('span', 'less');
   less.setAttribute('aria-hidden', 'true');

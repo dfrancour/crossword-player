@@ -1,7 +1,9 @@
 // Type checking only (npm run check), from the JSDoc in the code: nothing is
 // built, and the browser runs these files as they are. This is the browser's
-// side: the player (game.js and its modules), and core/, which the browser loads too.
-// The other pages aren't checked yet, nor are the files marked @ts-nocheck.
+// side: the pages and their modules, and core/, which the browser loads too.
+// Left out: the worker and worklets, whose globals aren't a page's
+// (fx-worker.mjs, gate-worklet.js and gtcrn-worklet.js), and the wordmark's words
+// (eggs.mjs, marked @ts-nocheck as home.js imports it).
 {
   "compilerOptions": {
     "allowJs": true,
@@ -13,5 +15,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["client/acrostic-row.mjs", "client/board.mjs", "client/call.mjs", "client/chat.mjs", "client/clues.mjs", "client/common.mjs", "client/connection.mjs", "client/copies.mjs", "client/edits.mjs", "client/fit.mjs", "client/game.js", "client/glow.mjs", "client/keeper.mjs", "client/keys.mjs", "client/kinds.mjs", "client/menus.mjs", "client/move.mjs", "client/moved.mjs", "client/nameplate.mjs", "client/names.mjs", "client/nav.mjs", "client/notices.mjs", "client/page.mjs", "client/partners.mjs", "client/punctuation.mjs", "client/refs.mjs", "client/replay.mjs", "client/report.mjs", "client/results.mjs", "client/roster.mjs", "client/sheets.mjs", "client/view.mjs", "client/visit.mjs", "client/voice-controls.mjs", "client/voice.mjs", "core/*.mjs"]
+  "include": ["client/*.mjs", "client/*.js", "core/*.mjs"],
+  "exclude": ["client/eggs.mjs", "client/fx-worker.mjs", "client/gate-worklet.js", "client/gtcrn-worklet.js"]
 }

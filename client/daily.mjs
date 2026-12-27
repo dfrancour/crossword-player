@@ -1,4 +1,3 @@
-// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Crossbot's daily puzzles in the browser, for the home page and the archives
 // (/crosswords and /acrostics): the list, what this browser has done with each day's puzzle, and
 // opening one. The Worker reads the puzzles and opens the rooms
@@ -7,13 +6,24 @@
 import { fmtTime, progress, rooms, saveRoom, sizeOf } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
+/**
+ * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
+ * @import { RoomRecord } from './common.mjs'
+ * A puzzle in the list, and the list: newest first and a day's crossword before
+ * its acrostic, the newest few of each kind or every one. more: whether there
+ * are others of each.
+ * @typedef {Omit<DailyEntry, 'path'>} Listed
+ * @typedef {{ today: string, puzzles: Listed[], more?: Record<DailyKind, boolean> }} DailyList
+ *
+ * What this browser has done with one (stateFor).
+ * @typedef {{ kind: 'solved' | 'resume', room: RoomRecord } | { kind: 'play', room?: undefined }} State
+ */
+
 // Who makes the daily puzzles, so the lists needn't say it on every row.
 export const DAILY_AUTHOR = 'Crossbot';
 
-// { today, puzzles: [{ kind, date, title, author, width, height, blocks }], more },
-// newest first and a day's crossword before its acrostic: the newest few of
-// each kind, or with all, every one. more: { crossword, acrostic }, whether
-// there are others of each.
+// The newest few of each kind, or with all, every one.
+/** @returns {Promise<DailyList>} */
 export async function fetchDaily(all = false) {
   const res = await fetch(all ? '/api/daily/all' : '/api/daily');
   if (!res.ok) throw new Error('Couldn’t load the puzzles.');
@@ -22,8 +32,9 @@ export async function fetchDaily(all = false) {
 
 // The same, as the Worker put it in the page (worker/index.mjs), so it's drawn
 // without a fetch. Null if it isn't there.
+/** @returns {DailyList | null} */
 export function dailyInPage() {
-  try { return JSON.parse(document.getElementById('daily-list').textContent); } catch { return null; }
+  try { return JSON.parse(document.getElementById('daily-list')?.textContent ?? 'null'); } catch { return null; }
 }
 
 // What this browser has done with a daily puzzle ({ date, kind }), from its
@@ -32,6 +43,11 @@ export function dailyInPage() {
 //   { kind: 'solved', room }   solved in some room; the latest solve
 //   { kind: 'resume', room }   an unfinished room that's still there; the latest seen
 //   { kind: 'play' }           neither
+/**
+ * @param {Pick<Listed, 'date' | 'kind'>} puzzle
+ * @param {RoomRecord[]} [list]
+ * @returns {State}
+ */
 export function stateFor({ date, kind }, list = rooms()) {
   const mine = list.filter((r) => r.daily === date && isAcrostic(r) === isAcrostic({ kind }));
   const solved = mine.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at)[0];
@@ -41,9 +57,11 @@ export function stateFor({ date, kind }, list = rooms()) {
 }
 
 // An entry or a room without a kind is a crossword.
+/** @param {{ kind?: string }} puzzle */
 export const isAcrostic = ({ kind }) => kind === 'acrostic';
 
 // What a puzzle's button says for that state.
+/** @param {State} state */
 export function stateLabel(state) {
   if (state.kind === 'solved') return `${state.room.solved.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(state.room.solved.seconds)}`;
   if (state.kind === 'resume') return `Resume · ${Math.round(progress(state.room.grid) * 100)}%`;
@@ -52,6 +70,7 @@ export function stateLabel(state) {
 
 // Where the state's room is, or null if pressing it should open a new room
 // (nothing yet, or the solved room has expired).
+/** @param {State} state */
 export function roomHref(state) {
   return state.room && !state.room.gone ? `/r/${state.room.id}` : null;
 }
@@ -60,6 +79,7 @@ export function roomHref(state) {
 // to, or throws an Error to show. This browser has it as one of its rooms from
 // here on, so the puzzle's picture can grow into its board (trip.mjs).
 // call: the voice call this browser is in, if any, which goes on there.
+/** @param {Listed} puzzle @param {string | null} [call] */
 export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
   // Without a connection, what the browser says isn't for people.
   const failed = 'Couldn’t open that puzzle.';
@@ -72,11 +92,13 @@ export async function openDaily({ date, kind, title, author, width: w, height: h
 
 // A YYYY-MM-DD date for people. Dates are days, not instants, so format them
 // in UTC, where the string's midday falls on the same day everywhere.
+/** @param {string} date @param {Intl.DateTimeFormatOptions} opts */
 export function fmtDate(date, opts) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
 }
 
 // The weekday and date ("Mon, Dec 7"), with the year when it isn't today's.
+/** @param {string} date @param {string} today */
 export function shortDate(date, today, long = false) {
   const year = date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric';
   return fmtDate(date, long
@@ -85,6 +107,7 @@ export function shortDate(date, today, long = false) {
 }
 
 // "Today", "Yesterday" or the weekday and date, as of the puzzles' today.
+/** @param {string} date @param {string} today */
 export function dayLabel(date, today, long = false) {
   if (date === today) return 'Today';
   if (date === dayBefore(today)) return 'Yesterday';
@@ -94,6 +117,10 @@ export function dayLabel(date, today, long = false) {
 // The line under a puzzle's title: its date, whose it is, and its size only
 // when that isn't the usual one. An acrostic says it's one, as most puzzles
 // aren't, unless that's plain already (apart): a list of only them, or the player.
+/**
+ * @param {{ date?: string | null, author?: string, w?: number | null, h?: number | null, kind?: DailyKind }} puzzle
+ * @param {string} today
+ */
 export function byline({ date, author, w, h, kind }, today, apart = false) {
   return [
     date && shortDate(date, today),
@@ -103,9 +130,15 @@ export function byline({ date, author, w, h, kind }, today, apart = false) {
   ].filter(Boolean).join(' · ');
 }
 
+/**
+ * @template {keyof HTMLElementTagNameMap} T
+ * @param {T} tag
+ * @param {string | null} [cls]
+ * @param {string | Node | (string | Node)[]} [children]
+ */
 export function el(tag, cls, children) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (children !== undefined) e.append(...[].concat(children));
+  if (children !== undefined) e.append(...(Array.isArray(children) ? children : [children]));
   return e;
 }

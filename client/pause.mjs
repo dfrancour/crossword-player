@@ -1,4 +1,3 @@
-// @ts-nocheck: not typed yet (tsconfig.client.json)
 // Pausing turns the board's squares face down, in a wave from the square of
 // whoever paused, and the backs spell it out: PAUSED. Resuming turns them up
 // again. The squares under the backs are hidden outright too (style.css). The
@@ -9,6 +8,11 @@
 //
 // Pressing a square while it's paused sends a ripple out from it, on everyone's
 // board: the backs rock as it passes, under a wash of the presser's color.
+
+/**
+ * @import { createFx } from './fx.mjs'
+ * @typedef {{ x: number, y: number }} Spot  a square, or somewhere between them
+ */
 
 const STEP = 34, LONG = 680; // ms: the wave, from a square to the next, and the longest it takes across
 const TURN = 370;            // ms: one square's turn: 170 away, 200 in (fx-paint.mjs)
@@ -21,9 +25,17 @@ const MESSAGES = [['PAUSED'], ['PAU', 'SED']];
 // w, h: the grid's size. free(x, y): whether a square there can show part of
 // the message. mid: the middle of what's in view, in squares.
 // Returns "x,y" -> its character.
+/**
+ * @param {number} w
+ * @param {number} h
+ * @param {(x: number, y: number) => boolean} free
+ * @param {Spot} [mid]
+ * @returns {Map<string, string>}
+ */
 export function spell(w, h, free, mid = { x: (w - 1) / 2, y: (h - 1) / 2 }) {
   for (const lines of MESSAGES) {
     const wide = Math.max(...lines.map((l) => [...l].length));
+    /** @type {{ off: number, spots: (Spot & { ch: string })[] } | null} */
     let best = null;
     for (let y = 0; y + lines.length <= h; y++) for (let x = 0; x + wide <= w; x++) {
       const spots = lines.flatMap((l, j) => [...l].map((ch, i) => ({ ch, x: x + i + Math.floor((wide - [...l].length) / 2), y: y + j })));
@@ -39,14 +51,25 @@ export function spell(w, h, free, mid = { x: (w - 1) / 2, y: (h - 1) / 2 }) {
 
 // onPress(x, y): a square pressed while it's all face down. fx: what draws it
 // (fx.mjs).
+/**
+ * @param {object} how
+ * @param {HTMLElement} how.board
+ * @param {HTMLElement} how.scroller  what it scrolls in
+ * @param {Pick<ReturnType<typeof createFx>, 'play' | 'ripple' | 'clear'>} how.fx
+ * @param {(x: number, y: number) => void} how.onPress
+ */
 export function createPause({ board, scroller, fx, onPress }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let timer = 0;
-  let wide = 0, high = 0, gaps = null, said = null; // the grid, and the message's letters by square
+  let wide = 0, high = 0;    // the grid
+  /** @type {boolean[][]} */
+  let gaps = [];
+  /** @type {Record<number, string> | null} */
+  let said = null;           // and the message's letters by square, once it's face down
   let settled = false;       // all face down, and not on their way up
 
   // One square's turn and the wave's pace, from a square, on this grid.
-  const wave = (from) => {
+  const wave = (/** @type {Spot} */ from) => {
     const far = Math.max(1, Math.hypot(Math.max(from.x, wide - 1 - from.x), Math.max(from.y, high - 1 - from.y)));
     const step = Math.min(STEP, LONG / far);
     return { x: from.x, y: from.y, step, ms: far * step + TURN };
@@ -71,6 +94,7 @@ export function createPause({ board, scroller, fx, onPress }) {
     // gaps: rows of whether each square is a gap in the grid's shape. from:
     // where the wave starts. atOnce: no wave, for a page that opens on a
     // paused room. Returns the wave, if there's one, for what turns with it.
+    /** @param {boolean[][]} shape @param {Spot} from @param {boolean} atOnce */
     down(shape, from, atOnce) {
       clearTimeout(timer);
       gaps = shape;
@@ -78,7 +102,7 @@ export function createPause({ board, scroller, fx, onPress }) {
       high = gaps.length;
       settled = false;
       const view = scroller.getBoundingClientRect(), b = board.getBoundingClientRect(), sq = (b.width - 4) / wide;
-      const seen = (x, y) => !gaps[y]?.[x] && x < wide && y < high
+      const seen = (/** @type {number} */ x, /** @type {number} */ y) => !gaps[y]?.[x] && x < wide && y < high
         && b.left + 2 + x * sq >= view.left - 1 && b.left + 2 + (x + 1) * sq <= view.right + 1
         && b.top + 2 + y * sq >= view.top - 1 && b.top + 2 + (y + 1) * sq <= view.bottom + 1;
       const mid = {
@@ -100,6 +124,7 @@ export function createPause({ board, scroller, fx, onPress }) {
       return still ? null : w;
     },
 
+    /** @param {Spot} from */
     up(from) {
       if (!said) return null;
       if (calm.matches) return clear(), null;
@@ -117,6 +142,7 @@ export function createPause({ board, scroller, fx, onPress }) {
     // it's going, darkening, and rocks back; never as far as its edge, so the
     // message stays up. Two ripples add where they cross. Without motion, just
     // the square pressed.
+    /** @param {number} x @param {number} y @param {string | null} color */
     ripple(x, y, color) {
       if (said && settled) fx.ripple(x, y, color, calm.matches ? 1 : REACH, calm.matches);
     },

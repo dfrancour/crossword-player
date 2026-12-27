@@ -23,6 +23,7 @@ import { KINDS, badgeSays } from '../core/badges.mjs';
  * @import { PublicPuzzle, Square } from '../core/format.mjs'
  * @import { SnapshotCell, Solved, SolvedPlayer } from '../core/protocol.mjs'
  * @import { Row as AcrosticRow } from './acrostic-row.mjs'
+ * @import { createFx } from './fx.mjs'
  * @import { Find, Now } from './page.mjs'
  * A square to replay: when it was solved, and by whom, as a place in
  * solved.players (null: nobody).
@@ -46,7 +47,7 @@ const ORDER = [...KINDS, ...ACROSTIC_KINDS]; // a game has one or the other's
  * @param {{ el: HTMLElement }[][]} how.squares
  * @param {AcrosticRow | null} how.row  an acrostic's, whose letters go and come with the board's
  * @param {Now} how.now
- * @param {{ play: (scene: object) => void, clear: () => void }} how.fx  what draws the board's big moments (fx.mjs)
+ * @param {Pick<ReturnType<typeof createFx>, 'play' | 'clear'>} how.fx  what draws the board's big moments (fx.mjs)
  * @param {MediaQueryList} how.beside  whether they stand beside the board
  * @param {MediaQueryList} how.calm
  * @param {(li: HTMLElement) => void} how.bring  brings a clue into view in its list
