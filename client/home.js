@@ -84,7 +84,7 @@ export function show(signal) {
   // (words.txt) washes with a player's color, as a word another player finishes
   // does; a full word that isn't one shakes, as a wrong answer would; a few
   // words do more (eggs.mjs). Both load only once someone taps here. It keeps
-  // nothing: leave it, or let a word play out, and it's CROSSWORD again.
+  // nothing: leave it, or let a word play out, and it's PALAVERED again.
   {
     const mark = document.querySelector('.wordmark');
     const squares = [...mark.querySelectorAll('span')];
@@ -159,7 +159,7 @@ export function show(signal) {
       try {
         const loaded = loadEggs();
         await Promise.all([loaded, putKeyboardAway()]);
-        await (await loaded).play(w, { mark, letters, calm: calm.matches });
+        await (await loaded).play(w, { mark, letters, word: WORD, calm: calm.matches });
       } catch { /* an egg that fails just ends */ }
       // Back to the wordmark, typed out again, the wave and all.
       for (let i = 0; i < squares.length; i++) {

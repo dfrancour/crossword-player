@@ -1,6 +1,6 @@
-# Crossword
+# Palavered
 
-Solve crosswords and acrostics together in real time, at https://crossword.dfrancour.dev. A puzzle is played in a room, and the room's link is all anyone needs to join: up to eight people, no accounts. The API needs no key.
+Solve crosswords and acrostics together in real time, at https://palavered.com. A puzzle is played in a room, and the room's link is all anyone needs to join: up to eight people, no accounts. The API needs no key.
 
 - To let someone play a puzzle you have or have made, post its file and give them the room's link.
 - To send someone to a daily puzzle, link to its page. Don't open a room for them.
@@ -10,13 +10,13 @@ Solve crosswords and acrostics together in real time, at https://crossword.dfran
 Post an `.ipuz` or `.puz` file, as it is, up to 256 KB:
 
 ```sh
-curl --data-binary @puzzle.ipuz https://crossword.dfrancour.dev/api/rooms
+curl --data-binary @puzzle.ipuz https://palavered.com/api/rooms
 ```
 
 The answer is `201`:
 
 ```json
-{ "roomId": "…", "url": "https://crossword.dfrancour.dev/r/…" }
+{ "roomId": "…", "url": "https://palavered.com/r/…" }
 ```
 
 - Give people `url`. It can't be guessed or looked up again, so keep it.
@@ -137,10 +137,10 @@ There's a new crossword and acrostic every day at midnight in San Francisco.
 
 | Link to | |
 |---|---|
-| https://crossword.dfrancour.dev/ | the newest |
-| https://crossword.dfrancour.dev/crosswords/2026-12-24 | the crossword for a date |
-| https://crossword.dfrancour.dev/acrostics/2026-12-24 | the acrostic for a date |
-| https://crossword.dfrancour.dev/crosswords, https://crossword.dfrancour.dev/acrostics | all of them |
+| https://palavered.com/ | the newest |
+| https://palavered.com/crosswords/2026-12-24 | the crossword for a date |
+| https://palavered.com/acrostics/2026-12-24 | the acrostic for a date |
+| https://palavered.com/crosswords, https://palavered.com/acrostics | all of them |
 
 `GET /api/daily` lists the newest, and `GET /api/daily/all` every one: `{ "today": "2026-12-24", "puzzles": [{ "kind", "date", "title", "author", "width", "height", "blocks" }] }`. `blocks` is the grid row by row, `#` for a black square.
 

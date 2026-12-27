@@ -358,7 +358,7 @@ for (const [word, up] of [['GRIDLINES', 'body > canvas'], ['BLUEPRINT', '[data-e
     await page.waitForSelector(up, { state: 'attached' });
     assert.deepEqual(await adrift(page), []);
     await page.waitForSelector(up, { state: 'detached' });
-    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED');
     assert.deepEqual(await tops(), before);
   });
 }
@@ -373,7 +373,7 @@ test('CHRISTMAS takes the wordmark for a tree, and leaves nothing behind', { tim
   await page.waitForFunction(() => document.querySelector('body > canvas')?.previousElementSibling.style.opacity === '1');
   await page.waitForTimeout(5000);
   assert.equal(await page.locator('body > canvas').count(), 1);
-  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED');
   assert.deepEqual(await around(), before);
   assert.equal(await page.getAttribute('.wordmark', 'style') || '', '');
 });
@@ -390,7 +390,7 @@ test('WOODBLOCK prints the page where it is, and leaves nothing behind', { timeo
     await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
     await page.keyboard.type('WOODBLOCK');
   };
-  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
   await type();
   await page.waitForSelector('body > canvas');
   // Its button in red, nearly all of it, as each print's grain is its own; and the title in ink.
@@ -424,7 +424,7 @@ test('AMBERGRIS takes the page to the deep and back, and leaves nothing behind',
   await still(page);
   const around = () => page.evaluate(() => [document.body.children.length, document.querySelectorAll('.wordmark *').length, document.querySelector('.home').textContent]);
   const before = await around();
-  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
   await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
   await page.keyboard.type('AMBERGRIS');
   // The colors of the top of the screen, on average, and of a band across its middle.
@@ -465,7 +465,7 @@ test('nothing under FIREFLIES can be pressed until they’re gone', { timeout: 6
   const { href } = new URL(page.url());
   await page.mouse.click(...at);
   assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
-  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD');
+  await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED');
   assert.equal(page.url(), href);
   assert.ok(await pressable());
 });
@@ -488,7 +488,7 @@ test('a phone’s keyboard is put away before an egg plays, and a real one is le
     await page.keyboard.type('CHRISTMAS');
     await page.waitForFunction(() => window.seen !== undefined);
     const now = await page.evaluate(() => [window.seen, document.activeElement.className]);
-    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+    await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
     await page.evaluate(() => document.activeElement.blur());
     return now;
   };
@@ -505,7 +505,7 @@ test('TICTACTOE is a game to play, by taps or keys, until it’s left', { timeou
     return all.filter((v) => v === 'X').length === x && all.filter((v) => v === 'O').length === o;
   }, [x, o]);
   const empty = () => page.waitForFunction(() => [...document.querySelectorAll('.wordmark b')].every((b) => !b.textContent));
-  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1CROSSWORD' && document.querySelector('.wordmark span').matches('.sel'));
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
   const begin = async () => {
     await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
     await page.keyboard.type('TICTACTOE');

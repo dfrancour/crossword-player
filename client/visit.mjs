@@ -8,6 +8,8 @@
 // aborts as the page is left, for whatever of it isn't in its body: listeners
 // on the window or the document, timers, sockets.
 
+import { moving } from './moved.mjs';
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const ROOM = '/r/'; // any room
 const FRESH_MS = 1000; // how long going to a page waits for it as it is now, before the kept one will do
@@ -24,10 +26,11 @@ function start(show) {
   show(up.signal);
 }
 
-// For a page's script: starts it, unless it was only loaded to be ready.
+// For a page's script: starts it, unless it was only loaded to be ready, or the
+// browser is off to the old address first, for what it kept there.
 /** @param {(signal: AbortSignal) => void} show */
 export function begin(show) {
-  if (!up) start(show);
+  if (!up && !moving()) start(show);
 }
 
 // Finds a page's elements by id. Once the page has been left it finds them
@@ -139,7 +142,7 @@ function put({ doc, show }, now, to, back) {
   up?.abort();
   // The kept room page has the title of the room it was loaded from; a room
   // sets its own once it knows it (game.js).
-  document.title = kindOf(to.pathname) === ROOM ? 'Crossword' : doc.title;
+  document.title = kindOf(to.pathname) === ROOM ? 'Palavered' : doc.title;
   document.documentElement.className = doc.documentElement.className;
   viewport(document).content = viewport(doc).content;
   body.append(...document.querySelectorAll('body > [data-stay]')); // the call's bar

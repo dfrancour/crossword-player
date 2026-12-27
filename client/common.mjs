@@ -187,6 +187,36 @@ function setRecords(rec, id, s, size, beats) {
   }
 }
 
+// What this browser kept at the site's old address (moved.mjs), put with what
+// it has here: its rooms, each as it was last seen, and the better of the
+// records. Who the player is comes only to a browser that's new here.
+/** @param {any} from  as move.mjs sends it */
+export function takeIn(from) {
+  if (typeof from.player === 'string' && !store.get('player', null)) store.set('player', from.player);
+  for (const k of ['name', 'theme', 'callAt']) if (from[k] && !store.get(k, null)) store.set(k, from[k]);
+
+  /** @type {Map<string, RoomRecord>} */
+  const all = new Map(rooms().map((r) => [r.id, r]));
+  for (const r of Array.isArray(from.rooms) ? from.rooms : []) {
+    if (typeof r?.id === 'string' && !(/** @type {RoomRecord} */ (all.get(r.id))?.seenAt >= r.seenAt)) all.set(r.id, r);
+  }
+  const list = [...all.values()].sort((a, b) => b.seenAt - a.seenAt);
+  store.set('rooms', list.slice(0, MAX_ROOMS));
+
+  // With none in either place they're made from the rooms when there's a solve
+  // to compare (noteRecords); with some in one, the other's rooms still count.
+  const rec = store.get('records', null) ?? from.records;
+  if (rec && typeof rec === 'object') {
+    rec.fastest ??= {};
+    const theirs = from.records ?? {};
+    for (const k of ['score', 'acrostic']) if (theirs[k] && !(rec[k]?.n >= theirs[k].n)) rec[k] = theirs[k];
+    for (const [k, fast] of Object.entries(theirs.fastest ?? {})) if (!(rec.fastest[k]?.s <= fast.s)) rec.fastest[k] = fast;
+    for (const r of list) if (r.solved && r.played) setRecords(rec, r.id, r.solved, r, false);
+    store.set('records', rec);
+  }
+  store.set('moved', from.at);
+}
+
 // Scores of the recent full-size solves of a kind this browser's player was in,
 // oldest first, but for the room given.
 /**

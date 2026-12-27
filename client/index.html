@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Crossword</title>
+<title>Palavered · Daily crosswords and acrostics</title>
 <link rel="icon" href="/static/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="description" content="Solve a crossword with friends in real time. Play the daily puzzle or open a .puz or .ipuz file, then share the link.">
-<link rel="canonical" href="https://crossword.dfrancour.dev/">
+<link rel="canonical" href="https://palavered.com/">
 <link rel="alternate" type="text/markdown" href="/llms.txt">
 <meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1214" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/static/manifest.webmanifest">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Crossword">
+<meta property="og:title" content="Palavered">
 <meta property="og:description" content="Solve a crossword with friends in real time.">
-<meta property="og:url" content="https://crossword.dfrancour.dev/">
-<meta property="og:image" content="https://crossword.dfrancour.dev/static/preview.png">
+<meta property="og:url" content="https://palavered.com/">
+<meta property="og:image" content="https://palavered.com/static/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Crossword">
+<meta property="og:image:alt" content="Palavered">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"Crossword","url":"https://crossword.dfrancour.dev/","applicationCategory":"GameApplication","author":{"@type":"Person","name":"Derek Francour","url":"https://dfrancour.dev"}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"Palavered","url":"https://palavered.com/","applicationCategory":"GameApplication","author":{"@type":"Person","name":"Derek Francour","url":"https://dfrancour.dev"}}
 </script>
 <link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
@@ -34,6 +34,7 @@
 <link rel="modulepreload" href="/static/rows.mjs">
 <link rel="modulepreload" href="/static/thumb.mjs">
 <link rel="modulepreload" href="/static/trip.mjs">
+<link rel="modulepreload" href="/static/moved.mjs">
 <link rel="modulepreload" href="/static/visit.mjs">
 <link rel="modulepreload" href="/core/acrostic.mjs">
 <link rel="modulepreload" href="/core/daily.mjs">
@@ -51,7 +52,7 @@
 <body>
 <main class="home">
   <header class="hero">
-    <h1 class="wordmark" aria-label="Crossword"><span class="sel"><i>1</i><b>C</b></span><span><b>R</b></span><span><b>O</b></span><span><b>S</b></span><span><b>S</b></span><span><b>W</b></span><span><b>O</b></span><span><b>R</b></span><span><b>D</b></span></h1>
+    <h1 class="wordmark" aria-label="Palavered"><span class="sel"><i>1</i><b>P</b></span><span><b>A</b></span><span><b>L</b></span><span><b>A</b></span><span><b>V</b></span><span><b>E</b></span><span><b>R</b></span><span><b>E</b></span><span><b>D</b></span></h1>
   </header>
   <section class="shelf" id="crossword-shelf" hidden>
     <div class="shelf-head">

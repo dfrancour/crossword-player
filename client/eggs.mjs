@@ -1,6 +1,6 @@
 // The wordmark's other words (client/home.js plays them). Each one does its
 // thing to the page and resolves when it's over; home.js then types
-// CROSSWORD back. With reduced motion each still does something, but nothing
+// PALAVERED back. With reduced motion each still does something, but nothing
 // moves.
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -120,14 +120,13 @@ async function crosswind({ mark, letters, calm }) {
 }
 
 // SCRAMBLED: the page's words shuffle, then sort themselves out, left to
-// right; the wordmark's land on CROSSWORD.
+// right; the wordmark's land on its own.
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const anyLetter = () => ABC[Math.floor(Math.random() * 26)];
-async function scrambled({ letters, calm }) {
-  const WORD = 'CROSSWORD';
+async function scrambled({ letters, word, calm }) {
   if (calm) {
     await wait(500);
-    letters.forEach((b, i) => { b.textContent = WORD[i]; });
+    letters.forEach((b, i) => { b.textContent = word[i]; });
     return;
   }
   // Text on its own in its element only, and put back only if nothing else
@@ -140,7 +139,7 @@ async function scrambled({ letters, calm }) {
   await new Promise((resolve) => {
     const tick = () => {
       const t = performance.now() - start;
-      letters.forEach((b, i) => { b.textContent = t > 250 + i * 95 ? WORD[i] : anyLetter(); });
+      letters.forEach((b, i) => { b.textContent = t > 250 + i * 95 ? word[i] : anyLetter(); });
       for (const x of texts) {
         if (x.node.data !== x.shown) continue; // someone else's now
         const settled = Math.floor((t / span) * x.text.length);
@@ -448,7 +447,7 @@ const selector = (letters) => (i) => letters.forEach((b, j) => b.parentElement.c
 
 // COUNTDOWN: the squares count down from 9, one a beat, as if typed; at 1
 // the wordmark rumbles and lifts off the top of the screen in a cloud of
-// smoke, and drops back in, empty, for CROSSWORD to be typed into.
+// smoke, and drops back in, empty, for PALAVERED to be typed into.
 async function countdown({ mark, letters, calm }) {
   const select = selector(letters);
   for (let i = 0; i < letters.length; i++) {

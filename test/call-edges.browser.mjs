@@ -444,7 +444,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
     await a.waitForSelector('.home .lead-link', { timeout: 2000 });
     await go(a, two);
     await a.waitForFunction((two) => location.pathname === two && document.getElementById('board'), two, { timeout: 700 });
-    assert.equal(await a.title(), 'Crossword', 'not the last room’s');
+    assert.equal(await a.title(), 'Palavered', 'not the last room’s');
     answer();
     await a.waitForFunction(() => /Two$/.test(document.title));
     // Off again before the last has come up: where they were going last.

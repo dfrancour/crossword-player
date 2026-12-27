@@ -67,7 +67,7 @@ test('files post as they are, and the guide says how', { timeout: 60_000 }, asyn
     return res.json();
   };
   const made = await post(example);
-  assert.deepEqual(made, { roomId: made.roomId, url: `https://crossword.dfrancour.dev/r/${made.roomId}` });
+  assert.deepEqual(made, { roomId: made.roomId, url: `https://palavered.com/r/${made.roomId}` });
   assert.equal((await fetch(`${w.base}${new URL(made.url).pathname}`)).status, 200);
   const file = await (await fetch(`${w.base}/api/room/${made.roomId}/ipuz`)).text();
   assert.deepEqual(parseIpuz(file), parseIpuz(example), 'as the reader has it');
@@ -117,7 +117,7 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
   const meta = (html, attr) => html.match(new RegExp(`<(?:meta|link) ${attr} (?:content|href)="([^"]*)">`))?.[1];
   const links = (html) => [...html.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)].map((m) => m[1]);
 
-  const site = 'https://crossword.dfrancour.dev';
+  const site = 'https://palavered.com';
   let { res, body } = await get('/crosswords/2026-01-03');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('x-robots-tag'), null);

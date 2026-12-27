@@ -2,6 +2,7 @@
 // engines get.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -96,7 +97,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.equal(meta(body, 'name="description"'), 'Solve it together · Me');
   assert.ok(!body.includes('Annabel'));
   const picture = `/r/${roomId}/grid.png`;
-  assert.equal(meta(body, 'property="og:image"'), `https://crossword.dfrancour.dev${picture}`);
+  assert.equal(meta(body, 'property="og:image"'), `https://palavered.com${picture}`);
   assert.equal(meta(body, 'property="og:image:alt"'), 'Crossword grid');
   const before = await fetch(`${w.base}${picture}`);
   assert.equal(before.status, 200);
@@ -135,8 +136,8 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
     assert.equal(res.status, 404, id);
     assert.equal(res.headers.get('x-robots-tag'), 'noindex');
     assert.ok(body.includes('id="error-modal"'));
-    assert.equal(meta(body, 'property="og:title"'), 'Crossword');
-    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png');
+    assert.equal(meta(body, 'property="og:title"'), 'Palavered');
+    assert.equal(meta(body, 'property="og:image"'), 'https://palavered.com/static/preview.png');
     assert.equal((await get(`/r/${id}/grid.png`)).res.status, 404, id);
   }
 
@@ -154,17 +155,17 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   for (const p of ['/', '/crosswords', '/acrostics']) {
     ({ res, body } = await get(p));
     assert.equal(res.headers.get('x-robots-tag'), null, p);
-    assert.equal(meta(body, 'property="og:image"'), 'https://crossword.dfrancour.dev/static/preview.png', p);
+    assert.equal(meta(body, 'property="og:image"'), 'https://palavered.com/static/preview.png', p);
   }
   assert.equal((await get('/static/index.html')).res.headers.get('x-robots-tag'), 'noindex');
   // Nor is the list of a browser's own rooms.
   assert.equal((await get('/my-puzzles')).res.headers.get('x-robots-tag'), 'noindex');
   ({ body } = await get('/robots.txt'));
   assert.match(body, /^Disallow:$/m, 'the API too, for AI agents');
-  assert.ok(body.includes('Sitemap: https://crossword.dfrancour.dev/sitemap.xml'));
+  assert.ok(body.includes('Sitemap: https://palavered.com/sitemap.xml'));
   ({ res, body } = await get('/sitemap.xml'));
   assert.match(res.headers.get('content-type'), /^application\/xml/);
-  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://crossword.dfrancour.dev/', 'https://crossword.dfrancour.dev/crosswords']);
+  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://palavered.com/', 'https://palavered.com/crosswords']);
 
   // Icons where clients look for them, and the files the pages point to.
   for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/preview.png']) {
@@ -172,4 +173,44 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   }
   const manifest = JSON.parse((await get('/static/manifest.webmanifest')).body);
   for (const icon of manifest.icons) assert.equal((await get(icon.src)).res.status, 200, icon.src);
+});
+
+test('the old address sends pages to the new one, and the API still answers there', { timeout: 60_000 }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xw-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await start(dir, {}, undefined, 'crossword.dfrancour.dev');
+  t.after(() => w.stop());
+  const ask = (p, headers = {}, method = 'GET') => fetch(`${w.base}${p}`, { method, headers, redirect: 'manual' });
+  const site = 'https://palavered.com';
+
+  for (const p of ['/', '/?a=1&b=2', '/crosswords', '/acrostics', '/crosswords/2026-01-02', '/acrostics/2026-01-02?x=1', '/my-puzzles', '/r/AbCdEfGhIjKlMnOpQrStUv', '/sitemap.xml']) {
+    for (const method of ['GET', 'HEAD']) {
+      const res = await ask(p, {}, method);
+      assert.equal(res.status, 308, `${method} ${p}`);
+      assert.equal(res.headers.get('location'), `${site}${p}${p === '/sitemap.xml' ? '' : '#moved'}`);
+      assert.equal(res.headers.get('cache-control'), 'no-store', 'or it couldn’t be taken back');
+    }
+  }
+  // A link pressed on one of its own pages goes too; what a page fetches for
+  // itself during a call can't (client/visit.mjs).
+  // Node's fetch always says its mode is cors.
+  const from = (mode) => new Promise((r) => { http.get(w.base, { headers: { 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': mode } }, (res) => { res.resume(); r(res.statusCode); }); });
+  assert.equal(await from('navigate'), 308);
+  assert.equal(await from('cors'), 200);
+
+  // Without TLS, it's to the same place with it first.
+  const insecure = await ask('/r/x?a=1', { 'CF-Visitor': '{"scheme":"http"}' });
+  assert.equal(insecure.headers.get('location'), `${w.base}/r/x?a=1`); // as wrangler dev has its own address
+
+  // The API answers here, with the new address, and a page that was open plays on.
+  const res = await createRoom(w.base, puzzle);
+  assert.equal(res.status, 201);
+  const { roomId, url } = await res.json();
+  assert.equal(url, `${site}/r/${roomId}`);
+  for (const p of [`/r/${roomId}/grid.png`, `/api/room/${roomId}`, '/api/daily', '/move', '/llms.txt', '/robots.txt', '/static/game.js', '/core/grid.mjs']) {
+    assert.equal((await ask(p)).status, 200, p);
+  }
+  const ann = connect(w.base, roomId, 'Ann');
+  await ann.until((m) => m.t === 'welcome');
+  ann.ws.close();
 });

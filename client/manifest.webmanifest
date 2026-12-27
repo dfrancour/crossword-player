@@ -1,6 +1,6 @@
 {
-  "name": "Crossword",
-  "short_name": "Crossword",
+  "name": "Palavered",
+  "short_name": "Palavered",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

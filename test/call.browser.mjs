@@ -48,7 +48,7 @@ test('a call goes on from page to page', { timeout: 90_000 }, async (t) => {
       await a.waitForSelector(`${bar} .dot[title="Bo (in voice)"]`);
     });
     assert.equal(new URL(a.url()).pathname, '/');
-    assert.equal(await a.title(), 'Crossword');
+    assert.equal(await a.title(), 'Palavered · Daily crosswords and acrostics');
     // Still the room's voice, and the way back to it.
     assert.equal(await a.getAttribute(`${bar} .call-room`, 'href'), `/r/${roomId}`);
     // Bo sees Ann isn't here, but is still on the call.

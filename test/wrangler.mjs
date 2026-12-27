@@ -45,21 +45,22 @@ async function freePort() {
 // tests never reach GitHub.
 // Something else can take a port between freePort and wrangler binding it, so
 // a clash tries again on new ports. tree: a copy of another version to run.
-export async function start(persistDir, vars = {}, tree = copy) {
+export async function start(persistDir, vars = {}, tree = copy, host = null) {
   for (let attempt = 1; ; attempt++) {
-    const { server, log } = await tryStart(persistDir, vars, tree);
+    const { server, log } = await tryStart(persistDir, vars, tree, host);
     if (server) return server;
     if (attempt === 4 || !log.includes('Address already in use')) throw new Error(`wrangler dev didn't start:\n${log}`);
   }
 }
 
 // { server } once it answers, or { log } if it exits first or never does.
-async function tryStart(persistDir, vars, tree) {
+async function tryStart(persistDir, vars, tree, host) {
   const own = tempDir('xw-served-');
   cpSync(tree, own, { recursive: true });
   const port = await freePort();
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(await freePort()),
     '--persist-to', persistDir, '--env-file', '/dev/null', '--show-interactive-dev-session=false'];
+  if (host) args.push('--host', host);
   for (const [k, v] of Object.entries({ DAILY_SOURCE: 'http://127.0.0.1:9', ...vars })) args.push('--var', `${k}:${v}`);
   const proc = spawn(wrangler, args, { cwd: own, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';

@@ -13,6 +13,7 @@
 //   GET  /crosswords/<date>, /acrostics/<date>   one day's
 //   GET  /crosswords/<date>/grid.png, /acrostics/<date>/grid.png   the picture in its link preview
 //   GET  /my-puzzles       every room this browser has played
+//   GET  /move             at the old address only: hands over what the browser kept there (client/moved.mjs)
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
 //   GET  /static/<file>    client files (client/)
@@ -88,7 +89,12 @@ const SECURITY_HEADERS = {
 };
 // Where the site is, for the links it gives search engines, link previews and AI agents;
 // client/'s pages name it too.
-const SITE = 'https://crossword.dfrancour.dev';
+const SITE = 'https://palavered.com';
+// Where it was until December 2026. Its pages have moved, but the API and the
+// sockets still answer there: pages opened before the move use them, and not
+// everyone who has the old address follows a redirect.
+const OLD_HOST = 'crossword.dfrancour.dev';
+const MOVED = /^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|my-puzzles|r\/[A-Za-z0-9_-]+)?$/;
 const NOINDEX = { 'X-Robots-Tag': 'noindex' };
 // Files asked for at the root by clients that don't read the page's links.
 /** @type {Record<string, string>} */
@@ -126,8 +132,17 @@ async function route(request, env) {
 
   // A room's link is all it takes to get in, so it never goes in the clear.
   // Cloudflare says how the visitor came; wrangler dev, which is plain HTTP, doesn't.
+  const old = url.hostname === OLD_HOST;
   if (request.headers.get('CF-Visitor')?.includes('"http"')) {
-    return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${SITE}${p}${url.search}` } });
+    return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${old ? `https://${OLD_HOST}` : SITE}${p}${url.search}` } });
+  }
+
+  if (old && ['GET', 'HEAD'].includes(request.method)) {
+    // #moved has the page there come back to /move for what the browser kept
+    // here (client/moved.mjs).
+    const to = p === '/sitemap.xml' ? p : MOVED.test(p) && !inPage(request) ? `${p}${url.search}#moved` : null;
+    if (to) return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${SITE}${to}` } });
+    if (p === '/move') return page(request, await pageFile(request, env, '/client/move.html'));
   }
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
@@ -181,6 +196,12 @@ async function route(request, env) {
   if (p.startsWith('/api/')) return json(404, { error: 'Not found.' });
   return notFound(request, env);
 }
+
+// Whether a page of ours is fetching this for itself (client/visit.mjs, during a
+// voice call), rather than the browser going there. Its policy wouldn't let it
+// follow a redirect to another site, and the call would end.
+/** @param {Request} request */
+const inPage = (request) => request.headers.get('Sec-Fetch-Site') === 'same-origin' && request.headers.get('Sec-Fetch-Mode') !== 'navigate';
 
 // The per-address key for room limits, or a 429 if this address is opening
 // rooms too fast.
@@ -323,7 +344,7 @@ async function dayPage(request, env, kind, date) {
     .on('link[rel="canonical"]', set('href', at))
     .on('meta[property="og:url"]', set('content', at))
     .on('meta[property="og:image"]', set('content', p.blocks ? `${at}/grid.png` : `${SITE}/static/preview.png`))
-    .on('meta[property="og:image:alt"]', set('content', p.blocks ? `${one} grid` : 'Crossword'))
+    .on('meta[property="og:image:alt"]', set('content', p.blocks ? `${one} grid` : 'Palavered'))
     .on('#all', { element(e) { e.setAttribute('href', `/${kind}s`); e.setAttribute('aria-label', `${one} archive`); } })
     .on('#day', { element(e) { e.setInnerContent(day); } })
     .on('#lead', { element(e) { e.setInnerContent(plainPuzzle(p), { html: true }); } }));

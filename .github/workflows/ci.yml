@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production
-      url: https://crossword.dfrancour.dev
+      url: https://palavered.com
     concurrency:
       group: deploy
       cancel-in-progress: false

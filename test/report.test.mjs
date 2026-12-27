@@ -7,16 +7,16 @@ const room = 'AbCdEfGhIjKlMnOpQrStUv';
 test('a stack keeps its files and lines, not the site or the room', () => {
   // Chrome, then Firefox and Safari.
   assert.equal(
-    redact(`TypeError: x is undefined\n    at draw (https://crossword.dfrancour.dev/static/game.js:120:7)\n    at https://crossword.dfrancour.dev/r/${room}:1:1`, LIMITS.stack),
+    redact(`TypeError: x is undefined\n    at draw (https://palavered.com/static/game.js:120:7)\n    at https://palavered.com/r/${room}:1:1`, LIMITS.stack),
     'TypeError: x is undefined\n    at draw (/static/game.js:120:7)\n    at /r/_:1:1',
   );
-  assert.equal(redact('draw@https://crossword.dfrancour.dev/static/game.js?v=2:120:7\n@http://localhost:8787/core/grid.mjs:3:9', LIMITS.stack),
+  assert.equal(redact('draw@https://palavered.com/static/game.js?v=2:120:7\n@http://localhost:8787/core/grid.mjs:3:9', LIMITS.stack),
     'draw@/static/game.js:120:7\n@/core/grid.mjs:3:9');
 });
 
 test('a socket address loses its query: the room, the player and their name', () => {
   assert.equal(
-    redact(`Failed to construct 'WebSocket': The URL 'wss://crossword.dfrancour.dev/ws?room=${room}&player=0a1b2c3d4e5f&name=Zo%C3%AB&session=xyz12345' is invalid.`, LIMITS.message),
+    redact(`Failed to construct 'WebSocket': The URL 'wss://palavered.com/ws?room=${room}&player=0a1b2c3d4e5f&name=Zo%C3%AB&session=xyz12345' is invalid.`, LIMITS.message),
     "Failed to construct 'WebSocket': The URL '/ws' is invalid.",
   );
   assert.equal(redact(`http://localhost:8787/r/${room}?x=1#y`, 100), '/r/_');
