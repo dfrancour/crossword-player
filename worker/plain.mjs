@@ -4,6 +4,8 @@
 // take these away; till then a browser that runs scripts doesn't show them
 // (style.css, .plain).
 
+import { dayPath } from '../core/daily.mjs';
+
 /**
  * @import { DailyEntry, DailyKind } from '../core/daily.mjs'
  * @typedef {Omit<DailyEntry, 'path'>} Listed
@@ -14,10 +16,6 @@ export const NAMES = {
   crossword: { one: 'Crossword', many: 'Crosswords' },
   acrostic: { one: 'Acrostic', many: 'Acrostics' },
 };
-
-// The page for one day's puzzle.
-/** @param {Pick<Listed, 'kind' | 'date'>} p */
-export const dayPath = ({ kind, date }) => `/${kind}s/${date}`;
 
 // "December 24, 2026", with the weekday if it's asked for.
 /**

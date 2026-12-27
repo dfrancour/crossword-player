@@ -28,7 +28,7 @@ export function show(signal) {
   function busy(on, label = $('open-label')) {
     opening = on;
     $('open').disabled = on;
-    for (const b of document.querySelectorAll('button.row-link')) b.toggleAttribute('aria-disabled', on);
+    for (const b of document.querySelectorAll('.row-link:not([href^="/r/"])')) b.toggleAttribute('aria-disabled', on);
     if (on) {
       label.dataset.label = label.textContent;
       label.textContent = 'Opening…';

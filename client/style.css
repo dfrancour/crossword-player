@@ -504,9 +504,6 @@ a.row-link:hover { background: var(--hover); }
 /* As large as two lines to a square allow. */
 @media (max-width: 359px) { .lead :is(.row-detail, .went), .row .row-title { font-size: 0.86rem; } }
 
-/* A day's puzzle not played yet: the whole row is the button. */
-button.row-link { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-button.row-link:hover { background: var(--hover); }
 .row-state { font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
 /* A row's ring is its band, as its hover is. */

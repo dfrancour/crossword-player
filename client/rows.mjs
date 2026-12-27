@@ -2,10 +2,11 @@
 // title and byline, then what this browser has done with it, and its grid at
 // the end, filled in as far as it got. That's a line, the same wherever it's
 // listed: its clock while it's unfinished, or who's there now, and the score
-// and time once it's solved. A daily puzzle without a room is a button to open
-// one; on the lead it says Play.
+// and time once it's solved. Pressing a daily puzzle without a room opens one;
+// on the lead it says Play.
 
 import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
+import { dayPath } from '../core/daily.mjs';
 import { DAILY_AUTHOR, byline, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
 
@@ -77,7 +78,7 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
   if (href) error = ''; // it's been opened since
-  const main = pressed(href, () => open(p));
+  const main = pressed(href, dayPath(p), () => open(p));
   const parts = { title: p.title, line: dailyLine(p, today), room: r, error, picture: dailyPicture(p, r) };
   // In its date's place, so nothing moves.
   main.append(...rowParts(opening ? { ...parts, line: el('span', 'row-state', 'Opening…') } : parts));
@@ -94,7 +95,7 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
 export function dailyLead(p, today, open, mine) {
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
-  const main = pressed(href, (label) => open(p, label));
+  const main = pressed(href, dayPath(p), (label) => open(p, label));
   main.classList.add('lead-link');
   const unfinished = state.kind === 'resume';
   const says = unfinished ? 'Resume' : href ? '' : 'Play';
@@ -150,13 +151,18 @@ export function roomRow(r, today, forgot) {
   return li;
 }
 
-// A link to a room, or without one a button that opens it, given what says so.
-function pressed(href, open) {
-  const main = el(href ? 'a' : 'button', 'row-link');
-  if (href) main.href = href;
-  else {
-    main.type = 'button';
-    main.addEventListener('click', () => open(main.querySelector('.row-state')));
+// A link to a room, or without one to the puzzle's own page (day), to copy, open
+// in another tab or be found by: just pressed, it opens a room instead, with
+// open, given what says so.
+function pressed(href, day, open) {
+  const main = el('a', 'row-link');
+  main.href = href || day;
+  if (!href) {
+    main.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      open(main.querySelector('.row-state'));
+    });
   }
   return main;
 }

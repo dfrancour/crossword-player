@@ -1,6 +1,6 @@
 # Palavered
 
-Solve crosswords and acrostics together in real time, at https://palavered.com. A puzzle is played in a room, and the room's link is all anyone needs to join: up to eight people, no accounts. The API needs no key.
+Solve crosswords and acrostics together in real time, at https://palavered.com. It's free, with no accounts. A puzzle is played in a room, by one to eight people, with text and voice chat. The room's link is all anyone needs to join. The API needs no key.
 
 - To let someone play a puzzle you have or have made, post its file and give them the room's link.
 - To send someone to a daily puzzle, link to its page. Don't open a room for them.
@@ -133,7 +133,7 @@ The grid is a quotation, read row by row. Each clue's answer is spelled with let
 
 ## Daily puzzles
 
-There's a new crossword and acrostic every day at midnight in San Francisco.
+There's a new crossword and acrostic every day at midnight in San Francisco. They're made by Crossbot, an AI.
 
 | Link to | |
 |---|---|

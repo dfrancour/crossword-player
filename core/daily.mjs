@@ -34,6 +34,10 @@ export function dayBefore(date) {
 /** @type {DailyKind[]} */
 export const KINDS = ['crossword', 'acrostic'];
 
+// The page for one day's puzzle.
+/** @param {Pick<DailyEntry, 'kind' | 'date'>} p */
+export const dayPath = ({ kind, date }) => `/${kind}s/${date}`;
+
 // A path the index may give: inside the repository, and a puzzle.
 const PATH_RE = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.ipuz$/;
 

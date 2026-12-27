@@ -136,9 +136,18 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
     ({ res } = await get(`${at}/grid.png`));
     assert.equal(res.status, 200, at);
     assert.equal(res.headers.get('content-type'), 'image/png');
+    assert.equal(res.headers.get('x-robots-tag'), null, 'search engines may show it');
   }
   for (const at of ['/crosswords/2026-01-01', '/acrostics/2026-01-03', '/crosswords/2026-02-30', '/crosswords/2026-01-01/grid.png', '/sudokus/2026-01-02']) {
     assert.equal((await get(at)).res.status, 404, at);
+  }
+
+  // With a slash at the end, they're the same pages.
+  for (const at of ['/crosswords', '/acrostics', '/crosswords/2026-01-03']) {
+    res = await fetch(`${w.base}${at}/?a=1`, { redirect: 'manual' });
+    assert.equal(res.status, 308, at);
+    assert.equal(new URL(res.headers.get('location'), w.base).pathname, at);
+    assert.equal(new URL(res.headers.get('location'), w.base).search, '?a=1');
   }
 
   ({ body } = await get('/'));

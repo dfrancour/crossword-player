@@ -66,6 +66,16 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
   assert.deepEqual(await archive('#all-acrostics', 'Acrostic archive'), [0, 4, 8, 11].map((n) => `Acrostic for ${days[n]}`));
   assert.deepEqual(await archive('#all-crosswords', 'Crossword archive'), days.map((d) => `Puzzle for ${d}`));
 
+  // It's a link to its own page, which opens no room when it goes to another tab.
+  assert.equal(await page.getAttribute('#acrostic-lead .lead-link', 'href'), `/acrostics/${days[0]}`);
+  const tab = page.context().waitForEvent('page');
+  await page.click('#acrostic-lead .lead-link', { modifiers: ['ControlOrMeta'] });
+  const other = await tab;
+  await other.waitForSelector('.lead-link');
+  assert.equal(new URL(other.url()).pathname, `/acrostics/${days[0]}`);
+  assert.equal(await other.evaluate(() => localStorage.getItem('xw.rooms')), null);
+  await other.close();
+
   // Played from there, it's resumed from there, and isn't listed again.
   await page.click('#acrostic-lead .lead-link');
   await page.waitForURL(/\/r\//);
@@ -84,7 +94,7 @@ test('acrostics have their own section, and keep their rooms in it', { timeout: 
 test('your puzzles are the unfinished ones not shown above, and then only the way to the solved', { timeout: 60_000 }, async (t) => {
   const page = await visit(t, days, []);
   await page.click('#all-crosswords');
-  await page.locator('.archive .row button', { hasText: days[3] }).click();
+  await page.locator('.archive .row a', { hasText: days[3] }).click();
   await page.waitForURL(/\/r\//);
   await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('Puzzle for'));
   await page.goto(new URL('/', page.url()).href);
@@ -188,7 +198,7 @@ test('in an archive it says so on its own row, in sight, till another is pressed
   let answer;
   await page.route('**/api/daily/crossword/*', async (r) => { await new Promise((done) => { answer = done; }); await r.fulfill({ status: 503, json: { error: why } }); });
   const before = await row(30).boundingBox();
-  await row(30).locator('button').focus();
+  await row(30).locator('a').focus();
   await page.keyboard.press('Enter');
   await row(30).locator('.row-state:text-is("Opening…")').waitFor();
   assert.equal((await row(30).boundingBox()).height, before.height, 'nothing moves as one opens');
@@ -198,14 +208,14 @@ test('in an archive it says so on its own row, in sight, till another is pressed
   const after = await row(30).boundingBox();
   assert.equal(after.y, before.y);
   assert.ok(after.y + after.height <= 844, 'all of it is in sight');
-  assert.ok(await row(30).locator('button').evaluate((b) => b === document.activeElement), 'and whoever pressed it is still on it');
-  assert.match(await row(30).locator('button').getAttribute('aria-label'), /isn’t available right now/);
+  assert.ok(await row(30).locator('a').evaluate((b) => b === document.activeElement), 'and whoever pressed it is still on it');
+  assert.match(await row(30).locator('a').getAttribute('aria-label'), /isn’t available right now/);
   assert.equal(await page.textContent('#status'), '');
 
   // Pressed at the very bottom of the window, it's still all in sight.
   await row(29).evaluate((e) => scrollBy(0, e.getBoundingClientRect().bottom - innerHeight));
   answer = null;
-  await row(29).locator('button').click();
+  await row(29).locator('a').click();
   await row(29).locator('.row-state').waitFor();
   assert.equal(await page.locator('.row-error').count(), 0, 'it’s gone once another is pressed');
   while (!answer) await page.waitForTimeout(10);

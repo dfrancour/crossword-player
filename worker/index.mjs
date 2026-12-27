@@ -36,10 +36,10 @@
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
 //
 // Search engines get the home page, the archives and the daily puzzles' pages
-// only: rooms, the API and client/'s pages as files are noindex (a room's link
+// and pictures only: rooms, the API and client/'s pages as files are noindex (a room's link
 // is what lets you in).
 
-import { KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
+import { dayPath, KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
@@ -47,7 +47,7 @@ import { CALL_RE, cleanName, randomId } from '../core/room.mjs';
 import { LIMITS, redact } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
-import { dayPath, detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
+import { detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
 import { readPuzzle, warningsFor } from './read-puzzle.mjs';
 import { readBytes, readText } from './read-text.mjs';
 import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
@@ -154,6 +154,9 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
+  if (/^\/(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?\/$/.test(p)) {
+    return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${p.slice(0, -1)}${url.search}` } });
+  }
   if (p === '/') return prefersMarkdown(request) ? guide(request, env, 'text/markdown') : homePage(request, env);
   if (p === '/llms.txt') return guide(request, env, 'text/plain');
   if (p === '/crosswords') return archivePage(request, env, '/client/crosswords.html', 'crossword');
@@ -450,13 +453,16 @@ async function roomPage(request, env, roomId) {
 async function roomPicture(env, roomId) {
   const puzzle = ROOM_RE.test(roomId) ? await room(env, roomId).publicPuzzle() : null;
   if (!puzzle) return json(404, { error: 'This room doesn’t exist or has expired.' });
-  return picture(puzzle);
+  return picture(puzzle, NOINDEX);
 }
 
-/** @param {Parameters<typeof gridImage>[0]} puzzle */
-async function picture(puzzle) {
+/**
+ * @param {Parameters<typeof gridImage>[0]} puzzle
+ * @param {Record<string, string>} [headers]
+ */
+async function picture(puzzle, headers = {}) {
   return new Response(await gridImage(puzzle), {
-    headers: { ...SECURITY_HEADERS, ...NOINDEX, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' },
+    headers: { ...SECURITY_HEADERS, ...headers, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' },
   });
 }
 

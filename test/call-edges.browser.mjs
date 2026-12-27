@@ -142,7 +142,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
       await a.click('.back');
       await a.click('#all-crosswords');
       await a.waitForSelector('.archive .row');
-      await a.locator('.archive .row button', { hasText: '2026-01-03' }).click();
+      await a.locator('.archive .row a', { hasText: '2026-01-03' }).click();
       await a.waitForSelector('#seats li');
       await b.waitForSelector('#notice span:has-text("Ann opened Puzzle for 2026-01-03")');
       assert.equal(await b.textContent('#announce'), 'Ann opened Puzzle for 2026-01-03');
@@ -213,7 +213,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 2 }, async (t) => {
   // A daily puzzle, from the archive, wherever they are.
   const open = async (p, date) => {
     await go(p, '/crosswords');
-    await p.locator('.archive .row button', { hasText: date }).click();
+    await p.locator('.archive .row a', { hasText: date }).click();
     await p.waitForSelector('#seats li');
   };
   const chat = (p) => p.locator('#chat-log .m').allInnerTexts();
