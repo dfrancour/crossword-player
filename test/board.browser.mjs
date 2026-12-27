@@ -281,9 +281,20 @@ test('the board in a browser', { timeout: 300_000 }, async (t) => {
       assert.match(await bar.textContent(), /^Fixed the last mistake, in \d+-Across$/);
       if (process.env.SHOTS) await me.screenshot({ path: path.join(process.env.SHOTS, `badge-${screen.viewport.width}.png`) });
       assert.deepEqual(await board(), was);
-      // Every row can still be pressed, and the bar is all in view and on top.
-      const [b, r] = [await bar.boundingBox(), await me.locator('#done-players li').first().boundingBox()];
-      assert.ok(b.y + b.height <= r.y + 1 || b.x + b.width <= r.x, `${screen.viewport.width}: ${JSON.stringify([b, r])}`);
+      // Over the board in the clue's place, from the board's edge, or else in the
+      // player's row; nothing in the results is under it, and it's all in view.
+      const [b, r] = [await bar.boundingBox(), await me.locator('#done-players li', { has: me.locator('.stamp') }).boundingBox()];
+      if (screen.viewport.width > 899) {
+        assert.ok(b.y + b.height <= was.y + 1 && Math.abs(b.x - was.x) < 1, JSON.stringify([b, was]));
+        assert.equal(await me.locator('#cluebar').isVisible(), false);
+      } else {
+        const s = await stamp.boundingBox();
+        assert.ok(b.y >= s.y + s.height && b.y + b.height <= r.y + r.height + 1, `${screen.viewport.width}: ${JSON.stringify([b, s, r])}`);
+      }
+      assert.deepEqual(await me.evaluate(() => ['.done-num .score', '#done-again', '#done-players .n'].filter((q) => {
+        const e = document.querySelector(q), at = e.getBoundingClientRect();
+        return ![at.top + 3, at.bottom - 3].every((y) => e.contains(document.elementFromPoint(at.x + at.width / 2, y)));
+      })), [], `${screen.viewport.width}: covered`);
       assert.ok(await bar.evaluate((el) => { const q = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }));
       await me.waitForTimeout(2700);
       assert.equal(await bar.isVisible(), true, 'it stays');

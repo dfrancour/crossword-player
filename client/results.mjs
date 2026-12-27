@@ -150,6 +150,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     const nobody = Math.max(0, total - players.reduce((n, p) => n + p.squares, 0));
     const rows = players.map((p) => playerRow(p, total));
     if (nobody && s.players) rows.push(playerRow({ squares: nobody }, total));
+    sayBadge(null);
     $('done-players').replaceChildren(...rows.map((r) => r.el));
 
     // Badges, in the order they're given out. Lighting one dims the grid but
@@ -204,7 +205,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     };
     for (const r of awards) {
       r.stamp.addEventListener('click', () => {
-        const again = spotted === r && !$('badgebar').hidden;
+        const again = spotted === r && !bar.hidden;
         stop();
         told(true); // pressed before they were all given out
         for (const a of awards) a.show(false);
@@ -309,19 +310,23 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     };
     // Puts out a badge that was pressed. True if one was.
     const unlight = () => {
-      if ($('badgebar').hidden) return false;
+      if (bar.hidden) return false;
       spot(null);
       return true;
     };
     return { play, finish, unlight };
   }
 
-  // What a badge was for, over the clue, or on a phone over the top of the
-  // results, in its player's color. r: its row, or null for none.
+  // What a badge was for: in the clue's place, or where a phone's results have
+  // that, in its player's row. r: its row, or null for none.
+  const bar = $('badgebar'), home = /** @type {HTMLElement} */ (bar.parentElement), after = bar.nextSibling;
+  const crowded = matchMedia('(max-width: 899px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)');
   /** @param {Award | null} r */
   function sayBadge(r) {
-    const bar = $('badgebar');
     bar.hidden = !r;
+    // Never left in a row, as those are made again.
+    if (!r || !crowded.matches) home.insertBefore(bar, after);
+    else r.el.append(bar);
     if (!r) return;
     const says = reading.quoted ? acrosticBadgeSays(r.badge, puzzle) : badgeSays(r.badge, { words: puzzle.words, cells: now.cells });
     const icon = document.createElement('span');
@@ -330,6 +335,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     icon.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-${r.badge.kind}"/></svg>`;
     bar.replaceChildren(icon, says);
     paint(bar, r.color);
+    if (crowded.matches) r.el.scrollIntoView({ block: 'nearest' });
     $('announce').textContent = says;
   }
 

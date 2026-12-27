@@ -1587,16 +1587,11 @@ body:has(> .scrim:not([hidden])) .notice {
    there were, in the color of their badge. Then the
    squares a reveal filled, hatched. The bars grow as the replay fills the grid. */
 .players-done { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.players-done li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center; }
-.players-done .dot {
-  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--t-xs); font-weight: 700;
-  background: var(--pc); color: var(--player-ink);
-}
-.players-done .name { min-width: 0; display: flex; align-items: center; font-weight: 550; }
-.players-done .pname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.players-done .you {
-  flex: none; margin-left: 6px; font-size: var(--t-sm); font-weight: 500; color: var(--muted);
-}
+.players-done li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+/* A name is whole: what comes after it goes on a line of its own first. */
+.players-done .name { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 550; }
+.players-done .pname { min-width: 0; overflow-wrap: anywhere; }
+.players-done .you { flex: none; font-size: var(--t-sm); font-weight: 500; color: var(--muted); }
 .players-done :is(.pname, .you) { align-self: baseline; }
 .players-done .n { font-weight: 700; }
 .players-done .bar { flex: none; grid-column: 2 / -1; height: 4px; background: color-mix(in oklch, var(--ink) 7%, transparent); overflow: hidden; }
@@ -1609,7 +1604,7 @@ body:has(> .scrim:not([hidden])) .notice {
    a little crooked. It's a stamp, so it alone is in capitals. Pressing it
    lights its squares on the board, and fills it as they are. */
 .stamp {
-  flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
+  flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 6px 3px 5px; border: 1.5px solid var(--pc); border-radius: var(--chip);
   color: var(--pc); background: none;
   font: inherit; font-size: var(--t-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1;
@@ -1621,14 +1616,14 @@ body:has(> .scrim:not([hidden])) .notice {
 :is(.stamp, .badgebar .mark)[data-where="Southwest"] .icon { rotate: 270deg; }
 .stamp.lit { background: var(--pc-tint); color: var(--ink); }
 .stamp.wait { visibility: hidden; }
-/* What a pressed badge was for: over the clue, in its player's color, its mark
-   where the clue's number is. On a phone, where the results have the clue's
-   place, it's over the top of them, under the board (further down). */
-.badgebar {
-  grid-area: clue; z-index: 2; display: flex; align-items: center; gap: 10px;
-  height: var(--clue-h); padding: 0 12px; border-radius: var(--soft);
-  background: var(--pc-tint); font-size: var(--clue-size); line-height: 1.2;
-}
+/* What a pressed badge was for: in the clue's place, set as a clue is, its mark
+   in its player's color. A phone's results have that place, so there it's in
+   the player's row, under the badge itself, which has the mark. */
+.badgebar { font-size: var(--clue-size); line-height: 1.2; }
+.board-col > .badgebar { grid-area: clue; display: flex; align-items: center; gap: 8px; height: var(--clue-h); }
+.cluebar:has(+ .badgebar:not([hidden])) { visibility: hidden; }
+.players-done .badgebar { grid-column: 2 / -1; padding: 2px 0 4px; font-size: var(--t-md); line-height: 1.35; }
+.players-done .badgebar .mark { display: none; }
 .badgebar .mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--chip); background: var(--pc); color: var(--player-ink); }
 .badgebar .icon { width: 14px; height: 14px; stroke-width: 2.6; }
 /* The checks asked for. */
@@ -1957,7 +1952,6 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 [data-results] :is(.board, .board-col, .board-col > .board-wrap) { --need: 0px; }
 @media (max-width: 899px) {
   .results { grid-area: 2 / 1 / -1 / -1; }
-  .badgebar { grid-area: 2 / 1 / -1 / -1; align-self: start; height: 54px; margin: 0 8px; }
   [data-results] .main { grid-template-rows: minmax(0, max-content) minmax(208px, 1fr); grid-template-areas: "board" "done"; }
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: none; }
 }
@@ -1990,7 +1984,6 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
 @media (min-width: 900px) and (max-height: 500px) { .results { grid-column: 2; grid-row: 1 / -1; } }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .results { grid-area: 1 / 2 / -1 / -1; }
-  .badgebar { grid-area: 1 / 2 / -1 / -1; align-self: start; height: 54px; margin: 0 8px; }
   [data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
 }
@@ -2436,7 +2429,6 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   /* Solved, it stays with the board, and the results are under it. */
   [data-kind="acrostic"][data-results] .main { grid-template-rows: minmax(0, max-content) auto minmax(208px, 1fr); grid-template-areas: "board" "acrostic" "done"; }
   [data-kind="acrostic"] .results { grid-area: 3 / 1 / -1 / -1; }
-  [data-kind="acrostic"] .badgebar { grid-area: 3 / 1 / -1 / -1; }
 }
 @media (pointer: coarse) and (max-width: 899px) and (min-height: 601px) {
   [data-kind="acrostic"] .main, [data-kind="acrostic"][data-results] .main {
@@ -2454,7 +2446,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   .acrostic-wrap { --beside: 1; width: auto; margin: 0 8px 10px; }
   [data-results] .acrostic-wrap { display: none; }
   [data-kind="acrostic"][data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
-  [data-kind="acrostic"] :is(.results, .badgebar) { grid-area: 1 / 2 / -1 / -1; }
+  [data-kind="acrostic"] .results { grid-area: 1 / 2 / -1 / -1; }
 }
 @media (pointer: coarse) and (max-width: 899px) and (min-height: 601px),
        (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {

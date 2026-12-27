@@ -55,6 +55,8 @@ A puzzle in a list, or large on the home page, says at most three things: its ti
 
 **A title is whole, or it isn't there.** In a list a long one takes a second line, or a third. In a game it's in the top bar where there's room beside the clock. Below 640px that's only until the puzzle starts, and then it has a line of its own whenever nobody is playing: over who paused it, and over the results. Under it are its date and whose it is, and its size only when that isn't the usual one. The lists leave out the daily puzzles' author, who would be on every row.
 
+**What takes the clue's place is set as a clue is**, in its size and with no fill of its own: who paused, and what a pressed badge was for. It starts at the board's edge. Where a phone's results have that place, the badge's words are in its player's row, under the badge, so that nothing is covered.
+
 **Nor is a name cut short.** Everyone is named if there's the width, or else the first and how many others, "with Alexandra and 2 others", or else only how many.
 
 They're in sentence case. The one thing in capitals is the stamp of a badge, on the results, which is also the one thing that's crooked.
