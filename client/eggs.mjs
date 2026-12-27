@@ -3,6 +3,8 @@
 // PALAVERED back. With reduced motion each still does something, but nothing
 // moves.
 
+import * as nav from './nav.mjs';
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -615,6 +617,59 @@ async function congaline({ mark, letters, calm }) {
   }
 }
 
+// The wordmark folded into three by three, with its first row's place, and its
+// columns from this one on. The keys' field lies over the first row, and past
+// it, so while it's folded a press goes to the squares. In squares, not pixels:
+// a phone may be turned meanwhile.
+const inSquares = (n) => `calc(${n} * var(--sq))`;
+function folding({ mark, letters, calm }, from) {
+  const squares = letters.map((b) => b.parentElement), keys = mark.querySelector('.wordmark-keys');
+  const look = getComputedStyle(mark);
+  const edge = parseFloat(look.borderTopWidth);
+  const folded = (k) => `translate(${inSquares(from + (k % 3) - k)}, ${inSquares(Math.floor(k / 3))})`;
+  const frame = document.createElement('div');
+  const side = `calc(3 * var(--sq) - 1px + ${2 * edge}px)`;
+  Object.assign(frame.style, {
+    position: 'absolute', zIndex: '0', boxSizing: 'border-box', opacity: '0',
+    left: `calc(${from} * var(--sq) - ${edge}px)`, top: `${-edge}px`, width: side, height: side,
+    background: look.backgroundColor, border: `${edge}px solid ${look.borderTopColor}`,
+  });
+  const bare = { backgroundColor: 'transparent', borderColor: 'transparent' };
+  const dressed = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor };
+  const ease = { duration: calm ? 0 : 700, easing: spring(), fill: 'forwards' };
+  const anims = [];
+  const run = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
+
+  mark.style.zIndex = '20';
+  mark.style.overflow = 'visible';
+  mark.append(frame);
+  keys.style.pointerEvents = 'none';
+  squares.forEach((sq) => { sq.style.cursor = 'pointer'; sq.style.touchAction = 'manipulation'; });
+  return {
+    squares, keys, frame,
+    async fold(on) {
+      if (calm) await run(mark, [{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished;
+      const moves = squares.map((sq, k) => {
+        const row = Math.floor(k / 3), order = on ? [1, 0, 2][row] : [1, 2, 0][row];
+        const [a, b] = on ? ['none', folded(k)] : [folded(k), 'none'];
+        return run(sq, [{ transform: a }, { transform: b }], { ...ease, delay: calm ? 0 : order * 110, fill: 'both' });
+      });
+      run(mark, [on ? dressed : bare, on ? bare : dressed], { duration: calm ? 0 : 250, fill: 'forwards' });
+      run(frame, [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: calm ? 0 : 300, delay: on && !calm ? 350 : 0, fill: 'forwards' });
+      await done(moves);
+      if (calm) await run(mark, [{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'forwards' }).finished;
+    },
+    // As it was, whether or not it's been unfolded.
+    undo() {
+      anims.forEach((a) => a.cancel());
+      frame.remove();
+      keys.style.pointerEvents = '';
+      squares.forEach((sq) => { sq.style.cursor = sq.style.touchAction = ''; });
+      mark.style.zIndex = mark.style.overflow = '';
+    },
+  };
+}
+
 // TICTACTOE: the wordmark folds into three by three, TIC over TAC over TOE,
 // for a game against the page: a tap plays an X, or the arrows and Enter, and
 // an O comes back in a player's color. Three in a row light up in the winner's.
@@ -640,44 +695,10 @@ function turn(board, me, them) {
 }
 async function tictactoe({ mark, letters, calm }) {
   const tile = selector(letters);
-  const squares = letters.map((b) => b.parentElement);
-  const s = squares[0].offsetWidth, pitch = squares[1].offsetLeft - squares[0].offsetLeft;
-  const look = getComputedStyle(mark);
-  const edge = parseFloat(look.borderTopWidth), round = parseFloat(look.borderTopLeftRadius);
-  // Square k to row k / 3, column k % 3, the middle three columns, the
-  // wordmark's own row at the top.
-  const folded = (k) => `translate(${(3 + (k % 3) - k) * pitch}px, ${Math.floor(k / 3) * pitch}px)`;
-  const corners = { 0: 'borderTopLeftRadius', 2: 'borderTopRightRadius', 6: 'borderBottomLeftRadius', 8: 'borderBottomRightRadius' };
-  const frame = document.createElement('div');
-  Object.assign(frame.style, {
-    position: 'absolute', zIndex: '0', boxSizing: 'border-box', opacity: '0',
-    left: `${squares[3].offsetLeft - edge}px`, top: `${-edge}px`,
-    width: `${3 * s + 2 * (pitch - s) + 2 * edge}px`, height: `${3 * s + 2 * (pitch - s) + 2 * edge}px`,
-    background: look.backgroundColor, border: `${edge}px solid ${look.borderTopColor}`, borderRadius: `${round}px`,
-  });
-  const bare = { backgroundColor: 'transparent', borderColor: 'transparent' };
-  const dressed = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor };
-  const ease = { duration: calm ? 0 : 700, easing: spring(), fill: 'forwards' };
-  const anims = [];
-  const run = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
-
-  async function fold(on) {
-    const fade = calm ? run(mark, [{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished : null;
-    await fade;
-    const moves = squares.map((sq, k) => {
-      const row = Math.floor(k / 3), order = on ? [1, 0, 2][row] : [1, 2, 0][row];
-      const [from, to] = on ? ['none', folded(k)] : [folded(k), 'none'];
-      return run(sq, [{ transform: from }, { transform: to }], { ...ease, delay: calm ? 0 : order * 110 });
-    });
-    for (const [k, prop] of Object.entries(corners)) squares[k].style[prop] = on ? `${Math.max(0, round - edge)}px` : '';
-    run(mark, [on ? dressed : bare, on ? bare : dressed], { duration: calm ? 0 : 250, fill: 'forwards' });
-    run(frame, [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: calm ? 0 : 300, delay: on && !calm ? 350 : 0, fill: 'forwards' });
-    await done(moves);
-    if (calm) await run(mark, [{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'forwards' }).finished;
-  }
+  const { squares, keys, frame, fold, undo } = folding({ mark, letters, calm }, 3);
+  const word = getComputedStyle(mark).getPropertyValue('--word');
 
   // The player's moves. One made while it isn't their turn waits for it.
-  const keys = mark.querySelector('.wordmark-keys');
   const heard = new AbortController(), { signal } = heard;
   let at = 4, open = false, left = false, asked = null, answer = () => {};
   const select = (k) => { at = k; tile(k); };
@@ -721,7 +742,7 @@ async function tictactoe({ mark, letters, calm }) {
     if (who === 'O') letters[k].style.color = `var(--p${other})`;
     if (calm) return;
     letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
-    if (who === 'O') squares[k].animate([{ backgroundColor: tints.O }, { backgroundColor: look.getPropertyValue('--word') }], { duration: 900, easing: 'ease-in' });
+    if (who === 'O') squares[k].animate([{ backgroundColor: tints.O }, { backgroundColor: word }], { duration: 900, easing: 'ease-in' });
   };
   const clear = () => {
     board.fill('');
@@ -760,12 +781,6 @@ async function tictactoe({ mark, letters, calm }) {
     });
   }
 
-  mark.style.zIndex = '20';
-  mark.style.overflow = 'visible';
-  mark.append(frame);
-  // The keys' field lies over the first row, and past it on both sides.
-  keys.style.pointerEvents = 'none';
-  squares.forEach((sq) => { sq.style.cursor = 'pointer'; sq.style.touchAction = 'manipulation'; });
   try {
     await fold(true);
     if (!left) await wait(900);
@@ -789,12 +804,182 @@ async function tictactoe({ mark, letters, calm }) {
     await fold(false);
   } finally {
     heard.abort();
-    anims.forEach((a) => a.cancel());
-    frame.remove();
+    undo();
     clear();
-    keys.style.pointerEvents = '';
-    squares.forEach((sq) => { sq.style.cursor = sq.style.touchAction = ''; for (const prop of Object.values(corners)) sq.style[prop] = ''; });
-    mark.style.zIndex = mark.style.overflow = '';
+  }
+}
+
+// CROSSWORD: what the wordmark said before the site had its name. It folds into
+// three by three, a puzzle to solve, with its clues beside it on the page's
+// squares (eggs.css); the rest of the page moves down to make room. It's played
+// as the board is (nav.mjs). Solved, it unfolds into its own answer: across, row
+// by row, it's the wordmark. Until then it's there to come back to, however long
+// that takes, and Escape or a press elsewhere on the page leaves it.
+const MINI = [
+  ['1', 'across', [0, 1, 2], 'Mate, in America'],
+  ['4', 'across', [3, 4, 5], 'Hail for Caesar'],
+  ['5', 'across', [6, 7, 8], 'Like hearts and diamonds'],
+  ['1', 'down', [0, 3, 6], 'What a birdie beats'],
+  ['2', 'down', [1, 4, 7], 'Park in N.Y.C., for one'],
+  ['3', 'down', [2, 5, 8], 'Was up by three, say'],
+];
+async function crossword({ mark, letters, word, calm }) {
+  const tile = selector(letters);
+  const hero = mark.parentElement;
+  const words = MINI.map(([num, dir, at], i) => ({ i, num, dir, cells: at.map((k) => [k % 3, Math.floor(k / 3)]) }));
+  const B = nav.makeBoard({ w: 3, h: 3, blocks: [0, 1, 2].map(() => [false, false, false]), words });
+  const cells = [0, 1, 2].map(() => [0, 1, 2].map(() => ({ v: '' })));
+
+  const list = document.createElement('ul');
+  list.className = 'mini-clues';
+  const rows = MINI.map(([num, dir, , clue]) => {
+    const li = document.createElement('li'), b = document.createElement('b'), text = document.createElement('span');
+    b.textContent = `${num}${dir === 'across' ? 'A' : 'D'}`;
+    text.textContent = clue;
+    li.append(b, text);
+    return li;
+  });
+  list.append(...rows);
+  // The first square has its number already.
+  const nums = [[1, '2'], [2, '3'], [3, '4'], [6, '5']].map(([k, n]) => [k, Object.assign(document.createElement('i'), { textContent: n })]);
+
+  // What's under the wordmark goes down this many squares, or back up.
+  function room(squares) {
+    const below = [...hero.parentElement.children].filter((el) => el !== hero);
+    const tops = below.map((el) => el.getBoundingClientRect().top);
+    hero.style.paddingBottom = squares ? inSquares(squares) : '';
+    if (calm) return;
+    below.forEach((el, i) => {
+      const from = tops[i] - el.getBoundingClientRect().top;
+      if (from) el.animate([{ translate: `0 ${from}px` }, { translate: '0 0' }], { duration: 600, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' });
+    });
+  }
+
+  let cur = { x: 0, y: 0, dir: 'across' }, jumped = null, open = false, over = () => {};
+  const { squares, keys, fold, undo } = folding({ mark, letters, calm }, 0);
+  const at = (k) => [k % 3, Math.floor(k / 3)];
+  const all = () => cells.flat().map((c) => c.v).join('');
+
+  function draw() {
+    const now = nav.wordOf(B, cur), other = nav.wordOf(B, { ...cur, dir: B.turn[cur.dir] });
+    tile(cur.y * 3 + cur.x);
+    squares.forEach((sq, k) => {
+      const [x, y] = at(k);
+      letters[k].textContent = cells[y][x].v;
+      sq.style.backgroundColor = now.cells.some(([u, v]) => u === x && v === y) ? '' : 'var(--cell)';
+    });
+    rows.forEach((li, i) => {
+      li.classList.toggle('active', i === now.i);
+      li.classList.toggle('cross', i === other.i);
+      li.classList.toggle('done', words[i].cells.every(([x, y]) => cells[y][x].v));
+    });
+  }
+  function move(to) {
+    if (to) { cur = to; jumped = null; }
+    draw();
+  }
+  // What a key did: its letters, then its move.
+  function apply({ edits, cur: next }) {
+    for (const [x, y, v] of edits) cells[y][x].v = v;
+    move(next);
+    if (!edits.length || all().length < 9) return;
+    if (all() === word) over(true);
+    else {
+      mark.classList.remove('miss');
+      void mark.offsetWidth;
+      mark.classList.add('miss');
+      setTimeout(() => mark.classList.remove('miss'), 500);
+    }
+  }
+  function letter(ch) {
+    const was = cur;
+    apply(nav.enter(B, cells, cur, ch.toUpperCase()));
+    if (nav.wordOf(B, cur) !== nav.wordOf(B, was)) jumped = was;
+  }
+  const back = () => apply(nav.backspace(B, cells, cur, jumped));
+  const turn = () => move(nav.toggleDir(B, cur));
+
+  const heard = new AbortController(), { signal } = heard;
+  const ended = new Promise((r) => { over = r; });
+  ended.then(() => { open = false; });
+  hero.addEventListener('mousedown', (e) => e.preventDefault(), { signal }); // the keys stay where they are
+  hero.addEventListener('click', (e) => {
+    if (!open) return;
+    keys.focus({ preventScroll: true }); // and a phone's come back
+    const k = squares.indexOf(e.target.closest('.wordmark span')), i = rows.indexOf(e.target.closest('li'));
+    if (i >= 0) move(nav.enterWord(B, cells, i));
+    else if (k === cur.y * 3 + cur.x) turn();
+    else if (k >= 0) move(nav.place(B, ...at(k), cur.dir));
+  }, { signal });
+  // Not when it goes down: that may be the start of a scroll.
+  addEventListener('pointerup', (e) => { if (!hero.contains(e.target)) over(false); }, { signal });
+  keys.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (k === 'Tab') e.preventDefault();
+    if (k === 'Escape') over(false);
+    else if (!open) return;
+    else if (/^[a-z]$/i.test(k)) letter(k);
+    else if (k === 'Backspace') back();
+    else if (k === 'Delete') apply(nav.clearSquare(cells, cur));
+    else if (k === ' ') turn();
+    else if (k === 'Tab' || k === 'Enter') move(nav.nextWord(B, cells, cur, e.shiftKey ? -1 : 1));
+    else if (k === 'ArrowLeft') move(nav.arrow(B, cur, -1, 0));
+    else if (k === 'ArrowRight') move(nav.arrow(B, cur, 1, 0));
+    else if (k === 'ArrowUp') move(nav.arrow(B, cur, 0, -1));
+    else if (k === 'ArrowDown') move(nav.arrow(B, cur, 0, 1));
+  }, { signal });
+  // As home.js reads Android's, and before it does, as it empties the field.
+  mark.addEventListener('input', () => {
+    if (!open) return;
+    const typed = keys.value.replace(/[^a-z]/gi, '');
+    if (!keys.value) back();
+    else if (typed) for (const ch of typed) { if (open) letter(ch); }
+    else if (keys.value.length > 1) turn();
+  }, { signal, capture: true });
+
+  const shown = (on, ms) => Promise.all([list, ...nums.map(([, n]) => n)].map((el) => (
+    el.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: ms, fill: on ? 'none' : 'forwards' }).finished)));
+  let left = false;
+  ended.then((solved) => { left = !solved; });
+  try {
+    await Promise.all([stylesheet(), settled()]);
+    hero.style.position = 'relative';
+    list.style.visibility = 'hidden';
+    hero.append(list);
+    room(Math.max(2, Math.ceil(list.offsetHeight / squares[0].offsetWidth - 0.2) - 1));
+    await fold(true);
+    if (!left) await wait(700);
+    if (!left) {
+      if (!calm) await done(letters.map((b) => b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
+      for (const [k, n] of nums) squares[k].prepend(n);
+      list.style.visibility = '';
+      open = true;
+      draw();
+      shown(true, 300);
+      await ended;
+    }
+    tile(-1);
+    squares.forEach((sq) => { sq.style.backgroundColor = ''; });
+    if (left) letters.forEach((b) => { b.textContent = ''; });
+    else {
+      // Solved: the wave, as home.js has it.
+      rows.forEach((li) => li.classList.remove('active', 'cross'));
+      mark.classList.add('wave');
+      await wait(1100);
+      mark.classList.remove('wave');
+    }
+    if (list.style.visibility !== 'hidden') await shown(false, 200);
+    room(0);
+    await fold(false);
+  } finally {
+    heard.abort();
+    undo();
+    list.remove();
+    for (const [, n] of nums) n.remove();
+    hero.style.position = hero.style.paddingBottom = '';
+    squares.forEach((sq) => { sq.style.backgroundColor = ''; });
+    mark.classList.remove('miss', 'wave');
   }
 }
 
@@ -2675,7 +2860,7 @@ const EGGS = {
   COUNTDOWN: countdown, CONGALINE: congaline, TICTACTOE: tictactoe, WHIRLPOOL: whirlpool,
   SHATTERED: shattered, BLUEPRINT: blueprint, HEARTBEAT: heartbeat, FIREFLIES: fireflies,
   WINGDINGS: wingdings, GRIDLINES: gridlines, CHRISTMAS: christmas, WOODBLOCK: woodblock,
-  AMBERGRIS: ambergris,
+  AMBERGRIS: ambergris, CROSSWORD: crossword,
 };
 
 // The ones that cover the page, take it apart or are led around it by a finger.

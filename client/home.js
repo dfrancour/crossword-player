@@ -98,6 +98,7 @@ export function show(signal) {
       'COUNTDOWN', 'CONGALINE', 'TICTACTOE', 'WHIRLPOOL', 'SHATTERED',
       'BLUEPRINT', 'HEARTBEAT', 'FIREFLIES', 'WINGDINGS',
       'GRIDLINES', 'CHRISTMAS', 'WOODBLOCK', 'AMBERGRIS',
+      'CROSSWORD',
     ];
     let at = 0, playing = false, waveTimer = null, eggs = null, words = null, dictionary = null;
     const loadEggs = () => (eggs ??= import('./eggs.mjs'));
@@ -138,7 +139,7 @@ export function show(signal) {
     // A phone's keyboard covers much of the screen, so it's put away before an
     // egg plays, and the egg waits for the room. It's up if there's a good deal
     // less to see than before the tap that brought it; with a real keyboard
-    // there isn't, and the field keeps the keys.
+    // there isn't, and the field keeps the keys. CROSSWORD is typed into.
     const height = () => (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
     const BAR = 120; // px; less than this is the browser's own bars, coming or going
     let full = 0;
@@ -158,7 +159,7 @@ export function show(signal) {
       playing = true;
       try {
         const loaded = loadEggs();
-        await Promise.all([loaded, putKeyboardAway()]);
+        await Promise.all([loaded, w === 'CROSSWORD' ? null : putKeyboardAway()]);
         await (await loaded).play(w, { mark, letters, word: WORD, calm: calm.matches });
       } catch { /* an egg that fails just ends */ }
       // Back to the wordmark, typed out again, the wave and all.

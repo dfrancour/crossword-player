@@ -554,3 +554,78 @@ test('TICTACTOE is a game to play, by taps or keys, until it’s left', { timeou
   await page.click('.foot', { position: { x: 2, y: 2 } });
   await back();
 });
+
+test('CROSSWORD is a crossword, and its answer is the wordmark', { timeout: 60_000 }, async (t) => {
+  const page = await visit(t, days, [days[0]]);
+  page.setDefaultTimeout(10_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await still(page);
+  const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+  const around = () => page.evaluate(() => [document.querySelector('.hero').children.length, document.querySelectorAll('.wordmark *').length]);
+  const before = [await tops(), await around()];
+  const grid = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent || '.').join(''));
+  const at = () => page.evaluate(() => [[...document.querySelectorAll('.wordmark span')].findIndex((s) => s.matches('.sel')), document.querySelector('.mini-clues .active b').textContent]);
+  // Solved, it's the wordmark before it's over: the wave comes last.
+  const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.mini-clues'));
+  const square = (k) => page.locator('.wordmark span').nth(k);
+  const begin = async () => {
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    await page.keyboard.type('CROSSWORD');
+    await page.waitForSelector('.mini-clues .active');
+  };
+
+  // The page makes room for it in whole squares, and is still on them. A phone's
+  // keyboard is left up, as it's typed into.
+  await begin();
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+  await page.waitForFunction((top) => {
+    const shelf = document.querySelector('.home > .shelf:not([hidden])');
+    return !shelf.getAnimations().length && Math.abs(shelf.getBoundingClientRect().top - top) < 1;
+  }, before[0][1] + 2 * 39);
+  assert.deepEqual(await adrift(page), []);
+  assert.equal(await page.locator('.mini-clues li').count(), 6);
+
+  // By the keys, as on the board: over what's filled, and on to the next clue.
+  assert.deepEqual(await at(), [0, '1A']);
+  await page.keyboard.type('pal');
+  assert.deepEqual(await at(), [3, '4A']);
+  await page.keyboard.press('Backspace');
+  assert.equal(await grid(), 'PA.......');
+  assert.deepEqual(await at(), [2, '1A']);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await at(), [3, '1D']);
+  // And by what a phone that doesn't name its keys puts in the field.
+  await page.keyboard.insertText('A');
+  assert.equal(await grid(), 'PA.A.....');
+  assert.deepEqual(await at(), [6, '1D']);
+  // A press goes to a square, or again turns there; on a clue, to its first gap.
+  await square(4).click();
+  await square(4).click();
+  assert.deepEqual(await at(), [4, '4A']);
+  await page.locator('.mini-clues li').nth(5).click();
+  assert.deepEqual(await at(), [2, '3D']);
+
+  // Full, but not right.
+  await page.keyboard.type('LED');
+  await square(4).click();
+  await page.keyboard.type('X');
+  await square(6).click();
+  await page.keyboard.type('RE');
+  await page.waitForSelector('.wordmark.miss');
+  await page.waitForSelector('.wordmark:not(.miss)');
+  assert.equal(await grid(), 'PALAXERED');
+  await square(4).click();
+  await page.keyboard.type('V');
+  await back();
+  assert.deepEqual([await tops(), await around()], before);
+
+  // Left, it leaves nothing either.
+  for (const leave of [() => page.keyboard.press('Escape'), () => page.click('.foot', { position: { x: 2, y: 2 } })]) {
+    await begin();
+    await page.keyboard.type('PO');
+    await leave();
+    await back();
+    assert.deepEqual([await tops(), await around()], before);
+  }
+});
