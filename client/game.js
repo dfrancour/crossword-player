@@ -5,15 +5,16 @@ import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
 import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
-import { isLocked } from '../core/grid.mjs';
 import { createChat } from './chat.mjs';
 import { bring, createClues } from './clues.mjs';
 import { createConnection } from './connection.mjs';
+import { createCursor } from './cursor.mjs';
 import { byline } from './daily.mjs';
 import { today } from '../core/daily.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { createFx } from './fx.mjs';
 import { clearGlows } from './glow.mjs';
+import { createInvite } from './invite.mjs';
 import { createKeeper } from './keeper.mjs';
 import { createKeys } from './keys.mjs';
 import { readingOf } from './kinds.mjs';
@@ -22,6 +23,7 @@ import { lose } from './lost.mjs';
 import { createMenus } from './menus.mjs';
 import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
+import { colorOf, tell } from './news.mjs';
 import { createNotices } from './notices.mjs';
 import { setHidden, setText, showTime } from './page.mjs';
 import { createPartners } from './partners.mjs';
@@ -37,8 +39,8 @@ import { begin, finder, go } from './visit.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
- * @import { ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
- * @import { Board, Cells as OpenCells, Edit, Typed } from './nav.mjs'
+ * @import { ClientMessage, Letter, Poked, Scope, ServerMessage, Snapshot } from '../core/protocol.mjs'
+ * @import { Board, Edit } from './nav.mjs'
  * @import { Home } from './nameplate.mjs'
  * @import { Reading } from './kinds.mjs'
  * @import { Cells, Now } from './page.mjs'
@@ -51,10 +53,6 @@ export function show(signal) {
   const $ = finder(signal);
 
   const roomId = location.pathname.split('/').pop() ?? '';
-  const inviteUrl = `${location.origin}/r/${roomId}`;
-  // A phone's share sheet goes straight to a conversation, and can copy too.
-  // On a computer, pasting is quicker, even where the browser has a sheet.
-  const shares = 'share' in navigator && matchMedia('(pointer: coarse)').matches;
 
   // Here from init on, before anything reads them.
   /** @type {PublicPuzzle} */
@@ -77,10 +75,6 @@ export function show(signal) {
   let myName = store.get('name', '');
   /** @type {string | null} */
   let myColor = null;
-  /** @type {Cursor} */
-  let cur = { x: 0, y: 0, dir: 'across' };
-  /** @type {string | null} */
-  let rebus = null;             // buffer while entering a multi-letter square
   let clock = { ms: 0, at: performance.now(), running: false };
   /** @type {string | true | null} */
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
@@ -95,6 +89,8 @@ export function show(signal) {
   let chat;
   /** @type {ReturnType<typeof createClues>} */
   let clues;
+  /** @type {ReturnType<typeof createCursor>} */
+  let cursor;                   // the player's square, and what they type there
   /** @type {ReturnType<typeof createKeys>} */
   let keys;                     // what the player types with
   /** @type {ReturnType<typeof createMenus>} */
@@ -121,8 +117,8 @@ export function show(signal) {
     get snap() { return snap; },
     get cells() { return cells; },
     get letters() { return letters; },
-    get cur() { return cur; },
-    get rebus() { return rebus; },
+    get cur() { return cursor.at; },
+    get rebus() { return cursor.rebus; },
     get name() { return myName; },
     get color() { return myColor; },
     get clock() { return clock; },
@@ -134,7 +130,7 @@ export function show(signal) {
   const notices = createNotices($, { onChat: () => { if (!plate.asking) chat.open(); }, onGo: go });
   const { notify } = notices;
   const connection = createConnection({
-    roomId, edits, signal, name: () => myName, cursor: () => cur,
+    roomId, edits, signal, name: () => myName, cursor: () => cursor.at,
     onMessage, onClosed, onDown: notices.offline,
   });
   const { send } = connection;
@@ -159,7 +155,7 @@ export function show(signal) {
     send,
     onChange: drawVoice,
     askListenOnly: () => sheets.confirm('Your microphone isn’t available. Join voice to listen only?', { yes: 'Listen only' }),
-    notice: (/** @type {string} */ text, /** @type {string | undefined} */ about) => notify(text, { color: about ? colorOf(about) : null }),
+    notice: (/** @type {string} */ text, /** @type {string | undefined} */ about) => notify(text, { color: about ? colorOf(snap, about) : null }),
   }, signal);
 
   // ---------- boot ----------
@@ -178,21 +174,27 @@ export function show(signal) {
     P = await res.json();
     if (signal.aborted) return;
     index();
-    row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); moveTo(nav.place(B, x, y, 'acrostic')); } });
+    cursor = createCursor({
+      puzzle: P, grid: B, reading, now, canEdit, arriving: () => !!endDeal, enter,
+      onFilled: (squares, dir) => board.wash(squares, dir),
+      onMoved() { view.moved(); connection.moved(); },
+      render,
+    });
+    row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); cursor.place(x, y, 'acrostic'); } });
     board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, row, now, calm, signal });
     clues = createClues({
-      $, puzzle: P, now, calm, onTurn: toggleDir,
+      $, puzzle: P, now, calm, onTurn: cursor.keys.turn,
       onPick(word, inSheet, at) {
         // Never a turn, though the player may be there already: typing the clue
         // before it to its end goes on to this one's first square.
-        if (at) moveTo(nav.place(B, ...at, P.words[word].dir));
-        else selectWord(word);
+        if (at) cursor.place(...at, P.words[word].dir);
+        else cursor.toWord(word);
         focusGrid();
         if (inSheet) sheets.close();
       },
       // The arrows hand the keys back to the grid, so Space after one switches
       // direction rather than pressing it again.
-      onNext(delta) { nextWord(delta); focusGrid(); },
+      onNext(delta) { cursor.keys.next(delta); focusGrid(); },
     });
     view = createView({ $, squares: board.squares, now, calm, signal, playing: canEdit, onScroll: board.drawRebus, focus: focusGrid });
     results = createResults({
@@ -210,7 +212,7 @@ export function show(signal) {
         sheets.close();
         // Under the board the results stand over the clue, and they've come for it.
         if (!beside.matches && results.open) results.close();
-        selectWord(word);
+        cursor.toWord(word);
         focusGrid();
       },
       onPlaced(open) {
@@ -219,28 +221,27 @@ export function show(signal) {
         if (open) clues.bringCurrent();
       },
     });
+    const invite = createInvite({ $, roomId, notify });
     menus = createMenus({
       $, body, signal, roomId, sheets,
       pointless: (scope) => canEdit() && !checkable(scope),
       onPointless: () => notify('There’s nothing to check.'),
       onTheme: () => fx.theme(),
       acts: {
-        check: (scope) => sendAction({ t: 'check', scope, ...cur }),
-        reveal: (scope) => sendAction({ t: 'reveal', scope, ...cur }),
-        rebus: toggleRebus,
+        check: (scope) => sendAction({ t: 'check', scope, ...cursor.at }),
+        reveal: (scope) => sendAction({ t: 'reveal', scope, ...cursor.at }),
+        rebus: cursor.keys.rebus,
         invite,
         delete: () => sendAction({ t: 'delete' }),
       },
     });
     keys = createKeys({
       $, signal, turns: !!reading.key,
-      playing: () => !!snap?.started, busy: () => sheets.busy, inRebus: () => rebus !== null,
-      on: { letter: typeLetter, back: backspace, clear: clearCurrent, arrow, next: nextWord, turn: toggleDir, rebus: toggleRebus },
+      playing: () => !!snap?.started, busy: () => sheets.busy, inRebus: () => cursor.rebus !== null,
+      on: cursor.keys,
       onKey: () => results.unlight(),
     });
     wireUi();
-    const first = P.words.find((w) => w.dir === reading.clued[0]) ?? P.words[0];
-    cur = { x: first.cells[0][0], y: first.cells[0][1], dir: first.dir };
 
     fx.faces(board.faces);
     renderTitle('connecting');
@@ -286,7 +287,7 @@ export function show(signal) {
       focusGrid();
       const el = pressed(e, '.cell');
       if (!el || el.classList.contains('block')) return;
-      view.tap(() => clickCell(Number(el.dataset.x), Number(el.dataset.y)));
+      view.tap(() => cursor.press(Number(el.dataset.x), Number(el.dataset.y)));
     });
     // Once solved, the clock holds the final time and opens the results again.
     $('timer').addEventListener('click', () => {
@@ -295,15 +296,6 @@ export function show(signal) {
     });
     $('resume').addEventListener('click', () => { sendAction({ t: 'resume' }); focusGrid(); });
 
-    // lobby
-    $('lobby-invite').addEventListener('click', invite);
-    if (shares) {
-      $('lobby-invite').textContent = 'Share';
-      $('menu-invite').textContent = 'Share invite link';
-      $('invite-btn').title = 'Share invite link';
-      $('invite-btn').ariaLabel = 'Share invite link';
-    }
-
     // The player's own badge, in the top bar, the lobby or the chat, changes their name.
     for (const id of ['players', 'stage', 'who']) {
       $(id).addEventListener('click', (e) => { if (pressed(e, '[data-rename]')) changeName(id, !e.detail); });
@@ -311,7 +303,6 @@ export function show(signal) {
 
     // sheets
     $('clues-btn').addEventListener('click', () => sheets.open('clue-sheet', clues.centerInSheet));
-    $('invite-btn').addEventListener('click', invite);
 
     // A badge stays lit until something else is pressed.
     document.addEventListener('click', (e) => { if (!pressed(e, '.stamp')) results.unlight(); }, { capture: true, signal });
@@ -341,120 +332,13 @@ export function show(signal) {
 
   /** @type {(x: number, y: number, dir: Dir) => Word | undefined} */
   const wordOf = (x, y, dir) => P.words[B.wordAt[dir][y][x]];
-  const curWord = () => wordOf(cur.x, cur.y, cur.dir);
-  // The squares for nav.mjs, which only reaches open ones.
-  const open = () => /** @type {OpenCells} */ (cells);
+  const curWord = () => wordOf(cursor.at.x, cursor.at.y, cursor.at.dir);
   const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
 
-  // A player starts an acrostic at its first gap, when they come late or back too:
-  // their first letter is never typed over someone's.
-  let begun = false;
-  function setOut() {
-    if (B.straight || begun || !snap?.started || snap.paused) return;
-    begun = true;
-    cur = nav.begin(B, open()) ?? cur;
-    connection.moved();
-  }
-
-  // Moves the cursor (entering a rebus being typed, if it leaves the square).
-  // Null stays put, and so does everything till the board is in.
-  /** @param {Cursor | null} next */
-  function moveTo(next) {
-    if (!next || endDeal) return;
-    if (rebus !== null && (next.x !== cur.x || next.y !== cur.y)) commitRebus(false);
-    cur = next;
-    jumpedFrom = null;
-    view.moved();
-    connection.moved();
-    render();
-  }
-
-  // A square of the board pressed. In a crossword the one the player is on turns.
-  // An acrostic has a place for each way: on the board it's the quotation's, and
-  // never a turn, as typing may have brought them to that square already.
-  /** @param {number} x @param {number} y */
-  function clickCell(x, y) {
-    if (!reading.onBoard && x === cur.x && y === cur.y) toggleDir();
-    else moveTo(nav.place(B, x, y, reading.onBoard ?? cur.dir));
-  }
-
-  function toggleDir() { moveTo(nav.toggleDir(B, cur)); }
-  /** @param {number} i */
-  function selectWord(i) { moveTo(nav.enterWord(B, open(), i)); }
-  // Which way the last move went through the clues, or an acrostic's quotation,
-  // so the clue card can slide in from that side: 1 for next, -1 for previous.
-  let clueStep = 0;
-  /** @param {number} delta */
-  function nextWord(delta) { clueStep = delta; moveTo(nav.nextWord(B, open(), cur, delta)); clueStep = 0; }
-  /** @param {number} dx @param {number} dy */
-  function arrow(dx, dy) { moveTo(nav.arrow(B, cur, dx, dy, open())); }
-
-  // What a key did (from nav.mjs): its edits, then its move, drawn once for both.
-  /** @param {Typed} typed */
-  function apply({ edits: typed, cur: next }) {
-    const { dir } = cur, filled = typed.length ? setEntries(typed, dir) : [];
-    typing = true;
-    if (next) moveTo(next);
-    else if (typed.length) render();
-    typing = false;
-    board.wash(filled, dir);
-  }
-
-  let typing = false;           // what's being drawn is for a key that typed
-  // Where typing last jumped from into another word, until the cursor moves.
-  /** @type {Cursor | null} */
-  let jumpedFrom = null;
-
-  /** @param {string} ch */
-  function typeLetter(ch) {
-    if (!canEdit()) return;
-    if (rebus !== null) {
-      if (rebus.length < 8) rebus += ch;
-      return render();
-    }
-    const was = cur;
-    apply(nav.enter(B, open(), cur, ch));
-    // Typing that went on to another word: backspace from its start comes back.
-    if (cur !== was && curWord() !== wordOf(was.x, was.y, was.dir)) jumpedFrom = was;
-  }
-
-  function backspace() {
-    if (!canEdit()) return;
-    if (rebus !== null) {
-      rebus = rebus.slice(0, -1);
-      return render();
-    }
-    apply(nav.backspace(B, open(), cur, jumpedFrom));
-  }
-
-  function clearCurrent() {
-    if (canEdit()) apply(nav.clearSquare(open(), cur));
-  }
-
-  function toggleRebus() {
-    // An acrostic's squares have a letter each.
-    if (!canEdit() || !reading.rebus) return;
-    if (rebus === null) {
-      const c = cells[cur.y][cur.x];
-      if (!c || isLocked(c)) return;
-      rebus = c.v || '';
-      render();
-    } else {
-      commitRebus(true);
-    }
-  }
-
-  /** @param {boolean} move */
-  function commitRebus(move) {
-    const value = rebus ?? '';
-    rebus = null;
-    apply(nav.enter(B, open(), cur, value, move));
-    render();
-  }
-
-  // Returns the squares that were empty. Whoever calls it draws.
+  // What the player types, here at once and on its way to the room. Returns the
+  // squares that were empty. Whoever calls it draws.
   /** @param {Edit[]} list @param {Dir} dir @returns {Square[]} */
-  function setEntries(list, dir) {
+  function enter(list, dir) {
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
     const op = edits.add(list, dir);
     applyOp(cells, op, myColor);
@@ -467,7 +351,7 @@ export function show(signal) {
   function checkable(scope) {
     const typed = (/** @type {Cells[number][number]} */ c) => !!c?.v && !c.o;
     if (scope === 'puzzle') return cells.some((row) => row.some(typed));
-    const over = (scope === 'word' && curWord()?.cells) || [[cur.x, cur.y]];
+    const over = (scope === 'word' && curWord()?.cells) || [[cursor.at.x, cursor.at.y]];
     return over.some(([x, y]) => typed(cells[y][x]));
   }
 
@@ -548,8 +432,8 @@ export function show(signal) {
         edits.ack(msg);
         cells = edits.over(msg.cells, myColor);
         clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
-        if (msg.paused || msg.solved) rebus = null;
-        setOut();
+        if (msg.paused || msg.solved) cursor.drop();
+        if (cursor.setOut()) connection.moved();
         // The letters set out first, for where the board lies under the lobby;
         // the page changes behind them a frame or two later, however long it takes.
         // A page in the background has no frames, and just changes.
@@ -623,16 +507,8 @@ export function show(signal) {
         chat.handBack(msg.text);
         break;
       case 'event':
-        if (msg.kind === 'notQuite') {
-          notify('The grid is full, but something isn’t right yet.', { color: msg.color, ms: 5000 });
-          board.nearMiss(msg.last, msg.color);
-        }
-        if (msg.kind === 'start' && !msg.you) notify(`${msg.by} started the puzzle.`, { color: colorOf(msg.by) });
-        if (msg.kind === 'rename') notify(`${msg.from} is now ${msg.to}.`, { color: colorOf(msg.from) ?? colorOf(msg.to) });
-        if (msg.kind === 'voice') notify(`${msg.name} ${msg.on ? 'joined' : 'left'} voice.`, { color: colorOf(msg.name) });
-        // The pause screen says who paused, so only the rest get a notice.
-        if (msg.kind === 'resume' && !msg.you) notify(`${msg.by} resumed the puzzle.`, { color: colorOf(msg.by), playing: true });
-        if ((msg.kind === 'check' || msg.kind === 'reveal') && !msg.you) notify(`${msg.by} ${msg.kind}ed ${scopeName(msg)}.`, { color: colorOf(msg.by) });
+        tell(msg, { now, reading, notify });
+        if (msg.kind === 'notQuite') board.nearMiss(msg.last, msg.color);
         break;
       case 'poke':
         ripple(msg, msg.color);
@@ -645,23 +521,6 @@ export function show(signal) {
         break;
       default:
     }
-  }
-
-  // A player's color, for the dot by a notice about them. Events say only a
-  // name, so none if two here share it.
-  /** @param {string} name */
-  function colorOf(name) {
-    const named = (snap?.players ?? []).filter((p) => p.name === name);
-    return named.length === 1 ? named[0].color : null;
-  }
-
-  // What a check or reveal covered, as the others hear it: "a square", "24D",
-  // "clue D", "the puzzle".
-  /** @param {Scope} at */
-  function scopeName(at) {
-    if (at.scope === 'puzzle') return 'the puzzle';
-    const w = at.scope === 'word' ? wordOf(at.x, at.y, at.dir) : undefined;
-    return w ? reading.name(w) : 'a square';
   }
 
   // ---------- motion ----------
@@ -687,7 +546,7 @@ export function show(signal) {
   // of whoever paused. The room says who only when it's someone else.
   /** @param {boolean} down @param {string | null} by @param {boolean} still */
   function turnBoard(down, by, still) {
-    const at = (by && snap?.players.find((p) => p.name === by && !p.you)?.cursor) || cur;
+    const at = (by && snap?.players.find((p) => p.name === by && !p.you)?.cursor) || cursor.at;
     endDeal?.();
     clearGlows();
     const wave = down ? pause.down(board.kinds.map((line) => line.map((kind) => kind === 'void')), at, still) : pause.up(at);
@@ -735,7 +594,7 @@ export function show(signal) {
     // Everything that only writes comes before what measures the page.
     partners.flags();
     roster.draw();
-    const scrollTo = clues.draw({ toward: clueStep, readable: litBoard() && !endDeal, typing });
+    const scrollTo = clues.draw({ toward: cursor.step, readable: litBoard() && !endDeal, typing: cursor.typing });
     if (prev && !snap?.solved && litBoard()) clues.ink(board.ink(prev));
     partners.here();
     board.drawRebus();
@@ -749,13 +608,13 @@ export function show(signal) {
     setHidden($('paused-badge'), !pauser);
     if (pauser) {
       setText($('paused-badge'), initials(pauser));
-      paint($('paused-badge'), colorOf(pauser));
+      paint($('paused-badge'), colorOf(snap, pauser));
     }
     setText($('paused-title'), pauser ? `Paused by ${pauser}` : 'Paused');
     $('paused-title').classList.toggle('sr-only', !pauser); // the board says it
     const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
     if ($('timer').title !== does) $('timer').title = does;
-    setText($('mode-key'), reading.key?.[cur.dir] ?? (rebus !== null ? 'Enter' : 'Rebus'));
+    setText($('mode-key'), reading.key?.[cursor.at.dir] ?? (cursor.rebus !== null ? 'Enter' : 'Rebus'));
     tickClock();
   }
 
@@ -828,23 +687,6 @@ export function show(signal) {
     if (snap?.started) focusGrid();
     await nameLands(id);
     if (byKey && !snap?.started && !sheets.busy) /** @type {HTMLElement | null} */ ($('stage').querySelector('[data-rename]'))?.focus();
-  }
-
-  async function invite() {
-    if (shares) {
-      try {
-        return await navigator.share({ url: inviteUrl });
-      } catch (err) {
-        // Closed without sharing, or already up. Anything else, and it's copied.
-        if (['AbortError', 'InvalidStateError'].includes(/** @type {DOMException} */ (err).name)) return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      notify('Link copied');
-    } catch {
-      prompt('Copy this link:', inviteUrl);
-    }
   }
 
   /** @param {string} text */

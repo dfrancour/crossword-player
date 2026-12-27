@@ -2,9 +2,9 @@
 // the page that cost nothing when nothing is new.
 //
 // game.js holds the room's state, and is all that changes it. Each part of the
-// page has a module of its own, which keeps what's only its business, reads the
-// rest from `now` whenever it needs it, and says what the player did through the
-// functions it's given.
+// page has a module of its own, which keeps what's only its business (cursor.mjs
+// has the player's square), reads the rest from `now` whenever it needs it, and
+// says what the player did through the functions it's given.
 
 /**
  * @import { Dir, Word } from '../core/format.mjs'

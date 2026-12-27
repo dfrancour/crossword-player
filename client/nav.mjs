@@ -1,6 +1,6 @@
 // Moving around the grid and typing into it. Pure functions: each takes the
 // board, the squares' current contents and the cursor, and says where the
-// cursor goes and which squares change. The player (game.js) applies that.
+// cursor goes and which squares change. cursor.mjs applies that.
 //
 //   board    makeBoard(puzzle)
 //   cells    cells[y][x] -> { v, o?, chk? } or null for a block

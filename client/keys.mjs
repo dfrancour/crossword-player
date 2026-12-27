@@ -1,6 +1,6 @@
 // What the player types with: the keyboard, the phone's own through a hidden
 // input over the grid, and the keys drawn on the page for touch screens. This
-// says which key does what; what that does to the grid is game.js's.
+// says which key does what; what that does to the grid is cursor.mjs's.
 
 /**
  * @import { Find } from './page.mjs'

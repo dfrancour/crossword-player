@@ -152,6 +152,7 @@
   color-scheme: dark;
 }
 
+/* ---------- every page ---------- */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -616,6 +617,8 @@ a.row-link:hover { background: var(--hover); }
   padding-right: env(safe-area-inset-right, 0px);
   overflow-x: clip; /* the board shakes past the edge of a phone */
 }
+
+/* ---------- the top bar ---------- */
 .topbar {
   position: relative;
   display: flex;
@@ -760,6 +763,7 @@ body:has(> .scrim:not([hidden])) .notice {
   background: var(--surface); border-radius: var(--float); box-shadow: var(--shadow);
 }
 
+/* ---------- the board and its clue ---------- */
 @media (pointer: coarse) { .app { --sq-min: 22px; --sq-fits: 17px; } }
 /* The board, with the keyboard under it on touch screens. */
 .main {
@@ -1088,6 +1092,7 @@ body:has(> .scrim:not([hidden])) .notice {
   box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.06, 2.5px) var(--me, var(--accent));
 }
 
+/* ---------- pauses, and when the board shows ---------- */
 /* Paused: every square face down (client/pause.mjs), the message spelled on
    the backs, as on the wordmark: its color, and the board's lines and letters.
    What's under them is hidden outright as well, once they're down: a pressed
@@ -1167,6 +1172,7 @@ body:has(> .scrim:not([hidden])) .notice {
 :is([data-phase="connecting"], [data-phase="error"]) :is(.play-only, .kbd) { display: none !important; }
 [data-phase="error"] :is(.titles, .people, .tools, .main) { visibility: hidden; }
 
+/* ---------- the lobby ---------- */
 .lobby {
   position: absolute; inset: var(--main-pad, 0px);
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center;
@@ -1254,7 +1260,7 @@ body:has(> .scrim:not([hidden])) .notice {
   .lobby-card { width: 100%; height: 100%; padding: 0; }
 }
 
-/* clue lists */
+/* ---------- the clue lists ---------- */
 .clues {
   display: none;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1339,7 +1345,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .main > .clues .note { grid-column: 1 / -1; max-height: 9.5em; }
 .main > .clues .note p { overflow-y: auto; }
 
-/* on-screen keyboard */
+/* ---------- the keys on the page ---------- */
 .kbd {
   display: grid;
   gap: 8px;
@@ -1359,7 +1365,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* A pressed key sinks. */
 .kbd button:active { background: var(--key-press); box-shadow: none; transform: translateY(1px); }
 
-/* menus, sheets, modals */
+/* ---------- menus, sheets and dialogs ---------- */
 /* On these the quiet fill is mixed from their own surface, so a button shows
    on it in dark mode as well. */
 .menu, .sheet:not(.docked), .modal, .rejoin, .call-bar { --quiet: color-mix(in oklch, var(--surface) 89%, var(--ink)); }
@@ -1517,6 +1523,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .modal p { margin: 0; color: var(--muted); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
+/* ---------- writing a name ---------- */
 /* Writing a name (client/nameplate.mjs): a clue, its squares, and what to
    press, on the page itself. Over the lobby or the board, the page fades back
    behind it. Near the top where there's a phone's keyboard, so that coming up
@@ -1580,6 +1587,7 @@ body:has(> .scrim:not([hidden])) .notice {
   .plate-acts .btn { min-width: 96px; padding: 8px 14px; }
 }
 
+/* ---------- the results ---------- */
 /* The results of a solve, on the page: beside the board where the clues
    were, or on a phone under it, or beside it, where the clue and the keys
    were (further down). Either way the board is the grid that replays. This is
@@ -1736,6 +1744,8 @@ body:has(> .scrim:not([hidden])) .notice {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+
+/* ---------- voice, outside its room ---------- */
 /* Voice this browser has just lost, or has in another tab: one press brings it here. */
 .rejoin {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px;
@@ -1786,7 +1796,10 @@ body:has(> .scrim:not([hidden])) .notice {
 html:has(.call-bar:not([hidden])) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 
-/* phones: compact tool labels */
+/* ---------- each size of screen ---------- */
+/* What follows, and the motion after it, is for all of the above, and comes
+   after it so as to win over it. */
+/* Phones: compact tool labels. */
 @media (max-width: 559px) {
   .topbar { gap: 6px; padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px)); }
   /* In the lobby, who's here is under the title. */
@@ -2032,6 +2045,7 @@ body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(
   [data-results] .main { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "board ." "board clue" "board kbd"; }
   [data-results] .main > .kbd, [data-results] .board-col > .cluebar { display: grid; visibility: hidden; opacity: 0; }
 }
+/* ---------- motion ---------- */
 @keyframes clues-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   /* A notice comes down into the bar, and goes the way it came. */
