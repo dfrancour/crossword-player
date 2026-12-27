@@ -6,8 +6,12 @@
   // Hashes of the client files, for their addresses (docs/versioned-files.md).
   "build": { "command": "node hashes.mjs", "watch_dir": ["client", "core"] },
   "compatibility_date": "2026-10-01",
-  // Served only at the custom domain.
-  "routes": [{ "pattern": "crossword.dfrancour.dev", "custom_domain": true }],
+  // Served only at these. The first is the one wrangler dev, and so the tests,
+  // answer as. The second is where the site was; a deploy without it would take it down.
+  "routes": [
+    { "pattern": "palavered.com", "custom_domain": true },
+    { "pattern": "crossword.dfrancour.dev", "custom_domain": true }
+  ],
   "workers_dev": false,
   "preview_urls": false,
   "assets": {
