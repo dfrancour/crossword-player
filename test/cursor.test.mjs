@@ -102,6 +102,25 @@ test('pressing the player’s own square turns, but never on an acrostic’s boa
   }
 });
 
+test('an acrostic’s clue keeps the player in their square, and another’s is entered at its first gap', () => {
+  const puzzle = quote(), { cursor } = playing(puzzle), [, , inter, them] = puzzle.words;
+  const [x, y] = inter.cells[3];
+  cursor.press(x, y);
+  for (const go of [() => cursor.toWord(inter.i), cursor.keys.turn]) {
+    go();
+    assert.deepEqual(cursor.at, at(x, y, 'down'));
+    cursor.keys.turn();
+    assert.deepEqual(cursor.at, at(x, y));
+  }
+  cursor.toWord(them.i);
+  assert.deepEqual(cursor.at, at(...them.cells[0], 'down'));
+  // A crossword's is always entered there.
+  const crossed = playing(square).cursor;
+  crossed.press(1, 1);
+  crossed.toWord(3);
+  assert.deepEqual(crossed.at, at(1, 0, 'down'));
+});
+
 test('an acrostic is begun once, at its first gap', () => {
   const puzzle = quote(), { cursor, page } = playing(puzzle);
   page.snap.started = false;

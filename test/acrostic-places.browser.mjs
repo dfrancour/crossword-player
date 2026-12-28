@@ -48,6 +48,9 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
     assert.match(await label(page), new RegExp(`Square ${k + 1} of ${n}, empty`), said);
   }
 
+  // A clue's words leave the player in their square, if it's one of its answer's.
+  const kept = (from, to) => (from === 'a square by its clue' && to === 'a clue’s words' ? 3 : null);
+
   await Promise.all([
     t.test('each pressed from each, with a mouse: it’s typed along where it was pressed', async () => {
       const [me] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });
@@ -62,7 +65,7 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
       for (const [from, [go]] of Object.entries(presses)) for (const [to, [press, way, k]] of Object.entries(presses)) {
         await go();
         await press();
-        await typesAlong(me, way, k, `${to}, from ${from}`);
+        await typesAlong(me, way, kept(from, to) ?? k, `${to}, from ${from}`);
         // Only that place is lit in full: the board's marks are pale when it isn't it.
         const is = await shown(me), want = lit[way];
         assert.deepEqual({ ...is, lit: want.lit ? is.lit : 0 }, { lit: 0, ...want }, `${to}, from ${from}`);
@@ -72,15 +75,19 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
         if (way !== CLUE) assert.equal(await me.locator('#cluebar .blanks i.at').count(), 1);
       }
       // The bar has the clue of the square the player is on: pressed, it's that.
-      for (const go of [presses['a tile of the board'][0], presses['the row'][0]]) {
+      // Its words keep them in their square, and a square of it takes them there.
+      const [tx, ty] = therefore.cells[4], own = puzzle.words.find((w) => w.dir === 'down' && w.cells.some(([x, y]) => x === tx && y === ty));
+      const nth = own.cells.findIndex(([x, y]) => x === tx && y === ty) + 1;
+      assert.ok(nth > 1, 'not where its first gap is');
+      for (const [go, n] of [[presses['a tile of the board'][0], nth], [presses['the row'][0], 1]]) {
         await go();
         await inBar(me, 1).click();
         assert.match(await label(me), /^Clue \w: .* Square 2 of/);
         await go();
         await me.locator('#cluebar .num').click();
-        assert.match(await label(me), /^Clue \w: .* Square 1 of/);
+        assert.match(await label(me), new RegExp(`^Clue \\w: .* Square ${n} of`));
         await me.locator('#cluebar .num').click();
-        assert.match(await label(me), /^Clue \w: .* Square 1 of/);
+        assert.match(await label(me), new RegExp(`^Clue \\w: .* Square ${n} of`));
       }
     }),
 
@@ -107,6 +114,15 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
       assert.match(await label(me), /^Clue C: Bury\. Square 2 of 5/);
       await me.keyboard.press('Space');
       assert.match(await label(me), WORD);
+      // So does the clue pressed, and not at its first gap.
+      await square(me, ...inter.cells[3]).click();
+      await li(me, 2).locator('b').click();
+      assert.match(await label(me), /^Clue C: Bury\. Square 4 of 5, empty/);
+      await me.keyboard.press('Space');
+      assert.match(await label(me), WORD);
+      await me.keyboard.press('Space');
+      assert.match(await label(me), /^Clue C: Bury\. Square 4 of 5, empty/);
+      await me.keyboard.press('Space');
       assert.equal(await me.evaluate(() => String(getSelection())), '', 'no text is selected by it');
     }),
 
@@ -127,7 +143,7 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
         await go();
         await press();
         await press();
-        await typesAlong(me, way, k, `${to}, from ${from}`);
+        await typesAlong(me, way, kept(from, to) ?? k, `${to}, from ${from}`);
       }
       await presses['a tile of the board'][0]();
       // Their square is marked in the sheet too, which is outside the rest of the page.

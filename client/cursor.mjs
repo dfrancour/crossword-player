@@ -143,8 +143,14 @@ export function createCursor({ puzzle, grid, reading, now, canEdit, arriving, en
       if (!reading.onBoard && x === cur.x && y === cur.y) turn();
       else moveTo(nav.place(grid, x, y, reading.onBoard ?? cur.dir));
     },
+    // A clue pressed: at its first gap. In an acrostic the clue of the player's own
+    // square keeps them in it, as Space does, so that turning there and back changes
+    // nothing.
     /** @param {number} i */
-    toWord(i) { moveTo(nav.enterWord(grid, open(), i)); },
+    toWord(i) {
+      const { dir } = puzzle.words[i], own = reading.onBoard && grid.wordAt[dir][cur.y][cur.x] === i;
+      moveTo(own ? nav.place(grid, cur.x, cur.y, dir) : nav.enterWord(grid, open(), i));
+    },
     // Lets go of a rebus half typed, as the board is paused or solved.
     drop() { rebus = null; },
   };
