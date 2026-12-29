@@ -46,7 +46,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright-core install --with-deps chromium
+      # Without --with-deps: the runner has the libraries Chromium needs, and apt would only add fonts.
+      - run: npx playwright-core install chromium
       - run: npm run test:${{ matrix.suite }}
         env:
           WRANGLER_SEND_METRICS: "false"
