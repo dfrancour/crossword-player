@@ -32,5 +32,6 @@ export function connect(base, room, name, player = `player${++players}xyz`, sess
   return { ws, inbox, opened, closed, until, send: (m) => ws.send(JSON.stringify(m)) };
 }
 
-// In the voice call a room names, as client/call.mjs joins it.
-export const dial = (base, call, name, player) => connect(base, null, name, player, null, `/call?call=${call}&`);
+// In the voice call a room authorized, as client/call.mjs joins it.
+export const dial = (base, call, name, player, auth) => connect(base, null, name, player, null,
+  `/call?call=${call}&room=${auth.room}&capability=${auth.capability}&`);

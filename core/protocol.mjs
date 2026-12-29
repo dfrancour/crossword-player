@@ -56,7 +56,7 @@
  *   | { t: 'set', cells: [x: number, y: number, v: string][], dir?: Dir, cursor?: Cursor }
  *   | { t: 'resend', edits: { seq: number, cells: [x: number, y: number, v: string][], dir?: Dir }[] }
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
- *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'delete' }
+ *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'delete' | 'callAuth' }
  *   | { t: 'chat', text: string }
  *   | { t: 'name', name: string }
  *   | { t: 'voice', on: boolean, muted?: boolean, call?: string, peer?: string, say?: boolean }
@@ -76,6 +76,7 @@
  * one the others here are in, if they're in one. peer is where they
  * are in it; say, that they've just pressed Join or Leave.
  * poke: a press while waiting, for the others to see ripple.
+ * callAuth: asks the room to renew this player's short-lived call capability.
  */
 
 // ---------- from the room ----------
@@ -83,6 +84,7 @@
 /**
  * @typedef {(
  *   | { t: 'welcome', name: string, color: string | null, voice: boolean }
+ *   | { t: 'callAuth', call: string, room: string, capability: string, expiresIn: number }
  *   | { t: 'error', message: string }
  *   | Snapshot
  *   | { t: 'cursor', peer: string | null, x: number, y: number, dir: Dir }
@@ -95,6 +97,7 @@
  *   | { t: 'deleted', by: string, you: boolean }
  * )} ServerMessage
  * welcome: voice says whether voice is set up on this site at all.
+ * callAuth: opaque, short-lived authority for this player to enter this room's call.
  * cursor: only another player's cursor moved.
  * history: every letter of a solve, for its replay. Only once it's solved, as
  * it gives answers away: ahead of the snapshot that says so, and to anyone who
@@ -188,10 +191,12 @@
  *   | { t: 'voice', on: boolean, muted?: boolean, resume?: boolean }
  *   | { t: 'rtc', to: string, cid: string, rcid?: string | null, sdp?: Description, ice?: Candidate[] }
  *   | { t: 'turn' }
+ *   | { t: 'auth' }
  *   | { t: 'name', name: string }
  *   | { t: 'at', room: CallRoom }
  * )} CallClientMessage
  * at: the room they're in now. On the home page it's still the last one.
+ * auth: renews the capability while an authorized call socket remains open.
  * voice: resume rejoins quietly after the socket dropped.
  * rtc: to is a peer id; cid the sender's connection, rcid the one it's for.
  *
@@ -199,6 +204,7 @@
  *   | { t: 'call', players: CallPlayer[] }
  *   | { t: 'event', kind: 'voice', name: string, on: boolean }
  *   | { t: 'opened', name: string, peer: string, room: CallRoom }
+ *   | { t: 'auth', call: string, room: string, capability: string, expiresIn: number }
  *   | Relayed
  *   | { t: 'turn', error: string }
  *   | { t: 'turn', iceServers: IceServer[], expiresIn: number | null, policy: 'all' | 'relay' }
@@ -207,6 +213,7 @@
  * event: someone else joined or left.
  * opened: someone else has opened a room for another puzzle, or is the first to
  *   come to one, and is in it.
+ * auth: a replacement short-lived capability for reconnecting or carrying the call.
  * turn: relay credentials, which last expiresIn ms (null: no end).
  *
  * voice is null only for you, before you're in; until then there's nobody else.

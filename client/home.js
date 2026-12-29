@@ -63,8 +63,8 @@ export function show(signal) {
       if (file.size > 1024 * 1024) throw new Error('That file is too large to be a puzzle.');
       const bytes = await file.arrayBuffer();
       const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
-      const call = callOn(); // it goes on there
-      const res = await fetch(`/api/rooms${call ? `?call=${call}` : ''}`, {
+      const call = callOn(); // it goes on there, with the room-issued capability
+      const res = await fetch(`/api/rooms${call ? `?${new URLSearchParams(call)}` : ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(puzzle),

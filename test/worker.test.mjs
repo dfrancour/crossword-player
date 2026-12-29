@@ -101,7 +101,7 @@ describe('a room', { concurrency: 2 }, () => {
     assert.equal((await fetch(`${w.base}/api/room/${roomId}/nope`)).status, 404);
 
     // Two players with the same name are still two players; unicode names survive.
-    const a = connect(w.base, roomId, 'Zoë');
+    const a = connect(w.base, roomId, 'Zoë', 'annplayer');
     const b = connect(w.base, roomId, 'Zoë');
     await Promise.all([a.opened, b.opened]);
     assert.equal((await a.until((m) => m.t === 'welcome')).name, 'Zoë');
@@ -125,7 +125,9 @@ describe('a room', { concurrency: 2 }, () => {
     await a.until((m) => m.t === 'chat');
     // Without TURN secrets there's no voice: no controls, no relay, no direct fallback.
     assert.equal((await a.until((m) => m.t === 'welcome')).voice, false);
-    const caller = dial(w.base, (await a.until((m) => m.t === 'state')).call, 'Ann');
+    const call = (await a.until((m) => m.t === 'state')).call;
+    const auth = await a.until((m) => m.t === 'callAuth' && m.call === call);
+    const caller = dial(w.base, call, 'Ann', 'annplayer', auth);
     await caller.opened;
     caller.send({ t: 'turn' });
     assert.equal((await caller.until((m) => m.t === 'turn')).error, 'Voice isn’t available right now.');

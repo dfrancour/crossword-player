@@ -8,7 +8,7 @@
  */
 
 // Credentials last this long.
-export const TURN_TTL_SECONDS = 4 * 60 * 60;
+export const TURN_TTL_SECONDS = 60 * 60;
 const TURN_API = 'https://rtc.live.cloudflare.com/v1/turn/keys';
 
 // Whether voice is set up here at all: the TURN secrets, or local development.

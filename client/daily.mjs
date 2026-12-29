@@ -78,12 +78,13 @@ export function roomHref(state) {
 // Opens a new room for a daily puzzle, from the list. Returns its address, to go
 // to, or throws an Error to show. This browser has it as one of its rooms from
 // here on, so the puzzle's picture can grow into its board (trip.mjs).
-// call: the voice call this browser is in, if any, which goes on there.
-/** @param {Listed} puzzle @param {string | null} [call] */
+// call: the authorized voice call this browser is in, if any, which goes on there.
+/** @param {Listed} puzzle @param {{ call: string, room: string, player: string, capability: string } | null} [call] */
 export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
   // Without a connection, what the browser says isn't for people.
   const failed = 'Couldn’t open that puzzle.';
-  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' }).catch(() => { throw new Error(failed); });
+  const query = call ? `?${new URLSearchParams(call)}` : '';
+  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${query}`, { method: 'POST' }).catch(() => { throw new Error(failed); });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.roomId) throw new Error(body.error || failed);
   if (w && h && blocks) saveRoom(body.roomId, { title, author, w, h, kind, daily: date, grid: blocks });

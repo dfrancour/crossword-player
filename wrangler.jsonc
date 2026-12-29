@@ -44,8 +44,8 @@
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     // Error reports from pages (POST /api/log), per address the same way.
     { "name": "LOG_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
-    // Connections to voice calls, per address the same way: each can get relay
-    // credentials. A household reconnecting at once stays well under it.
+    // Authorized connections to voice calls, per address the same way. A
+    // household reconnecting at once stays well under it.
     { "name": "CALL_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
   ],
   // Logs keep what the Worker writes with console, but not a record of every

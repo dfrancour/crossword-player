@@ -95,7 +95,8 @@ const READY_RESUME_MS = 60_000;
 // With nobody in voice here for this long, whoever comes next starts afresh:
 // the room's call may be that of rooms other people have by now.
 const CALL_KEEP_MS = 3 * 60 * 60_000;
-// A call's id, like a room's, is all it takes to get into it.
+// A call's id has the same shape as a room's; the Worker additionally requires
+// the short-lived room/player capability issued by worker/call-object.mjs.
 export const CALL_RE = /^[A-Za-z0-9_-]{22}$/;
 const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
 // How many page loads the room remembers the last edit of: eight for each of
