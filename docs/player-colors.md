@@ -30,7 +30,7 @@ A player has one color, in as many shades as it takes to read wherever it goes.
 
 ## What isn't in a player's color
 
-- A clue named in the chat is a quiet button, whoever names it: it's nobody's. After the solve too.
+- Something of the board that's named, in the chat or the top bar, is a quiet button, whoever names it: it's nobody's. After the solve too.
 - A revealed letter is gray, with a dot, and so is the corner that marks a checked one (`--right`): in a color it would look like someone's. Not purple either, as that's the first player's.
 - A square nobody solved (revealed, given) is gray, `--nobody`, dark enough for white letters as everyone's color is. While a badge is lit, every square it isn't for is in its solver's tint, and nobody's is `--nobody-tint`.
 - **No letter on a finished board is black**, but on the yellow tile. On the squares a lit badge isn't for they stay white, and may be lost: what's lit is what there is to read.
@@ -69,7 +69,7 @@ The hex values in `COLORS` (`core/players.mjs`) are only ids, on the wire and in
 | A partner's letter | Lands in the line's shade, settles to ink. On this player's yellow square it's the tile's ink throughout. | `.cell.inked` |
 | A partner's letter in an acrostic's clues | The same letter, where it's shown again in small squares: it washes in the tint and lands in the line's shade. 900 ms. | `inkCopies` |
 | A word fills up | A short wash, 520 ms a square. It happens all the time, and held any longer several at once light up the board. | `washWords` |
-| A clue named in the chat | The same wash, held, 1100 ms a square: it's there to point. | `glowWord` |
+| A ping, or a clue named in the chat | A border in the line's shade, struck, and one ring that leaves it, slows and fades: 1200 ms. On a solved board it's in the rim. A crossword's clue has the border alone. Without motion there's only the border, for longer. | `client/lights.mjs` |
 | A press on a paused board | A band of tint that passes and clears. It stays whole until near the end of its reach: part of one player's tint over another's is brown. | `scenes.paused` |
 | Full, but wrong | The one wash that weakens, with distance, till it dies out: less than a win, on purpose. | `nearMiss` |
 | **Solved** | Each square becomes a tile in the **solid**, full strength, its letter in `--player-ink` as it lifts off. It comes and goes through the tint. | `scenes.wave` |

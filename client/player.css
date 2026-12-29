@@ -125,7 +125,7 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 .notice.stay { grid-column: 2 / 3; grid-row: 1 / -1; justify-content: flex-start; padding: 0; }
 .notice.stay::before { background: var(--wrong); }
 /* Someone's message can run long. */
-.notice span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.notice > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 /* A puzzle someone has opened, as in the chat. */
 .notice u { color: var(--accent); text-underline-offset: 3px; }
 @media (min-width: 1000px) {
@@ -220,6 +220,8 @@ body:has(> .scrim:not([hidden])) .notice {
 /* Laid out under the lobby but not shown, so Start finds it ready. */
 [data-phase="lobby"] .main > :not(.lobby) { visibility: hidden; }
 [data-phase="lobby"] .play-only.play-only { display: none; }
+/* Nothing to point at while the board is face down. */
+[data-phase="paused"] [data-act="ping"] { display: none; }
 /* Until the room says where it's at, and when there's no room: none of the
    game's controls, which would do nothing. */
 :is([data-phase="connecting"], [data-phase="error"]) :is(.play-only, .kbd) { display: none !important; }
@@ -513,7 +515,7 @@ body:has(> .scrim:not([hidden])) .notice {
   width: min(380px, calc(100% - 16px));
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--float); box-shadow: var(--shadow);
   overflow: hidden;
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 @media (max-width: 559px) {
@@ -532,24 +534,30 @@ body:has(> .scrim:not([hidden])) .notice {
 .chat-log .m { line-height: 1.35; overflow-wrap: anywhere; }
 .chat-log .m b { color: var(--pc-line); margin-right: 6px; }
 .chat-log .m time { color: var(--muted); font-size: var(--t-sm); margin-left: 6px; }
-/* A clue someone named, pressed to go there: a quiet button, as others are.
-   It's never in a player's color, purple among them: it's nobody's. */
-.chat-log .ref {
-  position: relative; padding: 0 6px; border: 0; border-radius: var(--chip); cursor: pointer;
+/* Something of the board, named, in a message or the top bar. A press goes there.
+   It's a quiet button, as others are, and never in a player's color, purple among
+   them: it's nobody's. */
+.ref {
+  position: relative; padding: 0 6px; border: 0; border-radius: var(--chip); cursor: pointer; white-space: nowrap;
   background: var(--quiet); color: var(--ink);
   font: 700 0.86em / 1.5 var(--font-ui); letter-spacing: 0.02em;
 }
-@media (hover: hover) { .chat-log .ref:hover { background: color-mix(in oklch, var(--quiet) 88%, var(--ink)); } }
+@media (hover: hover) { :is(.chat-log, .notice) .ref:hover { background: color-mix(in oklch, var(--quiet) 88%, var(--ink)); } }
 /* A puzzle someone has opened. */
 .chat-log .m a { position: relative; color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
-@media (pointer: coarse) { .chat-log :is(.ref, .m a)::after { content: ""; position: absolute; inset: -11px -6px; } }
+@media (pointer: coarse) { :is(.chat-log, .field) .ref::after, .chat-log .m a::after { content: ""; position: absolute; inset: -11px -6px; } }
 .chat-form { display: flex; gap: 8px; padding: 10px 12px 12px; }
-.chat-form input {
-  flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink);
-  padding: 10px 14px; border: 1px solid transparent; border-radius: var(--soft); background: var(--quiet);
+.chat-form .field {
+  flex: 1; min-width: 0; display: flex; align-items: baseline;
+  border: 1px solid transparent; border-radius: var(--soft); background: var(--quiet); font-size: 16px;
 }
-.chat-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--bg); }
+.field:has(input:focus) { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--bg); }
+.field input { flex: 1; min-width: 0; padding: 10px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
 .chat-form .btn { padding: 6px 16px; }
+/* The player's clue, to write in it: an outline, as it isn't in there. */
+.field .ref { flex: none; margin-right: 10px; background: none; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+.field .ref[hidden] { display: none; }
+@media (hover: hover) { .field .ref:hover { color: var(--ink); } }
 .who { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 18px 12px; border-bottom: 1px solid var(--border); font-size: var(--t-md); }
 .who span, .who button { display: inline-flex; align-items: center; gap: 5px; }
 .who button {
@@ -587,7 +595,7 @@ body:has(> .scrim:not([hidden])) .notice {
 /* The last thing said is by the field, not up under the names. */
 .docked .chat-log .m:first-child { margin-top: auto; }
 .docked .chat-form { grid-area: form; padding: 0 0 2px; }
-.docked .chat-form input { padding-block: 8px; }
+.docked .field input { padding-block: 8px; }
 
 .clue-sheet .clues { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; padding: 0 8px 12px; }
 /* One scrolling list: each section takes its full height. With the min-height:

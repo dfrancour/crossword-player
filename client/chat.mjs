@@ -5,14 +5,15 @@
 // keys have that room.
 
 import { paint } from './common.mjs';
+import { setHidden, setText } from './page.mjs';
 import { parseRefs } from './refs.mjs';
 
 /**
- * @import { Dir } from '../core/format.mjs'
+ * @import { Dir, Word } from '../core/format.mjs'
  * @import { ChatMessage } from '../core/protocol.mjs'
  * @import { createNotices } from './notices.mjs'
  * @import { Find, Now } from './page.mjs'
- * @import { Naming } from './refs.mjs'
+ * @import { Chip, Naming, Place } from './refs.mjs'
  * @import { createSheets } from './sheets.mjs'
  */
 
@@ -28,19 +29,22 @@ const GLOWS = 4; // words lit by one message: one naming half the puzzle doesn't
  * @param {ReturnType<typeof createNotices>} how.notices
  * @param {Naming} how.naming  how a message names one of this puzzle's clues (kinds.mjs)
  * @param {(num: string, dir: Dir) => number | undefined} how.find  a clue's word, by its number
- * @param {(word: number, color: string | null) => void} how.onNamed  a message just in names a clue
- * @param {(word: number) => void} how.onPick  a clue named in a message has been pressed
+ * @param {() => string} how.here  the player's clue, as a message names it
+ * @param {(words: Word[], color: string | null) => void} how.onNamed  what a message just in names
+ * @param {(at: Place) => void} how.onGo       something a message names has been pressed
+ * @param {(word: number) => Word} how.wordAt
  * @param {(text: string) => boolean} how.say  sends a message, if it can go
  * @param {(open: boolean) => void} how.onPlaced  open: under the clues, taking their lower part
  * @param {() => void} how.focus  gives the grid the keys
  */
-export function createChat({ $, body, signal, now, sheets, notices, naming, find, onNamed, onPick, say, onPlaced, focus }) {
+export function createChat({ $, body, signal, now, sheets, notices, naming, find, here, onNamed, onGo, say, onPlaced, wordAt, focus }) {
   const sheet = $('chat-sheet'), log = $('chat-log'), button = $('chat-btn');
   const input = /** @type {HTMLInputElement} */ ($('chat-input'));
   const side = matchMedia('(min-width: 900px) and (min-height: 501px) and (pointer: fine)');
   /** @type {{ m: ChatMessage, text: HTMLElement }[]} */
   let rows = []; // each message shown, and the element its text is in
   let unread = 0;
+  const tag = $('chat-tag');
 
   const docked = () => sheet.classList.contains('docked');
 
@@ -95,48 +99,70 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
     const t = document.createElement('time');
     t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     div.append(b, text, t);
-    const named = drawText({ m, text });
+    drawText({ m, text });
     rows.push({ m, text });
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     log.append(div);
     if (atBottom) log.scrollTop = log.scrollHeight;
     if (!live) return;
-    for (const word of [...named].slice(0, GLOWS)) onNamed(word, m.color);
-    const line = `${m.name}${m.to ? '' : ':'} ${m.text}`;
+    const from = `${m.name}${m.to ? '' : ':'} `, parts = [from, ...partsOf(m)];
+    const line = m.to ? from + m.text : parts.map((part) => (typeof part === 'string' ? part : part.says)).join('');
     if (sheet.hidden) {
       unread++;
       drawUnread();
-      notices.notify(line, { color: m.color, chat: !m.to, ...(m.to && { to: m.to, ms: 8000 }) });
+      notices.notify(line, { color: m.color, chat: !m.to, ...(m.to ? { to: m.to, ms: 8000 } : { parts }) });
     } else if (m.name !== now.name || m.color !== now.color) $('announce').textContent = line;
+    // Once it's said, as that may be what lights. Each once, however often it's named.
+    const named = [...new Set(refsOf(m).flatMap((part) => (typeof part === 'string' ? [] : [wordAt(part.word)])))];
+    if (named.length) onNamed(named.slice(0, GLOWS), m.color);
   }
 
-  // A message's text, with the clues it names as buttons. Those are only words
-  // while the clues are hidden: that the puzzle has a 14A is for later. Returns
-  // the words named.
+  // What a message says, with a chip for each clue it names. Those are only words
+  // while the clues are hidden: that the puzzle has a 14A is for later.
+  /** @param {ChatMessage} m @returns {(string | Chip)[]} */
+  function partsOf(m) {
+    return refsOf(m).map((part) => {
+      if (typeof part === 'string') return part;
+      const { cells: [[x, y]], dir } = wordAt(part.word);
+      return { at: { x, y, dir }, says: part.text };
+    });
+  }
+  /** @param {ChatMessage} m */
+  const refsOf = (m) => (now.lit && !m.to ? parseRefs(m.text, find, naming) : [m.text]);
+
   /** @param {{ m: ChatMessage, text: HTMLElement }} row */
   function drawText({ m, text }) {
-    /** @type {Set<number>} */
-    const named = new Set();
     // From the room: they've opened another, and here's the way.
     if (m.to) {
       const a = document.createElement('a');
       a.href = `/r/${m.to.id}`;
       a.textContent = m.to.title;
       text.replaceChildren('opened ', a);
-      return named;
+      return;
     }
-    const parts = now.lit ? parseRefs(m.text, find, naming) : [m.text];
-    text.replaceChildren(...parts.map((part) => {
-      if (typeof part === 'string') return document.createTextNode(part);
-      named.add(part.word);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ref';
-      b.dataset.word = String(part.word);
-      b.textContent = part.text;
+    text.replaceChildren(...partsOf(m).map((part) => {
+      if (typeof part === 'string') return part;
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ref', textContent: part.says });
+      b.addEventListener('click', () => { if (now.lit) onGo(part.at); });
       return b;
     }));
-    return named;
+  }
+
+  // In the field, the name of the clue the player is on: a press writes it.
+  function drawTag() {
+    const name = now.lit ? here() : '';
+    setHidden(tag, !name);
+    if (!name) return;
+    setText(tag, name);
+    tag.setAttribute('aria-label', `Write ${name}`);
+  }
+  // At the cursor, apart from the words beside it, but not from a bracket or a
+  // quotation mark that opens.
+  function write() {
+    const name = here(), { value } = input, from = input.selectionStart ?? value.length, to = input.selectionEnd ?? from;
+    const text = `${/[^\s\p{Ps}\p{Pi}]$/u.test(value.slice(0, from)) ? ' ' : ''}${name}${/^\s/.test(value.slice(to)) ? '' : ' '}`;
+    if (name && value.length - (to - from) + text.length <= input.maxLength) input.setRangeText(text, from, to, 'end');
+    input.focus();
   }
 
   // A dot on the chat button; the count is for screen readers.
@@ -150,15 +176,13 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
     else open();
   });
   side.addEventListener('change', place, { signal });
-  log.addEventListener('click', (e) => {
-    const b = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-word]'));
-    if (b && now.lit) onPick(Number(b.dataset.word));
-  });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (text && say(text)) input.value = '';
   });
+  tag.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps the keys
+  tag.addEventListener('click', write);
   // Every sheet's close button, the clues' too.
   for (const b of body.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? close() : sheets.close()));
 
@@ -175,6 +199,8 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
       rows = [];
       for (const m of messages) add(m, false);
     },
+    // With each draw: the player may have moved.
+    draw: drawTag,
     // The clues have been hidden, or are back.
     redraw() { rows.forEach(drawText); },
     // One said too soon after the last, handed back.

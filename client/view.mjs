@@ -15,6 +15,8 @@ const TURN_MS = 320;   // how long a second tap on a square, which turns, can ta
 const FLING_MS = 150;  // since the last scroll: it's over
 const INSET = 20;      // of the pins from the edge of the view
 const PIN = 30;        // the room each takes along it
+const PINGED_MS = 5000; // a pin points at what its player has just pinged, and is larger:
+const LARGER = 10;
 
 /**
  * @param {object} how
@@ -36,6 +38,12 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
   let tapTimer;
   /** @type {Map<string, HTMLButtonElement>} */
   const pins = new Map(); // player -> badge on the edge of the view, while they're out of it
+
+  // Where each player has just pinged, by color: their pin points there meanwhile.
+  /** @type {Map<string, { x: number, y: number }>} */
+  const pinged = new Map();
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  const pingedFor = new Map();
 
   const middle = (/** @type {DOMRect} */ r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 
@@ -94,17 +102,24 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
     const scrolls = sc.scrollWidth > sc.clientWidth + 1 || sc.scrollHeight > sc.clientHeight + 1;
     if (scrolls && snap?.started) {
       const view = sc.getBoundingClientRect(), origin = layer.getBoundingClientRect(), mid = middle(view);
-      const hw = view.width / 2 - INSET, hh = view.height / 2 - INSET;
-      const whom = snap.players.flatMap((p) => (p.you || !p.cursor ? [] : [{ id: `${p.color} ${p.name}`, name: p.name, color: p.color, at: p.cursor, me: false }]));
+      // Which way a square is, if it's out of view.
+      const way = (/** @type {{ x: number, y: number }} */ at) => {
+        const el = squares[at.y]?.[at.x]?.el;
+        if (!el) return null;
+        const r = el.getBoundingClientRect(), to = middle(r), dx = to.x - mid.x, dy = to.y - mid.y;
+        return Math.abs(dx) <= view.width / 2 - r.width / 3 && Math.abs(dy) <= view.height / 2 - r.height / 3 ? null : { dx, dy };
+      };
+      const whom = snap.players.flatMap((p) => {
+        const sent = pinged.get(p.color ?? ''), larger = !!sent && !!way(sent), at = larger ? sent : p.cursor;
+        return p.you || !at ? [] : [{ id: `${p.color} ${p.name}`, name: p.name, color: p.color, at, me: false, larger }];
+      });
       // Only once they've looked away: otherwise the view follows it.
-      if (playing() && browsing) whom.push({ id: 'me', name: now.name, color: null, at: now.cur, me: true });
+      if (playing() && browsing) whom.push({ id: 'me', name: now.name, color: null, at: now.cur, me: true, larger: false });
       const placed = [];
       for (const p of whom) {
-        const el = squares[p.at.y]?.[p.at.x]?.el;
-        if (!el) continue;
-        const r = el.getBoundingClientRect(), to = middle(r);
-        const dx = to.x - mid.x, dy = to.y - mid.y;
-        if (Math.abs(dx) <= view.width / 2 - r.width / 3 && Math.abs(dy) <= view.height / 2 - r.height / 3) continue;
+        const out = way(p.at);
+        if (!out) continue;
+        const { dx, dy } = out, inset = INSET + (p.larger ? LARGER : 0), hw = view.width / 2 - inset, hh = view.height / 2 - inset;
         const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6), 1);
         live.add(p.id);
         let b = pins.get(p.id);
@@ -117,6 +132,7 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
           else layer.prepend(b);
           pins.set(p.id, b);
         }
+        b.classList.toggle('pinged', p.larger);
         setText(b, initials(p.name));
         b.title = p.me ? 'Back to your square' : `Show ${p.name}`;
         b.setAttribute('aria-label', b.title);
@@ -126,7 +142,7 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
         b.style.setProperty('--a', `${Math.atan2(dy, dx)}rad`);
         // Along the top or bottom edge, or down a side.
         const across = Math.abs(dy) * hw >= Math.abs(dx) * hh;
-        placed.push({ b, across, edge: across ? Math.sign(dy) : Math.sign(dx), x: mid.x + dx * k - origin.left, y: mid.y + dy * k - origin.top });
+        placed.push({ b, larger: p.larger, across, edge: across ? Math.sign(dy) : Math.sign(dx), x: mid.x + dx * k - origin.left, y: mid.y + dy * k - origin.top });
       }
       // Pins that would overlap on an edge stand side by side along it.
       placed.sort((a, c) => (a.across ? a.x : a.y) - (c.across ? c.x : c.y));
@@ -134,7 +150,7 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
         const prev = placed.slice(0, i).findLast((q) => q.across === m.across && q.edge === m.edge);
         if (!prev) continue;
         const key = m.across ? 'x' : 'y';
-        m[key] = Math.max(m[key], prev[key] + PIN);
+        m[key] = Math.max(m[key], prev[key] + PIN + (m.larger || prev.larger ? LARGER : 0));
       }
       for (const m of placed) {
         m.b.style.setProperty('--px', `${m.x}px`);
@@ -179,6 +195,15 @@ export function createView({ $, squares, now, calm, signal, playing, onScroll, f
 
   return {
     drawPins,
+
+    // Someone has pinged a square of the board, in view or not.
+    /** @param {{ x: number, y: number }} at @param {string} color */
+    point(at, color) {
+      pinged.set(color, at);
+      clearTimeout(pingedFor.get(color));
+      pingedFor.set(color, setTimeout(() => { pinged.delete(color); drawPins(); }, PINGED_MS));
+      drawPins();
+    },
 
     // The player has moved.
     moved() {

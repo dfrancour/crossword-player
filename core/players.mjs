@@ -10,6 +10,22 @@ export const MAX_PLAYERS = 8;
 // docs/player-colors.md says what they are and why in this order.
 export const COLORS = ['#0267c7', '#d05500', '#00713e', '#b72164', '#007f8a', '#713f11', '#769400', '#1d377b'];
 export const NAME_MAX = 24; // characters
+// Pings: a few at once, HERE HERE HERE, and then one a second till they've built
+// up again. The page counts them as the room does, so that a player only sees
+// what the others do. The room lets one through a little early (slack, of a ping),
+// as they don't all take as long to get there.
+const PINGS = 6, PING_MS = 1000;
+/** @typedef {{ left: number, at: number }} Pings */
+/** @returns {Pings} */
+export const fullPings = () => ({ left: PINGS, at: -Infinity });
+/** @param {Pings} pings @param {number} now @param {number} [slack]  whether there's one, which is then gone */
+export function takePing(pings, now, slack = 0) {
+  pings.left = Math.min(PINGS, pings.left + (now - pings.at) / PING_MS);
+  pings.at = now;
+  if (pings.left < 1 - slack) return false;
+  pings.left--;
+  return true;
+}
 // How many edits one message can send again (resend in protocol.mjs).
 export const RESEND_MOST = 100;
 

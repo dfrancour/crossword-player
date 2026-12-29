@@ -22,6 +22,7 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {Dir[]} spread              those whose squares are shown again by their clue, as they're apart on the board
  * @property {(w: Word) => string} chip    a word's name by its clue: "14A"
  * @property {(w: Word) => string} name    and in a sentence: "14A", "clue D"
+ * @property {(w: Word) => string} ref     and on a chip. A clue's is as a message writes it (refs.mjs): "#14A", "#D"
  * @property {(w: Word) => string} spoken  and as a screen reader says it: "14 across"
  * @property {Naming} naming               how a chat message names a clue
  * @property {string} board                what a screen reader calls the grid
@@ -48,6 +49,7 @@ const KINDS = {
     marked: (w) => w.cells.slice(0, 1),
     chip: (w) => `${w.num}${w.dir === 'across' ? 'A' : 'D'}`,
     name: (w) => `${w.num}${w.dir === 'across' ? 'A' : 'D'}`,
+    ref: (w) => `#${w.num}${w.dir === 'across' ? 'A' : 'D'}`,
     spoken: (w) => `${w.num} ${w.dir}`,
     naming: NUMBERED,
     board: 'Crossword grid',
@@ -69,6 +71,7 @@ const KINDS = {
     marked: (w) => (w.dir === 'down' ? w.cells : []),
     chip: (w) => (w.dir === 'down' ? w.num : w.dir === 'across' ? 'Quote' : 'Acrostic'),
     name: (w) => (w.dir === 'down' ? `clue ${w.num}` : w.dir === 'across' ? 'a word of the quotation' : 'the acrostic'),
+    ref: (w) => (w.dir === 'down' ? `#${w.num}` : w.dir === 'across' ? 'Word' : 'Acrostic'),
     spoken: (w) => (w.dir === 'down' ? `Clue ${w.num}` : w.dir === 'across' ? 'A word of the quotation' : 'The acrostic'),
     naming: LETTERED,
     board: 'Quotation',

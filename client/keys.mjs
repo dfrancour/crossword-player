@@ -23,9 +23,10 @@
  * @param {() => boolean} how.busy     whether the keys are for something else
  * @param {() => boolean} how.inRebus
  * @param {Typing} how.on
+ * @param {() => void} how.onPing      a ping of the player's word
  * @param {() => void} how.onKey       a key did something
  */
-export function createKeys({ $, turns, signal, playing, busy, inRebus, on, onKey }) {
+export function createKeys({ $, turns, signal, playing, busy, inRebus, on, onPing, onKey }) {
   const entry = /** @type {HTMLInputElement} */ ($('entry')), pad = $('kbd');
 
   // Not while the on-screen keyboard is up: the phone's own would open too.
@@ -53,6 +54,7 @@ export function createKeys({ $, turns, signal, playing, busy, inRebus, on, onKey
     else if (k === 'Enter') { if (inRebus()) on.rebus(); else on.next(1); }
     else if (k === ' ') on.turn();
     else if (k === 'Escape' || k === 'Insert') on.rebus();
+    else if (k === '.') { if (!e.repeat) onPing(); } // once a press, however long
     else handled = false;
     if (!handled) return;
     e.preventDefault();

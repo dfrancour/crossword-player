@@ -238,14 +238,6 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       return came;
     },
 
-    // A word someone named in the chat glows once, in their color, on everyone's
-    // board: talking about a clue points at it. Without motion, all at once.
-    /** @param {number} i @param {string | null} color */
-    glowWord(i, color) {
-      if (!now.lit) return;
-      P.words[i].cells.forEach(([x, y], n) => glow(squares[y][x].el, color, { delay: calm.matches ? 0 : n * STEP_MS, ms: 1100 }));
-    },
-
     // The grid is full, but not right. The wave that ends a solve sets out from
     // the last square filled, dies within three or so, and the board shakes its
     // head. It starts from the square just typed and looks the same whatever is

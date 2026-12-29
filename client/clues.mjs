@@ -260,6 +260,9 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     els,
     lists,
 
+    // Where a word's clue is shown, for a ping to light.
+    /** @param {Word} w @returns {HTMLElement[]} */
+    elsOf(w) { return [...els.get(w.i) ?? [], ...(shown === w && bar.parentElement ? [bar.parentElement] : [])]; },
     // Returns the clues to bring into view. toward: which way the move went
     // through the clues or the quotation, if it was to the next or the previous.
     // readable: they're there to be read, and not on their way in or hidden.

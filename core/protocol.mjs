@@ -58,6 +58,7 @@
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
  *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'delete' }
  *   | { t: 'chat', text: string }
+ *   | { t: 'point' } & Cursor
  *   | { t: 'name', name: string }
  *   | { t: 'voice', on: boolean, muted?: boolean, call?: string, peer?: string, say?: boolean }
  *   | { t: 'poke' } & Poked
@@ -76,6 +77,8 @@
  * one the others here are in, if they're in one. peer is where they
  * are in it; say, that they've just pressed Join or Leave.
  * poke: a press while waiting, for the others to see ripple.
+ * point: a ping of a word, "look here", for the others to see lit. By the square
+ * the player is on in it.
  */
 
 // ---------- from the room ----------
@@ -110,9 +113,11 @@
  *   | { kind: 'notQuite', last?: Square | null, color?: string | null }
  *   | { kind: 'voice', name: string, on: boolean }
  *   | Announced & { by: string, you: boolean }
+ *   | { kind: 'point', by: string, you: boolean, color: string | null } & Cursor
  * )} RoomEvent
  * notQuite: last is the square filled last, and color whoever filled it. A
  * room on an older version says neither.
+ * point: color is whoever pinged's, as two here can share a name.
  * @typedef {{ kind: 'start' | 'pause' | 'resume' } | ({ kind: 'check' | 'reveal' } & Scope)} Announced
  *
  * A square's new letter, '' when emptied, t ms into the solve. Not whose.

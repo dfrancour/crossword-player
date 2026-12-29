@@ -51,6 +51,7 @@
 <link rel="modulepreload" href="/static/keeper.mjs">
 <link rel="modulepreload" href="/static/keys.mjs">
 <link rel="modulepreload" href="/static/kinds.mjs">
+<link rel="modulepreload" href="/static/lights.mjs">
 <link rel="modulepreload" href="/static/lobby.mjs">
 <link rel="modulepreload" href="/static/lost.mjs">
 <link rel="modulepreload" href="/static/marks.mjs">
@@ -158,6 +159,7 @@
           <button type="button" class="narrow-only play-only" id="menu-invite" data-act="invite">Copy invite link</button>
           <div class="sep narrow-only play-only"></div>
           <button type="button" data-act="rebus">Rebus <kbd>Esc</kbd></button>
+          <button type="button" class="play-only" data-act="ping">Ping <kbd>.</kbd></button>
           <div class="sep"></div>
           <button type="button" data-act="theme">Theme: <span id="theme-name">System</span></button>
           <div class="sep"></div>
@@ -277,7 +279,10 @@
     <div class="chat-log" id="chat-log"></div>
   </div>
   <form class="chat-form" id="chat-form" autocomplete="off">
-    <input id="chat-input" maxlength="500" placeholder="Message" aria-label="Message">
+    <div class="field">
+      <input id="chat-input" maxlength="500" placeholder="Message" aria-label="Message">
+      <button class="ref" type="button" id="chat-tag" hidden></button>
+    </div>
     <button class="btn primary" type="submit">Send</button>
   </form>
 </aside>

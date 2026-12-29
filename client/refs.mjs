@@ -1,36 +1,32 @@
-// Clues named in a chat message: "14A", "14 across", "8-Down", and in an
-// acrostic "clue D". The chat draws each as a button that goes there (chat.mjs).
+// Clues named in a chat message: "#14A", and in an acrostic "#D". Always with the
+// #, so that it's never a guess which words are one: a letter by itself is often
+// just a letter. Whatever is named of the board is a chip that goes there, and
+// says the same, in the chat (chat.mjs) and in the top bar (notices.mjs).
 
 /**
  * @import { Dir } from '../core/format.mjs'
- * @typedef {{ word: number, text: string }} Ref  a word's index, and the button's text: "14A"
+ * A word, by one of its squares, or without dir a square.
+ * @typedef {{ x: number, y: number, dir?: Dir }} Place
+ * Something named, and where it is.
+ * @typedef {{ at: Place, says: string }} Chip
+ * @typedef {{ word: number, text: string }} Ref  a word's index, and the button's text: "#14A"
  *
  * A way of naming clues: what to look for, and what a match says.
- * @typedef {{ re: RegExp, read: (m: RegExpMatchArray) => { num: string, dir: Dir, text: string } }} Naming
+ * @typedef {{ re: RegExp, read: (m: RegExpMatchArray) => { num: string, dir: Dir } }} Naming
  */
 
-// By number. A letter for the direction sits right on it, or after a hyphen, so
-// "14 a day" is only words; spelled out it may follow a space. Neither side
-// may run on into more of a word, a time or a hyphenation ("9-a-side").
+// By number and direction.
 /** @type {Naming} */
 export const NUMBERED = {
-  re: /(?<![\p{L}\p{N}$]|\p{N}[:.,-])(\d{1,3})(?:-?([ad])|[- ]?(across|down))(?![\p{L}\p{N}]|-\p{L})/giu,
-  read(m) {
-    const num = String(Number(m[1])), down = (m[2] ?? m[3])[0].toLowerCase() === 'd';
-    return { num, dir: down ? 'down' : 'across', text: `${num}${down ? 'D' : 'A'}` };
-  },
+  re: /(?<![\p{L}\p{N}#&])#(\d{1,3})([ad])(?![\p{L}\p{N}])/giu,
+  read: (m) => ({ num: String(Number(m[1])), dir: m[2].toLowerCase() === 'd' ? 'down' : 'across' }),
 };
 
-// By letter, and only after the word: a bare one is too often just a letter. A
-// small a or i is a word of its own ("the clue i liked"), and so is what
-// follows "no clue".
+// By letter.
 /** @type {Naming} */
 export const LETTERED = {
-  re: /(?<![\p{L}\p{N}]|\b(?:[Nn]o|[Aa]ny|[Aa]) )[Cc]lue[ -]([A-Z]{1,2}|[b-hj-z])(?![\p{L}\p{N}]|-\p{L}|(?<=I)['’](?!s))/gu,
-  read(m) {
-    const num = m[1].toUpperCase();
-    return { num, dir: 'down', text: `clue ${num}` };
-  },
+  re: /(?<![\p{L}\p{N}#&])#([a-z]{1,2})(?![\p{L}\p{N}])/giu,
+  read: (m) => ({ num: m[1].toUpperCase(), dir: 'down' }),
 };
 
 /**
@@ -46,10 +42,10 @@ export function parseRefs(text, find, { re, read } = NUMBERED) {
   const out = [];
   let from = 0;
   for (const m of text.matchAll(re)) {
-    const { num, dir, text: says } = read(m), word = find(num, dir);
+    const { num, dir } = read(m), word = find(num, dir);
     if (word === undefined) continue;
     if (m.index > from) out.push(text.slice(from, m.index));
-    out.push({ word, text: says });
+    out.push({ word, text: m[0].toUpperCase() });
     from = m.index + m[0].length;
   }
   if (from < text.length) out.push(text.slice(from));

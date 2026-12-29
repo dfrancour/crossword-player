@@ -159,7 +159,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 [data-kind="acrostic"] .main > .clues:not(:has(> .note:not([hidden]))) section:not(.note) > h2 { display: none; }
 [data-kind="acrostic"] .main > .clues section:not(.note) { grid-template-rows: auto minmax(0, 1fr); }
 [data-kind="acrostic"] .columns { grid-row: 2; }
-[data-kind="acrostic"] [data-act="rebus"], [data-kind="acrostic"] [data-act="rebus"] + .sep { display: none; }
+[data-kind="acrostic"] [data-act="rebus"], [data-kind="acrostic"]:not([data-phase="playing"]) [data-act="ping"] + .sep { display: none; }
 
 /* What it was all for, over the results: the quotation, set to be read, and
    who wrote it. While the solve replays, its letters come as the board's do. */

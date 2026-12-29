@@ -18,6 +18,7 @@ import { createInvite } from './invite.mjs';
 import { createKeeper } from './keeper.mjs';
 import { createKeys } from './keys.mjs';
 import { readingOf } from './kinds.mjs';
+import { createLights } from './lights.mjs';
 import { createLobby, deal } from './lobby.mjs';
 import { lose } from './lost.mjs';
 import { checkSays } from './marks.mjs';
@@ -29,6 +30,7 @@ import { createNotices } from './notices.mjs';
 import { setHidden, setText, showTime } from './page.mjs';
 import { createPartners } from './partners.mjs';
 import { createPause } from './pause.mjs';
+import { fullPings, takePing } from '../core/players.mjs';
 import { createResults } from './results.mjs';
 import { createRoster } from './roster.mjs';
 import { createSheets } from './sheets.mjs';
@@ -44,6 +46,7 @@ import { begin, finder, go } from './visit.mjs';
  * @import { Board, Edit } from './nav.mjs'
  * @import { Home } from './nameplate.mjs'
  * @import { Reading } from './kinds.mjs'
+ * @import { Place } from './refs.mjs'
  * @import { Cells, Now } from './page.mjs'
  */
 
@@ -84,6 +87,8 @@ export function show(signal) {
   let checked = null;           // what this player has just had checked, till a snapshot has the marks
 
   // Made once the puzzle is here (init).
+  /** @type {ReturnType<typeof createLights>} */
+  let light;                    // shows what a ping points at
   /** @type {ReturnType<typeof createBoard>} */
   let board;                    // the squares
   /** @type {ReturnType<typeof createRow>} */
@@ -130,7 +135,13 @@ export function show(signal) {
     wordOf: (x, y, dir) => wordOf(x, y, dir),
   };
 
-  const notices = createNotices($, { onChat: () => { if (!plate.asking) chat.open(); }, onGo: go });
+  const notices = createNotices($, now, {
+    onChat: () => { if (!plate.asking) chat.open(); }, onGo: go, onPlace: (at) => goTo(at),
+    onLate({ at, color = null }) {
+      const w = at && wordNamed(at);
+      if (w) light(w, color, true);
+    },
+  });
   const { notify } = notices;
   const connection = createConnection({
     roomId, edits, signal, name: () => myName, cursor: () => cursor.at,
@@ -210,20 +221,20 @@ export function show(signal) {
       $, body, signal, now, sheets, notices, focus: focusGrid,
       naming: reading.naming, find: (num, dir) => refs.get(`${num} ${dir}`),
       say: (text) => sendAction({ t: 'chat', text }),
-      onNamed: board.glowWord,
-      onPick(word) {
-        sheets.close();
-        // Under the board the results stand over the clue, and they've come for it.
-        if (!beside.matches && results.open) results.close();
-        cursor.toWord(word);
-        focusGrid();
+      wordAt: (i) => P.words[i], here: clueHere,
+      onNamed: (named, color) => {
+        if (!canPing()) return;
+        for (const w of named) light(w, color);
+        pin(named[0], named[0].cells[0], color);
       },
+      onGo: goTo,
       onPlaced(open) {
         results.place();
         // Opening under the lists, it takes their lower part.
         if (open) clues.bringCurrent();
       },
     });
+    light = createLights({ squares: board.squares, row, clues, reading, notice: noticeOf, now, calm });
     const invite = createInvite({ $, roomId, notify });
     menus = createMenus({
       $, body, signal, roomId, sheets,
@@ -237,6 +248,7 @@ export function show(signal) {
         },
         reveal: (scope) => sendAction({ t: 'reveal', scope, ...cursor.at }),
         rebus: cursor.keys.rebus,
+        ping,
         invite,
         delete: () => sendAction({ t: 'delete' }),
       },
@@ -245,6 +257,7 @@ export function show(signal) {
       $, signal, turns: !!reading.key,
       playing: () => !!snap?.started, busy: () => sheets.busy, inRebus: () => cursor.rebus !== null,
       on: cursor.keys,
+      onPing: ping,
       onKey: () => results.unlight(),
     });
     wireUi();
@@ -341,6 +354,8 @@ export function show(signal) {
   const wordOf = (x, y, dir) => P.words[B.wordAt[dir][y][x]];
   const curWord = () => wordOf(cursor.at.x, cursor.at.y, cursor.at.dir);
   const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
+  // A solved board is still there to point at.
+  const canPing = () => litBoard() && !endDeal;
 
   // What the player types, here at once and on its way to the room. Returns the
   // squares that were empty. Whoever calls it draws.
@@ -360,6 +375,62 @@ export function show(signal) {
     if (scope === 'puzzle') return cells.some((row) => row.some(typed));
     const over = (scope === 'word' && curWord()?.cells) || [[cursor.at.x, cursor.at.y]];
     return over.some(([x, y]) => typed(cells[y][x]));
+  }
+
+  // ---------- pointing at things ----------
+
+  // The player's clue, as a message names it. On a word of a quotation, or along
+  // the acrostic, it's their square's.
+  function clueHere() {
+    if (!P || !cursor) return '';
+    const { x, y, dir } = cursor.at, w = [dir, ...reading.clued].filter((d) => reading.clued.includes(d)).map((d) => wordOf(x, y, d)).find(Boolean);
+    return w ? reading.ref(w) : '';
+  }
+
+  /** @param {Place} at */
+  const wordNamed = ({ x, y, dir }) => dir && wordOf(x, y, dir);
+
+  // The notice that's up, if it's about that player and names that word.
+  /** @param {Word} w @param {string | null} color */
+  function noticeOf(w, color) {
+    const { up } = notices;
+    return up?.color === color && up.parts?.some((part) => typeof part !== 'string' && wordNamed(part.at) === w) ? $('notice') : null;
+  }
+
+  // Shows the others the player's word, and the player that it went: in the top
+  // bar, where nothing else of it shows, as under the results on a phone.
+  const pings = fullPings();
+  function ping() {
+    const w = curWord();
+    if (w && canPing() && takePing(pings, performance.now()) && sendAction({ t: 'point', ...cursor.at })) {
+      if (!light(w, myColor)) {
+        const { at } = cursor;
+        notices.ping(`Pinged ${reading.name(w)}`, { color: myColor, at, parts: ['Pinged ', { at, says: reading.ref(w) }] });
+        light(w, myColor);
+      }
+      $('announce').textContent = `Pinged ${reading.name(w)}.`; // even if it's the same again
+    }
+    focusGrid();
+  }
+
+  // Out of view, their pin on the edge points to the square. An acrostic's clue
+  // isn't at one place on the board.
+  /** @param {Word} w @param {Square} at @param {string | null} color */
+  function pin(w, [x, y], color) {
+    if (!reading.spread.includes(w.dir)) view.point({ x, y }, color ?? '');
+  }
+
+  // To something named, or pinged. A clue is entered as when it's pressed.
+  /** @param {Place} at */
+  function goTo(at) {
+    if (!litBoard()) return;
+    sheets.close();
+    // Under the board the results stand over the clue, and they've come for it.
+    if (!beside.matches && results.open) results.close();
+    const w = wordNamed(at);
+    if (w && reading.clued.includes(w.dir)) cursor.toWord(w.i);
+    else cursor.place(at.x, at.y, at.dir ?? reading.onBoard ?? cursor.at.dir);
+    focusGrid();
   }
 
   // ---------- networking ----------
@@ -520,7 +591,14 @@ export function show(signal) {
         chat.handBack(msg.text);
         break;
       case 'event':
-        tell(msg, { now, reading, notify });
+        tell(msg, { now, reading, notify, ping: notices.ping });
+        if (msg.kind === 'point' && !msg.you && canPing()) {
+          const w = wordOf(msg.x, msg.y, msg.dir);
+          if (w) {
+            light(w, msg.color);
+            pin(w, [msg.x, msg.y], msg.color);
+          }
+        }
         if (msg.kind === 'notQuite') board.nearMiss(msg.last, msg.color);
         // The one who asked for a check has its marks to look at, or to hear of
         // once they're here: the room says so first, and the next snapshot has them.
@@ -602,6 +680,7 @@ export function show(signal) {
       body.dataset.phase = phase;
       chat.place();
       chat.redraw();
+      notices.redraw();
     }
     // The solve says it all: a notice still up goes.
     if (snap?.solved && !body.hasAttribute('data-solved')) notices.hide();
@@ -634,6 +713,7 @@ export function show(signal) {
     const does = snap?.solved ? 'Show results' : snap?.paused ? 'Resume' : 'Pause';
     if ($('timer').title !== does) $('timer').title = does;
     setText($('mode-key'), reading.key?.[cursor.at.dir] ?? (cursor.rebus !== null ? 'Enter' : 'Rebus'));
+    chat.draw();
     tickClock();
   }
 

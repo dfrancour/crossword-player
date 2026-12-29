@@ -34,7 +34,13 @@ A grid that's full but wrong gets a wave from the last square filled that dies w
 
 A check marks the squares it looked at for everyone. To a screen reader it also says what it found, to whoever asked for it (`client/marks.mjs`), as nothing else on the page tells them; the others hear who checked what. The grid's own label says how the player's square is marked.
 
-On a screen with room for the board and the clues and a mouse or trackpad, the chat opens under the clues and the solve goes on beside it; elsewhere, and in the lobby, it's a sheet over the page. A clue named in a message ("14A", "8 down", or "clue D" in an acrostic) becomes a button that goes there, and as the message arrives its word glows once on everyone's board, in the sender's color. While the clues are hidden those are plain text, and messages from before a page opened never glow.
+On a screen with room for the board and the clues and a mouse or trackpad, the chat opens under the clues and the solve goes on beside it; elsewhere, and in the lobby, it's a sheet over the page.
+
+A message names a clue as "#14A", or "#D" in an acrostic, and only so: without the # it's words. The button in the field writes the name of the clue the player is on. A name is a chip, in the chat and in the top bar, and so is whatever someone pinged, checked or revealed ("Word" and "Acrostic", in an acrostic, and "Square" can't be written, so they have no #). A press on a chip goes there. In the top bar a press on the rest of a message opens the chat, and the rest of any other goes where its chip does.
+
+What a message names is pinged for everyone as it arrives, in the sender's color, up to four of them, without a notice of its own. While the clues are hidden it's plain text, and messages from before a page opened never light anything.
+
+A ping says "look here": at the player's word, on the board and by its clue (`client/lights.mjs`). The room passes it on, as `point`, to everyone and keeps nothing (`ping` is the connection's own). It can be sent once the puzzle has started, solved or not, but not while it's paused. A few go at once, and then one a second (`takePing` in `core/players.mjs`), counted by the page and the room alike, but for a little slack in the room, as they don't all take as long to get there. It never moves anyone: on a board that scrolls their pin on the edge of the view points to it for five seconds, as it does to the first thing a message names. The notice says it once however often it comes, and never takes the place of another: it comes up after it.
 
 When someone in voice opens another puzzle, or is the first to come to one by its link, the room their friends in voice are in says so in its chat, with a link, so the others can follow. A press on the message while it's in the top bar goes there too.
 

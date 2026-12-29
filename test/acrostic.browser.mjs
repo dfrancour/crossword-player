@@ -32,7 +32,7 @@ const watchGlows = (page) => page.evaluate(() => {
   }).observe(document.querySelector('#board .glows'), { childList: true });
   window.release = () => { window.hold = false; for (const g of glowed) if (g.lasted === undefined) g.a.finish(); };
 });
-const says = (page, el, text) => page.waitForFunction(([el, text]) => el.textContent === text, [el, text]);
+const says = (page, el, text) => page.waitForFunction(([el, text]) => (typeof el === 'string' ? document.querySelector(el) : el).textContent === text, [el, text]);
 
 test('an acrostic in a browser', { timeout: 300_000, concurrency: 3 }, async (t) => {
   const { pair } = await boards(t);
@@ -92,14 +92,46 @@ test('an acrostic in a browser', { timeout: 300_000, concurrency: 3 }, async (t)
 
       // A message names a clue by its letter.
       await pal.click('#chat-btn');
-      await pal.fill('#chat-input', 'clue D? not D');
+      await pal.fill('#chat-input', '#D? not D');
       await pal.keyboard.press('Enter');
       await me.click('#chat-btn');
-      await me.locator('#chat-log .ref', { hasText: 'clue D' }).click();
+      await me.locator('#chat-log .ref', { hasText: '#D' }).click();
       assert.match(await label(me), /^Clue D: Those people\. /);
       assert.equal(await me.locator('#chat-log .ref').count(), 1);
     }),
 
+    t.test('a ping of a clue lights the clue, or what says so where there’s none', async () => {
+      const [me, pal] = await pair(puzzle, PHONE);
+      await Promise.all([dealt(me), dealt(pal)]);
+      // What has been lit, by what it's in, or what the notice says. A ring on the
+      // board would be in .board-wrap.
+      for (const page of [me, pal]) await page.evaluate(() => {
+        window.lit = [];
+        new MutationObserver((all) => {
+          for (const { addedNodes, target } of all) for (const n of addedNodes) if (/^(pings|struck)$/.test(n.className)) window.lit.push(target.id === 'notice' ? target.textContent : target.className);
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      const lit = async (page) => {
+        await page.waitForFunction(() => window.lit.length);
+        return page.evaluate(() => { const was = window.lit.sort(); window.lit = []; return was; });
+      };
+      await pal.locator('#down li').nth(1).locator('span').first().click({ position: { x: 5, y: 5 } });
+      await pal.locator('#chat-btn').click();
+      await pal.locator('#chat-input').fill('dinner');
+      await pal.keyboard.press('Enter');
+      await says(me, '#notice span', 'Pal: dinner');
+      await pal.locator('#entry').focus();
+      await pal.keyboard.press('.');
+      assert.deepEqual(await lit(pal), ['cluebar', 'clues']);
+      assert.ok(await pal.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the page doesn’t scroll for it');
+      assert.deepEqual(await lit(me), ['Pal pinged #B'], 'a ping, once the bar is free');
+      for (const page of [me, pal]) await page.waitForFunction(() => !document.querySelector('.struck, .pings'));
+      await pal.locator('#chat-tag').click();
+      await pal.locator('#chat-input').pressSequentially('a pun?');
+      await pal.keyboard.press('Enter');
+      await says(me, '#notice span', 'Pal: #B a pun?');
+      assert.deepEqual([await lit(pal), await lit(me)], [['cluebar', 'clues'], ['Pal: #B a pun?']], 'something said about it');
+    }),
     t.test('typing is as in a crossword: only what’s missing, each letter in the yellow square', async () => {
       const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
       await dealt(me);

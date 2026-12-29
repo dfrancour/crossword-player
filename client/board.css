@@ -161,7 +161,7 @@
 /* The scroller's padding past the board's far edges, for one that scrolls. */
 .board::before { content: ""; position: absolute; inset: 0 calc(-1.5px - var(--pad-x, 8px)) calc(-1.5px - var(--pad-x, 8px)) 0; z-index: -1; pointer-events: none; }
 /* A flash of color over a square, under its letter and the yellow tile
-   (client/glow.mjs): a word just filled, one named in chat, a press. */
+   (client/glow.mjs): a word just filled, a press. */
 .glows {
   --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
   position: absolute; inset: 0; pointer-events: none;
@@ -170,6 +170,13 @@
 .glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc-tint); opacity: 0; pointer-events: none; }
 .glow.gray { background: var(--pc); }
 .glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc-line); }
+/* What someone pinged (client/lights.mjs): over the board, and by its clue. */
+.pings { position: absolute; z-index: 3; pointer-events: none; color: var(--pc-line); }
+.struck { position: absolute; z-index: 1; inset: 0; border-radius: inherit; pointer-events: none; color: var(--pc-line); }
+[data-solved] .pings { color: var(--pc-rim); }
+.cluebar { position: relative; }
+/* The rings go a little past its edges. What scrolls is in it. */
+[data-kind="acrostic"] .main > .clues { position: relative; overflow: visible; min-width: 0; }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. Players on the
    same word each draw their length of the one line (client/partners.mjs). Their
@@ -381,12 +388,15 @@
   box-shadow: 0 0 0 2px var(--pc-line, var(--bg)), 0 2px 8px oklch(18% 0.008 220 / 0.35);
 }
 [data-solved] .offscreen button:not([data-me])::before { box-shadow: 0 0 0 2px var(--pc-rim, var(--bg)), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
+.offscreen button.pinged { width: 34px; height: 34px; font-size: var(--t-sm); }
 .offscreen button[data-me] { color: var(--sel-ink); }
 .offscreen button[data-me]::before { background: var(--sel); box-shadow: 0 0 0 2px var(--here), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
 @media (prefers-reduced-motion: no-preference) {
+  .offscreen button.pinged { animation: pinged 700ms ease-in-out 2; }
+  @keyframes pinged { 40% { scale: 1.18; } }
   .offscreen:not(.moving) button { transition: left 120ms ease-out, top 120ms ease-out; }
 }
-:is([data-phase="paused"], [data-solved]) .offscreen { display: none; }
+[data-phase="paused"] .offscreen, [data-solved] .offscreen button:not(.pinged) { display: none; }
 /* On a phone, under the title (.own-title). */
 @media (max-width: 639px) {
   .paused-by { gap: 2px 8px; font-size: var(--t-md); }

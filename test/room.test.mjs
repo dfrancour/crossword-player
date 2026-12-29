@@ -1413,3 +1413,33 @@ test('a group typing wrong letters isn’t quiet', () => {
     assert.equal(room.solved.players.find((p) => p.name === 'b').badge?.kind, badge);
   }
 });
+
+test('a ping goes to everyone, saves nothing, and points only at a word that’s there', () => {
+  let saves = 0, time = 0;
+  const room = new Room(puzzle(), { onChange: () => { saves++; }, now: () => time });
+  const a = conn('a'), b = conn('b');
+  room.join(a); room.join(b);
+  const pings = () => b.inbox.filter((m) => m.kind === 'point');
+  const ping = (at) => { time += 1000; room.handle(a, { t: 'point', ...at }); };
+  const word = { x: 2, y: 1, dir: 'down' };
+  ping(word);
+  assert.equal(pings().length, 0, 'not in the lobby');
+  start(room, a);
+  const before = saves;
+  ping({ ...word, junk: 1 });
+  for (const at of [{ ...word, x: 1 }, { ...word, dir: 'across' }, { ...word, dir: 'acrostic' }, { x: 2, y: 1 }, { ...word, y: '1' }, {}]) ping(at);
+  assert.deepEqual(pings(), [{ t: 'event', kind: 'point', by: 'a', you: false, color: a.color, ...word }]);
+  assert.equal(saves, before);
+  time += 10_000;
+  for (let i = 0; i < 9; i++) room.handle(a, { t: 'point', ...word });
+  assert.equal(pings().length, 1 + 6, 'a few at once');
+  time += 1000;
+  for (let i = 0; i < 3; i++) room.handle(a, { t: 'point', ...word });
+  assert.equal(pings().length, 1 + 6 + 1, 'then one a second');
+  // One sent on time after one that was held up on its way.
+  for (const late of [300, -300, 0]) { time += 1000 + late; room.handle(a, { t: 'point', ...word }); }
+  assert.equal(pings().length, 8 + 3, 'as the page counts them, however long each took to come');
+  room.handle(a, { t: 'pause' });
+  ping(word);
+  assert.equal(pings().length, 11, 'nor while paused');
+});

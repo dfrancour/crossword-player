@@ -277,6 +277,64 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       assert.equal(await me.locator('#results').isVisible(), false);
     }),
 
+    t.test('a ping is seen and gone to, and any number of them leave the bar to the rest', async () => {
+      const [me, pal] = await pair(15, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      await Promise.all([dealt(me), dealt(pal)]);
+      const notice = (page) => page.locator('#notice > span').textContent();
+      const says = (page, text) => page.waitForFunction((text) => document.querySelector('#notice span').textContent === text, text);
+      await square(pal, 4, 3).click();
+      await pal.keyboard.press('.');
+      await says(me, 'Pal pinged #18A');
+      await me.waitForTimeout(450); // what has just come up isn't pressed
+      await me.locator('#notice').tap();
+      await me.locator('.cell.sel[data-y="3"]').waitFor();
+
+      await me.locator('[data-menu="more-menu"]').tap();
+      await me.locator('#more-menu [data-act="ping"]').tap();
+      await says(pal, 'Me pinged #18A');
+
+      // One word and then the next, ten a second, around something said.
+      const spam = (page, ms) => page.evaluate(async (ms) => {
+        const entry = document.querySelector('#entry'), press = (key) => entry.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        for (const end = performance.now() + ms; performance.now() < end;) {
+          press('.');
+          press(' ');
+          await new Promise((r) => setTimeout(r, 110));
+        }
+      }, ms);
+      await me.evaluate(() => {
+        window.said = [];
+        new MutationObserver(() => window.said.push(document.querySelector('#announce').textContent)).observe(document.querySelector('#announce'), { childList: true, characterData: true, subtree: true });
+      });
+      await spam(pal, 2000);
+      const said = await me.evaluate(() => window.said);
+      assert.ok(said.length <= 3, `read out ${said.length} times`);
+      await pal.locator('#chat-btn').click();
+      await pal.locator('#chat-input').fill('dinner');
+      await pal.keyboard.press('Enter');
+      await says(me, 'Pal: dinner');
+      await spam(pal, 1000);
+      assert.equal(await notice(me), 'Pal: dinner');
+      await pal.click('[data-menu="help-menu"]');
+      await pal.click('#reveal-btn');
+      await me.waitForFunction(() => document.querySelector('#notice span').textContent.startsWith('Pal revealed #') && !document.querySelector('.pings'));
+      await square(pal, 6, 6).click();
+      await pal.keyboard.press('.');
+      await me.locator('.pings').waitFor({ state: 'attached' });
+      assert.match(await notice(me), /^Pal revealed #/);
+
+      // What a message names is a chip there too, and a way to it, on its second
+      // line as well; the rest opens the chat.
+      const on = await pal.locator('#chat-tag').textContent();
+      await pal.locator('#chat-tag').click();
+      await pal.locator('#chat-input').pressSequentially('and #1a #16a #17a #19a #12d?');
+      await pal.keyboard.press('Enter');
+      await says(me, `Pal: ${on} and #1A #16A #17A #19A #12D?`);
+      await me.waitForTimeout(450);
+      await me.locator('#notice .ref', { hasText: '#12D' }).tap({ position: { x: 20, y: 3 } });
+      await me.locator('.cell.sel[data-x="11"]').waitFor();
+      assert.equal(await me.locator('#chat-sheet').isVisible(), false);
+    }),
     t.test('a dialog has the keys to itself, and gives them back', async () => {
       const [me] = await pair(5, { viewport: { width: 1440, height: 800 } });
       const focused = () => me.evaluate(() => document.activeElement.id || document.activeElement.dataset.menu);

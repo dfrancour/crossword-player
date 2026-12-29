@@ -15,7 +15,7 @@ import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
-import { COLORS, MAX_PLAYERS, NAME_MAX, RESEND_MOST, cleanName } from './players.mjs';
+import { COLORS, MAX_PLAYERS, NAME_MAX, RESEND_MOST, cleanName, fullPings, takePing } from './players.mjs';
 import { wordsOf } from './quotation.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
@@ -23,6 +23,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @import { Dir, Puzzle, Square } from './format.mjs'
  * @import { Origin } from './grid.mjs'
  * @import { Badge } from './badges.mjs'
+ * @import { Pings } from './players.mjs'
  * @import { Announced, ChatMessage, ClientMessage, Cursor, Letter, Poked, Scope, ServerMessage, Snapshot, SnapshotCell, Solved, SolvedPlayer } from './protocol.mjs'
  */
 
@@ -52,6 +53,7 @@ import { difficultyOf, groupScore } from './score.mjs';
  * @property {boolean} [ready]  in the lobby, said they're ready to start
  * @property {number} [lastChatAt]
  * @property {number} [lastPokeAt]
+ * @property {Pings} [pings]
  * @property {(msg: ServerMessage) => void} send
  * @property {() => void} close
  *
@@ -88,6 +90,7 @@ export const HISTORY_MAX = 10_000;
 const CHAT_KEEP = 200;
 const CHAT_GAP_MS = 500; // at most two chat messages a second per connection
 const POKE_GAP_MS = 200; // presses while waiting, per connection; client/game.js sends at most one each 250 ms
+const PING_SLACK = 0.5; // of a ping: takePing in players.mjs
 const COUNTDOWN_MS = 3000; // from someone pressing Start to the grid opening
 // A player who was ready and drops out of the lobby is still ready if they're
 // back within this long.
@@ -471,6 +474,7 @@ export class Room {
       case 'name': return this.rename(conn, msg.name);
       case 'voice': return this.setVoice(conn, msg);
       case 'poke': return this.poke(conn, msg);
+      case 'point': return this.point(conn, msg);
       case 'delete': return this.remove(conn);
       default:
     }
@@ -526,6 +530,20 @@ export class Room {
     if (now - (conn.lastPokeAt ?? -Infinity) < POKE_GAP_MS) return;
     conn.lastPokeAt = now;
     for (const c of this.conns) if (c !== conn) c.send({ t: 'poke', color: conn.color, ...at });
+  }
+
+  // A ping: the others see a word lit. As with a press while waiting, the room only
+  // passes it on. Never while the board is hidden.
+  /**
+   * @param {Conn} conn
+   * @param {Extract<ClientMessage, { t: 'point' }>} msg
+   */
+  point(conn, msg) {
+    const { x, y } = msg, dir = this.wayOf(msg.dir);
+    if (!this.conns.has(conn) || !this.started || this.paused || !this.isCell(x, y) || !dir || this.wordAt[dir][y][x] < 0) return;
+    conn.pings ??= fullPings();
+    if (!takePing(conn.pings, this.now(), PING_SLACK)) return;
+    for (const c of this.conns) c.send({ t: 'event', kind: 'point', x, y, dir, by: conn.name, you: c === conn, color: conn.color });
   }
 
   // Any player may delete the room, for everyone. Each hears who did it, then
