@@ -33,15 +33,13 @@
   padding: calc(clamp(20px, 5vw, 60px) + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
 }
 .home > :is(.hero, .shelf) { width: var(--col); }
-/* Home: dfrancour.dev under the DF avatar all the author's sites share. */
 .foot { margin-top: auto; font-size: var(--t-sm); }
 .foot a {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center;
   min-height: 36px; padding-inline: 4px;
   color: var(--muted); text-decoration: none; transition: color var(--press);
 }
 @media (hover: hover) { .foot a:hover { color: var(--ink); } }
-.foot img { border-radius: var(--chip); }
 .hero {
   --mark: calc(var(--sq) - 1px);
   display: grid; justify-content: start;
@@ -392,6 +390,49 @@
 .months .shelf > h2 { height: calc(var(--sq) + 1px); margin-bottom: -1px; padding-bottom: 0; line-height: var(--sq); }
 .archive.day { padding-top: var(--sq); }
 
+/* ---------- about ---------- */
+
+/* A section's name on the left edge and what there is to say from the middle of
+   the page, each hung from a line of the grid by the top of its
+   capitals, as big titles are. Each sentence or two is up to two lines, a
+   square, with half of one before the next. Below 672px, where
+   half the column is too narrow for that, they're under the name. */
+.about { display: grid; justify-content: center; grid-template-columns: var(--col); padding-top: 0; padding-bottom: var(--sq); }
+.about section { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: var(--sq) var(--half); }
+.about section + section::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: color-mix(in oklch, var(--ink) 32%, var(--bg)); }
+.about h2 {
+  --up: calc((var(--sq) - 0.7em) / 2 + 0.02em);
+  margin: calc(-1 * var(--up)) 0 0 -0.04em; height: var(--sq);
+  font-size: var(--big); font-weight: 700; letter-spacing: -0.03em; line-height: var(--sq);
+}
+.about p {
+  position: relative; top: calc((0.7em - var(--line)) / 2 - 0.02em);
+  margin: 0; min-height: calc(1.5 * var(--sq)); padding-bottom: var(--half);
+  font-size: var(--t-base); line-height: var(--line);
+}
+.about p:only-child { min-height: calc(2 * var(--sq)); }
+/* A link is ink on a line of the accent. Under the pointer it's marked from its
+   first letter to its last, in the color of the player's word on the board. */
+.about a {
+  margin-inline: -3px; padding: 0 3px 2px; color: inherit; font-weight: 500; white-space: nowrap;
+  text-decoration: underline 1px var(--accent); text-underline-offset: 0.24em;
+  background: linear-gradient(var(--word), var(--word)) no-repeat 0 / 0 100%;
+}
+@media (hover: hover) { .about a:hover { background-size: 100% 100%; } }
+/* What it opens, if that's another site or the mail. The author's has its avatar. */
+.about a .icon { width: 14px; height: 14px; margin: -2px 0 -2px 4px; vertical-align: 0.5px; color: var(--accent); }
+.about a[href^="mailto:"] .icon { margin-inline: 0 5px; }
+/* The author's own site: the DF avatar all of them share, a square large, and its
+   name after it. */
+.about .by { display: inline-flex; align-items: center; gap: 12px; height: var(--sq); margin: 0 0 var(--half); padding: 0 10px 0 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.02em; text-decoration-thickness: 2px; }
+.about .by img { width: var(--sq); height: var(--sq); }
+@media (min-width: 672px) { .about section { padding-bottom: var(--sq); } }
+@media (max-width: 671px) {
+  .about section { grid-template-columns: minmax(0, 1fr); }
+  .about h2 { margin-bottom: calc(var(--up) + var(--half)); }
+}
+@media (max-width: 359px) { .about p { font-size: 0.86rem; } }
+
 /* The daily puzzles for readers without scripts (worker/plain.mjs), which draw
    them better. */
 .plain li { padding: 6px 8px; }
@@ -418,6 +459,7 @@
 
 /* ---------- motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
+  .about a { transition: background-size 240ms var(--ease); }
   /* A wash of a player's color. */
   @keyframes sweep { 25%, 55% { --wash: var(--pc); } }
   @keyframes glow { 30% { --wash: color-mix(in oklch, var(--fill-ink) 22%, transparent); } }

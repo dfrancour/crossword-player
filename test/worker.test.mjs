@@ -63,7 +63,7 @@ describe('a room', { concurrency: 2 }, () => {
     }
     // A page holds off drawing for its script only when it's come to from another
     // of the site's, which is still up meanwhile.
-    for (const p of ['/', '/crosswords', '/acrostics', '/my-puzzles', `/r/${roomId}`]) {
+    for (const p of ['/', '/crosswords', '/acrostics', '/my-puzzles', '/about', `/r/${roomId}`]) {
       for (const [from, waits] of [['same-origin', true], ['cross-site', false], ['none', false]]) {
         const body = await (await fetch(`${w.base}${p}`, { headers: { 'Sec-Fetch-Site': from } })).text();
         assert.equal(/<script[^>]* blocking="render"/.test(body), waits, `${p} from ${from}`);

@@ -133,7 +133,7 @@ The grid is a quotation, read row by row. Each clue's answer is spelled with let
 
 ## Daily puzzles
 
-There's a new crossword and acrostic every day at midnight in San Francisco. They're made by Crossbot, an AI.
+There's a new crossword and acrostic every day at midnight in San Francisco. They're made with LLMs by Crossbot, Palavered's puzzle generation pipeline.
 
 | Link to | |
 |---|---|

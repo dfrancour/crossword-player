@@ -13,6 +13,7 @@
 //   GET  /crosswords/<date>, /acrostics/<date>   one day's
 //   GET  /crosswords/<date>/grid.png, /acrostics/<date>/grid.png   the picture in its link preview
 //   GET  /my-puzzles       every room this browser has played
+//   GET  /about            what the site is, what it keeps and who to write to; /privacy goes there
 //   GET  /move             at the old address only: hands over what the browser kept there (client/moved.mjs)
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
@@ -32,11 +33,11 @@
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
-//   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives and each day's puzzles
+//   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives, /about and each day's puzzles
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
 //
-// Search engines get the home page, the archives and the daily puzzles' pages
-// and pictures only: rooms, the API and client/'s pages as files are noindex (a room's link
+// Search engines get the home page, the archives, /about and the daily puzzles'
+// pages and pictures only: rooms, the API and client/'s pages as files are noindex (a room's link
 // is what lets you in).
 
 import { dayPath, KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
@@ -68,7 +69,7 @@ const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
 const MAX_REPORT = 4 * 1024;
-const PAGES = ['game', 'home', 'crosswords', 'acrostics', 'mine'];
+const PAGES = ['game', 'home', 'crosswords', 'acrostics', 'mine', 'about'];
 const DEFAULT_ROOMS_PER_DAY = 2000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 200;
 const DEFAULT_ROOMS_PER_ADDRESS_ONCE_BUSY = 30;
@@ -100,7 +101,7 @@ const SITE = 'https://palavered.com';
 // sockets still answer there: pages opened before the move use them, and not
 // everyone who has the old address follows a redirect.
 const OLD_HOST = 'crossword.dfrancour.dev';
-const MOVED = /^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|my-puzzles|r\/[A-Za-z0-9_-]+)?$/;
+const MOVED = /^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|my-puzzles|about|r\/[A-Za-z0-9_-]+)?$/;
 const NOINDEX = { 'X-Robots-Tag': 'noindex' };
 // Files asked for at the root by clients that don't read the page's links.
 /** @type {Record<string, string>} */
@@ -160,7 +161,7 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
-  if (/^\/(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?\/$/.test(p)) {
+  if (/^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|about)\/$/.test(p)) {
     return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${p.slice(0, -1)}${url.search}` } });
   }
   if (p === '/') return prefersMarkdown(request) ? guide(request, env, 'text/markdown') : homePage(request, env);
@@ -169,6 +170,8 @@ async function route(request, env) {
   if (p === '/acrostics') return archivePage(request, env, '/client/acrostics.html', 'acrostic');
   const one = p.match(/^\/(crossword|acrostic)s\/(\d{4}-\d{2}-\d{2})(\/grid\.png)?$/);
   if (one) return (one[3] ? dayPicture : dayPage)(request, env, /** @type {DailyKind} */ (one[1]), one[2]);
+  if (p === '/about') return page(request, await pageFile(request, env, '/client/about.html'));
+  if (p === '/privacy') return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: '/about' } });
   // Its list is the browser's own, so there's nothing in it for a search engine.
   if (p === '/my-puzzles') {
     const res = page(request, await pageFile(request, env, '/client/mine.html'));
@@ -539,13 +542,13 @@ function robots() {
 }
 
 // The home page and the archives, each changed last by the newest puzzle in it,
-// and each day's puzzles.
+// About, and each day's puzzles.
 /** @param {Env} env */
 async function sitemap(env) {
   const { puzzles } = await dailyList(env, true);
   const last = (/** @type {DailyKind} */ kind) => puzzles.find((p) => p.kind === kind)?.date;
-  const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
-  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}${puzzles.map((p) => entry(dayPath(p), p.date)).join('')}</urlset>\n`, 'application/xml');
+  const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest = undefined) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}${entry('/about')}${puzzles.map((p) => entry(dayPath(p), p.date)).join('')}</urlset>\n`, 'application/xml');
 }
 
 /**

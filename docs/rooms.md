@@ -66,7 +66,7 @@ Each connection can send 60 messages a second (more closes it) and 2 chat messag
 
 Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
 
-Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home, crosswords, acrostics or mine), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
+Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home, crosswords, acrostics, mine or about), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
 
 ## For crossword-player-admin
 

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>About · Palavered</title>
+<link rel="icon" href="/static/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="description" content="Solving together on Palavered, where its puzzles come from, how to upload your own, and what the site keeps.">
+<link rel="canonical" href="https://palavered.com/about">
+<meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1214" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:title" content="About Palavered">
+<meta property="og:description" content="Solving together on Palavered, where its puzzles come from, how to upload your own, and what the site keeps.">
+<meta property="og:url" content="https://palavered.com/about">
+<meta property="og:image" content="https://palavered.com/static/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Palavered">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/pages.css">
+<link rel="stylesheet" href="/static/player.css">
+<link rel="stylesheet" href="/static/board.css">
+<link rel="stylesheet" href="/static/results.css">
+<link rel="stylesheet" href="/static/layout.css">
+<link rel="stylesheet" href="/static/acrostic.css">
+<script type="module" src="/static/report.mjs"></script>
+<script type="module" src="/static/about.js" data-trip></script>
+</head>
+<body>
+<header class="topbar archive-bar">
+  <a class="back" href="/" aria-label="Home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <div class="titles"><h1 class="title">About</h1></div>
+</header>
+<main class="archive about">
+  <section>
+    <h2>Palavered</h2>
+    <div>
+      <p>Palavered is a site for solving crosswords and acrostics together.</p>
+      <p>You see each other’s letters as they’re typed, and can chat by text or voice.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Rooms</h2>
+    <div>
+      <p>Opening a puzzle makes a room. Up to eight people can join with its link.</p>
+      <p>A room is deleted three days after the last player leaves.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Puzzles</h2>
+    <div>
+      <p>Crossbot, an LLM pipeline, makes new puzzles every day.</p>
+      <p>It picks most of its words from <a href="https://www.spreadthewordlist.com/" target="_blank" rel="noopener">spread the word(list)<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Uploads</h2>
+    <div>
+      <p>You can upload your own puzzles on the home page.</p>
+      <p>A puzzle you upload isn’t listed anywhere. Only its room’s link leads to it.</p>
+      <p><a href="https://libipuz.org/ipuz-spec.html" target="_blank" rel="noopener">.ipuz<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a> is an open format for puzzles that you can write in any text editor.</p>
+      <p>See <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a> for instructions and examples that you or an AI can follow.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Privacy</h2>
+    <div>
+      <p>Your name and your list of puzzles are saved in your browser.</p>
+      <p>Names, letters and chat are saved in the room, and deleted along with it.</p>
+      <p>How the daily puzzles are solved is kept, without names, to help make better ones.</p>
+      <p>Voice chat isn’t recorded, and other players can’t see your IP address.</p>
+      <p>Opening a puzzle saves your IP address for up to a day, to prevent abuse.</p>
+      <p>The site runs on Cloudflare, which counts visits and keeps a log of errors.</p>
+    </div>
+  </section>
+  <!-- The address is contact@ this site, in entities, which the plainest scrapers don't read.
+       Cloudflare's own hiding of it, which email_off stops, takes a script to undo. -->
+  <section>
+    <h2>Contact</h2>
+    <div>
+      <p>Write to <!--email_off--><a href="&#109;&#97;&#105;&#108;&#116;&#111;&#58;&#99;&#111;&#110;&#116;&#97;&#99;&#116;&#64;&#112;&#97;&#108;&#97;&#118;&#101;&#114;&#101;&#100;&#46;&#99;&#111;&#109;"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 7-9 5.7a2 2 0 0 1-2 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>&#99;&#111;&#110;&#116;&#97;&#99;&#116;&#64;&#112;&#97;&#108;&#97;&#118;&#101;&#114;&#101;&#100;&#46;&#99;&#111;&#109;</a><!--/email_off--> about a wrong clue, a bug or anything else.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Author</h2>
+    <div>
+      <p>Palavered is made by Derek Francour.</p>
+      <a class="by" href="https://dfrancour.dev" target="_blank" rel="noopener"><img src="/static/dfrancour.png" alt="" width="40" height="40">dfrancour.dev</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -147,8 +147,8 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.deepEqual(JSON.parse(body), { error: 'Not found.' });
   assert.equal(res.headers.get('x-robots-tag'), 'noindex');
 
-  // The home page and the archives are for search engines; the pages as files aren't.
-  for (const p of ['/', '/crosswords', '/acrostics']) {
+  // The home page, the archives and About are for search engines; the pages as files aren't.
+  for (const p of ['/', '/crosswords', '/acrostics', '/about']) {
     ({ res, body } = await get(p));
     assert.equal(res.headers.get('x-robots-tag'), null, p);
     assert.equal(meta(body, 'property="og:image"'), 'https://palavered.com/static/preview.png', p);
@@ -161,7 +161,7 @@ test('a room’s link unfurls as its puzzle, and search engines get only the pub
   assert.ok(body.includes('Sitemap: https://palavered.com/sitemap.xml'));
   ({ res, body } = await get('/sitemap.xml'));
   assert.match(res.headers.get('content-type'), /^application\/xml/);
-  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://palavered.com/', 'https://palavered.com/crosswords']);
+  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ['https://palavered.com/', 'https://palavered.com/crosswords', 'https://palavered.com/about']);
 
   // Icons where clients look for them, and the files the pages point to.
   for (const p of ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/static/preview.png']) {
@@ -178,7 +178,7 @@ test('the old address sends pages to the new one, and the API still answers ther
   const ask = (p, headers = {}, method = 'GET') => fetch(`${w.base}${p}`, { method, headers, redirect: 'manual' });
   const site = 'https://palavered.com';
 
-  for (const p of ['/', '/?a=1&b=2', '/crosswords', '/acrostics', '/crosswords/2026-01-02', '/acrostics/2026-01-02?x=1', '/my-puzzles', '/r/AbCdEfGhIjKlMnOpQrStUv', '/sitemap.xml']) {
+  for (const p of ['/', '/?a=1&b=2', '/crosswords', '/acrostics', '/crosswords/2026-01-02', '/acrostics/2026-01-02?x=1', '/my-puzzles', '/about', '/r/AbCdEfGhIjKlMnOpQrStUv', '/sitemap.xml']) {
     for (const method of ['GET', 'HEAD']) {
       const res = await ask(p, {}, method);
       assert.equal(res.status, 308, `${method} ${p}`);

@@ -553,7 +553,7 @@ describe('the home page', { concurrency: 4 }, () => {
     assert.deepEqual([await tops(), await around()], before);
 
     // Left, it leaves nothing either.
-    for (const leave of [() => page.keyboard.press('Escape'), () => page.click('.foot', { position: { x: 2, y: 2 } })]) {
+    for (const leave of [() => page.keyboard.press('Escape'), () => page.click('.home', { position: { x: 2, y: 2 } })]) {
       await begin();
       await page.keyboard.type('PO');
       await leave();

@@ -40,7 +40,7 @@ A grid is ruled, framed and black and white until it's solved. Then it's its sol
 
 ## The page's squares
 
-The home page and the lists (the archives, a day's page, Your puzzles) are laid out on the wordmark's squares, down the page as well as across. The squares aren't drawn: GRIDLINES draws them, and finds the page on them already. The game sizes its own squares, to the screen.
+The home page, the lists (the archives, a day's page, Your puzzles) and About are laid out on the wordmark's squares, down the page as well as across. The squares aren't drawn: GRIDLINES draws them, and finds the page on them already. The game sizes its own squares, to the screen.
 
 - A square and its line, `--sq`, are 40px, and the column is sixteen of them. On a phone it's nine, the wordmark's own, in whole pixels.
 - **A section starts and ends on a line**, whatever is in it, with an empty square before the next. Its heading is one square.
@@ -49,6 +49,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - A big picture is four squares wide, three below 640px, and so is its button, one square high. From 640px a solve's score stands on the picture's bottom edge. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
 - Over a list's first row there's an empty square too. A row is its picture, two squares each way, then an empty square, then its title, its date and, once there's a room for it, how it went. There's an empty square to the next row too. So every row is three squares, whatever it says, and every picture is on the lines. The list ends where its last picture does.
+- About is sections too, and each one's name is as large as a puzzle's title. What it says starts at the middle of the column, level with the top of the name's capitals, or below 672px is under it. A paragraph is up to two lines, which is a square, and has half of one after it. So a section has an even number of them, or one with two squares to itself, and a longer one is cut or split. A link there is ink on a line of the accent, and under the pointer it's filled as the player's word is on the board. The author's site has a section of its own, its avatar a square large.
 - A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
 
 ## Lines
@@ -62,7 +63,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 
 ## Words on a page
 
-Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained.
+Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained. About (`/about`) is where the rest goes, in short plain sentences: solving together first, then where the puzzles come from, what the site keeps, and who makes it.
 
 A puzzle in a list, or large on the home page, says at most three things: its title; its date, or whose it is; and how it went, which is one phrase, "Solved in 25:40 with Ana" after its score or "12:34 so far with Ana". What its picture shows isn't said too: how far along it is, or how many letters an acrostic has. Nor is what's in the room for whoever goes there: what was revealed, and when. A new fact has to replace one. Large on the home page, whoever solved it is named with a small square of their color, as that's what the picture is in.
 
@@ -97,6 +98,7 @@ Any other time is its part's own, set against what goes on around it. Some are i
 | 480px | Below, the pages' column is nine squares, not sixteen. |
 | **560px** | Below is a phone: the top bar is two lines in the lobby, sheets come up from the bottom, the lobby is the whole screen. |
 | **640px** | Below, a title has a line of its own: over its picture on the pages, over the board in a room. |
+| 672px | Below, what About says is under each name, not beside it. |
 | 676px | From here the wordmark's clue is beside it. |
 | 760px | From here the tools have their names, not only icons. |
 | **900px** | From here the clue lists are beside the board. Below, the clue is under it. |

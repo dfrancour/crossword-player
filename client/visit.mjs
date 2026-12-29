@@ -14,7 +14,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const ROOM = '/r/'; // any room
 const FRESH_MS = 1000; // how long going to a page waits for it as it is now, before the kept one will do
 /** @type {Record<string, string>} */
-const SCRIPTS = { '/': 'home.js', '/crosswords': 'archive.js', '/acrostics': 'archive.js', '/my-puzzles': 'mine.js', [ROOM]: 'game.js' };
+const SCRIPTS = { '/': 'home.js', '/crosswords': 'archive.js', '/acrostics': 'archive.js', '/my-puzzles': 'mine.js', '/about': 'about.js', [ROOM]: 'game.js' };
 /** @param {string} path */
 const kindOf = (path) => (/^\/r\/[\w-]+$/.test(path) ? ROOM : path in SCRIPTS ? path : null);
 

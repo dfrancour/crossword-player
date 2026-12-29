@@ -139,7 +139,7 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
   }
 
   // With a slash at the end, they're the same pages.
-  for (const at of ['/crosswords', '/acrostics', '/crosswords/2026-01-03']) {
+  for (const at of ['/crosswords', '/acrostics', '/crosswords/2026-01-03', '/about']) {
     res = await fetch(`${w.base}${at}/?a=1`, { redirect: 'manual' });
     assert.equal(res.status, 308, at);
     assert.equal(new URL(res.headers.get('location'), w.base).pathname, at);
@@ -148,9 +148,9 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
 
   ({ body } = await get('/'));
   assert.ok(!body.includes('<b>"Dogs"'));
-  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords', '/acrostics/2026-01-02', '/acrostics']);
+  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords', '/acrostics/2026-01-02', '/acrostics', '/about']);
   assert.deepEqual(links((await get('/crosswords')).body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02']);
   assert.deepEqual(links((await get('/acrostics')).body), ['/acrostics/2026-01-02']);
   assert.deepEqual([...(await get('/sitemap.xml')).body.matchAll(/<loc>https:\/\/[^/]+(.*?)<\/loc>/g)].map((m) => m[1]),
-    ['/', '/crosswords', '/acrostics', '/crosswords/2026-01-03', '/crosswords/2026-01-02', '/acrostics/2026-01-02']);
+    ['/', '/crosswords', '/acrostics', '/about', '/crosswords/2026-01-03', '/crosswords/2026-01-02', '/acrostics/2026-01-02']);
 });
