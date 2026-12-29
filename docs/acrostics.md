@@ -1,6 +1,6 @@
 # Acrostics
 
-Status: the site opens an acrostic file and plays it, since 2026-12. A day can have one beside its crossword ([daily-puzzles.md](daily-puzzles.md#a-days-acrostic)); none is published yet. What's left is under [Work](#work).
+Status: live. The site opens an acrostic file and plays it, and since 2026-12-24 a day can have one beside its crossword ([daily-puzzles.md](daily-puzzles.md#a-days-acrostic)).
 
 An acrostic is a quotation in a grid, and a list of lettered clues. Each letter of the quotation belongs to one clue's answer, so a letter written in either place is in both. The answers' first letters, in order, spell who wrote it and where.
 
@@ -96,17 +96,3 @@ An ipuz v2 acrostic, as [libipuz](https://libipuz.org/ipuz-spec.html) and GNOME 
 - Where squares are counted from is whichever of 0 and 1 puts more of the clues' squares on open ones, and on ones with their clue's letter.
 - A file whose clues don't say their squares can't be played, nor one whose answers leave a square out or share one. A file tagged as both an acrostic and a crossword is read as an acrostic. One with more than one letter in a square is refused.
 - A download has the quote and source when the explanation starts with them for certain: the quotation spells the grid or, without one, the source spells the acrostic. Otherwise that line stays in the `explanation`. It opens as the same puzzle either way.
-
-## Work
-
-Each piece lands on `main` whole, with its tests. The reader lands last, or with the page, so the site never opens an acrostic it can't show.
-
-| | What | Where | Status |
-|---|---|---|---|
-| 1 | The kind, its words and their rules, `dir` in rooms | `core/acrostic.mjs`, `format.mjs`, `grid.mjs`, `room.mjs` | done |
-| 2 | Reading and writing the file; badges, par and records; the link's picture; errors | `core/`, `worker/` | done |
-| 3 | The player: squares, clues, acrostic row, moving, partners, results | `client/` | done |
-| 4 | Both together: two people solving the sample in real browsers, a slowed phone against the last deploy, reviews with fresh eyes | | done |
-| 5 | Deploy, and a first solve with friends of a puzzle nobody here has seen | | the owner's call |
-
-Later, once people have enjoyed a few: where they appear on the home page and how often, which also needs `crossbot-puzzles` to take them.

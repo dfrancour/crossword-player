@@ -1,8 +1,8 @@
 # Daily puzzles: design
 
-Status: built in this repository, not yet deployed; waiting on the first published puzzle. Written 2026-12-02.
+Status: live. Written 2026-12-02.
 
-Today the site is only useful to someone who brings a `.puz` or `.ipuz` file. With this, anyone who opens it can play: the home page leads with Crossbot's daily crossword, and opening your own file becomes the second thing it offers.
+The site used to be useful only to someone who brought a `.puz` or `.ipuz` file. Now anyone who opens it can play: the home page leads with Crossbot's daily crossword, and opening your own file becomes the second thing it offers.
 
 Three repositories, each with one job:
 
@@ -42,7 +42,7 @@ One column, every section on the same edges, and each puzzle on the page once. (
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
 - **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved, by the month it was solved in. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
 - **Uploading** has a line of its own, last, and the whole page takes a dropped file. Forgetting a room is on `/my-puzzles` only.
-- **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark, any puzzles of your own and the way to upload one. So this can ship before the first puzzle is published.
+- **No puzzles** (empty index, or nothing fetched yet): the page is the wordmark, any puzzles of your own and the way to upload one.
 
 ## How it works
 
@@ -135,26 +135,6 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 
 **Not one shared room per day.** Rooms hold 8 people and anyone in one can reveal the answers.
 
-## What to change
-
-| File | Change |
-|---|---|
-| `worker/daily.mjs` | new: the Daily object |
-| `core/daily.mjs` | new, pure: read an index, the date in San Francisco (`DAILY_TZ`) |
-| `worker/index.mjs` | the routes, and `/crosswords`; `createRoom` split so both ways share the limits and `openRoom` |
-| `wrangler.jsonc` | `DAILY` binding, `DAILY_SOURCE`, migration `v4` (`new_sqlite_classes: ["Daily"]`) |
-| `core/format.mjs`, `core/room.mjs` | `daily`, `explanation` |
-| `core/read-ipuz.mjs`, `core/ipuz.mjs` | `explanation` |
-| `client/daily.mjs` | new: the list, each puzzle's state in this browser, opening one, its row |
-| `client/index.html`, `home.js`, `pages.css` | the lead puzzles, your puzzles and uploading one |
-| `client/mine.html`, `mine.js` | every room this browser has played |
-| `client/crosswords.html`, `archive.js` | new: the archive |
-| `client/game.html`, `game.js` | save `daily`, the date and author in the byline, the note on the solved screen |
-| `test/wrangler.mjs` | point `DAILY_SOURCE` at a dead local address by default, so tests never reach GitHub |
-| `README.md` | routes, variable, room fields, home page |
-
-Migration `v4` can't be undone by reverting the commit, like the earlier ones.
-
 ## Tests
 
 - `core/daily.mjs` (`test/daily.test.mjs`): good, partly bad, empty and unknown-version indexes; real dates; the date in San Francisco around midnight, in winter and summer.
@@ -162,13 +142,9 @@ Migration `v4` can't be undone by reverting the commit, like the earlier ones.
 - Rooms: `daily` is set by the server, ignored in an upload and null on old rooms; `explanation` is absent from `publicPuzzle`, `summary()` and unsolved snapshots, and present once solved.
 - By hand (done 2026-12-02 in Chromium, against a fake repository of Crossbot's example puzzle): no puzzles, Play, Resume, Solved, the solved screen's note, the archive, phone and desktop, light and dark. Not yet: a late day, Safari, a real phone.
 
-## Order
-
-All of it is built. With an empty repository the site looks as it does now, so it can be deployed before the first puzzle; publishing that puzzle is the launch.
-
 ## To expect
 
-- **Limits.** Daily rooms count against the same limits as uploads: 30 a day per address and 1000 for the site. A school or a mobile network sharing one address could reach 30. Raise `ROOMS_PER_ADDRESS_PER_DAY` if people hit it.
+- **Limits.** Daily rooms count against the same limits as uploads: `ROOMS_PER_ADDRESS_PER_DAY` and `ROOMS_PER_DAY` in `wrangler.jsonc`. A school or a mobile network sharing one address could reach the first. Raise it if people hit it.
 - **Two friends who both press Play** get two rooms. Sharing the link is still how people meet.
 - **A browser remembers 400 rooms** (`MAX_ROOMS`), over half a year of both puzzles a day, so a very old one can fall back to *Play*.
 
