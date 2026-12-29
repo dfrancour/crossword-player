@@ -361,7 +361,10 @@ test('an acrostic in a browser', { timeout: 300_000, concurrency: 3 }, async (t)
         await me.waitForFunction((shown) => [...document.querySelectorAll('.acrostic .v')].map((v) => v.textContent).join('') === shown, shown, { polling: 'raf' });
       }
       await me.waitForFunction(() => !document.querySelector('.covered'));
-      assert.equal(await me.locator('.acrostic .cell.owned').count(), 5);
+      // Left to itself, the finale goes, and leaves nothing on the row.
+      await me.locator('#finale canvas').waitFor({ state: 'detached' });
+      assert.equal(await me.evaluate(() => document.querySelector('.acrostic').getAnimations({ subtree: true }).length), 0);
+      assert.equal(await me.locator('.acrostic .cell[style*="--own:"]').count(), 5);
       // The quotation heads the results, whole again, over what else there is to say.
       assert.equal(await me.locator('#done-quote-text .sr-only').textContent(), `“${said}”`);
       assert.equal(await me.locator('#done-quote-text > [aria-hidden]').textContent(), `“${said}”`);

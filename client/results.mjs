@@ -2,15 +2,18 @@
 // a wave from the last square; it fills in again square by square, as it was
 // solved and in its solver's color, the wrong letters coming and going in red,
 // while the clock runs up to the time and each player's bar grows. The score
-// counts up, the last square throws some of the letters, and once they've landed
-// any badges are stamped onto their players' rows one by one, each lighting its
-// squares on the board. Played once by itself, and again, wave and all, by
-// Replay; the clock opens the results again, finished, and so does coming back
-// to the room. They stand where the clues were, and where there's height for
-// both the clues come back under them at the end; on a phone they're where the
-// clue and the keys were. The board doesn't move for them.
+// counts up, and yellow runs out of the last square over all the board, which
+// draws in to it and is let go in its solvers' colors, its black squares knocked
+// off the page (finale.mjs). Then any badges are stamped onto their players'
+// rows one by one, each lighting its squares on the board. Played once by
+// itself, and again, wave and all, by Replay; the clock opens the results again,
+// finished, and so does coming back to the room. They stand where the clues
+// were, and where there's height for both the clues come back under them at the
+// end; on a phone they're where the clue and the keys were. The board doesn't
+// move for them.
 
 import { fmtTime, fullSize, initials, noteRecords, paint, recentScores } from './common.mjs';
+import { finaleOf } from './finale.mjs';
 import { showTime } from './page.mjs';
 import { readingOf } from './kinds.mjs';
 import { createQuotation } from './quotation.mjs';
@@ -33,9 +36,10 @@ import { KINDS, badgeSays } from '../core/badges.mjs';
  */
 
 const RUN = 11;    // recent scores beside this one
-const LAND = 1450; // ms: until the last of the thrown letters have landed
 const AWARD = 900; // ms: from one badge to the next
 const SCORE = 520; // ms: the score counting up
+const SEEN = 500;  // ms: the finished board, before a badge fades most of it
+const BACK = 260;  // ms: the grid's lines and black squares coming back, for Replay
 const ORDER = [...KINDS, ...ACROSTIC_KINDS]; // a game has one or the other's
 
 /**
@@ -47,7 +51,7 @@ const ORDER = [...KINDS, ...ACROSTIC_KINDS]; // a game has one or the other's
  * @param {{ el: HTMLElement }[][]} how.squares
  * @param {AcrosticRow | null} how.row  an acrostic's, whose letters go and come with the board's
  * @param {Now} how.now
- * @param {Pick<ReturnType<typeof createFx>, 'play' | 'clear'>} how.fx  what draws the board's big moments (fx.mjs)
+ * @param {Pick<ReturnType<typeof createFx>, 'play' | 'clear' | 'fade' | 'over'>} how.fx  what draws the board's big moments (fx.mjs)
  * @param {MediaQueryList} how.beside  whether they stand beside the board
  * @param {MediaQueryList} how.calm
  * @param {(li: HTMLElement) => void} how.bring  brings a clue into view in its list
@@ -99,7 +103,6 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
   function close() {
     result?.finish();
     $('results').hidden = true;
-    $('thrown').replaceChildren();
     for (const a of ['data-results', 'data-below', 'data-told', 'data-spot']) body.removeAttribute(a);
     focus();
   }
@@ -115,19 +118,20 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
 
   // A wave from the last square solved: each square flares in the color of
   // whoever solved it as its letter lifts off. Given letters stay. again: off a
-  // board already in its solvers' colors. Returns how long it takes; the squares
-  // are empty then, until the board drops the wave.
+  // board already in its solvers' colors, which has its grid back first. Returns
+  // how long it takes; the squares are empty then, until the board drops the wave.
   /** @param {Solved} s */
   function liftLetters(s, again = false) {
     const [lx, ly] = s.last ?? [(w - 1) / 2, (h - 1) / 2];
     const d = puzzle.blocks.flatMap((line, y) => line.map((_, x) => Math.hypot(x - lx, y - ly))), far = Math.max(...d);
     // The wave takes the same time on any grid: farther squares, closer together.
-    const step = Math.min(62, 900 / Math.max(1, far));
+    const step = Math.min(62, 900 / Math.max(1, far)), wait = again ? BACK : 0, ms = wait + far * step + 640;
     board.classList.remove('turning-up');
     board.classList.add('wave', 'covered');
-    fx.play({ k: 'wave', d, step, again, ms: far * step + 640 });
-    row?.lift({ x: lx, y: ly, step }, again);
-    return far * step + 640;
+    if (again) board.classList.add('played');
+    fx.play({ k: 'wave', d, step, wait, again, ms });
+    row?.lift({ x: lx, y: ly, step, wait }, again);
+    return ms;
   }
 
   /** @param {Solved} s */
@@ -158,18 +162,15 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     // for its squares. A pressed one also says what it was for, where the clue
     // is, and stays lit; while they're given out they come too fast to read.
     const awards = /** @type {Award[]} */ (rows.filter((r) => r.badge)).sort((a, b) => ORDER.indexOf(a.badge.kind) - ORDER.indexOf(b.badge.kind));
-    /** @type {HTMLElement | null} */
-    let zone = null;
     /** @type {Award | null} */
     let spotted = null;
     const spot = (/** @type {Award | null} */ r, pressed = false) => {
       spotted = r;
       sayBadge(pressed ? r : null);
-      for (const el of board.querySelectorAll('.on, .key')) el.classList.remove('on', 'key');
-      zone?.remove();
-      zone = null;
-      board.classList.toggle('spot', !!r);
       body.toggleAttribute('data-spot', !!r);
+      board.classList.toggle('spot', !!r);
+      for (const el of board.querySelectorAll('.on, .key')) el.classList.remove('on', 'key');
+      for (const name of /** @type {const} */ (['on', 'key'])) for (const [x, y] of r?.badge[name] ?? []) squares[y]?.[x]?.el.classList.add(name);
       const lit = r && [...r.badge.on, ...r.badge.key];
       row?.light(lit);
       quotation?.light(lit);
@@ -177,24 +178,13 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
         a.stamp.classList.toggle('lit', a === r);
         a.stamp.setAttribute('aria-pressed', String(a === r));
       }
-      if (!r) return;
-      const at = (/** @type {Square} */ [x, y]) => squares[y]?.[x]?.el;
-      for (const xy of r.badge.on) at(xy)?.classList.add('on');
-      for (const xy of r.badge.key) at(xy)?.classList.add('key');
-      if (r.badge.zone) {
-        const [zx, zy, zw, zh] = r.badge.zone;
-        zone = Object.assign(document.createElement('span'), { className: 'zone' });
-        paint(zone, r.color);
-        Object.assign(zone.style, { left: `${(100 * zx) / w}%`, top: `${(100 * zy) / h}%`, width: `${(100 * zw) / w}%`, height: `${(100 * zh) / h}%` });
-        board.append(zone);
-      }
     };
     /** @type {ReturnType<typeof setTimeout>[]} */
     let timers = [];
     const later = (/** @type {number} */ ms, /** @type {() => void} */ f) => timers.push(setTimeout(f, ms));
     // The clue lists under the results wait for the end of it.
     const told = (/** @type {boolean} */ yes) => body.toggleAttribute('data-told', yes);
-    // after: ms, for the thrown letters to land first.
+    // after: ms, for the board to come to rest first.
     const award = (/** @type {number} */ after) => {
       awards.forEach((r, i) => later(after + i * AWARD, () => {
         // On a phone an acrostic's quotation may have the players out of view.
@@ -228,6 +218,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       raf = 0;
       for (const t of timers) clearTimeout(t);
       timers = [];
+      ending?.();
     };
 
     // k: how far along the solve, 0 to 1.
@@ -243,7 +234,6 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       rows.forEach((r, i) => r.grow(k >= 1 ? r.n : counts.get(r.color ? i : null) ?? 0));
       showTime(time, fmtTime(Math.floor(at)));
     };
-    const lastSquare = s.last && squares[s.last[1]][s.last[0]].el;
     const finish = () => {
       stop();
       told(true);
@@ -254,10 +244,41 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       uncover();
     };
     const uncover = () => {
+      const fades = board.classList.contains('covered') && !calm.matches; // a board opened solved has nothing over it
+      if (fades) board.classList.add('played');
       board.classList.remove('replaying', 'wave', 'covered');
-      fx.clear();
+      if (fades) fx.fade(400);
+      else fx.clear();
       row?.clear();
       quotation?.clear();
+    };
+    // The finale, over the board. A press or a key has it over with, and does
+    // what it does as well.
+    /** @type {((done?: boolean) => void) | null} */
+    let ending = null;
+    const finale = () => {
+      const f = finaleOf(puzzle, s.last), away = calm.matches || !seen() ? null : fx.over($('finale'), f);
+      if (!away) { uncover(); return award(0); }
+      const heard = new AbortController();
+      row?.charge(f);
+      // The others' badges hang off the board's edge, so they'd show as it draws in.
+      const rest = () => body.removeAttribute('data-ending');
+      body.toggleAttribute('data-ending', true);
+      ending = (done = false) => {
+        ending = null;
+        heard.abort();
+        rest();
+        row?.still();
+        away(done);
+        uncover();
+      };
+      // The board's as it stays from here on, under it.
+      later(f.burst, () => { uncover(); row?.release(f); });
+      later(f.still, () => { heard.abort(); rest(); });
+      // Everyone's colors have a moment with nothing over them, then the badges.
+      award(awards.length ? f.ms + SEEN : f.still + 200);
+      later(f.ms, () => ending?.(true));
+      for (const what of ['pointerdown', 'keydown', 'wheel', 'resize']) window.addEventListener(what, () => { stop(); award(200); }, { capture: true, passive: true, signal: heard.signal });
     };
     // again: from the wave that lifts the letters off, which the first time has
     // just been.
@@ -266,7 +287,6 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
       spot(null);
       told(false);
       turns = replayTurns(solves.map(({ x, y, c, t }) => ({ x, y, v: c.v, t })), now.letters, { w, h, seconds: s.seconds, full: replayMs });
-      $('thrown').replaceChildren();
       for (const r of awards) r.hide();
       score.set(0);
       showAt(0);
@@ -299,9 +319,7 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
           score.set(1 - (1 - k) ** 3);
           if (k >= 1) {
             raf = 0;
-            uncover();
-            throwLetters(solves, lastSquare ?? board);
-            award(LAND);
+            finale();
             return;
           }
         }
@@ -338,6 +356,13 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
     paint(bar, r.color);
     if (crowded.matches) r.el.scrollIntoView({ block: 'nearest' });
     $('announce').textContent = says;
+  }
+
+  // Whether the board is all there to see: the finale is over the whole page, so
+  // over a sheet or a menu too.
+  function seen() {
+    const { left, right, top, bottom } = board.getBoundingClientRect();
+    return [0.02, 0.5, 0.98].every((i) => [0.02, 0.5, 0.98].every((j) => board.contains(document.elementFromPoint(left + (right - left) * i, top + (bottom - top) * j))));
   }
 
   // The score, and the records it sets for the players in it: the highest
@@ -389,50 +414,6 @@ export function createResults({ $, body, roomId, puzzle, squares, row, now, fx, 
         box.classList.toggle('scored', k >= 1);
       },
     };
-  }
-
-  // The last square (or the middle of the board) throws some of the puzzle's
-  // letters, in their solvers' colors, up and over to land spread about the
-  // middle of the board, where they rest a moment and sink away. All of it
-  // stays in view.
-  /**
-   * @param {Solve[]} solves
-   * @param {HTMLElement} from
-   */
-  function throwLetters(solves, from) {
-    if (calm.matches) return;
-    const at = from.getBoundingClientRect(), b = board.getBoundingClientRect();
-    const x0 = at.left + at.width / 2, y0 = at.top + at.height / 2, cx = b.left + b.width / 2, cy = b.top + b.height * 0.45;
-    // As large as the board's squares where they come from it, within reason.
-    const size = Math.max(20, Math.min(40, from.matches('.cell') ? at.width * 0.8 : 22));
-    const within = (/** @type {number} */ v, /** @type {number} */ max) => Math.max(size * 0.7, Math.min(max - size * 0.7, v));
-    const lettered = solves.filter((q) => q.c.v);
-    /** @type {Solve[]} */
-    const picked = [];
-    while (picked.length < 24 && lettered.length) picked.push(...lettered.splice(Math.floor(Math.random() * lettered.length), 1));
-    $('thrown').replaceChildren(...picked.map(({ c }) => {
-      const el = document.createElement('i');
-      el.textContent = [...c.v][0];
-      if (c.by) paint(el, c.by);
-      el.style.setProperty('--s', `${size}px`);
-      return el;
-    }));
-    [...$('thrown').children].forEach((el, i, all) => {
-      // Each lands on a turn of a spiral, so no two land together.
-      const angle = i * 2.4, r = (0.25 + (0.75 * ((i * 7) % all.length)) / all.length) * b.width * 0.46;
-      const tx = within(cx + Math.cos(angle) * r, innerWidth), ty = within(cy + Math.sin(angle) * r * 0.8, innerHeight);
-      const up = 90 + ((i * 37) % 70), turn = (i % 2 ? 1 : -1) * (140 + i * 9);
-      const pose = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ deg, /** @type {number} */ k) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${deg}deg) scale(${k})`;
-      el.animate([
-        ...Array.from({ length: 13 }, (_, j) => {
-          const p = j / 12;
-          const y = Math.max(size * 0.7, y0 + (ty - y0) * p - up * 4 * p * (1 - p));
-          return { transform: pose(x0 + (tx - x0) * p, y, turn * p, 0.4 + 0.6 * Math.min(1, p * 3)), opacity: 1, offset: p * 0.62 };
-        }),
-        { transform: pose(tx, ty, turn, 1), opacity: 1, offset: 0.82 },
-        { transform: pose(tx, ty + 14, turn, 0.8), opacity: 0 },
-      ], { duration: 1500, delay: i * 9, fill: 'both' }).onfinish = () => el.remove();
-    });
   }
 
   $('done-close').addEventListener('click', close);

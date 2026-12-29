@@ -29,7 +29,7 @@ export async function play({ stage, squares, page, calm }) {
   const SHADES = 96;
   const strip = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: SHADES, height: 1 }).getContext('2d'));
   const blend = strip.createLinearGradient(0, 0, SHADES, 0);
-  ['--word', '--p3-tint', '--p1-tint', '--p6-tint', '--p2-tint', '--p4-tint', '--p0-tint', '--p7-tint'].forEach((name, i, all) => blend.addColorStop(i / (all.length - 1), color(name)));
+  ['--word', '--p1-tint', '--p2-tint', '--p7-tint', '--p5-tint', '--p3-tint', '--p4-tint', '--p6-tint'].forEach((name, i, all) => blend.addColorStop(i / (all.length - 1), color(name)));
   strip.fillStyle = blend;
   strip.fillRect(0, 0, SHADES, 1);
   const mixed = strip.getImageData(0, 0, SHADES, 1).data;

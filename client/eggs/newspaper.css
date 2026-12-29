@@ -11,7 +11,7 @@
   --cell: oklch(95.5% 0.018 88); --thumb-cell: oklch(95.5% 0.018 88); --block: oklch(19% 0.01 70);
   --word: oklch(87% 0.014 85); --sel: oklch(76% 0.014 85);
   --sel-ink: oklch(19% 0.01 70); --num: oklch(19% 0.01 70);
-  --accent: oklch(19% 0.01 70); --accent-hover: oklch(32% 0.01 70); --accent-ink: oklch(95.5% 0.018 88);
+  --accent: oklch(19% 0.01 70); --fill: oklch(19% 0.01 70); --fill-hover: oklch(32% 0.01 70); --fill-ink: oklch(95.5% 0.018 88);
   --wrong: oklch(45% 0.15 28);
   --shadow: none; --quiet: oklch(90.5% 0.024 88);
   --chip: 0; --soft: 0; --float: 0;

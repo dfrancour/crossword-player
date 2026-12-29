@@ -1,16 +1,18 @@
 // Draws the board's big moments on one canvas over it: the squares growing in
 // after Start, turning face down and up again, the ripples between, the wave
-// that ends a solve and its replay. It runs in a worker (fx-worker.mjs) where
-// the browser can, so nothing the page does holds it up, and on the page where
-// it can't. It knows only what it's sent (fx.mjs) and what time it is.
+// that ends a solve and its replay. The last of them, the finale, is on a canvas
+// over the whole page. It runs in a worker (fx-worker.mjs) where the browser
+// can, so nothing the page does holds it up, and on the page where it can't. It
+// knows only what it's sent (fx.mjs) and what time it is.
 //
 // Each square's face is drawn once, ahead of time, into a sheet of them, and
 // again only when it changes, so a frame is a copy or two a square.
 //
-// A square is washed in its player's tint, and is the solid only in the wave
-// that ends a solve (docs/player-colors.md).
+// A square is washed in its player's tint, and is the solid only once it's
+// solved, in the wave that ends that and in its replay (docs/player-colors.md).
 
 /**
+ * @import { Finale } from './finale.mjs'
  * @import { Turn } from './replay.mjs'
  *
  * The grid, in device pixels.
@@ -28,6 +30,7 @@
  * @property {number[]} ys
  * @property {number} W      the whole canvas
  * @property {number} H
+ * @property {{ x: number, y: number, w: number, h: number }} [board]  where the board is on it, if it's the whole page
  *
  * The player's square. ring: only an outline, as they're typing elsewhere.
  * @typedef {{ x: number, y: number, ring?: boolean }} Cur
@@ -46,8 +49,8 @@
  * @property {boolean} [lettered]
  * @property {boolean} [soft]
  * @property {boolean} [solved]
- * @property {string} [own]      its solver's color, and that color's tint
- * @property {string} [tint]
+ * @property {string} [own]      solved: its solver's color, or gray
+ * @property {string} [tint]     and that color's tint
  * @property {boolean} [given]
  * @property {boolean} [sel]     the player's, as the tile and otherwise
  * @property {boolean} [here]
@@ -63,8 +66,9 @@
  * @property {Turning} up
  * @property {{ said: Record<number, string> }} paused
  * @property {{ at: number[], colors: string[], ms: number }} deal  when each square comes, and in what color
- * @property {{ d: number[], step: number, again: boolean, ms: number }} wave  d: how far each square is
+ * @property {{ d: number[], step: number, wait?: number, again: boolean, ms: number }} wave  d: how far each square is. wait: ms before it sets off, as the board comes in over the squares
  * @property {{ turns: (Turn[] | null)[], full: number, last?: { x: number, y: number } | null, ms: number }} replay
+ * @property {Finale} finale
  * @typedef {{ x: number, y: number, step: number, said: Record<number, string>, ms: number }} Turning
  */
 /**
@@ -112,6 +116,7 @@ const spring = (/** @type {number} */ x) => {
   const i = Math.max(0, Math.min(1, x)) * (SPRING.length - 1), k = Math.min(SPRING.length - 2, Math.floor(i));
   return SPRING[k] + (SPRING[k + 1] - SPRING[k]) * (i - k);
 };
+const unit = (/** @type {number} */ x) => Math.max(0, Math.min(1, x));
 /** @type {(a: number, b: number, k: number) => number} */
 const lerp = (a, b, k) => a + (b - a) * k;
 // Through [offset, value] stops, each stretch eased by ease.
@@ -188,28 +193,30 @@ export function createPainter(canvas, surface, frame) {
   };
   // How much lower a letter is, and smaller, in a small square (board.css).
   const lowIn = (/** @type {Pick<Face, 'lettered'>} */ q) => Math.max(0, Math.min(g.sq1 * (q.lettered ? 0.03 : 0.02), (30 * g.dpr - g.sq1) * 100));
-  /** @type {(c: Context, q: Face, w: number, h: number, color: string) => void} */
-  const letter = (c, q, w, h, color) => {
+  /** @type {(c: Context, q: Face, w: number, h: number, color: string, weight?: number) => void} */
+  const letter = (c, q, w, h, color, weight = 500) => {
     if (!q.v) return;
     const s = g.sq1, low = lowIn(q);
     const size = q.v.length > 1 ? s * 0.3 : s * 0.6 - 2 * low, top = s * 0.14 + (q.lettered ? 4 : 3) * low;
-    text(c, q.v, size, 500, color, w / 2 + (q.lettered ? 2 * low : 0), baseline(c, size, 500, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
+    text(c, q.v, size, weight, color, w / 2 + (q.lettered ? 2 * low : 0), baseline(c, size, weight, top, h - top), 'center', q.v.length > 1 ? -0.02 : 0);
   };
   // An acrostic's punctuation, on the letters' line in a black square.
-  /** @type {(c: Context, q: Face, w: number, h: number) => void} */
-  const signs = (c, q, w, h) => {
+  /** @type {(c: Context, q: Face, w: number, h: number, color?: string) => void} */
+  const signs = (c, q, w, h, color = look.onBlock) => {
     if (!q.signs) return;
     const s = g.sq1, low = lowIn({ lettered: true }), size = s * 0.6 - 2 * low, top = s * 0.14 + 4 * low, y = baseline(c, size, 500, top, h - top);
     const { after, middle, before, fit } = q.signs;
     /** @type {(ch: string, x: number, align: CanvasTextAlign) => void} */
-    const put = (ch, x, align) => { if (ch) text(c, ch, s * 0.64 * fit, 600, look.onBlock, x, y, align, 0.03); };
+    const put = (ch, x, align) => { if (ch) text(c, ch, s * 0.64 * fit, 600, color, x, y, align, 0.03); };
     put(after, s * 0.07, 'left');
     put(middle, w / 2, 'center');
     put(before, w - s * 0.07, 'right');
   };
   // An acrostic's squares each have a letter for one (lettered), quieter but in
   // the player's word (soft).
-  const numInk = (/** @type {Face} */ q) => (q.soft ? look.numSoft : q.solved ? look.ink : look.num);
+  const numInk = (/** @type {Face} */ q) => (q.solved ? look.playerInk : q.soft ? look.numSoft : look.num);
+  // And on a plain square, whatever it's solved as.
+  const plainNum = (/** @type {Face} */ q) => (q.soft ? look.numSoft : look.ink);
   /** @type {(c: Context, q: Face, sel?: boolean, color?: string) => void} */
   const number = (c, q, sel, color = sel ? look.selInk : numInk(q)) => {
     if (!q.n) return;
@@ -254,6 +261,7 @@ export function createPainter(canvas, surface, frame) {
     }
   };
   const ink = (/** @type {Face} */ q) => (q.mark === 'wrong' ? look.wrong : q.mark === 'revealed' ? look.right : look.ink);
+  const faceInk = (/** @type {Face} */ q) => (q.solved ? look.playerInk : ink(q));
   // A square as it lies, with its hairline round it, its corner at 0, 0.
   /** @type {(c: Context, q: Face, how?: { plain?: boolean, letters?: boolean, numbers?: boolean }) => void} */
   const face = (c, q, { plain = false, letters = true, numbers = true } = {}) => {
@@ -266,7 +274,7 @@ export function createPainter(canvas, surface, frame) {
     c.fillRect(0, 0, cw, ch);
     marks(c, q, cw, ch);
     if (numbers) number(c, q, q.sel && !plain);
-    if (letters) letter(c, q, cw, ch, ink(q));
+    if (letters) letter(c, q, cw, ch, faceInk(q));
   };
   const refresh = () => {
     if (!stale.size) return;
@@ -386,6 +394,19 @@ export function createPainter(canvas, surface, frame) {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
+  // About a square's middle, wherever that is, and turned (in radians).
+  /** @type {(x: number, y: number, k?: number, turn?: number) => void} */
+  const pose = (x, y, k = 1, turn = 0) => {
+    const cos = Math.cos(turn) * k, sin = Math.sin(turn) * k;
+    ctx.setTransform(cos, sin, -sin, cos, x, y);
+  };
+  /** @type {(sheet: Canvas, p: Piece, x: number, y: number, k: number) => void} */
+  const stampAt = (sheet, p, x, y, k) => {
+    pose(x, y, k);
+    sized(p.x, p.y);
+    const [w, h] = CUT(), [sx, sy] = slot(p.i);
+    ctx.drawImage(sheet, sx, sy, w, h, -w / 2, -h / 2, w, h);
+  };
   const each = (/** @type {(q: Face, x: number, y: number, i: number) => void} */ f) => { for (let y = 0, i = 0; y < g.h; y++) for (let x = 0; x < g.w; x++, i++) f(cells[i], x, y, i); };
 
   // The black squares, under the hairlines of the rest.
@@ -399,6 +420,45 @@ export function createPainter(canvas, surface, frame) {
     put(x, y);
     number(ctx, q, !g.cur.ring);
     letter(ctx, q, g.cw, g.ch, ink(q));
+  };
+
+  // A square of the finished board, which has the page for its lines, or yellow.
+  /** @type {(c: Context, q: Face, yellow: boolean, d?: number) => void} */
+  const solvedFace = (c, q, yellow, d = g.d) => {
+    const { cw, ch } = g, gap = q.lettered && !yellow ? g.sq1 * 0.045 : 0, color = yellow ? look.selInk : look.playerInk;
+    c.fillStyle = yellow ? look.line : look.bg;
+    c.fillRect(-d, -d, cw + 2 * d, ch + 2 * d);
+    c.fillStyle = yellow ? look.sel : q.bg;
+    c.fillRect(0, gap, cw, ch - 2 * gap); // acrostic.css, --gap
+    marks(c, q, cw, ch);
+    number(c, q, false, color);
+    letter(c, q, cw, ch, color, 600);
+  };
+  // What the finale needs of each square. far: squares from the last one, and
+  // ux, uy: which way.
+  /** @typedef {{ i: number, q: Face, x: number, y: number, cx: number, cy: number, far: number, ux: number, uy: number, chance: number[] }} Piece */
+  /** @type {ReturnType<typeof gather> | null} */
+  let gathered = null;
+  const gather = (/** @type {Finale} */ s) => {
+    /** @type {Piece[]} */
+    const pieces = [];
+    each((q, x, y, i) => {
+      if (q.void) return;
+      const dx = x - s.from.x, dy = y - s.from.y, far = Math.hypot(dx, dy);
+      pieces.push({ i, q, x, y, cx: g.xs[x] + g.ws[x] / 2, cy: g.ys[y] + g.hs[y] / 2, far, ux: far ? dx / far : 0, uy: far ? dy / far : 0, chance: [Math.random(), Math.random(), Math.random()] });
+    });
+    const letters = pieces.filter((p) => !p.q.block).sort((a, b) => b.far - a.far);
+    const [hot, cool] = [true, false].map((yellow) => {
+      const sheet = surface(g.w * step(), g.h * step()), c = contextOf(sheet);
+      for (const p of letters) {
+        const [x, y] = slot(p.i);
+        sized(p.x, p.y);
+        c.setTransform(1, 0, 0, 1, x + g.d, y + g.d);
+        solvedFace(c, p.q, yellow);
+      }
+      return sheet;
+    });
+    return { letters, blacks: pieces.filter((p) => p.q.block), hot, cool, from: letters.find((p) => !p.far) };
   };
 
   // Each draws its scene t ms in, at a time (at), and says whether there's more
@@ -431,7 +491,7 @@ export function createPainter(canvas, surface, frame) {
           if (d >= r.reach || p <= 0 || p >= 1) continue;
           const f = 1 - d / r.reach;
           if (!r.calm) tip(x, y, d ? -dy / d : 1, d ? dx / d : 0, stops([[0, 0], [0.35, 52], [0.72, -15], [1, 0]], easeInOut(p)) * f);
-          // The whole tint till near its reach: part of one is brown over purple.
+          // The whole tint till near its reach: part of one is brown over another's.
           washes.push([r.color, Math.min(1, 2.5 * f) * stops([[0, 0], [0.15, 1], [0.4, 1], [0.75, 0]], p)]);
         }
         if (ch && washes.length) flat(look.line, look.pauseBack);
@@ -470,9 +530,9 @@ export function createPainter(canvas, surface, frame) {
     },
     // Solved: every letter lifts off in a wave from the last one in, and its
     // square is a tile in its solver's color as it goes. It comes and goes by
-    // way of the color's tint. s.again: the squares are in their tints already.
+    // way of the color's tint. s.again: the squares are in their colors already.
     wave(t, s) {
-      const line = (/** @type {number} */ i) => t - s.d[i] * s.step;
+      const line = (/** @type {number} */ i) => t - (s.wait ?? 0) - s.d[i] * s.step;
       ground(look.block);
       dark();
       each((q, x, y, i) => {
@@ -486,9 +546,9 @@ export function createPainter(canvas, surface, frame) {
           if (q.own) {
             wash(q.tint ?? q.own, stops([[0, 0], [0.18, 1], [0.7, 1], [1, 0]], p));
             wash(q.own, stops([[0, 0], [0.18, 1], [0.45, 1], [0.75, 0]], p));
-          } else wash(look.muted, 0.36 * stops([[0, 0], [0.35, 1], [1, 0]], p, easeOut));
+          }
         }
-        number(ctx, q, false, q.own && p > 0.1 && p < 0.6 ? look.playerInk : q.soft ? look.numSoft : look.ink);
+        number(ctx, q, false, q.own && (s.again || p > 0.1) && p < 0.6 ? look.playerInk : plainNum(q));
       });
       each((q, x, y, i) => {
         if (q.block || q.void || !q.v) return;
@@ -498,14 +558,22 @@ export function createPainter(canvas, surface, frame) {
         put(x, y);
         ctx.translate(0, -up * g.ch);
         ctx.globalAlpha = p < 0.45 ? 1 : 1 - easeIn((p - 0.45) / 0.55);
-        letter(ctx, q, g.cw, g.ch, q.own && e > 52 && (!q.given || e < 312) ? look.playerInk : ink(q));
+        letter(ctx, q, g.cw, g.ch, q.own && (s.again || e > 52) && (!q.given || e < 312) ? look.playerInk : ink(q));
         ctx.globalAlpha = 1;
       });
+      if (s.wait && t < s.wait) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.globalAlpha = ease(unit(t / s.wait));
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
       return t < s.ms;
     },
-    // And is solved again, each square when it was, its letter landing in its
-    // solver's color as a partner's does. What was wrong on the way there comes
-    // and goes in red, on a plain square. s.turns: when each square changes, and
+    // And is solved again, each square when it was, in the color it then stays,
+    // so that the end of this is the finished board. What was wrong on the way
+    // there comes and goes in red, on a plain square. s.turns: when each square changes, and
     // to what (replay.mjs); none for one that was given.
     replay(t, s) {
       ground(look.block);
@@ -520,17 +588,17 @@ export function createPainter(canvas, surface, frame) {
         if (e >= 420 && v === null) return stampFace(i);
         face(ctx, q, { plain: true, letters: false, numbers: false });
         if (v !== null) {
-          number(ctx, q);
+          number(ctx, q, false, plainNum(q));
           if (e < 220) put(x, y, lerp(0.3, 1, easeOut(e / 220)));
           if (v) letter(ctx, { ...q, v }, g.cw, g.ch, look.wrong);
           return;
         }
         if (q.bg !== q.base && e > 0) wash(q.bg, Math.min(1, ease(e / 240)));
         if (e > 0) marks(ctx, q, g.cw, g.ch);
-        number(ctx, q);
+        number(ctx, q, false, e > 90 ? look.playerInk : plainNum(q));
         if (e > 0 || q.given) {
           if (e > 0 && e < 220 && !q.given) put(x, y, lerp(0.3, 1, easeOut(e / 220)));
-          letter(ctx, q, g.cw, g.ch, e < 300 && q.own && !q.given && q.mark !== 'revealed' ? q.own : ink(q));
+          letter(ctx, q, g.cw, g.ch, faceInk(q));
         }
       });
       // The last square pops as the score starts counting.
@@ -547,9 +615,106 @@ export function createPainter(canvas, surface, frame) {
         ctx.rect(0, 0, g.cw, g.ch);
         ctx.clip();
         put(s.last.x, s.last.y, p < 0.35 ? lerp(1, 1.9, spring(p / 0.35)) : lerp(1.9, 1, spring((p - 0.35) / 0.65)));
-        letter(ctx, q, g.cw, g.ch, ink(q));
+        letter(ctx, q, g.cw, g.ch, faceInk(q));
         ctx.restore();
       }
+      return t < s.ms;
+    },
+    // Yellow runs out of the last square, the board draws in to it, and it lets
+    // go (finale.mjs). This is on the whole page: the page's color covers the
+    // board under it, till what's drawn is the same.
+    finale(t, s) {
+      const { from, letters, blacks, hot, cool } = gathered ??= gather(s);
+      const { board, sq1: S, dpr } = g, W = canvas.width, H = canvas.height;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const pull = easeInOut(unit((t - s.full) / (s.burst - s.full - 90))), shake = pull * pull * S * 0.03, small = 1 - 0.09 * pull;
+      const since = (/** @type {Piece} */ p) => t - s.burst - (p.far / s.far) * s.ring;
+      const drawn = (/** @type {Piece} */ p) => Math.min(p.far * 0.11, 1.3) * S * (1 - (0.35 * p.far) / s.far);
+      // Where a square is as the board draws in, and trembles.
+      /** @type {(p: Piece) => [x: number, y: number]} */
+      const inward = (p) => { const by = drawn(p) * pull; return [p.cx - p.ux * by + shake * Math.sin(t / 8 + p.x * 3), p.cy - p.uy * by + shake * Math.cos(t / 9 + p.y * 5)]; };
+
+      // The last square swells, drawn as it is and not from the sheet, kept on
+      // the page if it's at the edge of one.
+      const swell = () => {
+        if (!from) return;
+        const e = t - s.burst;
+        const k = e < 0 ? 1 + 1.3 * pull + 0.3 * Math.sin(Math.PI * unit(t / 200)) : 1 + 1.3 * Math.exp(-e / 55) * Math.cos(e / 50);
+        const room = (k * S) / 2 + 4 * dpr, over = unit(((k - 1) / 3) * 2), jolt = e < 0 ? pull * pull * S * 0.05 : 0;
+        const within = (/** @type {number} */ v, /** @type {number} */ max) => Math.max(room, Math.min(max - room, v));
+        sized(from.x, from.y);
+        pose(lerp(from.cx, within(from.cx, W), over) + jolt * Math.sin(t / 9), lerp(from.cy, within(from.cy, H), over) + jolt * Math.cos(t / 7), k);
+        ctx.translate(-g.cw / 2, -g.ch / 2);
+        // It's the player's own, as a rule, and stays yellow; else it's its solver's.
+        const mine = from.q.here && !g.cur.ring;
+        solvedFace(ctx, from.q, mine || e < 200, g.d / Math.max(0.5, k));
+      };
+
+      if (board && t < s.still + 160) {
+        const { x, y, w, h } = board, line = 2 * dpr;
+        ctx.fillStyle = look.bg;
+        ctx.fillRect(x - g.d, y - g.d, w + 2 * g.d, h + 2 * g.d); // its edges can be between pixels
+        // The frame, and the black under the lines, go as it starts to draw in.
+        ctx.globalAlpha = unit(1 - (t - s.full + 60) / 160);
+        ctx.fillStyle = look.edge;
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = look.block;
+        ctx.fillRect(x + line, y + line, w - 2 * line, h - 2 * line);
+        ctx.globalAlpha = 1;
+        for (const p of blacks) if (since(p) < 0) stampAt(faces, p, ...inward(p), small);
+        /** @type {Piece[]} */
+        const lighting = [], ring = [];
+        for (const p of letters) {
+          const lit = t - (s.lit[p.i] ?? 0);
+          if (p === from) continue;
+          if (since(p) >= 0) ring.push(p);
+          else if (lit < 0) stampAt(faces, p, ...inward(p), small);
+          else if (lit < 210) lighting.push(p);
+          else stampAt(hot, p, ...inward(p), small);
+        }
+        for (const p of lighting) stampAt(hot, p, p.cx, p.cy, 1 + 0.42 * Math.sin((Math.PI * (t - (s.lit[p.i] ?? 0))) / 210));
+        // The nearest are the last drawn, over those still to go.
+        for (const p of ring) {
+          const e = since(p), k = e < 70 ? lerp(-drawn(p), S / 2, e / 70) : (S / 2) * Math.exp((70 - e) / 80) * Math.cos((e - 70) / 75);
+          const pop = 0.5 * Math.sin(Math.min(Math.PI, (e + 25) / 80)) * Math.exp(-e / 120);
+          stampAt(e < 45 ? hot : cool, p, p.cx + p.ux * k, p.cy + p.uy * k, 1 + pop);
+        }
+        // The punctuation stays where its black square was.
+        for (const p of blacks) if (p.q.signs && since(p) > 0) {
+          put(p.x, p.y);
+          ctx.globalAlpha = unit(since(p) / 160);
+          signs(ctx, p.q, g.cw, g.ch, look.ink);
+          ctx.globalAlpha = 1;
+        }
+        // Over the board as it stays, the picture of it goes, the last square with
+        // the rest: gone by itself, it would let the page's color through.
+        if (t > s.still) {
+          swell();
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = unit((t - s.still) / 150);
+          ctx.fillRect(x - S, y - S, w + 2 * S, h + 2 * S);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      }
+      // Up, over and off the page, however tall it is.
+      const more = Math.max(1, H / dpr / 800) * dpr;
+      for (const p of blacks) {
+        const e = since(p) / 1000;
+        if (e < 0) continue;
+        const [a, b, c] = p.chance, away = (375 + 575 * a) * more;
+        const x = p.cx + (p.ux * away + (b - 0.5) * 260 * more) * e, y = p.cy + (p.uy * away * 0.6 - (380 + 420 * c) * more) * e + 1500 * more * e * e;
+        if (y > H + 2 * S) continue;
+        pose(x, y, 1 + 0.35 * unit(e * 5), (b - 0.5) * 13 * e);
+        const size = S + 2, rim = 1.25 * dpr;
+        ctx.fillStyle = look.rim;
+        ctx.fillRect(-size / 2 - rim, -size / 2 - rim, size + 2 * rim, size + 2 * rim);
+        ctx.fillStyle = look.block;
+        ctx.fillRect(-size / 2, -size / 2, size, size);
+      }
+      if (t <= s.still) swell();
       return t < s.ms;
     },
   };
@@ -605,6 +770,7 @@ export function createPainter(canvas, surface, frame) {
   // The type has come, or come late (its first use can be in another): again.
   const fresh = () => {
     metrics.clear();
+    gathered = null;
     if (!g || cells.length !== g.w * g.h) return;
     stale = new Set(cells.keys());
     refresh();
@@ -623,7 +789,7 @@ export function createPainter(canvas, surface, frame) {
         faces = surface(g.w * step(), g.h * step());
         fx = contextOf(faces);
         metrics.clear();
-        backs = null;
+        backs = gathered = null;
         stale = new Set(cells.keys());
       }
       if (m.cur && g) g.cur = m.cur;

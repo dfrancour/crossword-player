@@ -445,11 +445,16 @@ function carvePage({ ink, clear, fill, line, along, mark, letters }) {
     clear(fill(p));
     ink(RED, fill(p));
   }
-  for (const el of visible('.home .thumb')) {
+  // Each solver's color, on their squares of a solved one and by their name; what
+  // nobody solved is a little gray.
+  const by = (of, how) => { const [n] = of.match(/\d/) ?? []; if (n) ink([WATER, OCHRE, SLATE, ROSE][n % 4], how); else ink(SUMI, how, 0.25); };
+  for (const el of visible('.home .thumb.solved rect')) by(el.getAttribute('class'), fill(box(el.getBoundingClientRect())));
+  for (const el of visible('.home .key i')) by(el.style.getPropertyValue('--pc'), fill(box(el.getBoundingClientRect())));
+  for (const el of visible('.home .thumb:not(.solved)')) {
     const p = box(el.getBoundingClientRect(), 0.75);
     ink(SUMI, line(p, 2.4));
     clear(fill(p));
-    for (const sq of el.querySelectorAll('rect[class]')) ink(sq.matches('.b') ? PRUSSIAN : sq.matches('.f') ? WATER : [WATER, OCHRE, SLATE, ROSE][sq.classList[0].slice(1) % 4], fill(box(sq.getBoundingClientRect())));
+    for (const sq of el.querySelectorAll('rect[class]')) ink(sq.matches('.b') ? PRUSSIAN : WATER, fill(box(sq.getBoundingClientRect())));
   }
   for (const el of visible('.home svg.icon')) {
     const r = el.getBoundingClientRect(), k = r.width / 24;
@@ -469,12 +474,9 @@ function carvePage({ ink, clear, fill, line, along, mark, letters }) {
     if (pressed.some((b) => b.contains(el))) clear(type); else ink(SUMI, type);
   });
   // The wordmark: a square to each block, in its color.
-  ink(SUMI, line(box(mark.getBoundingClientRect(), -1), 3));
-  clear(fill(box(mark.getBoundingClientRect(), -2)));
   const look = getComputedStyle(mark);
   letters.forEach((b, k) => {
     const r = b.parentElement.getBoundingClientRect(), size = parseFloat(look.fontSize);
-    if (k) ink(SUMI, line(along([[r.left - 0.5, r.top], [r.left - 0.5, r.bottom]]), 1));
     ink(k, fill(box(r)));
     const set = (g) => {
       g.font = `${look.fontWeight} ${size}px ${look.fontFamily}`;

@@ -425,6 +425,10 @@ export function show(signal) {
       case 'welcome':
         myColor = msg.color;
         plate.wear(myColor);
+        // Where they are is in their color (base.css).
+        paint(body, myColor, 'me');
+        body.toggleAttribute('data-me', !!myColor);
+        fx.theme();
         voice.setAvailable(msg.voice === true);
         break;
       case 'state': {
@@ -555,10 +559,15 @@ export function show(signal) {
   }
 
   // Pausing turns the board face down and resuming turns it up, from the square
-  // of whoever paused. The room says who only when it's someone else.
+  // of whoever paused, and in their color till it's up. The room says who only
+  // when it's someone else.
   /** @param {boolean} down @param {string | null} by @param {boolean} still */
   function turnBoard(down, by, still) {
     const at = (by && snap?.players.find((p) => p.name === by && !p.you)?.cursor) || cursor.at;
+    if (down) {
+      paint(body, snap?.pausedColor ?? myColor, 'pauser');
+      fx.theme();
+    }
     endDeal?.();
     clearGlows();
     const wave = down ? pause.down(board.kinds.map((line) => line.map((kind) => kind === 'void')), at, still) : pause.up(at);
@@ -597,8 +606,6 @@ export function show(signal) {
     // The solve says it all: a notice still up goes.
     if (snap?.solved && !body.hasAttribute('data-solved')) notices.hide();
     body.toggleAttribute('data-solved', !!snap?.solved);
-    // Once solved, the player's own word and clue take their color.
-    paint(body, snap?.solved ? myColor : null, 'me');
     setHidden($('lobby'), phase !== 'lobby');
     if (phase === 'lobby') roster.seats();
     renderTitle(phase);
@@ -620,7 +627,7 @@ export function show(signal) {
     setHidden($('paused-badge'), !pauser);
     if (pauser) {
       setText($('paused-badge'), initials(pauser));
-      paint($('paused-badge'), colorOf(snap, pauser));
+      paint($('paused-badge'), snap?.pausedColor);
     }
     setText($('paused-title'), pauser ? `Paused by ${pauser}` : 'Paused');
     $('paused-title').classList.toggle('sr-only', !pauser); // the board says it

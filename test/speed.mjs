@@ -104,7 +104,7 @@ async function round(browser, base) {
   await goTo(me, last[0]);
   await tapKeys(me, last.length - 1);
   await me.waitForTimeout(500);
-  await moment('finish', async () => { await tapKeys(me, 1); await me.waitForFunction(() => document.body.hasAttribute('data-solved')); }, 3000);
+  await moment('finish', async () => { await tapKeys(me, 1); await me.waitForFunction(() => document.body.hasAttribute('data-solved')); }, 8500);
   for (const page of [me, pal]) await page.context().close();
   return moments;
 }

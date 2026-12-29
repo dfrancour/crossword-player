@@ -13,11 +13,7 @@
   border-radius: var(--soft);
   background: color-mix(in srgb, var(--word) 60%, var(--surface));
 }
-/* Solved: the clue card, its number and the clue list's rows in the
-   player's color, as their word on the board is. */
-[data-solved] .cluebar { background: var(--me-tint, var(--word)); }
-[data-solved] .cluebar .num { background: var(--me, var(--accent)); color: var(--player-ink); }
-[data-solved] .clues li::before { background: var(--me-tint, var(--word)); }
+[data-solved] .cluebar { background: var(--word); }
 .cluebar > button {
   display: grid; place-items: center; width: 32px; height: 44px; padding: 0;
   border: 0; border-radius: var(--soft); background: transparent; cursor: pointer;
@@ -49,7 +45,7 @@
 .cluebar .num {
   --size: 0.8;
   padding: 0 5px; border-radius: var(--chip);
-  background: var(--accent); color: var(--accent-ink);
+  background: var(--here-fill); color: var(--fill-ink);
   font: 700 calc(var(--size) * 1em) / 1.55 var(--font-ui); letter-spacing: 0.02em;
   /* Half the first line's leftover height, in the chip's own em. */
   margin-top: calc((var(--lh) / var(--size) - 1.55) * 0.5em);
@@ -114,6 +110,8 @@
    waits for the picture to land, and is over it as it goes. */
 .board-scroll.stood > .board:not(.standin) { opacity: 0; }
 .standin { visibility: visible; pointer-events: none; }
+.standin.solved { background: none; }
+.standin.solved::after { display: none; }
 [data-arriving] :is(.lobby-card, .plate-in) { opacity: 0; }
 .standin .thumb { grid-area: 1 / 1 / -1 / -1; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
 /* The gaps between squares take the black squares' color and each white
@@ -156,11 +154,10 @@
   position: absolute; left: 0; top: 0; width: var(--sq); height: var(--sq); pointer-events: none;
   translate: calc(var(--x, 0) * (var(--sq) + 1px)) calc(var(--y, 0) * (var(--sq) + 1px));
 }
-.tile::before, .clues .blanks i.sel::before {
+.tile::before, .clues .blanks i.sel::before, [data-solved] :is(.acrostic .cell.at, .blanks i:is(.sel, .at))::before {
   content: ""; position: absolute; inset: 7%;
   background: var(--sel); border-radius: 18%; box-shadow: 0 1px 2px oklch(18% 0.008 220 / 0.3);
 }
-[data-solved] .tile, [data-solved] .blanks i::before { display: none; }
 /* The scroller's padding past the board's far edges, for one that scrolls. */
 .board::before { content: ""; position: absolute; inset: 0 calc(-1.5px - var(--pad-x, 8px)) calc(-1.5px - var(--pad-x, 8px)) 0; z-index: -1; pointer-events: none; }
 /* A flash of color over a square, under its letter and the yellow tile
@@ -172,7 +169,7 @@
 .glows .glow { inset: auto; left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px)); width: var(--sq); height: var(--sq); }
 .glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc-tint); opacity: 0; pointer-events: none; }
 .glow.gray { background: var(--pc); }
-.glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc); }
+.glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc-line); }
 /* Another player's word: an outline over the squares and the lines around
    them, so it shows on top of the player's own filled word. Players on the
    same word each draw their length of the one line (client/partners.mjs). Their
@@ -192,7 +189,7 @@
 .pword rect {
   x: calc(var(--t) / 2); y: calc(var(--t) / 2);
   width: calc(100% - var(--t)); height: calc(100% - var(--t));
-  fill: none; stroke: color-mix(in srgb, var(--pc) var(--peer-line), var(--cell)); stroke-width: var(--t);
+  fill: none; stroke: var(--pc-line); stroke-width: var(--t);
 }
 /* Another player's initials, pinned to the bottom-right corner of the square
    they're on: the corner that covers the least of their letter and of the
@@ -211,7 +208,7 @@
   background: var(--pc); color: var(--player-ink);
   font: 700 calc(var(--size) * 0.44) / 1 var(--font-ui);
   letter-spacing: -0.02em;
-  box-shadow: 0 0 0 1.5px var(--cell), 0 1px 4px oklch(18% 0.008 220 / 0.35);
+  box-shadow: 0 0 0 1.5px var(--pc-line, var(--cell)), 0 1px 4px oklch(18% 0.008 220 / 0.35);
   pointer-events: none;
 }
 .flag.rest { background: var(--muted); color: var(--surface); }
@@ -249,14 +246,14 @@
   display: flex; align-items: center; justify-content: center;
   padding: 0 6px;
   background: var(--sel); color: var(--sel-ink);
-  border: 2px solid var(--accent); border-radius: var(--soft);
+  border: 2px solid var(--here); border-radius: var(--soft);
   box-shadow: var(--shadow);
   font: 600 clamp(15px, var(--sq) * 0.5, 26px) / 1 var(--font-grid);
   white-space: nowrap;
   pointer-events: none;
 }
 .rebus-box.from-right { left: auto; right: calc((var(--w) - 1 - var(--x)) * (var(--sq) + 1px) - var(--pad)); }
-.rebus-box::after { content: ""; width: 2px; height: 1.1em; margin-left: 1px; background: var(--accent); }
+.rebus-box::after { content: ""; width: 2px; height: 1.1em; margin-left: 1px; background: var(--here); }
 .rebus-box .hint {
   position: absolute; left: -2px; top: calc(100% + 4px);
   padding: 3px 7px; border-radius: var(--chip);
@@ -288,7 +285,7 @@
   background-position: calc(50% + var(--sq1) * 0.06) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--low));
 }
 /* A checked letter stays ink, so red is the only alarm: its square's corner
-   is turned down. A revealed one is in the accent, with a dot there instead. */
+   is turned down. A revealed one is gray, with a dot there instead. */
 .cell:is(.right, .revealed)::after {
   content: ""; position: absolute; top: 0; right: 0; pointer-events: none;
   width: calc(var(--sq1) * 0.18); height: calc(var(--sq1) * 0.18);
@@ -300,28 +297,50 @@
   top: calc(var(--sq1) * 0.07); right: calc(var(--sq1) * 0.07); width: calc(var(--sq1) * 0.12); height: calc(var(--sq1) * 0.12);
   clip-path: none; border-radius: 50%;
 }
-/* Solved: each player's squares take a soft wash of their color, the
-   puzzle's own shading still drawn as it is, and numbers are ink, to read on
-   all of them. The player's word gives up its fill for an outline in
-   their color, as everyone else's is drawn, and the selected square is a
-   ring in it inside the square. */
-[data-solved] .cell:is(.word, .sel, .linked) { background-color: var(--cell); }
-[data-solved] .cell.shaded { background-color: color-mix(in srgb, var(--cbg) 70%, var(--cell)); }
-[data-solved] .cell[data-own]:not([data-own=""]):not(.shaded) {
-  background-color: var(--own-tint);
+/* Solved: a square is its solver's color, or gray if nobody solved it, with white
+   on it, and darker where the puzzle shades it. The page is behind them all: in
+   the black squares' place and in the lines, and there's no frame. */
+[data-solved] :is(.board, .acrostic) .cell {
+  --by: var(--own, var(--nobody));
+  --grid-line: transparent; --num: currentColor; --right: currentColor; --wall: currentColor; --circle: currentColor;
+  background: var(--by); color: var(--player-ink);
 }
-[data-solved] .board { --num: var(--ink); --peer-line: 100%; }
-[data-solved] .cell.sel { color: inherit; --num: inherit; --wrong: inherit; --right: inherit; }
-[data-solved] .cell.sel .v {
-  inset: calc(var(--sq1) * 0.07); padding-top: calc(var(--sq1) * 0.07 + 3 * var(--low)); border-radius: calc(var(--sq1) * 0.16);
-  box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.06, 2.5px) var(--me, var(--accent));
+[data-solved] :is(.board, .acrostic) .cell.shaded { background: color-mix(in srgb, var(--by) 78%, black); }
+[data-solved] .board .cell:is(.block, .void) { background: none; }
+[data-solved] .board .cell .p { color: var(--ink); }
+[data-solved] .cell .v { font-weight: 600; }
+[data-solved] .cell.right::after { display: none; }
+[data-solved] .board { background: none; }
+[data-solved] .board:not(.covered)::after { opacity: 0; }
+/* The player's square is the yellow tile, as while they solved. */
+[data-solved] :is(.board, .acrostic) .cell:is(.sel, .at) { color: var(--sel-ink); }
+/* A badge lit on it (client/results.mjs): only its squares keep their color. The
+   letters on the rest stay white, and may well be lost. */
+[data-solved] .spot .cell:not(.on, .key) { --by: var(--own-tint, var(--nobody-tint)); }
+[data-solved] .spot .cell:is(.sel, .at) { color: var(--player-ink); }
+[data-solved] .spot > .tile { display: none; }
+/* Every word someone's on is outlined in their color, the player's own too:
+   darker than the squares on a light page and lighter on a dark one, so that it
+   shows on both. It's centered on the line between squares, so that it covers the
+   edges of both, wherever they're rounded to. */
+[data-solved] .pword { --t: clamp(2.25px, var(--sq) * 0.065, 3.25px); }
+[data-solved] .pword rect { x: 0.5px; y: calc(0.5px + var(--gap, 0px)); width: calc(100% - 1px); height: calc(100% - 1px - 2 * var(--gap, 0px)); stroke: var(--pc-rim); }
+[data-solved] .pword.mine { z-index: 1; }
+/* A badge's ring is its player's line, as thick. */
+[data-solved] .flag { box-shadow: 0 0 0 2px var(--pc-rim, var(--bg)); }
+/* The solve is played back over the squares as they'll stay, and then that
+   drawing fades off them (client/fx.mjs, fade), and the frame with it. */
+[data-solved] .board .cell, [data-solved] .board::after { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-solved] .board.played::after { z-index: 5; transition: opacity 400ms var(--ease); }
+  [data-solved] .board.played.covered::after { transition-duration: 260ms; } /* back for Replay: results.mjs, BACK */
 }
 
 /* ---------- pauses, and when the board shows ---------- */
-/* Paused: every square face down (client/pause.mjs), the message spelled on
-   the backs, as on the wordmark: its color, and the board's lines and letters.
-   What's under them is hidden outright as well, once they're down: a pressed
-   square turns over again, and must turn over nothing. */
+/* Paused: every square face down (client/pause.mjs), in the color of whoever
+   paused, with the board's lines. What's under them is hidden outright as well,
+   once they're down: a pressed square turns over again, and must turn over
+   nothing. */
 /* The board's big moments are drawn on this, over it (client/fx.mjs). */
 .fx { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
 /* The frame stays over the backs' corners. */
@@ -329,7 +348,9 @@
 [data-phase="paused"] .board:not(.turning-down) .cell:not(.void) { visibility: hidden; }
 [data-phase="paused"] :is(.board, .acrostic) > .tile, [data-phase="paused"] .acrostic .cell.at::before, [data-phase="paused"] .board > :is(.flag, .pword) { opacity: 0; }
 .board.covered > :is(.flag, .pword) { z-index: 5; }
-[data-phase="paused"] .cluebar { position: relative; z-index: 1; }
+/* The finale's canvas covers the board, but not what hangs off its edge. */
+[data-ending] :is(.board, .acrostic) > :is(.flag, .pword) { opacity: 0; }
+[data-phase="paused"] .cluebar { position: relative; z-index: 1; background: var(--quiet); } /* the board has the color */
 /* As tall as the clue's bar, or taller, upward, for a title of many lines. */
 .paused {
   position: absolute; inset: auto 0 0; min-height: 100%; padding: 6px 12px; border-radius: inherit; background: inherit;
@@ -357,10 +378,11 @@
   content: ""; position: absolute; inset: 0; z-index: -1;
   background: var(--pc); border-radius: 50% 50% 50% 0;
   rotate: calc(var(--a) - 135deg);
-  box-shadow: 0 0 0 2px var(--bg), 0 2px 8px oklch(18% 0.008 220 / 0.35);
+  box-shadow: 0 0 0 2px var(--pc-line, var(--bg)), 0 2px 8px oklch(18% 0.008 220 / 0.35);
 }
+[data-solved] .offscreen button:not([data-me])::before { box-shadow: 0 0 0 2px var(--pc-rim, var(--bg)), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
 .offscreen button[data-me] { color: var(--sel-ink); }
-.offscreen button[data-me]::before { background: var(--sel); box-shadow: 0 0 0 2px var(--accent), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
+.offscreen button[data-me]::before { background: var(--sel); box-shadow: 0 0 0 2px var(--here), 0 2px 8px oklch(18% 0.008 220 / 0.35); }
 @media (prefers-reduced-motion: no-preference) {
   .offscreen:not(.moving) button { transition: left 120ms ease-out, top 120ms ease-out; }
 }
@@ -376,9 +398,9 @@
   /* Another player's letter lands in their color, then settles to ink. */
   .cell.inked .v { animation: ink 700ms var(--ease); }
   @keyframes ink {
-    0% { color: var(--pc); scale: 0.6; opacity: 0; }
-    30% { color: var(--pc); scale: 1.05; opacity: 1; }
-    60% { color: var(--pc); scale: 1; }
+    0% { color: var(--pc-line); scale: 0.6; opacity: 0; }
+    30% { color: var(--pc-line); scale: 1.05; opacity: 1; }
+    60% { color: var(--pc-line); scale: 1; }
   }
   /* On this player's yellow square it's the tile's ink, as every letter is. */
   .cell.sel.inked .v { animation-name: ink-tile; }

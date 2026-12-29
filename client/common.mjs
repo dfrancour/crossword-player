@@ -262,9 +262,9 @@ export function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('') || '?';
 }
 
-// Colors an element and what's inside it for a player: --pc, their color, and
-// --pc-tint, what it is behind text (or another name's pair, such as --me and
-// --me-tint). No color takes them off.
+// Colors an element and what's inside it for a player, by the names of
+// docs/player-colors.md: --pc, their color, --pc-line, --pc-tint and --pc-rim
+// (or another name's, such as --own). No color takes them off.
 /**
  * @param {HTMLElement | SVGElement} el
  * @param {string | null | undefined} color
@@ -273,5 +273,6 @@ export function paint(el, color, name = 'pc') {
   const i = COLORS.indexOf(color ?? '');
   // An empty value takes the property off.
   el.style.setProperty(`--${name}`, color ? playerColor(color) : '');
-  el.style.setProperty(`--${name}-tint`, i < 0 ? '' : `var(--p${i}-tint)`);
+  el.style.setProperty(`--${name}-line`, i < 0 ? color ?? '' : `var(--p${i}-line)`);
+  for (const shade of ['tint', 'rim']) el.style.setProperty(`--${name}-${shade}`, i < 0 ? '' : `var(--p${i}-${shade})`);
 }

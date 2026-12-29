@@ -49,6 +49,8 @@ function share(box, length, from) {
   const line = /** @type {SVGRectElement} */ (box.firstChild);
   line.style.strokeDasharray = `${length} ${100 - length}`;
   line.style.strokeDashoffset = String(-from);
+  // Square ends fill the corner the line starts and ends at. None has none.
+  line.style.strokeLinecap = length ? 'square' : 'butt';
 }
 
 // A new one starts with no length, at the end.
@@ -146,6 +148,7 @@ export function createPartners({ board, row, lists, clueEls, now }) {
           wordEls.set(key, box);
           if (parts.length === 1) fresh.add(box);
         }
+        box.classList.toggle('mine', !!p.you);
         color(box, p.color);
         for (const [name, value] of Object.entries(part)) put(box, `--${name}`, value);
         addTo(onPart, `${w?.i} ${part.x},${part.y}`, { box, at: !!mine[k] && at(mine[k]), k: all.length > 1 ? all.indexOf(mine[k]) : null });

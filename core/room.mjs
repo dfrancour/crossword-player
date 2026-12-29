@@ -1094,6 +1094,7 @@ export class Room {
       startsIn: this.countdown && Math.max(0, this.countdown.at - this.now()),
       paused: this.paused,
       pausedBy: this.pausedBy && this.pausedBy !== conn.identity ? this.nameOf.get(this.pausedBy) ?? null : null,
+      pausedColor: this.pausedBy && this.colorFor(this.pausedBy),
       solved: this.solvedFor(conn),
       // The constructor's note, which may give the theme away: only once solved.
       explanation: (this.solved && this.puzzle.explanation) || null,

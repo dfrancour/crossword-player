@@ -50,9 +50,9 @@ export async function refreshRooms() {
 // How it went in a room, or is going, and who with: "12:34 so far with Ana",
 // "Solved in 25:40 with Ana and Theo". Or, while others are there, who: "Ana is
 // solving now". It reads as a sentence, on one line in a row and two on the
-// lead.
+// lead, where who solved it says in which color too (key).
 /** @param {RoomRecord} r */
-function howItWent(r) {
+function howItWent(r, key = false) {
   const { players = [], started } = live.get(r.id) ?? {};
   if (!r.solved && players.length) {
     const who = el('span', 'dots');
@@ -67,7 +67,35 @@ function howItWent(r) {
   const how = r.solved
     ? `${r.solved.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(r.solved.seconds)}`
     : `${fmtTime(Math.floor((r.elapsedMs ?? 0) / 1000))} so far`;
+  const solvers = r.solved?.players ?? [];
+  if (key && solvers.length > 1) return el('div', 'went', [el('span', null, how), keyOf(solvers)]);
   return el('div', 'went', [el('span', null, how), ...(r.with?.length ? [' ', whoever(r.with, (n) => `with ${n}`)] : [])]);
+}
+
+// Who solved it, each a square of their color and a name, this player first. As
+// much as there's the width for: every name, or this player's and how many
+// others, or how many, with their colors or at least without.
+/** @param {{ name: string, color: string, you?: boolean }[]} players */
+function keyOf(players) {
+  const all = [...players].sort((a, b) => Number(!!b.you) - Number(!!a.you)), n = all.length;
+  const square = (/** @type {string} */ color) => { const i = el('i'); paint(i, color); return i; };
+  const part = (/** @type {typeof all} */ who, /** @type {string} */ says) => el('span', null, [...who.map((p) => square(p.color)), says]);
+  const name = (/** @type {typeof all[0]} */ p) => part([p], p.you ? 'You' : p.name);
+  const ways = [
+    () => all.map(name),
+    () => [name(all[0]), part(all.slice(1), n === 2 ? '1 other' : `${n - 1} others`)],
+    () => [part(all, `${n} people`)],
+    () => [part([], `${n} people`)],
+  ];
+  const key = el('div', 'key');
+  const fit = () => {
+    for (const way of ways) {
+      key.replaceChildren(...way());
+      if (key.scrollWidth <= key.clientWidth) return;
+    }
+  };
+  new ResizeObserver(fit).observe(key);
+  return key;
 }
 
 // A solve's score, ahead of the time it took. A room from before there were
@@ -128,13 +156,13 @@ export function dailyLead(p, today, open, mine) {
   const says = unfinished ? 'Resume' : href ? '' : 'Play';
   const act = el('div', 'lead-act');
   if (says) act.append(el('span', 'row-state', says));
-  if (r && !unfinished) act.append(el('div', 'lead-solved', [...scoreMark(r.solved), howItWent(r)]));
+  if (r && !unfinished) act.append(el('div', 'lead-solved', [...scoreMark(r.solved), howItWent(r, true)]));
   main.append(
     el('div', 'row-title', p.title),
     el('div', 'row-detail', dailyLine(p, today)),
     ...(unfinished ? [howItWent(unfinished)] : []),
     act,
-    dailyPicture(p, r),
+    dailyPicture(p, r, 160), // pages.css, --pic
   );
   // It's called what its button says, for those who say it to press it.
   main.setAttribute('aria-label', [
@@ -153,9 +181,9 @@ const lineOf = (p, today, apart) => byline({ ...p, author: p.date && p.author ==
 const dailyLine = (p, today) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, true);
 
 // This browser's room for it, filled in as far as it got, or else its shape.
-/** @param {Listed} p @param {RoomRecord | undefined} r */
-function dailyPicture(p, r) {
-  if (r?.w && r?.h) return thumb(r);
+/** @param {Listed} p @param {RoomRecord | undefined} r @param {number} [px] */
+function dailyPicture(p, r, px) {
+  if (r?.w && r?.h) return thumb(r, px);
   return p.blocks && p.width && p.height ? thumb({ w: p.width, h: p.height, grid: p.blocks }) : el('div', 'thumb-box');
 }
 

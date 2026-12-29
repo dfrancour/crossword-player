@@ -65,7 +65,7 @@ export async function play(scene) {
     squares.forEach((sq, k) => {
       const [x, y] = at(k);
       letters[k].textContent = cells[y][x].v;
-      sq.style.backgroundColor = now.cells.some(([u, v]) => u === x && v === y) ? '' : 'var(--cell)';
+      sq.style.backgroundColor = now.cells.some(([u, v]) => u === x && v === y) ? '' : 'color-mix(in srgb, var(--fill) 60%, black)';
     });
     rows.forEach((li, i) => {
       li.classList.toggle('active', i === now.i);

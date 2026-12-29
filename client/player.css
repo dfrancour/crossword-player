@@ -60,10 +60,10 @@
 .people { display: flex; align-items: center; }
 /* Each a little over the one before it, and more so where there isn't the width. */
 .players { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(auto, 19px); min-width: 0; }
-.players .dot { box-shadow: 0 0 0 2px var(--bg); }
+.players .dot { box-shadow: 0 0 0 1.5px var(--pc-rim, var(--bg)); }
 .players .dot:not(:last-child) { margin-right: -24px; } /* only the last takes its whole width */
 /* Someone who has been here and isn't now: a ring in their color, empty. */
-.players .dot.away { background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 2px var(--pc, var(--muted)), 0 0 0 2px var(--bg); }
+.players .dot.away { background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 2px var(--pc-line, var(--muted)), 0 0 0 2px var(--bg); }
 /* In voice from another room: a press goes there. */
 a.dot { text-decoration: none; }
 @media (pointer: coarse) { a.dot::after { content: ""; position: absolute; inset: -12px -4px -8px; } }
@@ -80,7 +80,7 @@ a.dot { text-decoration: none; }
   width: 24px; height: 24px; border-radius: 50%;
   display: grid; place-items: center;
   font-size: var(--t-xs); font-weight: 700; color: var(--player-ink);
-  background: var(--pc, var(--muted));
+  background: var(--pc, var(--muted)); box-shadow: 0 0 0 1.5px var(--pc-rim, transparent);
 }
 /* The player's own badge changes their name. */
 button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
@@ -94,10 +94,10 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
   background: var(--surface); color: var(--ink); stroke-width: 2.5;
 }
 .dot .vmark.off { color: var(--muted); }
-.dot.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc, var(--muted)); }
-.players .dot.speaking { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc, var(--muted)); }
-:is(button, a).dot:focus-visible { outline: 2px solid var(--pc, var(--muted)); outline-offset: 1px; }
-@media (hover: hover) { :is(button, a).dot:hover { outline: 2px solid var(--pc, var(--muted)); outline-offset: 1px; } }
+.dot.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc-line, var(--muted)); }
+.players .dot.speaking { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc-line, var(--muted)); }
+:is(button, a).dot:focus-visible { outline: 2px solid var(--pc-line, var(--muted)); outline-offset: 1px; }
+@media (hover: hover) { :is(button, a).dot:hover { outline: 2px solid var(--pc-line, var(--muted)); outline-offset: 1px; } }
 
 /* What just happened, with a dot for whoever did it, between the bar's title
    and its buttons. Narrower, it's over the bar up to the icons for the few
@@ -192,7 +192,7 @@ body:has(> .scrim:not([hidden])) .notice {
   @keyframes pop-in { from { scale: 0; } }
   .dot.arrive::after {
     content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-    box-shadow: 0 0 0 2px var(--pc); animation: ping 900ms calc(120ms + var(--since, 0ms)) ease-out both;
+    box-shadow: 0 0 0 2px var(--pc-line); animation: ping 900ms calc(120ms + var(--since, 0ms)) ease-out both;
   }
   @keyframes ping { from { opacity: 1; } to { scale: 1.9; opacity: 0; } }
 }
@@ -286,7 +286,7 @@ body:has(> .scrim:not([hidden])) .notice {
 }
 /* Talking, in voice: a ring in their color, as on their badge, over the
    frames it crosses. */
-.name-frame.speaking { z-index: 2; box-shadow: 0 0 0 3px var(--pc); }
+.name-frame.speaking { z-index: 2; box-shadow: 0 0 0 3px var(--pc-line); }
 /* Over the player's own name, the button that changes it, with a pencil past
    the end of it. */
 .my-name {
@@ -294,8 +294,8 @@ body:has(> .scrim:not([hidden])) .notice {
   width: calc(var(--cols) * var(--s) - 1px); height: calc(var(--rows) * var(--s) - 1px);
   padding: 0; border: 0; background: none; cursor: pointer;
 }
-.my-name:focus-visible { outline: 2px solid var(--pc); outline-offset: 3px; }
-@media (hover: hover) { .my-name:hover { outline: 2px solid var(--pc); outline-offset: 3px; } }
+.my-name:focus-visible { outline: 2px solid var(--pc-line); outline-offset: 3px; }
+@media (hover: hover) { .my-name:hover { outline: 2px solid var(--pc-line); outline-offset: 3px; } }
 .my-name .edit {
   position: absolute; left: calc(100% + 6px); top: calc(50% - 10px);
   width: 20px; height: 20px; border-radius: var(--chip);
@@ -402,7 +402,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .here {
   position: absolute; top: 6px; right: 11px; width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center;
-  background: var(--pc); color: var(--player-ink); box-shadow: 0 0 0 1.5px var(--surface);
+  background: var(--pc); color: var(--player-ink); box-shadow: 0 0 0 1.5px var(--pc-rim, var(--surface));
   font: 700 var(--t-2xs) / 1 var(--font-ui); letter-spacing: -0.02em;
   pointer-events: none;
 }
@@ -484,7 +484,7 @@ body:has(> .scrim:not([hidden])) .notice {
   box-shadow: 0 1px 2px oklch(0% 0 0 / 0.25);
   transition: transform var(--press);
 }
-.menu input[type="checkbox"]:checked { background: var(--accent); }
+.menu input[type="checkbox"]:checked { background: var(--fill); }
 .menu input[type="checkbox"]:checked::after { transform: translateX(14px); }
 
 /* Check and reveal: pick a scope, then act on it. */
@@ -530,17 +530,16 @@ body:has(> .scrim:not([hidden])) .notice {
 .chat-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .chat-log { overflow-y: auto; padding: 12px 18px; display: grid; align-content: start; gap: 10px; }
 .chat-log .m { line-height: 1.35; overflow-wrap: anywhere; }
-.chat-log .m b { color: var(--pc); margin-right: 6px; }
+.chat-log .m b { color: var(--pc-line); margin-right: 6px; }
 .chat-log .m time { color: var(--muted); font-size: var(--t-sm); margin-left: 6px; }
-/* A clue someone named, in the color a word takes on the board, pressed to
-   go there: quieter than Send, and than the clue card's number. It's never in
-   a player's color, even once solved: it's a link, not somebody. */
+/* A clue someone named, pressed to go there: a quiet button, as others are.
+   It's never in a player's color, purple among them: it's nobody's. */
 .chat-log .ref {
   position: relative; padding: 0 6px; border: 0; border-radius: var(--chip); cursor: pointer;
-  background: var(--word); color: var(--on-word);
+  background: var(--quiet); color: var(--ink);
   font: 700 0.86em / 1.5 var(--font-ui); letter-spacing: 0.02em;
 }
-@media (hover: hover) { .chat-log .ref:hover { background: color-mix(in oklab, var(--accent) 16%, var(--word)); } }
+@media (hover: hover) { .chat-log .ref:hover { background: color-mix(in oklch, var(--quiet) 88%, var(--ink)); } }
 /* A puzzle someone has opened. */
 .chat-log .m a { position: relative; color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 @media (pointer: coarse) { .chat-log :is(.ref, .m a)::after { content: ""; position: absolute; inset: -11px -6px; } }
@@ -558,10 +557,10 @@ body:has(> .scrim:not([hidden])) .notice {
   text-decoration: underline dotted; text-underline-offset: 3px;
 }
 .who i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); display: inline-block; }
-.who i.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc, var(--muted)); }
+.who i.speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pc-line, var(--muted)); }
 .who .icon { width: 14px; height: 14px; }
 .who .off, .who .away { color: var(--muted); }
-.who .away i { background: transparent; box-shadow: inset 0 0 0 2px var(--pc, var(--muted)); }
+.who .away i { background: transparent; box-shadow: inset 0 0 0 2px var(--pc-line, var(--muted)); }
 .who .for-me-muted { color: var(--muted); text-decoration-line: line-through; }
 .who .connecting .icon { opacity: 0.4; }
 
@@ -625,7 +624,7 @@ body:has(> .scrim:not([hidden])) .notice {
 .plate-in { position: relative; width: min(720px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 20px; }
 .plate.landing { pointer-events: none; }
 .plate-clue { display: flex; align-items: center; gap: 8px; font-size: var(--t-lg); font-weight: 500; }
-.plate-clue .num { padding: 0 5px; border-radius: var(--chip); background: var(--accent); color: var(--accent-ink); font: 700 0.8em / 1.55 var(--font-ui); letter-spacing: 0.02em; }
+.plate-clue .num { padding: 0 5px; border-radius: var(--chip); background: var(--here-fill); color: var(--fill-ink); font: 700 0.8em / 1.55 var(--font-ui); letter-spacing: 0.02em; }
 .plate-word { position: relative; width: 100%; height: 124px; contain: layout style; }
 .plate-word textarea {
   position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; resize: none; overflow: hidden;

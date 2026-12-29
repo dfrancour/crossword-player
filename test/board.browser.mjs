@@ -237,6 +237,12 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
         await me.keyboard.type('AAAAA');
       }
       await me.locator('#results').waitFor();
+      // The finale is over the page, and a key has it over with.
+      await me.locator('#finale canvas').waitFor({ timeout: 15_000 });
+      await me.keyboard.press('Shift');
+      assert.equal(await me.locator('.board.covered').count(), 0);
+      await me.locator('#finale canvas').waitFor({ state: 'detached', timeout: 1500 });
+      assert.equal(await me.evaluate(() => document.body.hasAttribute('data-ending')), false, 'the others’ badges are back');
       await me.waitForFunction(() => document.body.hasAttribute('data-told'), null, { timeout: 15_000 });
       const end = await me.evaluate(() => {
         const r = document.getElementById('results').getBoundingClientRect(), c = document.getElementById('clues').getBoundingClientRect();
@@ -317,6 +323,7 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
         await stamp.waitFor();
         const was = await board();
         assert.equal(await bar.isVisible(), false);
+        assert.deepEqual(await me.locator('#board-scroll').evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]), [0, 0], `${screen.viewport.width}: a finished grid scrolls`);
         await stamp.click();
         assert.match(await bar.textContent(), /^Fixed the last mistake, in \d+-Across$/);
         if (process.env.SHOTS) await me.screenshot({ path: path.join(process.env.SHOTS, `badge-${screen.viewport.width}.png`) });

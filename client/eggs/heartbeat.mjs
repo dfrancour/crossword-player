@@ -21,7 +21,7 @@ export async function play({ stage, mark, squares, calm }) {
   const probe = document.createElement('i');
   mark.append(probe);
   const color = (/** @type {string} */ c) => { probe.style.color = c; return getComputedStyle(probe).color; };
-  const red = color('var(--wrong)'), flush = color('color-mix(in oklch, var(--wrong) 45%, var(--word))'), word = getComputedStyle(squares[0]).backgroundColor;
+  const red = color('var(--wrong)'), flush = color('color-mix(in oklch, var(--wrong) 45%, var(--fill))'), word = getComputedStyle(squares[0]).backgroundColor;
   probe.remove();
 
   // The lines on screen, each with its trace, as high as there's room for over it.

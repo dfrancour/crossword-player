@@ -38,7 +38,8 @@
      and settles, and --spring the same with a bounce. Every other time is its
      own part's, set against what goes on around it, or against a script. */
   --press: 150ms; --follow: 140ms ease-out; --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* Palette from dfrancour.dev: cool neutrals, purple accent. */
+  /* Palette from dfrancour.dev: cool neutrals, and its links' violet, which is
+     Tailwind's purple: 600 in light mode and 400 in dark, 200 for the squares. */
   --bg: oklch(98% 0.005 220);
   --surface: #ffffff;
   --ink: oklch(18% 0.008 220);
@@ -53,41 +54,49 @@
   --cell: #ffffff;
   --block: oklch(18% 0.008 220);
   --on-block: oklch(88% 0.01 220); /* an acrostic's punctuation */
-  --word: oklch(92% 0.05 310);
+  --word: oklch(90.2% 0.063 306.7);
   --sel: oklch(89% 0.14 92);
   /* Letters, checks and numbers on the selected square, and the clue numbers. */
   --sel-ink: var(--ink); --sel-wrong: var(--wrong); --sel-right: var(--right);
   --num: var(--ink); --num-soft: var(--muted); /* soft: in an acrostic, off the player's own word */
-  /* How much of their color another player's word outline takes while solving;
-     the rest is the square. Toned down in dark mode, where their colors are
-     light enough to outshine the player's own word. */
-  --peer-line: 100%;
   /* Circled squares: lighter than the hairlines' ink, so a circle never outshouts a letter or number. */
   --circle: oklch(70% 0.012 220);
-  --linked: oklch(96% 0.025 310);
-  --on-word: var(--accent); /* text in the accent, on the word's color */
-  /* Paused: the squares' backs, what shows between them, the lines they draw
-     around themselves, and the shade on one as it tips. In dark mode a whole
-     board of the word's color is too bright, so its backs are deeper. */
-  --pause-back: var(--word); --pause-ground: oklch(79% 0.085 310); --pause-shade: oklch(20% 0.06 310 / 0.5);
-  --accent: oklch(45% 0.18 310);
-  --accent-hover: oklch(50% 0.2 310);
-  --accent-ink: #ffffff;
+  --linked: oklch(95.5% 0.028 306.7); /* a square that goes with the player's word */
+  /* Where this player is: a line beside or on --word, and a mark with --fill-ink
+     on it. In a room they're their own color's (below, body[data-me]). */
+  --here: var(--accent); --here-fill: var(--fill);
+  --pause-shade: oklch(18% 0.008 220 / 0.4); /* on a paused board's square as it tips */
+  /* How far a paused board's squares, and what's between them, are from the tint
+     of whoever paused to their solid. In dark mode a whole board of the tint is
+     dull, and orange's is brown. */
+  --pause-back-mix: 0%; --pause-ground-mix: 45%;
+  --accent: oklch(55.8% 0.252 302.3); /* as text or a line; as a fill it's --fill, the same in both themes, under --fill-ink */
+  --fill: var(--p0); --fill-hover: oklch(49.6% 0.237 301.9); --fill-ink: var(--player-ink);
   --wrong: oklch(55% 0.19 25);
-  --right: oklch(45% 0.18 310);
+  --right: var(--nobody); /* a revealed letter, and what marks a checked one: gray, as they're nobody's */
   --overlay: oklch(18% 0.008 220 / 0.45);
-  /* Players, in core/players.mjs's order: blue, orange, green, pink, cyan, wine
-     (blush in dark mode), lime, indigo. Two colors each, and no others.
-     --pN, the solid, says who: badges, rings, outlines, bars and names, and
-     dark enough here, light enough in dark mode, to read as text on the page.
-     --pN-tint says whose: a fill behind ink, never behind the solid as text.
-     Each is picked, not mixed: mixed, they go to mud, two alike. Which goes
-     where, and how they move: docs/player-colors.md. */
-  --p0: oklch(55% 0.205 260); --p1: oklch(56.5% 0.155 47); --p2: oklch(46.5% 0.125 152); --p3: oklch(58% 0.22 355);
-  --p4: oklch(54% 0.096 215); --p5: oklch(38% 0.135 8); --p6: oklch(54.5% 0.137 124); --p7: oklch(37% 0.18 267);
-  --p0-tint: oklch(87.5% 0.06 252); --p1-tint: oklch(90% 0.066 62); --p2-tint: oklch(87.5% 0.08 152); --p3-tint: oklch(89% 0.066 348);
-  --p4-tint: oklch(92% 0.05 205); --p5-tint: oklch(78% 0.085 0); --p6-tint: oklch(94% 0.1 120); --p7-tint: oklch(81% 0.073 275);
+  /* Players, in core/players.mjs's order: purple, pink, orange, teal, blue,
+     green, indigo, olive. Which of these goes where, and how they move:
+     docs/player-colors.md. They're here, not mixed where they're used: mixed,
+     they go to mud, two alike.
+     --pN, the solid, says who: a fill, the same in both themes, with
+     --player-ink on it, which is white on everyone's.
+     --pN-line is that as text or a line on the page: about the solid in light
+     mode, and lighter in dark.
+     --pN-tint says whose: a paler fill, behind ink.
+     --pN-rim is the outline round a word once it's solved, and round its badge:
+     deeper than the solid in light mode and lighter in dark, so that it shows on
+     the page and on squares of any color. */
   --player-ink: #ffffff; /* on a solid */
+  --p0: oklch(55.8% 0.252 302.3); --p1: oklch(59% 0.225 358); --p2: oklch(62% 0.185 42); --p3: oklch(57.5% 0.108 207);
+  --p4: oklch(55% 0.2 260); --p5: oklch(53% 0.135 152); --p6: oklch(46% 0.2 274); --p7: oklch(59% 0.125 106);
+  --p0-line: var(--accent); --p1-line: oklch(57% 0.22 358); --p2-line: oklch(56.5% 0.165 42); --p3-line: oklch(51% 0.095 210);
+  --p4-line: oklch(53% 0.2 260); --p5-line: oklch(49% 0.125 150); --p6-line: oklch(44% 0.2 276); --p7-line: oklch(52% 0.11 102);
+  --p0-tint: oklch(90.2% 0.063 306.7); --p1-tint: oklch(88% 0.082 354); --p2-tint: oklch(87% 0.078 50); --p3-tint: oklch(91.5% 0.066 205);
+  --p4-tint: oklch(86.5% 0.066 249); --p5-tint: oklch(92.5% 0.085 155); --p6-tint: oklch(82.2% 0.082 286); --p7-tint: oklch(95% 0.1 118);
+  --p0-rim: oklch(40% 0.215 301); --p1-rim: oklch(38% 0.155 0); --p2-rim: oklch(41% 0.12 42); --p3-rim: oklch(34% 0.065 210);
+  --p4-rim: oklch(35% 0.15 262); --p5-rim: oklch(33% 0.085 150); --p6-rim: oklch(29% 0.15 274); --p7-rim: oklch(37% 0.08 112);
+  --nobody: oklch(50% 0.015 220); --nobody-tint: oklch(91% 0.008 220); /* a solved grid's square that nobody solved: white is on it too */
   /* The on-screen keyboard: keys raised off a tray, like a phone's. */
   --kbd-tray: oklch(94.5% 0.008 220);
   --key: #ffffff; --key-fn: oklch(87% 0.012 220); --key-press: oklch(85% 0.012 220);
@@ -128,20 +137,22 @@
     --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
     --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
     --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
-    --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
-    --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
-    --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
-    --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
-    --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
-    --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+    --word: oklch(41% 0.17 304); --sel: oklch(89% 0.14 92); --linked: oklch(40% 0.055 304);
+    --pause-back-mix: 45%; --pause-ground-mix: 100%;
+    --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.015 220);
+    --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --circle: oklch(56% 0.012 220);
+    --accent: oklch(72.2% 0.177 305.5); --fill-hover: oklch(62% 0.235 302);
+    --wrong: oklch(75% 0.149 20); --right: oklch(76% 0.015 220); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
     --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
     --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
     --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
-    --p0: oklch(75.5% 0.126 246); --p1: oklch(77% 0.155 55); --p2: oklch(76% 0.185 151); --p3: oklch(71% 0.19 355);
-    --p4: oklch(85% 0.13 205); --p5: oklch(84% 0.08 8); --p6: oklch(88% 0.2 125); --p7: oklch(63% 0.168 271);
-    --p0-tint: oklch(42.5% 0.115 252); --p1-tint: oklch(46% 0.11 45); --p2-tint: oklch(41% 0.1 151); --p3-tint: oklch(42% 0.135 355);
-    --p4-tint: oklch(46.5% 0.078 208); --p5-tint: oklch(32% 0.085 12); --p6-tint: oklch(48.5% 0.11 124); --p7-tint: oklch(33% 0.13 271);
-    --player-ink: oklch(18% 0.008 220);
+    --p0-line: var(--accent); --p1-line: oklch(72% 0.185 356); --p2-line: oklch(76% 0.155 52); --p3-line: oklch(78% 0.12 205);
+    --p4-line: oklch(70% 0.15 253); --p5-line: oklch(76% 0.16 153); --p6-line: oklch(64% 0.195 282); --p7-line: oklch(80% 0.16 112);
+    --p0-rim: oklch(78% 0.15 304); --p1-rim: oklch(80% 0.135 356); --p2-rim: oklch(85% 0.1 58); --p3-rim: oklch(88% 0.1 202);
+    --p4-rim: oklch(84% 0.08 251); --p5-rim: oklch(88.5% 0.14 155); --p6-rim: oklch(78% 0.11 281); --p7-rim: oklch(91% 0.15 112);
+    --p0-tint: oklch(41% 0.17 304); --p1-tint: oklch(42% 0.135 355); --p2-tint: oklch(45% 0.125 40); --p3-tint: oklch(44% 0.076 210);
+    --p4-tint: oklch(41.5% 0.115 253); --p5-tint: oklch(43.5% 0.092 155); --p6-tint: oklch(35% 0.14 284); --p7-tint: oklch(45% 0.095 112);
+    --nobody: oklch(42% 0.012 220); --nobody-tint: oklch(28% 0.01 220);
     --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
     color-scheme: dark;
   }
@@ -150,22 +161,35 @@
   --bg: oklch(18% 0.008 220); --surface: oklch(24% 0.012 220); --ink: oklch(95% 0.008 220);
   --muted: oklch(68% 0.018 220); --border: oklch(32% 0.015 220); --hover: oklch(28% 0.012 220);
   --grid-line: oklch(23% 0.01 220); --frame: oklch(12% 0.005 220); --wall: oklch(68% 0.018 220); --cell: oklch(36% 0.012 220); --block: oklch(12% 0.005 220); --on-block: oklch(80% 0.014 220); --thumb-cell: oklch(42% 0.012 220); --edge: var(--cell); --thumb-edge: var(--thumb-cell);
-  --word: oklch(46% 0.115 310); --sel: oklch(82% 0.14 90); --linked: oklch(41% 0.05 310); --on-word: oklch(88% 0.07 310);
-  --pause-back: oklch(36% 0.09 310); --pause-ground: oklch(24% 0.06 310);
-  --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.18 310);
-  --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --peer-line: 72%; --circle: oklch(56% 0.012 220);
-  --accent: oklch(72% 0.15 310); --accent-hover: oklch(78% 0.14 310); --accent-ink: oklch(15% 0.01 310);
-  --wrong: oklch(78% 0.13 25); --right: oklch(82% 0.11 310); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
+  --word: oklch(41% 0.17 304); --sel: oklch(89% 0.14 92); --linked: oklch(40% 0.055 304);
+  --pause-back-mix: 45%; --pause-ground-mix: 100%;
+  --sel-ink: oklch(18% 0.008 220); --sel-wrong: oklch(50% 0.19 25); --sel-right: oklch(45% 0.015 220);
+  --num: oklch(88% 0.012 220); --num-soft: oklch(77% 0.016 220); --circle: oklch(56% 0.012 220);
+  --accent: oklch(72.2% 0.177 305.5); --fill-hover: oklch(62% 0.235 302);
+  --wrong: oklch(75% 0.149 20); --right: oklch(76% 0.015 220); --quiet: oklch(25% 0.012 220); --raised: oklch(40% 0.014 220);
   --overlay: oklch(5% 0 0 / 0.6); --key-ink: oklch(95% 0.008 220);
   --kbd-tray: oklch(15.5% 0.007 220); --key: oklch(31% 0.012 220); --key-fn: oklch(24% 0.01 220);
   --key-press: oklch(40% 0.014 220); --key-base: oklch(0% 0 0 / 0.55);
-  --p0: oklch(75.5% 0.126 246); --p1: oklch(77% 0.155 55); --p2: oklch(76% 0.185 151); --p3: oklch(71% 0.19 355);
-  --p4: oklch(85% 0.13 205); --p5: oklch(84% 0.08 8); --p6: oklch(88% 0.2 125); --p7: oklch(63% 0.168 271);
-  --p0-tint: oklch(42.5% 0.115 252); --p1-tint: oklch(46% 0.11 45); --p2-tint: oklch(41% 0.1 151); --p3-tint: oklch(42% 0.135 355);
-  --p4-tint: oklch(46.5% 0.078 208); --p5-tint: oklch(32% 0.085 12); --p6-tint: oklch(48.5% 0.11 124); --p7-tint: oklch(33% 0.13 271);
-  --player-ink: oklch(18% 0.008 220);
+  --p0-line: var(--accent); --p1-line: oklch(72% 0.185 356); --p2-line: oklch(76% 0.155 52); --p3-line: oklch(78% 0.12 205);
+  --p4-line: oklch(70% 0.15 253); --p5-line: oklch(76% 0.16 153); --p6-line: oklch(64% 0.195 282); --p7-line: oklch(80% 0.16 112);
+  --p0-rim: oklch(78% 0.15 304); --p1-rim: oklch(80% 0.135 356); --p2-rim: oklch(85% 0.1 58); --p3-rim: oklch(88% 0.1 202);
+  --p4-rim: oklch(84% 0.08 251); --p5-rim: oklch(88.5% 0.14 155); --p6-rim: oklch(78% 0.11 281); --p7-rim: oklch(91% 0.15 112);
+  --p0-tint: oklch(41% 0.17 304); --p1-tint: oklch(42% 0.135 355); --p2-tint: oklch(45% 0.125 40); --p3-tint: oklch(44% 0.076 210);
+  --p4-tint: oklch(41.5% 0.115 253); --p5-tint: oklch(43.5% 0.092 155); --p6-tint: oklch(35% 0.14 284); --p7-tint: oklch(45% 0.095 112);
+  --nobody: oklch(42% 0.012 220); --nobody-tint: oklch(28% 0.01 220);
   --shadow: 0 1px 2px oklch(0% 0 0 / 0.3), 0 8px 28px oklch(0% 0 0 / 0.45);
   color-scheme: dark;
+}
+
+/* In a room the player's own word is in their color, as everyone's is, and
+   so is what else says where they are. paint() sets the --me shades. */
+body[data-me] {
+  --word: var(--me-tint); --here: var(--me-line); --here-fill: var(--me);
+  --linked: color-mix(in srgb, var(--word) 45%, var(--cell));
+  /* Paused, the board is in the color of whoever paused (game.js, turnBoard): its
+     squares' backs, and what shows between them as they tip. */
+  --pause-back: color-mix(in oklab, var(--pauser) var(--pause-back-mix), var(--pauser-tint));
+  --pause-ground: color-mix(in oklab, var(--pauser) var(--pause-ground-mix), var(--pauser-tint));
 }
 
 /* ---------- every page ---------- */
@@ -197,10 +221,10 @@ a.btn { display: inline-block; text-decoration: none; color: inherit; }
   transition: background-color var(--press), border-color var(--press);
 }
 @media (hover: hover) { .btn:hover { background: color-mix(in oklch, var(--quiet) 92%, var(--ink)); } }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-@media (hover: hover) { .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } }
+.btn.primary { background: var(--fill); border-color: var(--fill); color: var(--fill-ink); font-weight: 600; }
+@media (hover: hover) { .btn.primary:hover { background: var(--fill-hover); border-color: var(--fill-hover); } }
 /* There's no going back. */
-.btn.danger { background: var(--wrong); border-color: var(--wrong); color: var(--player-ink); }
+.btn.danger { background: var(--wrong); border-color: var(--wrong); color: var(--bg); }
 @media (hover: hover) { .btn.danger:hover { background: color-mix(in oklab, var(--wrong) 88%, var(--ink)); border-color: transparent; } }
 .btn:disabled { opacity: 0.6; cursor: default; }
 .btn.quiet { border-color: transparent; background: transparent; }

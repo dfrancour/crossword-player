@@ -69,8 +69,8 @@
    lights its squares on the board, and fills it as they are. */
 .stamp {
   flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 6px 3px 5px; border: 1.5px solid var(--pc); border-radius: var(--chip);
-  color: var(--pc); background: none;
+  padding: 3px 6px 3px 5px; border: 1.5px solid var(--pc-line); border-radius: var(--chip);
+  color: var(--pc-line); background: none;
   font: inherit; font-size: var(--t-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1;
   rotate: var(--tilt, 0deg); cursor: pointer;
 }
@@ -78,13 +78,13 @@
 :is(.stamp, .badgebar .mark)[data-where="Northeast"] .icon { rotate: 90deg; }
 :is(.stamp, .badgebar .mark)[data-where="Southeast"] .icon { rotate: 180deg; }
 :is(.stamp, .badgebar .mark)[data-where="Southwest"] .icon { rotate: 270deg; }
-.stamp.lit { background: var(--pc-tint); color: var(--ink); }
+.stamp.lit { background: var(--pc); color: var(--player-ink); }
 .stamp.wait { visibility: hidden; }
 /* What a pressed badge was for: in the clue's place, set as a clue is, its mark
    in its player's color. A phone's results have that place, so there it's in
    the player's row, under the badge itself, which has the mark. */
 .badgebar { font-size: var(--clue-size); line-height: 1.2; }
-.board-col > .badgebar { grid-area: clue; display: flex; align-items: center; gap: 8px; height: var(--clue-h); }
+.board-col > .badgebar { grid-area: clue; display: flex; align-items: center; gap: 8px; height: var(--clue-h); padding-left: 2px; } /* from the board's colors, in from where its frame was */
 .cluebar:has(+ .badgebar:not([hidden])) { visibility: hidden; }
 .players-done .badgebar { grid-column: 2 / -1; padding: 2px 0 4px; font-size: var(--t-md); line-height: 1.35; }
 .players-done .badgebar .mark { display: none; }
@@ -132,19 +132,16 @@
 }
 /* The board while it replays: a square is empty until it's solved again. */
 .board:is(.wave, .replaying, .spot) > :is(.flag, .pword) { opacity: 0; }
-[data-solved] .board.spot .cell.sel .v { box-shadow: none; }
-/* A badge lit on it: only its squares keep their color. */
-[data-solved] .board.spot .cell[data-own]:not(.on, .key, .shaded) { background-color: var(--cell); }
-.board.spot .cell.key .v { inset: 0; box-shadow: inset 0 0 0 clamp(2px, var(--sq1) * 0.07, 3px) var(--own); }
-.board .zone { position: absolute; z-index: 2; border: 2.5px dashed var(--pc); pointer-events: none; }
-
-/* The puzzle's letters, thrown from the last square once the score is in. */
-.thrown { position: fixed; inset: 0; z-index: 55; pointer-events: none; }
-.thrown i {
-  position: absolute; left: 0; top: 0; display: grid; place-items: center; width: var(--s); height: var(--s);
-  background: var(--pc, var(--accent)); color: var(--player-ink); border-radius: 16%;
-  font: normal 700 calc(var(--s) * 0.6) / 1 var(--font-grid);
+/* What earned a badge that's lit has a line inside it. */
+.board.spot .cell.key::before {
+  content: ""; position: absolute; inset: calc(var(--sq1) * 0.1);
+  box-shadow: inset 0 0 0 clamp(1.5px, var(--sq1) * 0.045, 2px) currentColor;
 }
+
+/* The end of a solve is drawn on this once the score is in, over the whole page
+   (client/finale.mjs). */
+.finale { position: fixed; inset: 0; z-index: 55; pointer-events: none; }
+.finale canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* On a phone the title is over them (.own-title). */
 @media (max-width: 639px) {
@@ -171,7 +168,7 @@
      the row gives under it. */
   .stamp.in { animation: stamp-down 480ms cubic-bezier(0.55, 0, 0.3, 1) both; }
   .stamp.in::after {
-    content: ""; position: absolute; inset: -4px; border: 1.5px solid var(--pc); border-radius: var(--chip); opacity: 0;
+    content: ""; position: absolute; inset: -4px; border: 1.5px solid var(--pc-line); border-radius: var(--chip); opacity: 0;
     animation: ink-ring 550ms 200ms ease-out;
   }
   @keyframes stamp-down {
@@ -182,6 +179,5 @@
   @keyframes ink-ring { from { opacity: 0.5; } to { opacity: 0; scale: 1.3 1.7; } }
   .players-done li.thump { animation: thump 350ms 180ms ease-out; }
   @keyframes thump { 30% { translate: 0 1.5px; } }
-  .board.spot .cell { transition: background-color 240ms; }
   .stamp { transition: background-color 240ms, color 240ms; }
 }

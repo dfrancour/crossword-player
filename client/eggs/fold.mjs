@@ -11,18 +11,11 @@ export const inSquares = (/** @type {number} */ n) => `calc(${n} * var(--sq))`;
 /** @param {import('./stage.mjs').Scene} scene @param {number} from */
 export function folding({ stage, mark, squares, calm }, from) {
   const keys = /** @type {HTMLInputElement} */ (mark.querySelector('.wordmark-keys'));
-  const look = getComputedStyle(mark);
-  const edge = parseFloat(look.borderTopWidth);
   const folded = (/** @type {number} */ k) => `translate(${inSquares(from + (k % 3) - k)}, ${inSquares(Math.floor(k / 3))})`;
-  const frame = document.createElement('div');
-  const side = `calc(3 * var(--sq) - 1px + ${2 * edge}px)`;
+  const frame = document.createElement('div'); // under them, so that a press between two is on it
   Object.assign(frame.style, {
-    position: 'absolute', zIndex: '0', boxSizing: 'border-box', opacity: '0',
-    left: `calc(${from} * var(--sq) - ${edge}px)`, top: `${-edge}px`, width: side, height: side,
-    background: look.backgroundColor, border: `${edge}px solid ${look.borderTopColor}`,
+    position: 'absolute', zIndex: '0', left: inSquares(from), top: '0', width: inSquares(3), height: inSquares(3),
   });
-  const bare = { backgroundColor: 'transparent', borderColor: 'transparent' };
-  const dressed = { backgroundColor: look.backgroundColor, borderColor: look.borderTopColor };
   const ease = { duration: calm ? 0 : 700, easing: spring(), fill: /** @type {const} */ ('forwards') };
   /** @type {Animation[]} */
   const anims = [];
@@ -50,8 +43,6 @@ export function folding({ stage, mark, squares, calm }, from) {
         const [a, b] = on ? ['none', folded(k)] : [folded(k), 'none'];
         return move(sq, [{ transform: a }, { transform: b }], { ...ease, delay: calm ? 0 : order * 110, fill: 'both' });
       });
-      move(mark, [on ? dressed : bare, on ? bare : dressed], { duration: calm ? 0 : 250, fill: 'forwards' });
-      move(frame, [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: calm ? 0 : 300, delay: on && !calm ? 350 : 0, fill: 'forwards' });
       await done(moves);
       if (calm) await move(mark, [{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: 'forwards' }).finished;
     },

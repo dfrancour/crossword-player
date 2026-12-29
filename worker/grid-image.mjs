@@ -19,7 +19,7 @@ const BAR = 6;
 
 // Light mode's colors in client/base.css: --bg, --frame and --block, --cell,
 // --grid-line, --word, --sel.
-const PALETTE = [0xf5f9fb, 0x0e1214, 0xffffff, 0x737c7f, 0xefdcfe, 0xfcd863];
+const PALETTE = [0xf5f9fb, 0x0e1214, 0xffffff, 0x737c7f, 0xe9d5ff, 0xfcd863];
 const [BG, INK, CELL, LINE, WORD, SEL] = PALETTE.keys();
 // Then the steps from WORD to SEL, for the tile's round corners.
 const STEPS = 8;

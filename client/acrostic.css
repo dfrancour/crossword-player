@@ -42,7 +42,7 @@
    square, clear of the letters in it, which can be small. */
 :where(body:not([data-solved])) .board.elsewhere .cell:is(.word, .sel) { background: var(--pale); }
 :where(body:not([data-solved])) .board.elsewhere .cell.sel { color: var(--ink); --num: var(--ink); --wrong: inherit; --right: inherit; }
-:is(.board.elsewhere .tile, .acrostic .cell.at, .blanks i.at)::before {
+:where(body:not([data-solved])) :is(.board.elsewhere .tile, .acrostic .cell.at, .blanks i.at)::before {
   content: ""; position: absolute; z-index: 1; inset: -2px; pointer-events: none;
   background: none; border-radius: 18%; box-shadow: inset 0 0 0 3px var(--sel);
 }
@@ -72,8 +72,8 @@
    elsewhere has the pale chip and plain squares. Once solved it's filled, as
    nothing else would tell them apart. */
 :where(body:not([data-solved]) .clues) .active .blanks i { background: var(--word); }
-[data-kind="acrostic"]:not([data-solved]) .clues li.active::before { background: var(--accent); clip-path: inset(var(--pt) var(--pr) var(--pb) var(--pl) round var(--chip)); }
-[data-kind="acrostic"]:not([data-solved]) .clues li.active b { color: var(--accent-ink); }
+[data-kind="acrostic"]:not([data-solved]) .clues li.active::before { background: var(--here-fill); clip-path: inset(var(--pt) var(--pr) var(--pb) var(--pl) round var(--chip)); }
+[data-kind="acrostic"]:not([data-solved]) .clues li.active b { color: var(--fill-ink); }
 @media (hover: hover) { .blanks i:hover { background: color-mix(in srgb, var(--sel) 42%, var(--cell)); } }
 .blanks i.sel { background: var(--word); color: var(--sel-ink); }
 /* The tile is under its letter: each square is a layer of its own (contain). */
@@ -85,12 +85,12 @@
 .blanks i.sel.revealed { color: var(--sel-right); }
 /* The player's square where they aren't typing: the tile's outline. */
 .blanks i.at { z-index: 1; }
-[data-solved] .blanks i { background: var(--cell); color: var(--ink); }
-[data-solved] .blanks i.owned { background: var(--own-tint); }
-[data-solved] .blanks i.revealed { color: var(--right); }
-/* A badge lit on the board is the only color on the page. */
-[data-spot] .clues .blanks i.owned { background: var(--cell); }
-[data-solved] .blanks i:is(.sel, .at) { box-shadow: 0 0 0 1px var(--grid-line), inset 0 0 0 1.5px var(--me, var(--accent)); }
+/* Solved, they're in their solvers' colors, as on the board. */
+[data-solved] .blanks i { background: var(--own, var(--nobody)); box-shadow: none; color: var(--player-ink); font-weight: 600; }
+[data-spot] .clues .blanks i { background: var(--own-tint, var(--nobody-tint)); }
+[data-solved] .blanks i:is(.sel, .at) { color: var(--sel-ink); }
+[data-solved] .blanks i.at::before { z-index: -1; }
+[data-solved] .cluebar .tile { display: none; } /* it's under them */
 
 /* The bar holds a clue of two lines over its answer, large, which is always
    whole and in one place, whatever the clue: a long one begins further left and
@@ -122,7 +122,6 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 /* The clue of a square the player has come to another way: its letter is
    marked as it is in the list, in the word's color. */
 .cluebar .cross .num { background: var(--word); color: var(--ink); }
-[data-solved] .cluebar .cross .num { background: var(--me-tint, var(--word)); color: var(--ink); }
 @media (max-width: 899px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { body:not([data-solved]) .cluebar:has(> .cross) { background: var(--quiet); } }
 /* As the solve ends, with its letters lifting off the board and coming again,
    there's nothing here to read. */
@@ -215,7 +214,7 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
   --in: calc((var(--across, 0px) - 3px) * var(--row-cols, 1) / var(--most) - 1px);
 }
 .acrostic {
-  --w: var(--row-cols); --h: var(--row-lines); --peer-line: 100%;
+  --w: var(--row-cols); --h: var(--row-lines);
   position: relative; box-sizing: border-box; contain: layout style;
   width: calc(var(--in) + 4px); height: calc((var(--in) + 1px) * var(--row-lines) / var(--row-cols) + 3px);
   display: grid; gap: 1px;
@@ -229,18 +228,23 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 .acrostic:not(.typed) > .tile, .acrostic:is(.turning, .dealing) > .tile { display: none; }
 /* Typed along, it's all lit, and framed in the same color. Otherwise it only
    shows whose first letter the player's answer has. */
-:where(body:not([data-solved])) .acrostic.typed { border-color: var(--accent); }
+:where(body:not([data-solved])) .acrostic.typed { border-color: var(--here); }
 :where(body:not([data-solved])) .acrostic:not(.typed) .cell.word { background: var(--pale); }
 .acrostic .cell.at { overflow: visible; }
-[data-solved] .acrostic .cell.at::before { inset: 0; border-radius: 0; box-shadow: inset 0 0 0 1.5px var(--me, var(--accent)); }
-[data-solved] .acrostic:is(.spot, .covered) .cell.at::before { box-shadow: none; }
-[data-solved] .acrostic .cell:is(.word, .sel) { background: var(--cell); }
-[data-solved] .acrostic .cell.owned { background: var(--own-tint); }
-[data-solved] .acrostic.spot .cell:not(.on) { background: var(--cell); }
-[data-solved] .acrostic:is(.spot, .covered) .cell.sel .v { box-shadow: none; }
+[data-solved] .acrostic:not(.covered) { background: none; border-color: transparent; }
+[data-solved] .acrostic:not(.covered) .spare { background: none; }
+/* Between the quotation's rows there's more of the page than a line, as it only
+   reads along them. */
+[data-kind="acrostic"][data-solved] .board { --gap: calc(var(--in) / var(--w) * 0.045); }
+/* A word's outline is a little further in at the bottom, over an edge the browser
+   rounds up. The top has the clue's letter. */
+[data-kind="acrostic"][data-solved] .pword rect { height: calc(100% - 1.5px - 2 * var(--gap)); }
+[data-kind="acrostic"][data-solved] .board .cell:not(.block) { background: linear-gradient(var(--by) 0 0) center / 100% calc(100% - 2 * var(--gap)) no-repeat; }
+[data-kind="acrostic"][data-solved] .cell .n { color: var(--num); }
+[data-kind="acrostic"][data-solved] .cell:not(.word, .sel, .at) .n { opacity: 0.8; }
 /* Empty until each is solved again; a wrong letter is on a plain square. */
-.acrostic.covered .cell, [data-solved] .acrostic.covered .cell { background: var(--cell); }
-[data-solved] .acrostic.covered .cell.owned.in { background: var(--own-tint); }
+[data-solved] .acrostic.covered .cell:not(.in) { background: var(--cell); color: var(--ink); }
+.acrostic:is(.covered, .spot) .cell.at::before { display: none; }
 .acrostic.covered .cell.miss .v { color: var(--wrong); }
 .acrostic:is(.covered, .spot) > :is(.flag, .pword) { opacity: 0; }
 
@@ -262,6 +266,9 @@ body:not([data-solved]) .cluebar .text:not(.cross) .blanks i { background: none;
 @media (prefers-reduced-motion: no-preference) {
   .pword.part, .pword.part rect { transition: none; }
   .acrostic-wrap { transition: opacity 200ms ease-out; }
+  /* Replayed, its frame and lines come back and go as the board's do. */
+  [data-solved] .acrostic.played, [data-solved] .acrostic.played .spare { transition: background-color 400ms ease, border-color 400ms ease; }
+  [data-solved] .acrostic.played.covered, [data-solved] .acrostic.played.covered .spare { transition-duration: 260ms; }
 }
 
 @media (min-width: 900px) {

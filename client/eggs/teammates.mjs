@@ -1,6 +1,6 @@
 // TEAMMATES: company. Three other players turn up on the wordmark, each
 // with a word outline and initials as on the board, and type crosswordese
-// over each other in their colors until they wander off.
+// over each other until they wander off.
 
 import { done, pick, rand, spring } from './motion.mjs';
 
@@ -13,7 +13,7 @@ export async function play({ stage, mark, squares, letters, calm }) {
   const { wait } = stage;
   const n = squares.length, w = squares[0].offsetWidth, h = squares[0].offsetHeight;
   const x = (/** @type {number} */ i) => squares[i].offsetLeft;
-  const players = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5).slice(0, 3);
+  const players = [1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5).slice(0, 3); // the wordmark is in the first one's color
   const names = [...INITIALS].sort(() => Math.random() - 0.5);
   const glide = calm ? 'none' : 'translate 140ms ease-out, width 140ms ease-out';
   const end = performance.now() + 3400;
@@ -26,11 +26,11 @@ export async function play({ stage, mark, squares, letters, calm }) {
   /** @param {number} p  their color @param {number} k */
   async function player(p, k) {
     await wait(k * 350);
-    const color = `var(--p${p})`;
-    const outline = box({ height: `${h}px`, border: `2px solid color-mix(in srgb, ${color} var(--peer-line), var(--word))`, borderRadius: '3px' });
+    const color = `var(--p${p})`, line = `var(--p${p}-rim)`;
+    const outline = box({ height: `${h}px`, border: `2px solid ${line}` });
     const flag = box({
       width: `${Math.round(w * 0.42)}px`, height: `${Math.round(w * 0.42)}px`, borderRadius: '50%',
-      display: 'grid', placeItems: 'center', background: color, color: 'var(--player-ink)',
+      display: 'grid', placeItems: 'center', background: color, color: 'var(--player-ink)', boxShadow: `0 0 0 1.5px ${line}`,
       font: `700 ${Math.round(w * 0.42 * 0.44)}px/1 var(--font-ui)`, letterSpacing: '-0.02em',
     });
     flag.textContent = names[k];
@@ -51,7 +51,6 @@ export async function play({ stage, mark, squares, letters, calm }) {
         at(start + i);
         await wait(rand(170, 300));
         letters[start + i].textContent = fill[i];
-        letters[start + i].style.color = color;
       }
       await wait(rand(150, 400));
       fill = pick(FILL);
@@ -64,6 +63,5 @@ export async function play({ stage, mark, squares, letters, calm }) {
     outline.remove();
     flag.remove();
   }
-  stage.undo(() => letters.forEach((b) => { b.style.color = ''; }));
   await Promise.all(players.map(player));
 }

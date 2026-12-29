@@ -182,12 +182,10 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
           if (row && !c.v) clearGlows(el); // not left lit for the letter that was in it
           v.classList.toggle('rebus', c.v.length > 1);
         }
-        // Once solved, who solved the square, for the board's tint of each
-        // player's squares.
+        // Once solved, who solved the square, for its color.
         const own = c.by ?? '';
         if (sq.own !== own) {
           sq.own = own;
-          el.dataset.own = own;
           paint(el, own, 'own');
         }
         const was = sq.look;
@@ -294,12 +292,13 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
             return { block: !st?.void, void: !!st?.void, base: '', bg: '', ...read && { signs: punctuation.drawn(read) } };
           }
           const base = st?.bg ? mix(st.bg, '70%', look.cell, 'srgb') : look.cell;
-          const by = solved ? c.by : null, tint = by ? colors.get(by)?.t : undefined, own = by ? tint ?? color(by) : null;
+          // Solved, as it stays: its solver's color, or gray, and darker if it's shaded.
+          const by = solved ? c.by : null, own = solved ? (by ? color(by) : look.nobody) : undefined;
           return {
             n: numAt[y][x], v: c.v, base, lettered: reading.quoted || undefined, soft: (reading.quoted && !mine.has(k) && !here) || undefined,
-            bg: solved ? (own && !st?.bg ? own : base) : mine.has(k) ? (pale ? mix(look.word, '70%', look.cell, 'srgb') : look.word) : linked.has(k) ? look.linked : base,
+            bg: own ? (st?.bg ? mix(own, '78%', 'black', 'srgb') : own) : mine.has(k) ? (pale ? mix(look.word, '70%', look.cell, 'srgb') : look.word) : linked.has(k) ? look.linked : base,
             was: solved && mine.has(k) ? look.word : undefined,
-            solved: solved || undefined, own: by ? color(by) : undefined, tint: tint || undefined, given: c.o === 'pre' || undefined,
+            solved: solved || undefined, own, tint: (by && colors.get(by)?.t) || undefined, given: c.o === 'pre' || undefined,
             sel: (!solved && !pale && here) || undefined, here: here || undefined,
             mark: c.chk === 'wrong' ? 'wrong' : c.o === 'revealed' ? 'revealed' : c.chk === 'right' ? 'right' : undefined,
             circle: st?.circle || undefined, wallR: st?.wallRight || undefined, wallB: st?.wallBottom || undefined,

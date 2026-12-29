@@ -6,6 +6,8 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { WORDS } from '../client/eggs.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
+import { BLOCK, FILLED } from '../core/grid.mjs';
+import { COLORS } from '../core/players.mjs';
 import { fakeRepo, publish } from './repo.mjs';
 import { start, tempDir } from './wrangler.mjs';
 
@@ -379,12 +381,20 @@ describe('the home page', { concurrency: 4 }, () => {
     });
     const room = (id, { title, author, width: w, height: h, kind, date }, more) => ({ id, title, author, w, h, kind, daily: date, elapsedMs: 754_000, openedAt: 1, seenAt: Date.now() - 7_200_000, ...more });
     const mine = (id) => room(id, { ...crossword, title: 'One of mine', date: null });
-    const friends = ['Bartholomew', 'Maximiliana', 'Alexandrina', 'Theo'], solved = { at: Date.now() - 90_000_000, seconds: 7540, score: 4215, revealedSquares: 12 };
+    const friends = ['Bartholomew', 'Maximiliana', 'Alexandrina', 'Theo'], everyone = [...friends, 'Persephone', 'Konstantin', 'Wilhelmina'];
+    // Solved with them, a square each in turn.
+    const solved = (id, puzzle, others = [], more = {}) => room(id, puzzle, {
+      grid: puzzle.blocks.replaceAll('.', FILLED).replaceAll('#', BLOCK), own: [...puzzle.blocks].map((c, i) => (c === '#' ? '-' : i % (others.length + 1))).join(''), with: others,
+      solved: {
+        at: Date.now() - 90_000_000, seconds: 7540, score: 85, revealedSquares: 12,
+        players: ['Me', ...others].map((name, i) => ({ name, color: COLORS[i], squares: 1, you: !i })),
+      }, ...more,
+    });
     const states = {
       fresh: [],
       started: [room('a', crossword, { with: friends }), room('b', acrostic, {}), mine('c')],
-      solved: [room('a', crossword, { solved, with: friends }), room('b', acrostic, { solved }), mine('c'), mine('d')],
-      gone: [room('a', crossword, { solved, gone: true }), room('b', acrostic, { solved, gone: true, with: friends })],
+      solved: [solved('a', crossword, friends), solved('b', acrostic), mine('c'), mine('d')],
+      gone: [solved('a', crossword, friends.slice(0, 2), { gone: true }), solved('b', acrostic, everyone, { gone: true })],
     };
     for (const [state, list] of Object.entries(states)) {
       await page.evaluate((list) => localStorage.setItem('xw.rooms', JSON.stringify(list)), list);
@@ -398,6 +408,12 @@ describe('the home page', { concurrency: 4 }, () => {
           assert.deepEqual(await adrift(page), [], `${state}, ${width}px, ${title}`);
           assert.deepEqual(await crowded(page), [], `${state}, ${width}px, ${title}`);
         }
+        // Whoever solved it is named, or at least counted, whole. A key is fitted
+        // to its width in the frame after that changes.
+        await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+        const keys = await page.$$eval('.key', (all) => all.map((k) => [k.textContent, k.scrollWidth <= k.clientWidth]));
+        assert.equal(keys.length, { solved: 1, gone: 2 }[state] ?? 0);
+        for (const [says, whole] of keys) assert.ok(whole && /^You.|^\d people$/.test(says), `${state}, ${width}px: ${says}`);
       }
     }
     // On a page of their own too, each is a line for its title, its date and how

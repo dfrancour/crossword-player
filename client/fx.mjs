@@ -2,7 +2,8 @@
 // squares look like now, sent as they change so their faces are drawn before
 // they're wanted, and which moment to play. It plays in a worker, so nothing
 // the page does holds it up; in a browser that can't, or before the worker is
-// up, the same drawing runs here.
+// up, the same drawing runs here. The finale is on a canvas of its own, over the
+// whole page (over).
 
 import { COLORS } from '../core/players.mjs';
 import { createPainter } from './fx-paint.mjs';
@@ -20,9 +21,10 @@ import { createPainter } from './fx-paint.mjs';
 const TOKENS = {
   bg: 'bg', line: 'grid-line', block: 'block', onBlock: 'on-block', cell: 'cell', wall: 'wall', word: 'word', linked: 'linked', sel: 'sel', selInk: 'sel-ink',
   ink: 'ink', num: 'num', numSoft: 'num-soft', wrong: 'wrong', right: 'right', circle: 'circle', muted: 'muted',
-  playerInk: 'player-ink', pauseBack: 'pause-back', pauseGround: 'pause-ground',
+  playerInk: 'player-ink', edge: 'edge', nobody: 'nobody', pauseBack: 'pause-back', pauseGround: 'pause-ground', pauserTint: 'pauser-tint',
 };
 const MAX_SIDE = 4096; // device pixels a side: past it, drawn smaller
+const MAX_PAGE = 9e6;  // and for a canvas over the whole page, in all
 
 // signal: aborts once the page is left.
 /** @param {HTMLElement} board @param {AbortSignal} signal */
@@ -53,9 +55,10 @@ export function createFx(board, signal) {
   let resend = true;
   const now = () => performance.timeOrigin + performance.now();
 
+  const onPage = (/** @type {HTMLCanvasElement} */ on) => createPainter(on, (width, height) => Object.assign(document.createElement('canvas'), { width, height }), (f) => requestAnimationFrame(f));
   // Drawn here, if a moment comes before there's a worker to draw it.
   const here = (/** @type {HTMLCanvasElement} */ on) => {
-    const painter = createPainter(on, (width, height) => Object.assign(document.createElement('canvas'), { width, height }), (f) => requestAnimationFrame(f));
+    const painter = onPage(on);
     post = (m) => painter.take(m);
     place();
     document.fonts.ready.then(() => painter.fresh());
@@ -63,10 +66,10 @@ export function createFx(board, signal) {
   const starting = () => { if (!post) here(worker ? standin = sheet() : canvas); };
   /** @type {Worker | null} */
   let worker = null;
+  let up = false;             // whether it is
   if ('transferControlToOffscreen' in canvas && 'Worker' in window) {
     try {
       const it = worker = new Worker('/static/fx-worker.mjs', { type: 'module' });
-      let up = false;
       // One that never comes up is done without. One that's up draws on.
       it.onerror = (e) => { if (!up) { e.preventDefault(); worker = null; } };
       // It says when it's up, and takes over from here, with the same picture.
@@ -89,10 +92,11 @@ export function createFx(board, signal) {
   const mix = (a, part, b, space = 'oklab') => `color-mix(in ${space}, ${a} ${part}, ${b})`;
   function readLook() {
     lookDue = false;
-    const s = getComputedStyle(document.documentElement), of = (/** @type {string} */ k) => s.getPropertyValue(`--${k}`).trim();
+    const s = getComputedStyle(document.body), of = (/** @type {string} */ k) => s.getPropertyValue(`--${k}`).trim();
     look = Object.fromEntries(Object.entries(TOKENS).map(([k, v]) => [k, of(v)]));
     look.pauseShade = of('pause-shade');
     look.shadow = 'oklch(18% 0.008 220 / 0.3)';
+    look.rim = look.edge === look.block ? look.bg : mix(look.wall, '85%', look.cell); // round a black square off the board: on a dark page it's all there is to see
     look.mark = mix(look.right, '55%', 'transparent');
     colors = new Map(COLORS.map((c, i) => [c, { c: of(`p${i}`), t: of(`p${i}-tint`) }]));
     resend = true;
@@ -109,16 +113,18 @@ export function createFx(board, signal) {
     if (grid) for (const c of [canvas, standin]) if (c) Object.assign(c.style, { left: `${off[0] - 2}px`, top: `${off[1] - 2}px`, width: `${grid.W / grid.dpr}px`, height: `${grid.H / grid.dpr}px` });
   };
 
-  // Where every square is, in device pixels as the browser draws them.
-  function measure() {
+  // Where every square is, in device pixels as the browser draws them, on a
+  // canvas of the board's size, and where that is on the page. most: device
+  // pixels to a pixel, at most.
+  function layOut(most = Infinity) {
     const w = +document.documentElement.style.getPropertyValue('--w'), h = +document.documentElement.style.getPropertyValue('--h');
     // As it's laid out: it can be on its way in, and smaller.
     const seen = board.getBoundingClientRect(), s = getComputedStyle(board), width = parseFloat(s.width), height = parseFloat(s.height);
-    if (!width || !w || !h) return;
+    if (!width || !w || !h) return null;
     const r = { width, height, left: seen.left + (seen.width - width) / 2, top: seen.top + (seen.height - height) / 2 };
-    const dpr = Math.min(devicePixelRatio, MAX_SIDE / Math.max(r.width, r.height)), X = r.left * dpr, Y = r.top * dpr;
+    const dpr = Math.min(most, devicePixelRatio, MAX_SIDE / Math.max(r.width, r.height)), X = r.left * dpr, Y = r.top * dpr;
     const sq = (r.width - 4 - (w - 1)) / w, at = (/** @type {number} */ o, /** @type {number} */ i) => Math.round(o + (2 + i * (sq + 1)) * dpr) - Math.round(o);
-    if (sq * dpr < 1) return; // no room yet
+    if (sq * dpr < 1) return null; // no room yet
     const side = (/** @type {number} */ o, /** @type {number} */ i) => Math.round(o + (2 + i * (sq + 1) + sq) * dpr) - Math.round(o) - at(o, i);
     const ws = Array.from({ length: w }, (_, i) => side(X, i)), hs = Array.from({ length: h }, (_, i) => side(Y, i));
     const next = {
@@ -127,7 +133,12 @@ export function createFx(board, signal) {
       xs: Array.from({ length: w }, (_, i) => at(X, i)), ys: Array.from({ length: h }, (_, i) => at(Y, i)),
       W: Math.round(X + r.width * dpr) - Math.round(X), H: Math.round(Y + r.height * dpr) - Math.round(Y),
     };
-    if (JSON.stringify(next) === JSON.stringify(grid)) return;
+    return { next, X, Y };
+  }
+  function measure() {
+    const laid = layOut();
+    if (!laid || JSON.stringify(laid.next) === JSON.stringify(grid)) return;
+    const { next, X, Y } = laid, { dpr } = next;
     grid = next;
     off = [(Math.round(X) - X) / dpr, (Math.round(Y) - Y) / dpr];
     place();
@@ -154,14 +165,50 @@ export function createFx(board, signal) {
     resend = false;
     post({ ...(all ? { grid, look } : null), cur, cells: out });
   }
+  /** @type {Animation[]} */
+  let fading = [];
+  const shown = () => { for (const a of fading) a.cancel(); fading = []; };
+  const clear = () => { last = null; send({ clear: true }); };
   const play = (/** @type {Scene} */ scene) => {
+    shown();
     measure(); // it can have moved since, if not changed size
     starting();
     flush();
     send({ scene: last = { t0: now(), ...scene } });
   };
 
+  // A scene over the whole page, on a canvas in host. Returns what takes it away,
+  // slowly unless it's over; null if there's no board to see.
+  /** @param {HTMLElement} host @param {Omit<Playing<'finale'>, 'k' | 't0'>} scene */
+  function over(host, scene) {
+    const { innerWidth: w, innerHeight: h } = window;
+    const laid = source && layOut(Math.min(Math.sqrt(MAX_PAGE / (w * h)), MAX_SIDE / Math.max(w, h)));
+    if (!laid || !source) return null;
+    if (lookDue) readLook();
+    const x = Math.round(laid.X), y = Math.round(laid.Y), { dpr, xs, ys, W, H } = laid.next;
+    const on = document.createElement('canvas');
+    host.replaceChildren(on);
+    /** @type {(m: Message) => void} */
+    let tell;
+    if (worker && up) {
+      const it = worker, page = on.transferControlToOffscreen();
+      it.postMessage({ page }, [page]);
+      tell = (m) => it.postMessage({ over: m });
+    } else {
+      const painter = onPage(on);
+      tell = (m) => painter.take(m);
+    }
+    const { cur, cells } = source({ look, color, colors, mix });
+    tell({
+      grid: { ...laid.next, xs: xs.map((v) => v + x), ys: ys.map((v) => v + y), W: Math.round(w * dpr), H: Math.round(h * dpr), board: { x, y, w: W, h: H } },
+      look, cur, cells: cells.map((q, i) => [i, q]), scene: { k: 'finale', t0: now(), ...scene },
+    });
+    const gone = () => { tell({ clear: true }); on.remove(); };
+    return (/** @type {boolean} */ done) => { if (done) gone(); else on.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' }).finished.then(gone, gone); };
+  }
+
   return {
+    over,
     /** @param {Source} f */
     faces(f) { source = f; due(); },
     // The squares have changed: at once if they're being drawn, or when there's time.
@@ -171,7 +218,17 @@ export function createFx(board, signal) {
     play,
     retime: (/** @type {number} */ t0) => { if (last) last = { ...last, t0 }; send({ t0 }); },
     /** @type {(x: number, y: number, c: string | null, reach: number, calm: boolean) => void} */
-    ripple: (x, y, c, reach, calm) => send({ ripple: { x, y, color: tint(c), reach, calm, at: now() } }),
-    clear: () => { last = null; send({ clear: true }); },
+    // The backs can be the tint of whoever paused: their own press is what's between them.
+    ripple: (x, y, c, reach, calm) => { const t = tint(c); send({ ripple: { x, y, color: t === look.pauserTint ? look.pauseGround : t, reach, calm, at: now() } }); },
+    clear() { shown(); clear(); },
+    // What's drawn goes off the squares under it, all as one picture, which is far
+    // less work than each square's own. It stays unseen till there's more to play,
+    // as it's cleared a little after it's asked to be.
+    /** @param {number} ms */
+    fade(ms) {
+      shown();
+      fading = [canvas, standin].flatMap((c) => (c ? [c.animate({ opacity: [1, 0] }, { duration: ms, easing: 'ease', fill: 'forwards' })] : []));
+      fading[0].finished.then(clear, () => {}); // cut short by another moment, which draws over it
+    },
   };
 }

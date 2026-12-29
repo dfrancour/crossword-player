@@ -98,7 +98,7 @@
      scroll by that much. */
   .board-col > .board-wrap { margin: 0 -4px -4px; }
   .board-scroll { padding: var(--clue-gap) 4px 4px; --pad: var(--clue-gap); --pad-x: 4px; }
-  .cluebar, [data-solved] .cluebar { margin: 0; background: none; }
+  .cluebar, :is([data-solved], [data-phase="paused"]) .cluebar { margin: 0; background: none; }
   .paused { padding: 0; }
   .main > .clues { display: grid; padding: 0; gap: 0 20px; overflow: hidden; }
   /* Each list's name over a line. */

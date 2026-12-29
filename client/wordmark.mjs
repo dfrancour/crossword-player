@@ -188,9 +188,8 @@ export function playWordmark(signal) {
     if (WORDS.includes(w)) { if (changed) play(w); return; }
     if (dictionary?.has(w)) {
       if (!changed) return;
-      const p = Math.floor(Math.random() * 8);
+      const p = 1 + Math.floor(Math.random() * 7); // not the first player's, which it's in
       mark.style.setProperty('--pc', `var(--p${p})`);
-      mark.style.setProperty('--pc-tint', `var(--p${p}-tint)`);
       replay('taken', squares.length * 45 + 700);
       return;
     }

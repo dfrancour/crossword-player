@@ -4,7 +4,8 @@
 // turning is drawn by fx-paint.mjs.
 //
 // Every square tips the way the wave is going, about an axis across its path,
-// so the wave reads as rings. What shows between them is a deeper lavender.
+// so the wave reads as rings. What shows between them is a deeper
+// shade of the color of whoever paused.
 //
 // Pressing a square while it's paused sends a ripple out from it, on everyone's
 // board: the backs rock as it passes, under a wash of the presser's color.

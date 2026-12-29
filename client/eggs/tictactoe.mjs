@@ -36,7 +36,6 @@ export async function play(scene) {
   const { stage, mark, squares, letters, calm } = scene, { wait, signal } = stage;
   const tile = selector(squares);
   const { keys, frame, fold } = folding(scene, 3);
-  const word = getComputedStyle(mark).getPropertyValue('--word');
 
   // The player's moves. One made while it isn't their turn waits for it.
   let at = 4, open = false, left = false, answer = () => {};
@@ -79,10 +78,9 @@ export async function play(scene) {
   }, { signal });
   keys.addEventListener('input', (e) => { if (/[x ]$/i.test(e.data ?? '')) say(at); }, { signal }); // as wordmark.mjs reads Android's
 
-  // X is theirs, in ink as any letter they type; O is in a player's color.
-  const [mine, other] = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5);
-  /** @type {Record<string, string>} */
-  const tints = { X: `var(--p${mine}-tint)`, O: `var(--p${other}-tint)` };
+  // X is theirs, on the wordmark's purple; O's squares are in a player's color,
+  // and not one near it.
+  const theirs = `var(--p${pick([1, 2, 3, 5, 7])})`;
   /** @type {string[]} */
   const board = Array(9).fill('');
   /** @param {number} k @param {'X' | 'O'} who */
@@ -90,15 +88,14 @@ export async function play(scene) {
     board[k] = who;
     letters[k].textContent = who;
     name(`${who} in ${place(k)}`);
-    if (who === 'O') letters[k].style.color = `var(--p${other})`;
+    if (who === 'O') squares[k].style.backgroundColor = theirs;
     if (calm) return;
     letters[k].animate([{ scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 360, easing: spring() });
-    if (who === 'O') squares[k].animate([{ backgroundColor: tints.O }, { backgroundColor: word }], { duration: 900, easing: 'ease-in' });
   };
   const clear = () => {
     board.fill('');
-    letters.forEach((b) => { b.textContent = ''; b.style.color = b.style.opacity = b.style.transition = ''; });
-    squares.forEach((sq) => { sq.style.backgroundColor = sq.style.transition = ''; });
+    letters.forEach((b) => { b.textContent = ''; b.style.opacity = b.style.transition = ''; });
+    squares.forEach((sq) => { sq.style.backgroundColor = sq.style.opacity = sq.style.transition = ''; });
   };
   stage.undo(clear);
   // One game, from the player's first move if it's made: whether it was played out.
@@ -127,10 +124,9 @@ export async function play(scene) {
       letters.forEach((b) => { b.style.transition = 'opacity 300ms'; b.style.opacity = '0.35'; });
       return;
     }
+    // The rest fade, as they do for a badge.
+    squares.forEach((sq, k) => { if (!won.includes(k)) Object.assign(sq.style, { transition: 'opacity 250ms', opacity: '0.3' }); });
     won.forEach((k, j) => {
-      squares[k].style.transition = 'background-color 250ms';
-      squares[k].style.backgroundColor = tints[board[k]];
-      letters[k].style.color = '';
       if (!calm) letters[k].animate([{ translate: '0 0' }, { translate: '0 -14%', scale: 1.12, offset: 0.3 }, { translate: '0 0' }], { duration: 560, delay: j * 70, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     });
   }

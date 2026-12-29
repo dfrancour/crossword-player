@@ -11,11 +11,12 @@ import { createTile } from './tile.mjs';
 
 /**
  * @import { PublicPuzzle, Square } from '../core/format.mjs'
+ * @import { Finale } from './finale.mjs'
  * @import { Find, Now } from './page.mjs'
  * @import { Turn } from './replay.mjs'
  *
  * A wave over the board: from which square, and how many ms to the next.
- * @typedef {{ x: number, y: number, step: number }} Wave
+ * @typedef {{ x: number, y: number, step: number, wait?: number }} Wave
  * @typedef {NonNullable<ReturnType<typeof createRow>>} Row
  */
 
@@ -23,6 +24,8 @@ const TURN = [170, 200]; // ms: a square's turn, away and in (fx-paint.mjs)
 const EASY = 27;         // px: in a smaller square the letter crowds the clue's
 const KEPT = 0.92;       // of the board's width, at least, with a second line under it
 const EASIER = 1.2;      // px more, and one line leaves all of the second's room to the board
+/** @type {Keyframe} */
+const YELLOW = { backgroundColor: 'var(--sel)', color: 'var(--sel-ink)' };
 const BELOW = 0.5;       // squares: how far under the board the row is, for a wave to reach it
 
 /**
@@ -180,9 +183,9 @@ export function createRow({ $, puzzle: P, now, onPress }) {
   }
   // When a wave comes to a square, in ms.
   /** @param {Wave} wave @param {number} k */
-  function reach({ x, y, step }, k) {
+  function reach({ x, y, step, wait = 0 }, k) {
     const at = place(k);
-    return Math.hypot(at.x - x, at.y - y) * step;
+    return wait + Math.hypot(at.x - x, at.y - y) * step;
   }
   /** @param {Wave} wave @param {(k: number, wait: number) => void} each */
   function ripple(wave, each) {
@@ -239,15 +242,15 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     lift(wave, again) {
       stop();
       draw();
+      if (again) el.classList.add('played');
       cover(true);
       ripple(wave, (k, delay) => {
         const s = squares[k], given = now.cells[s.y][s.x]?.o === 'pre';
-        if (s.own) {
-          run(s.el, [
-            { backgroundColor: again ? 'var(--own-tint)' : 'var(--cell)' }, { backgroundColor: 'var(--own-tint)', offset: 0.09 }, { backgroundColor: 'var(--own)', offset: 0.18 },
-            { backgroundColor: 'var(--own)', offset: 0.45 }, { backgroundColor: 'var(--own-tint)', offset: 0.7 }, { backgroundColor: 'var(--cell)' },
-          ], { duration: 520, delay, fill: 'both' });
-        }
+        const own = 'var(--own, var(--nobody))', tint = 'var(--own-tint, var(--nobody))', cell = 'var(--cell)', white = 'var(--player-ink)', ink = 'var(--ink)';
+        run(s.el, [
+          { backgroundColor: again ? own : cell, color: again ? white : ink }, { backgroundColor: again ? own : tint, color: white, offset: 0.1 }, { backgroundColor: own, offset: 0.18 },
+          { backgroundColor: own, offset: 0.45 }, { color: white, offset: 0.55 }, { backgroundColor: tint, color: ink, offset: 0.7 }, { backgroundColor: cell, color: ink },
+        ], { duration: 520, delay, fill: 'both' });
         if (given) return;
         run(s.v, [
           { transform: 'none', opacity: 1, easing: 'ease-out' },
@@ -287,10 +290,32 @@ export function createRow({ $, puzzle: P, now, onPress }) {
     clear() {
       if (!covered) return;
       stop();
+      el.classList.add('played');
       cover(false);
       for (const s of squares) s.el.classList.remove('miss', 'in');
       draw();
     },
+
+    // The end of the solve (finale.mjs). Yellow comes to a square with its other
+    // one on the board, and goes as the ring from the last square gets to it.
+    /** @param {Finale} f */
+    charge({ lit, burst }) {
+      stop();
+      squares.forEach((s, k) => {
+        const delay = lit[s.y * P.w + s.x] ?? 0;
+        run(s.el, [YELLOW, YELLOW], { duration: burst - delay + 100, delay }); // till release
+        run(s.el, [{ scale: 1, zIndex: 1 }, { scale: 1.42, zIndex: 1 }, { scale: 1, zIndex: 1 }], { duration: 210, delay });
+      });
+    },
+    /** @param {Finale} f */
+    release({ from, ring, far }) {
+      stop();
+      ripple({ ...from, step: ring / far }, (k, delay) => {
+        run(squares[k].el, [YELLOW, YELLOW], { duration: delay + 45 });
+        run(squares[k].el, [{ scale: 1, zIndex: 1 }, { scale: 1.4, zIndex: 1, offset: 0.3 }, { scale: 0.95, zIndex: 1, offset: 0.7 }, { scale: 1, zIndex: 1 }], { duration: 300, delay });
+      });
+    },
+    still: stop,
 
     // A badge lit on the board: of the row too, only its squares keep their
     // color. None puts it out.

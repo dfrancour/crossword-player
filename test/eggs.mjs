@@ -19,7 +19,9 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { WORDS } from '../client/eggs.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
-import { fakeRepo, publish } from './repo.mjs';
+import { BLOCK, FILLED } from '../core/grid.mjs';
+import { COLORS } from '../core/players.mjs';
+import { entry, fakeRepo, publish } from './repo.mjs';
 import { SERVED, start, tempDir } from './wrangler.mjs';
 
 const [ref = 'HEAD', ...only] = process.argv.slice(2);
@@ -122,6 +124,8 @@ async function* play(browser, base, screen, word) {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(clockwork);
+    await page.addInitScript((r) => localStorage.setItem('xw.rooms', JSON.stringify(r)), [solved]);
+    await page.route('**/api/room/*/summary', (r) => r.abort()); // it's as it's written here
     await page.goto(base);
     await page.waitForSelector('.lead-link', { state: 'attached' });
     const step = (n) => page.evaluate(async ([n, ms]) => { for (let i = 0; i < n; i++) await window.clockwork.step(ms); }, [n, STEP_MS]);
@@ -238,6 +242,14 @@ mkdirSync(out, { recursive: true });
 const words = only.length ? only : WORDS;
 const days = [today()];
 while (days.length < 4) days.push(dayBefore(days.at(-1)));
+// The acrostic is solved, by two people: that's another kind of picture, and a
+// key to who they are.
+const acrostic = entry(days[0], `Acrostic for ${days[0]}`, 'acrostic');
+const solved = {
+  id: 'solved', title: acrostic.title, author: acrostic.author, w: acrostic.width, h: acrostic.height, kind: 'acrostic', daily: acrostic.date, seenAt: Date.now(), played: true, with: ['Ana'],
+  grid: acrostic.blocks.replaceAll('.', FILLED).replaceAll('#', BLOCK), own: [...acrostic.blocks].map((c, i) => (c === '#' ? '-' : (i >> 1) % 2)).join(''),
+  solved: { at: Date.now(), seconds: 666, score: 85, revealedSquares: 0, players: ['Me', 'Ana'].map((name, i) => ({ name, color: COLORS[i], squares: 9, you: !i })) },
+};
 const repo = await fakeRepo();
 publish(repo, days, { acrostics: [days[0]] });
 const sites = await Promise.all([start(tempDir('xw-eggs-'), { DAILY_SOURCE: repo.base }, old), start(tempDir('xw-eggs-'), { DAILY_SOURCE: repo.base })]);

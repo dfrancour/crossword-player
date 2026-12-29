@@ -134,6 +134,7 @@
  * @property {number | null} startsIn  ms, while the lobby counts down
  * @property {boolean} paused
  * @property {string | null} pausedBy  who paused, unless it was you
+ * @property {string | null} pausedColor  and their color, yours too
  * @property {Solved | null} solved
  * @property {string | null} explanation  the constructor's note, once solved
  * @property {string} call        the voice call everyone in voice here is in, or that joining joins

@@ -10,7 +10,7 @@
   --pic: calc(4 * var(--sq)); --big: calc(1.1 * var(--sq));
 }
 @media (max-width: 639px) { .home, .archive { --pic: calc(3 * var(--sq)); --big: calc(0.92 * var(--sq)); } }
-/* 35px are the page's sides and the wordmark's frame. */
+/* 35px are the page's sides and a little over. */
 @media (max-width: 479px) { .home, .archive { --sq: clamp(19px, (100vw - 35px) / 9, 49px); --col: calc(9 * var(--sq)); } }
 /* Whole pixels, so every line is as sharp as the next. */
 @supports (width: round(down, 1px, 1px)) {
@@ -46,9 +46,9 @@
   --mark: calc(var(--sq) - 1px);
   display: grid; justify-content: start;
 }
-/* The wordmark is the board's cursor: one across word in the word color,
-   hairlines between its squares and the board's frame around them, and the
-   selected square's yellow tile set into its first square. */
+/* The wordmark is a word on a finished board, player 1's: white on purple, the
+   page in the lines between its squares, and the yellow tile set into its first.
+   The icons and the site's preview are the same in three rows. */
 .wordmark {
   --size: var(--mark);
   display: grid;
@@ -57,10 +57,9 @@
   gap: 1px;
   margin: 0;
   padding: 0;
-  background: var(--grid-line);
-  border: 2px solid var(--edge);
   overflow: hidden;
-  font: 500 calc(var(--size) * 0.56) / 1 var(--font-grid);
+  color: var(--fill-ink);
+  font: 600 calc(var(--size) * 0.56) / 1 var(--font-grid);
   -webkit-user-select: none; user-select: none;
 }
 .wordmark span {
@@ -69,7 +68,7 @@
   display: grid;
   place-items: center;
   padding-top: calc(var(--size) * 0.12);
-  background: var(--word);
+  background: var(--fill);
   /* Each square over the next, so a letter blown along (client/eggs/crosswind.mjs) shows over its neighbor. */
   z-index: calc(10 - var(--d, 0));
 }
@@ -85,7 +84,6 @@
 }
 .wordmark i {
   position: absolute; top: calc(var(--size) * 0.08); left: calc(var(--size) * 0.12);
-  color: var(--num);
   font: normal 500 calc(var(--size) * 0.24) / 1 var(--font-grid);
 }
 /* As on the board's selected square, the number sits in on the tile. */
@@ -101,8 +99,8 @@
   cursor: pointer;
 }
 .wordmark-keys:focus { outline: none; }
-/* The middle of its frame is on the page's lines. */
-.home .wordmark { margin: -1px 0 -2px -1px; }
+/* The lines between its squares are on the page's. */
+.home .wordmark { margin: 1px 0 0 1px; }
 /* Its clue, set as one in the game's lists and lit as the current one there
    while someone's in the wordmark (client/wordmark.mjs): beside it, a square high
    and from half a square on, or below 676px in the square between it and the
@@ -138,18 +136,19 @@
   display: flex; align-items: center;
 }
 .finds button:nth-child(even) { justify-content: flex-end; }
-.finds button > span { display: grid; grid-template-columns: repeat(9, var(--size)); gap: 1px; background: var(--grid-line); border: 1.5px solid var(--edge); }
-.finds b { display: grid; place-items: center; height: var(--size); padding-top: 0.1em; background: var(--word); font: 500 calc(var(--size) * 0.62) / 1 var(--font-grid); transition: background-color var(--press); }
+.finds button > span { display: grid; grid-template-columns: repeat(9, var(--size)); gap: 1px; color: var(--fill-ink); }
+.finds b { display: grid; place-items: center; height: var(--size); padding-top: 0.1em; background: var(--fill); font: 600 calc(var(--size) * 0.62) / 1 var(--font-grid); transition: background-color var(--press); }
 .finds p { grid-column: 1 / -1; display: flex; align-items: center; height: var(--sq); margin: 0; color: var(--muted); font-size: var(--t-md); }
-@media (hover: hover) { .finds button:hover b { background: color-mix(in oklch, var(--word) 88%, var(--ink)); } }
+@media (hover: hover) { .finds button:hover b { background: var(--fill-hover); } }
 @media (min-width: 676px) {
   .finds { grid-template-columns: repeat(3, max-content); justify-content: space-between; margin-top: calc(0.5 * var(--sq)); margin-bottom: calc(0.5 * var(--sq)); }
   .finds button { --size: 21px; }
 }
-/* A black square in it (the lost page). */
-.wordmark span.k { background: var(--block); }
-/* A full word that isn't one. */
-.wordmark.miss b { color: var(--wrong); }
+/* A black square in it (the lost page) is the page. */
+.wordmark span.k { background: none; }
+/* A full word that isn't one, in the red that's as deep in dark mode, as its
+   letters stay white. */
+.wordmark.miss span { background: var(--sel-wrong); }
 /* What went wrong, in the shelf whose button was pressed for it. */
 .home .status { margin: 0; color: var(--wrong); text-wrap: balance; }
 .home .status:empty { display: none; }
@@ -243,7 +242,7 @@
   transition: background-color var(--press);
 }
 @media (hover: hover) { a.row-link:hover { background: var(--hover); } }
-.row-link.gone { opacity: 0.55; }
+.row-link.gone .row-body, .row-link.gone .thumb:not(.solved) { opacity: 0.55; }
 .row-body { flex: 1; min-width: 0; }
 .row-title { font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
 .row-detail { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -271,15 +270,15 @@
 .thumb rect { --c: var(--thumb-cell, var(--cell)); fill: var(--c); }
 .thumb rect.b { fill: var(--block); }
 .thumb rect.f { fill: color-mix(in srgb, var(--accent) 45%, var(--c)); }
-/* A solved one, each square in its solver's tint, as on the board it grows into. */
-.thumb rect.p0 { fill: var(--p0-tint); }
-.thumb rect.p1 { fill: var(--p1-tint); }
-.thumb rect.p2 { fill: var(--p2-tint); }
-.thumb rect.p3 { fill: var(--p3-tint); }
-.thumb rect.p4 { fill: var(--p4-tint); }
-.thumb rect.p5 { fill: var(--p5-tint); }
-.thumb rect.p6 { fill: var(--p6-tint); }
-.thumb rect.p7 { fill: var(--p7-tint); }
+/* A solved one is in its solvers' colors, on the page itself and out to the box's
+   edges, as the board is. */
+.thumb.solved { background: none; box-shadow: none; }
+.thumb.solved.wide, .lead .thumb.solved.wide { width: 100%; }
+.thumb.solved.tall, .lead .thumb.solved.tall { height: 100%; }
+.thumb-box:has(> .solved), .lead .thumb-box:has(> .solved) { padding: 0; }
+.thumb .p0 { fill: var(--p0); } .thumb .p1 { fill: var(--p1); } .thumb .p2 { fill: var(--p2); } .thumb .p3 { fill: var(--p3); }
+.thumb .p4 { fill: var(--p4); } .thumb .p5 { fill: var(--p5); } .thumb .p6 { fill: var(--p6); } .thumb .p7 { fill: var(--p7); }
+.thumb .none { fill: var(--nobody); }
 
 .forget {
   position: absolute; top: 8px; right: 8px;
@@ -330,16 +329,26 @@
 .lead .row-state {
   flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--pic); height: var(--sq);
   border-radius: var(--soft);
-  background: var(--accent); color: var(--accent-ink); font-size: var(--t-base);
+  background: var(--fill); color: var(--fill-ink); font-size: var(--t-base);
   transition: background-color var(--press);
 }
-@media (hover: hover) { .lead .row-link:hover .row-state { background: var(--accent-hover); } }
+@media (hover: hover) { .lead .row-link:hover .row-state { background: var(--fill-hover); } }
 /* Solved, its score is where the button was, and the rest beside it, two lines
    to the square, the last level with the score. */
 .lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
+/* Its baseline is the picture's bottom edge. */
+@media (min-width: 640px) { .lead .lead-solved { align-self: end; position: relative; top: calc(var(--sq) * 0.0875); } }
 /* The last line that shows: under it is what names didn't fit. */
 .lead-solved .went::after { content: "\200b"; display: block; margin-top: calc(-1 * var(--line)); }
-.lead-solved .score-mark { margin: 0; font-size: var(--t-2xl); line-height: 0.8; letter-spacing: -0.02em; }
+.lead-solved .score-mark { margin: 0; min-width: calc(1.5 * var(--sq) - 10px); font-size: var(--t-2xl); line-height: 0.8; letter-spacing: -0.02em; }
+/* Who solved it, and in which color: a square of it, and a name
+   (client/rows.mjs, keyOf). */
+.lead .went:has(.key) { flex: 1 1 0; }
+.lead .went > .key { display: flex; gap: 0 16px; height: var(--line); overflow: hidden; color: var(--ink); }
+.key span { display: flex; align-items: center; gap: 3px; }
+.key i { flex: none; width: 12px; height: 12px; margin: 0; border-radius: 0; background: var(--pc); }
+.key span i:last-of-type { margin-right: 3px; }
+@media (max-width: 639px) { .lead .went > .key { gap: 0 12px; } }
 /* Too narrow for a title beside a picture, as a long word would break: the
    title has the whole column, and the picture is on the line under it, three
    squares with the rest beside it. The first capitals there are level with its
@@ -407,20 +416,16 @@
 /* ---------- motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* A wash of a player's color. */
-  @keyframes sweep { 25%, 55% { --wash: var(--pc-tint); } }
-
-  @keyframes glow { 30% { --wash: color-mix(in oklch, var(--accent) 18%, transparent); } }
+  @keyframes sweep { 25%, 55% { --wash: var(--pc); } }
+  @keyframes glow { 30% { --wash: color-mix(in oklch, var(--fill-ink) 22%, transparent); } }
   @keyframes hop { 30% { translate: 0 -10%; scale: 1.08; } }
   /* The wordmark spelled out again: the same wave, across its word. */
   .wordmark.wave span { background-image: linear-gradient(var(--wash), var(--wash)); animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.wave b { display: inline-block; animation: hop 560ms var(--ease) both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.miss { animation: shake 420ms ease-out; }
-  /* Any other word: a wash in a player's color, as a word they finish on
-     the board, and its letters hop in that color. */
+  /* Any other word: a wash in a player's color, and its letters hop. */
   .wordmark.taken span { background-image: linear-gradient(var(--wash), var(--wash)); animation: sweep 640ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
-  .wordmark.taken b { animation: taken 700ms var(--ease) both; animation-delay: calc(var(--d) * 45ms); }
-  .wordmark.taken span.sel b { animation-name: hop; }
-  @keyframes taken { 30% { color: var(--pc); translate: 0 -10%; scale: 1.08; } 65% { color: var(--pc); translate: 0 0; scale: 1; } }
+  .wordmark.taken b { animation: hop 700ms var(--ease) both; animation-delay: calc(var(--d) * 45ms); }
   @keyframes shake { 15% { translate: -6px 0; } 35% { translate: 5px 0; } 55% { translate: -3px 0; } 75% { translate: 2px 0; } }
 
   .stray { transition: translate 900ms var(--spring), rotate 900ms var(--spring); }

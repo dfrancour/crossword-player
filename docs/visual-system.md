@@ -6,18 +6,29 @@ What a shape says here, so that a new control, list or screen says the same thin
 
 | | Token | It's for |
 | --- | --- | --- |
-| **Square** | none | The puzzle's own structure: the board and its frame, the wordmark, a puzzle's picture, a row or a puzzle under the pointer, the lines on the page. |
+| **Square** | none | The puzzle's own structure: the board, its frame and the outlines on it, the wordmark, a puzzle's picture, a row or a puzzle under the pointer, the lines on the page. Solved or not. |
 | **Soft** | `--soft` (4px) | Anything pressed: buttons, the tools in the player's bar, keys, the clue above the board, a field typed in. |
 | | `--chip` (3px) | A small mark on something soft: a clue's number, a count. |
 | | `--float` (6px) | What floats over the page: menus, sheets, dialogs. |
 | **Round** | `50%` | People: badges, a partner's flag, an empty seat. And the puzzle's own circled squares. |
 
 - The yellow tile (the player's own square, and the wordmark's first letter) keeps its own corner, a share of the square's size.
-- A new thing takes the corner of what it is, not of what's beside it. There is no fourth radius.
-- The site's own picture is the wordmark in three rows of three: square, hairlines between its squares, the yellow tile in the first. In a link's preview (`client/preview.png`) it has the board's frame, on the page's color, as a room's grid has in its own. The home-screen icons are the same on black, which is their frame, and only the phone rounds that. The browser tab's has a deeper lavender and wider lines, as at 16 pixels the wordmark's wash out.
-- A paused board is the wordmark's squares, as many as the grid has: its color, the board's lines and letters, and nothing drawn in them. It has no yellow tile, as that's where a player is. All of it is to play with, so Resume isn't on it: it's the button in the clue's place.
+- A new thing takes the corner of what it is, not of what's beside it. There is no other radius.
+- The site's own picture is the wordmark in three rows of three, as it is on the page: purple squares, white letters, no frame, the yellow tile in the first. The lines are gaps, so they're whatever is behind it. The home-screen icons and a link's preview (`client/preview.png`) need a ground of their own, and have the light page's; the browser tab's has none, wider gaps and no letters, for 16 pixels, and in dark mode the accent's lighter purple, as the solid is lost on a dark tab.
+- A paused board is squares turned over, as many as the grid has, in the color of whoever paused, with the board's lines and nothing drawn in them. It has no yellow tile, as that's where a player is. All of it is to play with, so Resume isn't on it: it's the button in the clue's place.
 
-- A grid's frame is black in light mode, as its black squares are. In dark mode it's the color of its white squares, so that it shows only where a black square is at the edge, and closes the grid's shape there. The wordmark, a player's name and any other word in squares have the same frame, as they're pieces of a board, and may have a black square too (NOT FOUND, a name of two words).
+- A grid's frame is black in light mode, as its black squares are. In dark mode it's the color of its white squares, so that it shows only where a black square is at the edge, and closes the grid's shape there. A player's name in squares has the same frame, as it's a piece of a board, and may have a black square too, in a name of two words. The wordmark has none: it's a word on a finished board, and NOT FOUND's black square is the page.
+
+## Solved is in color
+
+A grid is ruled, framed and black and white until it's solved. Then it's its solvers', on the board and in its picture in the lists.
+
+- A square is its solver's color, edge to edge, or gray if nobody solved it. The page is behind them all: it's what shows in the lines and where the black squares were, and there's no frame. The pictures have no lines.
+- A puzzle's bars, circles and shaded squares stay, the shading as a darker shade of the square's color.
+- An acrostic reads along its rows, so there's a little more of the page between those.
+- The player's square is still the yellow tile.
+- Every word someone's on is outlined in their color, the player's own too: one line along its edge, darker than the squares on a light page and lighter on a dark one. The ring round a badge on it is the same color. Two people on a word have half of it each.
+- A badge lit on it leaves full color only on its own squares. The rest fade to their solvers' tints.
 
 ## No cards, no outlines, no lift
 
@@ -25,7 +36,7 @@ What a shape says here, so that a new control, list or screen says the same thin
 - A control has no outline. It's a fill a little off the page, `--quiet`, and a little darker under the pointer. The one of a few that's chosen is `--raised`, on a `--quiet` track.
 - On a menu, sheet or dialog `--quiet` is mixed from that surface, so a control still shows on it in dark mode.
 - Nothing on the page has a shadow. `--shadow` is only for what floats over it.
-- The accent, purple, is for the one thing to press: Play, Resume, Start puzzle. A page has one; the home page has one for each kind of puzzle, until it's solved. On the results of a solve it also marks a record: its name and its bar, not the score or the time.
+- Purple is for the one thing to press: Play, Resume, Start puzzle. As a fill it's `--fill`, one color in both themes with white on it, and as text or a line `--accent`. In a room, what says where the player is takes their own color, not the accent ([player-colors.md](player-colors.md)). A page has one; the home page has one for each kind of puzzle, until it's solved. On the results of a solve it also marks a record: its name and its bar, not the score or the time.
 
 ## The page's squares
 
@@ -35,7 +46,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - **A section starts and ends on a line**, whatever is in it, with an empty square before the next. Its heading is one square.
 - Over a puzzle's big title there's an empty square. Each line of the title is a square, and the top of its capitals is on the line, level with the top of the picture.
 - **Below 640px the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
-- A big picture is four squares wide, three below 640px, and so is its button, one square high. An acrostic's picture isn't square, so it ends where it ends.
+- A big picture is four squares wide, three below 640px, and so is its button, one square high. From 640px a solve's score stands on the picture's bottom edge. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
 - Over a list's first row there's an empty square too. A row is its picture, a square, beside its title and its date, with half a square to the next; once there's a room for it there's a third line, and it's two squares, or three with a title of two lines or three. So in *Your puzzles* every picture is in a square, and in an archive on a line or halfway between two.
 - A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
@@ -53,7 +64,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 
 Labels, buttons and what someone needs to know to use the thing in front of them. No taglines, credits or explaining what works without being explained.
 
-A puzzle in a list, or large on the home page, says at most three things: its title; its date, or whose it is; and how it went, which is one phrase, "Solved in 25:40 with Ana" after its score or "12:34 so far with Ana". What its picture shows isn't said too: how far along it is, or how many letters an acrostic has. Nor is what's in the room for whoever goes there: what was revealed, and when. A new fact has to replace one.
+A puzzle in a list, or large on the home page, says at most three things: its title; its date, or whose it is; and how it went, which is one phrase, "Solved in 25:40 with Ana" after its score or "12:34 so far with Ana". What its picture shows isn't said too: how far along it is, or how many letters an acrostic has. Nor is what's in the room for whoever goes there: what was revealed, and when. A new fact has to replace one. Large on the home page, whoever solved it is named with a small square of their color, as that's what the picture is in.
 
 **A title is whole, or it isn't there.** In a list a long one takes a second line, or a third. In a game it's in the top bar where there's room beside the clock. Below 640px that's only until the puzzle starts, and then it has a line of its own whenever nobody is playing: over who paused it, and over the results. Under it are its date and whose it is, and its size only when that isn't the usual one. The lists leave out the daily puzzles' author, who would be on every row.
 
@@ -112,7 +123,7 @@ Only what's over the whole page is here. A part's own layers, as the board's, ar
 | 44 | Writing a name |
 | 45 | The shade behind a dialog; the top bar while a name is written |
 | 50 | Dialogs |
-| 55 | Letters thrown at the end of a solve |
+| 55 | The end of a solve, drawn over everything |
 | 60 | A notice; a page that isn't there. Easter eggs that darken the page are here and up |
 | 61 | A call's bar on a page that isn't there |
 
@@ -128,7 +139,7 @@ Two of them are other looks for the home page, `newspaper.css` and `blueprint.cs
 
 BLUEPRINT and GRIDLINES rule the page's squares, so anything off them shows.
 
-WOODBLOCK prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
+WOODBLOCK prints the page as it's laid out: its text, its lines, its icons, the puzzles' pictures, whoever solved them and the filled buttons, each read off the page by `carvePage`. Something of another kind on the home page is left out of the print until it's added there.
 
 AMBERGRIS makes its whale from the same letters and the pictures' squares (`plankton`). Lines, icons and buttons aren't in it: they go when the water comes up, and are back with the page.
 

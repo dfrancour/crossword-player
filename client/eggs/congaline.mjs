@@ -23,8 +23,8 @@ export async function play({ stage, mark, squares, letters, calm }) {
     Object.assign(el.style, {
       position: 'fixed', left: '0', top: '0', width: `${s}px`, height: `${s}px`, boxSizing: 'border-box',
       display: 'grid', placeItems: 'center', paddingTop: `${s * 0.12}px`,
-      font: `${font.fontWeight} ${font.fontSize} / 1 ${font.fontFamily}`, color: 'var(--ink)',
-      background: 'var(--word)', borderRadius: `${s * 0.16}px`, boxShadow: 'var(--shadow)',
+      font: `${font.fontWeight} ${font.fontSize} / 1 ${font.fontFamily}`, color: 'var(--fill-ink)',
+      background: 'var(--fill)', borderRadius: `${s * 0.16}px`, boxShadow: 'var(--shadow)',
       pointerEvents: 'none', zIndex: String(60 - i), willChange: 'transform',
     });
     return { el, ...centre(squares[i]) };

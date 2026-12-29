@@ -36,7 +36,7 @@ const puzzle = (rows, styles = {}) => ({
     { dir: 'across', cells: [[0, 0], [1, 0]] },
   ],
 });
-const BG = '#f5f9fb', INK = '#0e1214', CELL = '#ffffff', LINE = '#737c7f', WORD = '#efdcfe', SEL = '#fcd863';
+const BG = '#f5f9fb', INK = '#0e1214', CELL = '#ffffff', LINE = '#737c7f', WORD = '#e9d5ff', SEL = '#fcd863';
 
 test('the picture is the grid, with 1-Across as the cursor has it', async () => {
   // Three squares of 182 pixels across the middle 546.

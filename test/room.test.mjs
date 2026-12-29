@@ -446,6 +446,7 @@ test('everyone hears who paused, resumed, checked or revealed', () => {
   room.handle(b, { t: 'pause' });
   assert.equal(room.snapshotFor(a).pausedBy, 'b');
   assert.equal(room.snapshotFor(b).pausedBy, null, 'the pause screen doesn’t name you to yourself');
+  assert.deepEqual([a, b].map((c) => room.snapshotFor(c).pausedColor), [b.color, b.color]);
   room.handle(a, { t: 'resume' });
   assert.equal(room.snapshotFor(b).pausedBy, null);
   type(room, a, [[0, 0, 'C'], [1, 0, 'X']], 1);
@@ -474,6 +475,7 @@ test('who paused survives serialize/restore', () => {
   const copy = new Room(p, { saved: JSON.parse(JSON.stringify(room.serialize())) });
   copy.join(b);
   assert.equal(copy.snapshotFor(b).pausedBy, 'a');
+  assert.equal(copy.snapshotFor(b).pausedColor, a.color); // who isn't here
 });
 
 test('state survives serialize/restore', () => {

@@ -22,7 +22,7 @@ export async function play({ stage, mark, squares, letters, calm }) {
 
   const color = colors();
   const paint = (a, b = a, v = 0) => `rgb(${a.map((n, i) => Math.round(mix(n, b[i], v))).join(' ')})`;
-  const WORD = color('--word'), INK = color('--ink'), LINE = color('--grid-line'), FRAME = color('--edge'), TILE = color('--sel'), ON_TILE = color('--sel-ink'), NUM = color('--num');
+  const WORD = color('--fill'), INK = color('--fill-ink'), TILE = color('--sel'), ON_TILE = color('--sel-ink');
   const TRIM = color('oklch(19% 0.045 168)'), SNOW = color('oklch(98% 0.008 240)'), SHADE = color('oklch(80% 0.045 250)'), GOLD = color('oklch(82% 0.15 80)');
   // By day, on a page as white as snow is, it's the blue of its shadows.
   const DAY = color('--bg')[0] > 128 ? [color('oklch(93.5% 0.032 238)'), color('oklch(76% 0.075 246)')] : [SNOW, SHADE];
@@ -30,9 +30,9 @@ export async function play({ stage, mark, squares, letters, calm }) {
   const LIGHTS = ['75.5% 0.126 246', '77% 0.155 55', '76% 0.185 151', '71% 0.19 355', '85% 0.13 205', '84% 0.08 8', '88% 0.2 125', '72% 0.15 290'].map((c) => color(`oklch(${c})`));
 
   // The wordmark as it is, and the tree, on a mound.
-  const look = getComputedStyle(mark), box = mark.getBoundingClientRect(), edge = parseFloat(look.borderTopWidth);
+  const look = getComputedStyle(mark), box = mark.getBoundingClientRect();
   const pitch = squares[1].offsetLeft - squares[0].offsetLeft;
-  const home = { x: box.left + edge, y: box.top + edge + scrollY, c: pitch };
+  const home = { x: box.left, y: box.top + scrollY, c: pitch };
   const c = Math.floor(Math.min(44, (W - 28) / 11, (seen.height * 0.84) / 12.6));
   const cx = Math.round(W / 2);
   const foot = Math.round(seen.offsetTop + Math.min(seen.height * 0.86, seen.height / 2 + c * 6.6)); // the trunk's
@@ -92,7 +92,7 @@ export async function play({ stage, mark, squares, letters, calm }) {
     [visible('.home > .shelf'), 7], [visible('.thumb'), 10], [visible('.lead .row-state, .home .btn').filter(filled), 9],
   ].flatMap(([els, deep]) => els.map((el) => { const r = el.getBoundingClientRect(); return drift(r.left - 1, r.top + scrollY + 1, r.width + 2, deep); }));
 
-  const onMark = drift(-edge - 1, -edge + 1, box.width + 2, 9); // from its first square
+  const onMark = drift(-1, 1, box.width + 2, 9); // from its first square
 
   // The ground, hills behind it, and small trees on them.
   const far = (x) => foot - c * (1.5 + 0.7 * Math.sin(x / 210 + 1) + 0.3 * Math.sin(x / 90));
@@ -235,15 +235,15 @@ export async function play({ stage, mark, squares, letters, calm }) {
     g.globalAlpha = 1;
     for (const { at, inset, turned, isOwn } of shown) {
       if (isOwn && place < 1) continue;
-      g.fillStyle = paint(FRAME, TRIM, isOwn ? turned : 1);
+      g.fillStyle = paint(TRIM);
       g.fillRect(at.x + inset - 2, at.y + inset - 2, at.s + 3 - 2 * inset, at.s + 3 - 2 * inset);
     }
     if (place < 1) {
       const a = mine(0), turned = shown.find((v) => v.isOwn).turned;
-      g.fillStyle = paint(FRAME, TRIM, turned);
-      g.fillRect(a.x - edge, a.y - edge, a.s * 9 - 1 + 2 * edge, a.s - 1 + 2 * edge);
-      g.fillStyle = paint(LINE, TRIM, turned);
-      g.fillRect(a.x, a.y, a.s * 9 - 1, a.s - 1);
+      g.globalAlpha = turned; // it has no lines till then
+      g.fillStyle = paint(TRIM);
+      g.fillRect(a.x - 2, a.y - 2, a.s * 9 + 3, a.s + 3);
+      g.globalAlpha = 1;
     }
     for (const { q, at, inset, turned } of shown) {
       g.fillStyle = paint(WORD, q.green, turned);
@@ -289,7 +289,7 @@ export async function play({ stage, mark, squares, letters, calm }) {
       if (!q.i && turned < 1) {
         const s = at.s - 1;
         g.globalAlpha = 1 - turned;
-        g.fillStyle = paint(under ? ON_TILE : NUM);
+        g.fillStyle = paint(under ? ON_TILE : INK);
         g.font = font(s * 0.24);
         g.textAlign = 'left';
         g.fillText('1', at.x + s * 0.14, at.y + s * 0.1 + s * 0.24 * rise);

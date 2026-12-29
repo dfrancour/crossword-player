@@ -45,9 +45,9 @@ addEventListener('pagereveal', (e) => {
   $('title').textContent = r.title ?? '';
   $('byline').textContent = byline({ ...r, date: r.daily }, today(), true);
   standin = document.createElement('div');
-  standin.className = 'board standin';
+  standin.className = `board standin${r.solved ? ' solved' : ''}`;
   standin.setAttribute('aria-hidden', 'true');
-  standin.append(...thumb(r).childNodes);
+  standin.append(...thumb(r, innerWidth).childNodes);
   $('board-scroll').append(standin);
   $('board-scroll').classList.add('stood');
   $('board-scroll').parentElement?.classList.add('stood-in');

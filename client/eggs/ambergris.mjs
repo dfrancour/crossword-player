@@ -194,20 +194,20 @@ function plankton({ mark, letters, dpr, color }) {
   });
   for (const pic of visible('.home .thumb')) {
     const r = pic.getBoundingClientRect(), [, , w, h] = pic.getAttribute('viewBox').split(' ').map(Number), c = r.width / w;
-    const inks = new Map(), rects = [...pic.querySelectorAll('rect')];
+    const inks = new Map(), ground = pic.querySelector('rect:not([class])');
     const of = (q) => { const k = q.getAttribute('class') ?? ''; if (!inks.has(k)) inks.set(k, color(getComputedStyle(q).fill)); return inks.get(k); };
-    const look = Array(w * h).fill(rects[0]);
-    for (const q of rects.slice(1)) for (let i = 0; i < Number(q.getAttribute('width')); i++) look[Number(q.getAttribute('y')) * w + Number(q.getAttribute('x')) + i] = q;
-    look.forEach((q, i) => squares.push({ x: r.left + ((i % w) + 0.5) * c, y: r.top + (Math.floor(i / w) + 0.5) * c, w: c, h: c, ink: of(q), black: q.matches('.b') }));
+    const look = Array(w * Math.ceil(h)).fill(ground); // a solved one has none
+    for (const q of pic.querySelectorAll('rect[class]')) for (let i = 0; i < Number(q.getAttribute('width')); i++) look[Math.floor(Number(q.getAttribute('y'))) * w + Number(q.getAttribute('x')) + i] = q;
+    look.forEach((q, i) => q && squares.push({ x: r.left + ((i % w) + 0.5) * c, y: r.top + (Math.floor(i / w) + 0.5) * c, w: c, h: c, ink: of(q), black: q.matches('.b') }));
   }
   // The wordmark's own.
-  const look = getComputedStyle(mark), word = color('--word');
+  const look = getComputedStyle(mark), word = color('--fill');
   for (const b of letters) {
     const r = b.parentElement.getBoundingClientRect(), at = b.getBoundingClientRect(), size = parseFloat(look.fontSize);
     squares.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, ink: word });
     g.font = `${look.fontWeight} ${size}px ${look.fontFamily}`;
     const m = g.measureText('H'), w = g.measureText(b.textContent).width;
-    letter(b.textContent, look, r.left + r.width / 2 - w / 2, at.top + at.height / 2 + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2, color(b === letters[0] ? '--sel-ink' : '--ink'));
+    letter(b.textContent, look, r.left + r.width / 2 - w / 2, at.top + at.height / 2 + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2, color(b === letters[0] ? '--sel-ink' : '--fill-ink'));
   }
   return { picture: el, type, squares, square, tile, glow };
 }

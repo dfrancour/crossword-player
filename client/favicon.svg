@@ -1,13 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-<rect width="32" height="32" fill="#0e1214"/>
-<rect x="2" y="2" width="8" height="8" fill="#ddbbf7"/>
-<rect x="2" y="2" width="8" height="8" rx="2" fill="#fcd863"/>
-<rect x="12" y="2" width="8" height="8" fill="#ddbbf7"/>
-<rect x="22" y="2" width="8" height="8" fill="#ddbbf7"/>
-<rect x="2" y="12" width="8" height="8" fill="#ddbbf7"/>
-<rect x="12" y="12" width="8" height="8" fill="#ddbbf7"/>
-<rect x="22" y="12" width="8" height="8" fill="#ddbbf7"/>
-<rect x="2" y="22" width="8" height="8" fill="#ddbbf7"/>
-<rect x="12" y="22" width="8" height="8" fill="#ddbbf7"/>
-<rect x="22" y="22" width="8" height="8" fill="#ddbbf7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<style>@media (prefers-color-scheme:dark){.word{fill:#c084fc}}</style>
+<path class="word" fill="#9333ea" d="M6 0h4v4H6zM12 0h4v4h-4zM0 6h4v4H0zM6 6h4v4H6zM12 6h4v4h-4zM0 12h4v4H0zM6 12h4v4H6zM12 12h4v4h-4z"/>
+<path fill="#fcd863" d="M0 0h4v4H0z"/>
 </svg>

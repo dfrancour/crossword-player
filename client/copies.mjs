@@ -55,11 +55,10 @@ export function drawCopies(copies, { cells, cur, snap }, dir, inWord) {
       copy.look = look;
       LOOKS.forEach((name, i) => { if (changed & (1 << i)) copy.el.classList.toggle(name, !!(look & (1 << i))); });
     }
-    // Once solved, each is in the tint of whoever solved it, as on the board.
+    // Once solved, each is in the color of whoever solved it, as on the board.
     const own = (solved && c.by) || '';
     if (copy.own !== own) {
       copy.own = own;
-      copy.el.classList.toggle('owned', !!own);
       paint(copy.el, own, 'own');
     }
   }
@@ -71,7 +70,7 @@ export function drawCopies(copies, { cells, cur, snap }, dir, inWord) {
 export function inkCopies(copies, came) {
   for (const { x, y, by } of came) for (const copy of copies) {
     if (copy.x !== x || copy.y !== y) continue;
-    const wash = { background: 'var(--pc-tint)', color: 'var(--pc)' };
+    const wash = { background: 'var(--pc-tint)', color: 'var(--pc-line)' };
     paint(copy.v, by);
     copy.v.animate([{ ...wash, opacity: 0 }, { ...wash, opacity: 1, offset: 0.2 }, { ...wash, offset: 0.6, easing: 'ease-in-out' }, {}], { duration: INK_MS });
   }
