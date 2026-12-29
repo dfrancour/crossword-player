@@ -76,6 +76,9 @@ const DEFAULT_ROOMS_PER_ADDRESS_ONCE_BUSY = 30;
 // Each client file's hash, by its address.
 /** @type {Record<string, string | undefined>} */
 const HASHES = hashes.files;
+// And the modules each of the pages' scripts goes on to load.
+/** @type {Record<string, string[] | undefined>} */
+const PRELOADS = hashes.preloads;
 
 const SECURITY_HEADERS = {
   // wasm-unsafe-eval lets voice chat's noise suppression compile its model;
@@ -507,9 +510,18 @@ function page(request, file, rewriter = new HTMLRewriter(), status = 200) {
       if (HASHES[at]) e.setAttribute(attr, `${at}?v=${HASHES[at]}`);
     },
   });
+  // What its scripts import is asked for along with them, by those same addresses.
+  /** @type {Set<string>} */
+  const scripts = new Set();
+  const preload = (/** @type {EndTag} */ end) => {
+    const more = new Set([...scripts].flatMap((at) => PRELOADS[at] ?? []));
+    end.before([...more].filter((at) => !scripts.has(at)).map((at) => `<link rel="modulepreload" href="${at}?v=${HASHES[at]}">\n`).join(''), { html: true });
+  };
   rewriter
+    .on('head', { element(e) { e.onEndTag(preload); } })
+    .on('script[type="module"]', { element(e) { scripts.add(e.getAttribute('src') ?? ''); } }) // before it's hashed
     .on('meta[charset]', { element(e) { e.after(`<script type="importmap">${hashes.importMap}</script>`, { html: true }); } })
-    .on('link[rel="stylesheet"], link[rel="modulepreload"]', hashed('href'))
+    .on('link[rel="stylesheet"]', hashed('href'))
     .on('script[src], img[src]', hashed('src'));
   const done = rewriter.transform(file);
   const out = new Response(done.body, { status, headers: done.headers });

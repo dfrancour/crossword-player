@@ -8,21 +8,42 @@
 //   importMap  JSON for the page's import map, which takes each module's plain
 //              address, as the imports have it, to the one with its hash
 //   csp        what lets the pages' Content-Security-Policy run that one map
+//   preloads   { "/static/game.js": ["/static/board.mjs", …], … }, every module
+//              each of the pages' scripts goes on to load, for the Worker to
+//              have the page ask for with it. Found one import at a time, each
+//              would wait a round trip for the one before
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const root = new URL('./', import.meta.url);
 const sha256 = (data) => createHash('sha256').update(data);
 
-const files = {};
+const files = {}, texts = {};
 for (const [dir, at] of [['client/', '/static/'], ['core/', '/core/']]) {
   // Names as the Worker serves them, so not what an editor leaves about.
   for (const name of readdirSync(new URL(dir, root)).filter((f) => /^[\w-]+\.[a-z0-9]+$/.test(f)).sort()) {
-    files[at + name] = sha256(readFileSync(new URL(dir + name, root))).digest('hex').slice(0, 12);
+    const data = readFileSync(new URL(dir + name, root));
+    files[at + name] = sha256(data).digest('hex').slice(0, 12);
+    if (/\.(?:m?js|html)$/.test(name)) texts[at + name] = data.toString();
   }
 }
 const modules = Object.entries(files).filter(([at]) => /\.m?js$/.test(at));
 const importMap = JSON.stringify({ imports: Object.fromEntries(modules.map(([at, hash]) => [at, `${at}?v=${hash}`])) });
 const csp = `'sha256-${sha256(importMap).digest('base64')}'`;
 
-writeFileSync(new URL('worker/hashes.json', root), `${JSON.stringify({ files, importMap, csp }, null, 1)}\n`);
+const all = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
+// What a module imports as it loads: import and export … from, at the start of
+// a line, so neither import() nor the types in a comment.
+const importsOf = (at) => all(texts[at], /^(?:import|export)\s(?:[^'";]*\sfrom\s)?\s*'([^']+)'/gm)
+  .map((to) => new URL(to, `http://site${at}`).pathname).filter((to) => to in texts);
+const preloads = {};
+for (const page of Object.keys(texts).filter((at) => at.endsWith('.html'))) {
+  for (const script of all(texts[page], /<script type="module" src="([^"]+)"/g)) {
+    const reached = new Set([script]);
+    for (const at of reached) for (const to of importsOf(at)) reached.add(to);
+    reached.delete(script);
+    preloads[script] = [...reached];
+  }
+}
+
+writeFileSync(new URL('worker/hashes.json', root), `${JSON.stringify({ files, importMap, csp, preloads }, null, 1)}\n`);

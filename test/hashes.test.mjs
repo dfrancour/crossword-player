@@ -42,6 +42,8 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
     // there; a module has the same address from the page as from an import.
     const asked = [...html.matchAll(/<(?:script type="module" src|link rel="(?:stylesheet|modulepreload)" href)="([^"]+)"/g)].map((m) => m[1]);
     assert.ok(asked.length >= 2, page);
+    /** @type {Set<string>} */
+    const imported = new Set();
     for (const at of asked) {
       const [plain, hash] = at.split('?v=');
       if (!plain.endsWith('.css')) assert.equal(imports[plain], at);
@@ -49,8 +51,19 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
       assert.equal(file.status, 200, at);
       assert.ok(kept(file), at);
       assert.match(file.headers.get('content-security-policy'), /default-src 'self'/);
-      assert.equal(sha256(Buffer.from(await file.arrayBuffer()), 'hex').slice(0, 12), hash, at);
+      const data = Buffer.from(await file.arrayBuffer());
+      assert.equal(sha256(data, 'hex').slice(0, 12), hash, at);
+      if (plain.endsWith('.css')) continue;
+      for (const [, to] of data.toString().matchAll(/^(?:import|export)\s(?:[^'";]*\sfrom\s)?\s*'([^']+)'/gm)) imported.add(new URL(to, `${w.base}${plain}`).pathname);
     }
+    // It asks for exactly what they import, each once: one left out would be
+    // found only once the module that imports it had arrived.
+    const preloads = [...html.matchAll(/<link rel="modulepreload" href="([^"?]+)/g)].map((m) => m[1]);
+    const scripts = [...html.matchAll(/<script type="module" src="([^"?]+)/g)].map((m) => m[1]);
+    assert.deepEqual(preloads.toSorted(), [...imported].filter((at) => !scripts.includes(at)).sort(), page);
+    // All the rules of a solve, which only the server runs: what a page needs
+    // of them is in core/players.mjs.
+    assert.ok(!imported.has('/core/room.mjs'), 'no page loads the room');
     // Scripts are still held for, and what other sites link to has no hash.
     if (page !== '/nope') assert.match(html, /<script[^>]* data-trip[^>]* blocking="render"/, page);
     for (const at of html.matchAll(/<(?:link rel="(?:icon|manifest|apple-touch-icon|preload)"|meta)[^>]*>/g)) assert.ok(!at[0].includes('?v='), at[0]);
