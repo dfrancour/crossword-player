@@ -48,7 +48,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - **Below 640px the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
 - A big picture is four squares wide, three below 640px, and so is its button, one square high. From 640px a solve's score stands on the picture's bottom edge. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
-- Over a list's first row there's an empty square too. A row is its picture, a square, beside its title and its date, with half a square to the next; once there's a room for it there's a third line, and it's two squares, or three with a title of two lines or three. So in *Your puzzles* every picture is in a square, and in an archive on a line or halfway between two.
+- Over a list's first row there's an empty square too. A row is its picture, two squares each way, then an empty square, then its title, its date and, once there's a room for it, how it went. There's an empty square to the next row too. So every row is three squares, whatever it says, and every picture is on the lines. The list ends where its last picture does.
 - A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
 
 ## Lines
@@ -56,7 +56,7 @@ The home page and the lists (the archives, a day's page, Your puzzles) are laid 
 - **A line goes over a section and under a list's heading.** The home page is sections: a line over each, on the column's edges, as its titles, pictures and the wordmark are. The archive is lists.
 - A list has one line, under its heading, as a clue list has on the board. Nothing is ruled off between rows or under the last one: the puzzles' pictures tell one row from the next.
 - A list's line and its rows hang 8px past the column on both sides, so a row under the pointer fills to the same edges the line has. So does a puzzle on the home page under the pointer.
-- **Titles start on the column's left edge**, whatever their size, with what's known of the puzzle under them. **Its picture ends on the right edge**, on the home page and in every list. So does what else ends a line: an arrow, a file type.
+- **A big title starts on the column's left edge**, with what's known of the puzzle under it, **and its picture ends on the right edge**. In a list it's the picture that starts on the left edge, as it would be too far from a short title on the right, and the titles share an edge three squares in. What ends a line ends on the right edge: an arrow, a file type, the × that takes a puzzle off a list.
 - Two edges near each other either meet or are clearly apart. An edge a few pixels off another is a mistake.
 - A row's focus ring is drawn inside its band, where its fill under the pointer is.
 

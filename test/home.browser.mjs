@@ -277,21 +277,19 @@ describe('the home page', { concurrency: 4 }, () => {
         return {
           says, over: who.classList.contains('one') && who.scrollWidth > who.clientWidth,
           cut: title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight + 1,
-          squares: r.getBoundingClientRect().height / r.querySelector('.thumb-box').getBoundingClientRect().height,
+          squares: 2 * r.getBoundingClientRect().height / r.querySelector('.thumb-box').getBoundingClientRect().height,
         };
       }));
     };
     const said = (list) => list.map((r) => r.says);
     const sizes = (list) => list.map((r) => Math.round(r.squares * 100) / 100);
-    const wide = await rows(1200), phone = await rows(390), small = await rows(320);
+    const wide = await rows(1200), phone = await rows(430), small = await rows(320);
     for (const list of [wide, phone, small]) assert.ok(list.every((r) => !r.cut && !r.over), JSON.stringify(list));
     assert.deepEqual(said(wide), ['with Alexandra, Theodore, and Bernadette', 'with Ana and Theo', 'with Ana', 'with Ana', 'with Alexandra, Theodore, and Bernadette']);
     assert.deepEqual(said(phone), ['with Alexandra and 2 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
-    assert.deepEqual(said(small), ['with 3 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
+    assert.deepEqual(said(small), ['with 3 others', 'with 2 others', 'with Ana', 'with Ana', 'with 3 others']);
     // Whole squares, so the pictures under it stay in them.
-    assert.deepEqual(sizes(wide), [2, 2, 2, 2, 2]);
-    assert.deepEqual(sizes(phone), [3, 2, 2, 3, 2]);
-    assert.deepEqual(sizes(small), [3, 2, 2, 3, 2]);
+    for (const list of [wide, phone, small]) assert.deepEqual(sizes(list), [3, 3, 3, 3, 3]);
     assert.equal(Math.round(await page.$eval('.row:nth-child(4) .row-title', (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), 3, 'one of them three lines');
   });
 
@@ -424,7 +422,7 @@ describe('the home page', { concurrency: 4 }, () => {
     for (const width of [320, 390, 480, 1200]) {
       await page.setViewportSize({ width, height: 900 });
       const off = await page.$$eval('.archive .thumb-box, .archive .shelf', ([first, ...rest]) => rest
-        .map((e) => (e.getBoundingClientRect().top - first.getBoundingClientRect().top) / document.querySelector('.thumb-box').getBoundingClientRect().height)
+        .map((e) => 2 * (e.getBoundingClientRect().top - first.getBoundingClientRect().top) / document.querySelector('.thumb-box').getBoundingClientRect().height)
         .filter((n) => Math.abs(n - Math.round(n)) > 0.02));
       assert.deepEqual(off, [], `rows in a list, ${width}px`);
     }

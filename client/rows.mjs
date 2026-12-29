@@ -1,6 +1,6 @@
 // One row for any puzzle in a list, on the home page and the archive: its
-// title and byline, then what this browser has done with it, and its grid at
-// the end, filled in as far as it got. That's a line, the same wherever it's
+// grid, filled in as far as it got, then its title and byline, and what this
+// browser has done with it. That's a line, the same wherever it's
 // listed: its clock while it's unfinished, or who's there now, and the score
 // and time once it's solved. Pressing a daily puzzle without a room opens one;
 // on the lead it says Play.
@@ -241,13 +241,11 @@ function pressed(href, day = '', open = () => {}) {
  * @param {Parts} parts
  */
 function rowParts({ title, line, room, error, picture }) {
-  const name = el('div', 'row-title', title);
-  titles.observe(name);
-  const body = el('div', 'row-body', [name, el('div', 'row-detail', line)]);
+  const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
   if (error) body.append(el('div', 'row-error', error));
   else if (room?.solved) body.append(el('div', 'row-went', [...scoreMark(room.solved), howItWent(room)]));
   else if (room && !room.gone) body.append(el('div', 'row-went', howItWent(room)));
-  return [body, picture];
+  return [picture, body];
 }
 
 // A line icon, as the player's are.
@@ -276,11 +274,3 @@ function whoever(list, say, count = `${list.length} others`) {
   less.dataset.count = say(count);
   return el('span', 'solvers', [less, el('span', 'all', and(list))]);
 }
-
-// Says which rows have a title of two lines, as those get half a square more
-// under them (pages.css), so that the next is on the page's squares.
-const titles = new ResizeObserver((sized) => {
-  for (const { target, contentRect } of sized) {
-    target.closest('.row')?.classList.toggle('two', Math.round(contentRect.height / parseFloat(getComputedStyle(target).lineHeight)) === 2);
-  }
-});

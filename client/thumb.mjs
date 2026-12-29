@@ -10,7 +10,7 @@ const GAP = 0.09; // of a square: what's between the rows of a solved acrostic, 
 // saw it, only its solvers' colors (own, from common.mjs). Sized by its longer
 // side to the box it's in, px of the page or so.
 /** @param {Pick<RoomRecord, 'w' | 'h' | 'grid' | 'solved' | 'own' | 'kind'>} r */
-export function thumb({ w, h, grid, solved, own, kind }, px = 40) {
+export function thumb({ w, h, grid, solved, own, kind }, px = 80) {
   const size = w * h, at = typeof grid === 'string' && grid.length === size ? grid : EMPTY.repeat(size);
   const by = solved && typeof own === 'string' && own.length === size ? own : null;
   // That gap is never under a pixel of the screen, and where that would be over a

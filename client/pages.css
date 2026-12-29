@@ -227,18 +227,18 @@
 }
 .went i:last-of-type { margin-right: 7px; }
 
-/* Rows on the page itself: the title, its date and what's known of it down
-   the left edge, and its picture at the end. They hang a little past the
+/* Rows on the page itself: a picture on the left edge, and a square from it the
+   title, its date and what's known of it. They hang a little past the
    column on both sides, as far as the line under their heading, and the row
-   under the pointer fills to those edges, with square corners. Two lines of
-   text are as tall as the picture, a square, with half of one to the next row,
-   so one with a room, and its third line, is two squares, and three if its
-   title takes two lines or three. Over the first is an empty square, as over a big
-   title. */
-.rows { margin: calc(0.75 * var(--sq)) -8px calc(var(--sq) / 4); }
+   under the pointer fills to those edges, with square corners. A picture is two
+   squares each way, with an empty one before the next, so every row is three.
+   Four lines of text are as tall, and a fifth, with a title of three, has half
+   of that empty square. Over the first is an empty square, as over a big
+   title, and the list ends where the last picture does. */
+.rows { margin: calc(0.5 * var(--sq)) -8px calc(-0.5 * var(--sq)); }
 .row-link {
-  display: flex; gap: 14px; align-items: flex-start; box-sizing: border-box; width: 100%;
-  padding: calc(var(--sq) / 4) 8px; color: inherit; text-decoration: none;
+  display: flex; gap: var(--sq); align-items: flex-start; box-sizing: border-box; width: 100%;
+  padding: calc(0.5 * var(--sq)) 8px; color: inherit; text-decoration: none;
   transition: background-color var(--press);
 }
 @media (hover: hover) { a.row-link:hover { background: var(--hover); } }
@@ -247,12 +247,15 @@
 .row-title { font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
 .row-detail { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .row-title { font-size: var(--t-base); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.row.two:has(.row-went) .row-link { padding-bottom: calc(0.75 * var(--sq)); }
+.row .row-body { margin-bottom: calc(-0.5 * var(--sq)); }
 .row-went { display: flex; font-size: var(--t-sm); }
 .row :is(.row-title, .row-detail, .row-went, .row-state) { line-height: var(--line); }
-.row .thumb-box { flex: none; width: var(--sq); height: var(--sq); }
-/* Room for the × where there is one, beside the picture. */
-.row:has(> .forget) .row-body { padding-right: 32px; }
+.row .thumb-box { flex: none; width: calc(2 * var(--sq)); height: calc(2 * var(--sq)); }
+/* One that isn't square is level with its title. */
+.row .thumb { align-self: start; margin-top: var(--frame-w); }
+.row .thumb.solved { margin-top: 0; }
+/* Room for the × where there is one, at the end of the title's line. */
+.row:has(> .forget) .row-body { padding-right: 24px; }
 /* Why it couldn't be opened, all of it, in place of how it went. */
 .row-error { color: var(--wrong); font-size: var(--t-sm); line-height: var(--line); text-wrap: balance; }
 /* A solve's score, ahead of its time. */
@@ -287,7 +290,7 @@
   padding: 0; background: transparent; color: var(--muted);
   cursor: pointer; opacity: 0; transition: opacity var(--press), background-color var(--press);
 }
-.row .forget { top: calc(0.75 * var(--sq)); right: calc(var(--sq) + 16px); transform: translateY(-50%); } /* level with the picture */
+.row .forget { top: calc(0.5 * var(--sq) + var(--line) / 2); right: -2px; transform: translateY(-50%); } /* its strokes end on the column's edge */
 .forget .icon { width: 16px; height: 16px; }
 @media (hover: hover) { .forget:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); color: var(--ink); } }
 .forget:focus-visible { opacity: 1; }
