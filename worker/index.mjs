@@ -167,8 +167,8 @@ async function route(request, env) {
   }
   if (p === '/') return prefersMarkdown(request) ? guide(request, env, 'text/markdown') : homePage(request, env);
   if (p === '/llms.txt') return guide(request, env, 'text/plain');
-  if (p === '/crosswords') return archivePage(request, env, '/client/crosswords.html', 'crossword');
-  if (p === '/acrostics') return archivePage(request, env, '/client/acrostics.html', 'acrostic');
+  if (p === '/crosswords') return archivePage(request, env, 'crossword');
+  if (p === '/acrostics') return archivePage(request, env, 'acrostic');
   const one = p.match(/^\/(crossword|acrostic)s\/(\d{4}-\d{2}-\d{2})(\/grid\.png)?$/);
   if (one) return (one[3] ? dayPicture : dayPage)(request, env, /** @type {DailyKind} */ (one[1]), one[2]);
   if (p === '/about') return page(request, await pageFile(request, env, '/client/about.html'));
@@ -322,16 +322,28 @@ async function homePage(request, env) {
   return res;
 }
 
+// Sets an attribute of whatever a rewriter finds.
+/** @param {string} attr @param {string} to */
+const set = (attr, to) => ({ element(/** @type {Element} */ e) { e.setAttribute(attr, to); } });
+
+// Every puzzle of a kind.
 /**
  * @param {Request} request
  * @param {Env} env
- * @param {string} path
  * @param {DailyKind} kind
  */
-async function archivePage(request, env, path, kind) {
-  const [file, list] = await Promise.all([pageFile(request, env, path), dailyList(env, true)]);
+async function archivePage(request, env, kind) {
+  const [file, list] = await Promise.all([pageFile(request, env, '/client/archive.html'), dailyList(env, true)]);
   const puzzles = list.puzzles.filter((p) => p.kind === kind);
+  const at = `${SITE}/${kind}s`, heading = `${NAMES[kind].one} archive`;
   return page(request, file, withDaily(list)
+    .on('title', { element(e) { e.setInnerContent(`${heading} · Palavered`); } })
+    .on('meta[property="og:title"]', set('content', `Daily ${kind}s`))
+    .on('meta[name="description"], meta[property="og:description"]', set('content', `Every daily ${kind}, by month.`))
+    .on('link[rel="canonical"]', set('href', at))
+    .on('meta[property="og:url"]', set('content', at))
+    .on('h1', { element(e) { e.setInnerContent(heading); } })
+    .on('.archive', set('data-kind', kind)) // for its script
     .on('#months', { element(e) { if (puzzles.length) e.setInnerContent(plainList(puzzles), { html: true }); } }));
 }
 
@@ -349,7 +361,6 @@ async function dayPage(request, env, kind, date) {
   if (!p) return notFound(request, env);
   const { one } = NAMES[kind];
   const at = `${SITE}${dayPath(p)}`, day = `${one} · ${longDate(date)}`;
-  const set = (/** @type {string} */ attr, /** @type {string} */ to) => ({ element(/** @type {Element} */ e) { e.setAttribute(attr, to); } });
   return page(request, file, withDaily({ today, puzzles: [p] })
     .on('title', { element(e) { e.setInnerContent(`${p.title} · ${day}`); } })
     .on('meta[property="og:title"]', set('content', `${p.title} · ${one}`))
