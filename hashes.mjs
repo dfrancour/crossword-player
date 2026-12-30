@@ -23,7 +23,9 @@ for (const [dir, at] of [['client/', '/static/'], ['core/', '/core/']]) {
   // Names as the Worker serves them, so not what an editor leaves about.
   for (const name of readdirSync(new URL(dir, root)).filter((f) => /^[\w-]+\.[a-z0-9]+$/.test(f)).sort()) {
     const data = readFileSync(new URL(dir + name, root));
-    files[at + name] = sha256(data).digest('hex').slice(0, 12);
+    // 13 digits, as in worker/index.mjs. They were 12 until browsers could have
+    // kept the wrong file by one: another length, and nobody asks for those again.
+    files[at + name] = sha256(data).digest('hex').slice(0, 13);
     if (/\.(?:m?js|html)$/.test(name)) texts[at + name] = data.toString();
   }
 }

@@ -1,6 +1,7 @@
 // Sends errors the page doesn't catch to the Worker (POST /api/log), which
 // writes them to the Workers logs, so a page that breaks in someone's browser
-// doesn't break unseen. So does a room that can't be joined (trouble.mjs).
+// doesn't break unseen. So does a room that can't be joined (trouble.mjs), and a
+// page whose script doesn't load, which in a room this says to the player too.
 //
 // Every page loads this in its own script tag, before the page's script
 // rather than imported by it: a module runs only once everything it imports
@@ -55,3 +56,17 @@ addEventListener('unhandledrejection', (e) => report(() => ({
   message: e.reason?.message ?? String(e.reason),
   stack: e.reason?.stack,
 })));
+
+// By now the page's own script has run and said so (visit.mjs, begin), unless it
+// or something it imports didn't load, or didn't go with the rest. The other pages
+// have something to read without it; a room would say it's loading for good.
+addEventListener('load', () => {
+  if ('loaded' in document.documentElement.dataset) return;
+  report(() => ({ message: 'The page’s script didn’t load', stack: '' }));
+  const [error, scrim] = ['error-modal', 'scrim'].map((id) => document.getElementById(id));
+  if (!error || !scrim) return;
+  document.body.dataset.phase = 'error';
+  error.hidden = scrim.hidden = false;
+  scrim.classList.add('over');
+  document.getElementById('error-again')?.focus();
+});

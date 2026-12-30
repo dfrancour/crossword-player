@@ -143,6 +143,34 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     assert.deepEqual(await lobbyNames(page), ['Ana (you)']);
   });
 
+  await t.test('a room that doesn’t load says so, and does when it’s tried again', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    const page = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 780 } })).newPage();
+    await page.addInitScript(() => localStorage.setItem('xw.name', '"Ana"'));
+    const logged = [];
+    page.on('request', (r) => { if (r.url().endsWith('/api/log')) logged.push(r.postDataJSON().message); });
+    const wrong = 'Something went wrong loading this puzzle.', far = 'Can’t reach Palavered. Check your connection.';
+    const room = /\/api\/room\/[\w-]+$/, clues = /\/clues\.mjs/;
+    const go = () => page.goto(`${w.base}/r/${roomId}`);
+    for (const [at, how, says, start] of [
+      [clues, (r) => r.abort(), wrong, go],
+      // Another version's, without what's imported from it.
+      [clues, (r) => r.fulfill({ contentType: 'text/javascript', body: 'export {};' }), wrong],
+      [room, (r) => r.fulfill({ status: 500, body: 'no' }), wrong],
+      [room, (r) => r.abort(), far],
+    ]) {
+      await page.route(at, how);
+      await (start ? start() : page.reload());
+      await page.locator('#error-text', { hasText: says }).waitFor();
+      await page.locator('#error-again:focus').waitFor();
+      await page.unroute(at);
+      await page.click('#error-again');
+      await phase(page, 'lobby');
+      assert.equal(await page.isVisible('#error-modal'), false);
+    }
+    assert.equal(logged.filter((m) => m === 'The page’s script didn’t load').length, 2);
+  });
+
   await t.test('the invite is shared on a phone, and copied anywhere else', async () => {
     const { roomId } = await (await createRoom(w.base, open(5))).json();
     // Whether or not this browser can share, one that can or can't.

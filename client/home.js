@@ -3,7 +3,7 @@
 
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from '../core/read-puz.mjs';
-import { applyTheme, rooms } from './common.mjs';
+import { OPEN_MS, applyTheme, ask, rooms } from './common.mjs';
 import { KINDS, today } from '../core/daily.mjs';
 import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
@@ -64,13 +64,12 @@ export function show(signal) {
       const bytes = await file.arrayBuffer();
       const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
       const call = callOn(); // it goes on there
-      const res = await fetch(`/api/rooms${call ? `?call=${call}` : ''}`, {
+      const { ok, body } = await ask(`/api/rooms${call ? `?call=${call}` : ''}`, OPEN_MS, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(puzzle),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Couldn’t open that puzzle.');
+      if (!ok || !body.roomId) throw new Error(body?.error || 'Couldn’t open that puzzle.');
       if (!signal.aborted) go(`/r/${body.roomId}`);
     } catch (e) {
       $('status').textContent = /** @type {Error} */ (e).message;

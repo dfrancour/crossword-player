@@ -33,14 +33,15 @@ export function createSheets({ $, body, signal, naming }) {
 
   // While a dialog is up nothing behind it can be reached, by Tab or a screen
   // reader either. The focus goes to its first button, the one that changes
-  // nothing if there's a choice, and back to where it was afterwards.
+  // nothing if there's a choice, or to the one it has marked, and back to where it
+  // was afterwards.
   /** @param {HTMLElement | null} top */
   function keepTo(top) {
     if (top && !dialog) before = document.activeElement;
     for (const el of all('.app, .sheet, .plate, .modal')) el.inert = !!top && el !== top;
     if (top === dialog) return;
     dialog = top;
-    const to = /** @type {HTMLElement | null} */ (top ? top.querySelector('button, a') : before);
+    const to = /** @type {HTMLElement | null} */ (top ? top.querySelector('[data-focus]:not([hidden])') ?? top.querySelector('button, a') : before);
     if (to?.getClientRects().length) to.focus({ preventScroll: true });
     if (!top) before = null;
   }

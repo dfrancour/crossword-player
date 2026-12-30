@@ -29,6 +29,27 @@ test('voice at its edges', { timeout: 180_000, concurrency: 3 }, async (t) => {
       await close(a);
     }),
 
+    t.test('voice whose connection never answers is given up, and the microphone goes off', async () => {
+      const at = await room(), a = await player('Ann', at);
+      // Opened, by something on the way, and then nothing.
+      await a.evaluate(() => {
+        const Real = window.WebSocket;
+        window.WebSocket = class extends EventTarget {
+          static OPEN = 1;
+          readyState = 1;
+          constructor(url) { super(); if (!url.includes('/call?')) return new Real(url); }
+          send() {}
+          close() {}
+        };
+      });
+      await a.click('#voice-btn');
+      await a.waitForFunction(() => window.micOn());
+      await a.waitForSelector('#notice span:text-is("Voice isn’t available right now.")', { timeout: 12_000 });
+      assert.equal(await a.evaluate(() => window.micOn()), false);
+      assert.equal(await label(a), 'Join voice');
+      await close(a);
+    }),
+
     t.test('someone in voice shows, whoever here has the same name', async () => {
       const at = await room(), a = await player('Sam', at), b = await player('Bo', at);
       await Promise.all([a, b].map(joinVoice));

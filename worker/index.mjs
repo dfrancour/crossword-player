@@ -77,6 +77,7 @@ const DEFAULT_ROOMS_PER_ADDRESS_ONCE_BUSY = 30;
 // Each client file's hash, by its address.
 /** @type {Record<string, string | undefined>} */
 const HASHES = hashes.files;
+const HASH_LENGTH = 13; // as in hashes.mjs
 // And the modules each of the pages' scripts goes on to load.
 /** @type {Record<string, string[] | undefined>} */
 const PRELOADS = hashes.preloads;
@@ -691,6 +692,9 @@ function originHost(origin) {
 // (test/hashes.test.mjs). Any other the browser checks with us before each use
 // (304 when unchanged), so a deploy shows up straight away. That includes one
 // with a hash it doesn't have, from a page of the deploy before or after this one.
+// For a while after a deploy, Cloudflare can still give this Worker the file of
+// the one before. Kept by the new hash, that would be the browser's for a year,
+// so the file itself has to have the hash.
 /**
  * @param {Request} request
  * @param {Env} env
@@ -698,16 +702,26 @@ function originHost(origin) {
  */
 async function asset(request, env, path) {
   const headers = new Headers();
+  const url = new URL(request.url), font = path.endsWith('.woff2');
+  const hash = font ? undefined : HASHES[url.pathname];
+  const hashed = !!hash && url.searchParams.get('v') === hash;
+  // One asked for by its hash is always sent whole, so there's a file to look at.
   const tag = request.headers.get('If-None-Match');
-  if (tag) headers.set('If-None-Match', tag);
+  if (tag && !hashed) headers.set('If-None-Match', tag);
   const res = await env.ASSETS.fetch(new Request(new URL(path, request.url), { headers }));
-  const out = new Response(res.body, res);
+  const body = hashed && res.ok ? await res.arrayBuffer() : res.body;
+  const out = new Response(body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
-  const url = new URL(request.url);
-  const current = path.endsWith('.woff2') || url.searchParams.get('v') === HASHES[url.pathname];
-  const keep = current && (res.ok || res.status === 304);
+  const keep = font ? res.ok || res.status === 304 : body instanceof ArrayBuffer && (await hashOf(body)) === hash;
   out.headers.set('Cache-Control', keep ? 'public, max-age=31536000, immutable' : 'no-cache');
   return out;
+}
+
+// As hashes.mjs has it.
+/** @param {ArrayBuffer} data */
+async function hashOf(data) {
+  const all = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return Array.from(all, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, HASH_LENGTH);
 }
 
 // A JSON file the browser saves rather than shows. The name goes in both

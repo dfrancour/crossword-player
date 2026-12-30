@@ -28,6 +28,7 @@ const RETELL_MS = 1000;
 const SETTLE_MS = 1500;        // the call and the room hear of a change this far apart, at most
 const LATE_MS = 1500;          // a room that takes longer to come up has the bar meanwhile
 const ALONE_MS = 30 * 60_000;  // with nobody else in it, voice ends by itself: an open microphone nobody remembers
+const ANSWER_MS = 8000;        // the longest the call takes to answer a new socket, or a ping
 const LEFT = 4001;             // as in worker/call-object.mjs
 
 let id = '';                   // the call, once one has been joined
@@ -41,6 +42,7 @@ let name = '';                 // theirs, from the room
 /** @type {WebSocket | null} */
 let ws = null;
 let retryMs = 1000, retryTimer = 0;
+let answerTimer = 0;           // set while the call has something to answer
 /** @type {ReturnType<typeof deferred> | null} */
 let opened = null;             // whether the socket opens, while a join waits for it
 /** @type {CallPlayer[]} */
@@ -87,36 +89,58 @@ staysFor(() => (wanted() ? id : null));
 // ---------- its connection ----------
 
 function connect() {
-  clearTimeout(retryTimer);
+  stopTimers();
   const qs = new URLSearchParams({ call: id, player: playerId(), name });
   const socket = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/call?${qs}`);
+  expectAnswer();
   socket.onopen = () => {
     if (ws !== socket) return;
-    retryMs = 1000;
     if (at) send({ t: 'at', room: at });
     settle(true);
     voice.reconnected();
   };
   socket.onmessage = (e) => {
     if (ws !== socket) return;
+    clearTimeout(answerTimer);
+    answerTimer = 0;
+    retryMs = 1000;
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
     onMessage(msg);
   };
-  socket.onclose = (e) => {
-    if (ws !== socket) return;
-    ws = null;
-    settle(false);
-    // In it from another tab, which has it now; or it's full.
-    if (e.code === 4009 || e.code === 4003) {
-      voice.replaced();
-      if (e.code === 4003) notice('Voice is full.');
-    } else if (wanted()) {
-      retryTimer = setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, 10_000);
-    }
-    watchAlone();
-  };
+  socket.onclose = (e) => { if (ws === socket) dropped(e.code); };
+}
+
+/** @param {number} [code]  none if it was given up */
+function dropped(code) {
+  stopTimers();
+  ws = null;
+  settle(false);
+  // In it from another tab, which has it now; or it's full.
+  if (code === 4009 || code === 4003) {
+    voice.replaced();
+    if (code === 4003) notice('Voice is full.');
+  } else if (wanted()) {
+    retryTimer = setTimeout(connect, retryMs);
+    retryMs = Math.min(retryMs * 2, 10_000);
+  }
+  watchAlone();
+}
+
+function stopTimers() {
+  clearTimeout(retryTimer);
+  clearTimeout(answerTimer);
+  retryTimer = answerTimer = 0;
+}
+
+// As the room's own connection does (connection.mjs): one that isn't answered on
+// is given up, as it can look open for minutes.
+function expectAnswer() {
+  answerTimer ||= setTimeout(() => {
+    const socket = ws;
+    dropped();
+    socket?.close();
+  }, ANSWER_MS);
 }
 
 /** @param {boolean} open */
@@ -127,7 +151,7 @@ function settle(open) {
 
 /** @param {number} code */
 function disconnect(code) {
-  clearTimeout(retryTimer);
+  stopTimers();
   const socket = ws;
   ws = null;
   settle(false);
@@ -149,7 +173,17 @@ function send(msg) {
 }
 
 // The host closes connections that are silent for a minute.
-setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 20_000);
+function ping() {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  ws.send('ping');
+  expectAnswer();
+}
+setInterval(ping, 20_000);
+// On a network again, perhaps another one, which the old socket won't be on.
+addEventListener('online', () => {
+  if (retryTimer) connect();
+  else ping();
+});
 
 /** @param {CallServerMessage} msg */
 function onMessage(msg) {
@@ -210,7 +244,7 @@ export function drop({ left = false } = {}) {
 /** @param {string} to */
 function move(to) {
   const live = voice.on, old = ws;
-  clearTimeout(retryTimer);
+  stopTimers();
   ws = null; // a join that's waiting for a socket waits for the next one
   old?.close(LEFT);
   forget();

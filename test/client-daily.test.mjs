@@ -30,9 +30,18 @@ test('under a title: its date, whose it is, and a size only when it’s unusual'
   assert.equal(byline({ w: 15, h: 15 }, date), '');
 });
 
-test('without a connection it says it couldn’t, in our words', async (t) => {
+test('without a connection, or an answer, it says so in our words', async (t) => {
+  const says = (message) => assert.rejects(openDaily({ date, kind: 'crossword' }), { message });
   t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Failed to fetch'); });
-  await assert.rejects(openDaily({ date, kind: 'crossword' }), { message: 'Couldn’t open that puzzle.' });
+  await says('Can’t reach Palavered. Check your connection.');
+  // One that never comes. The browser's own clock is behind AbortSignal.timeout.
+  t.mock.method(AbortSignal, 'timeout', (ms) => { assert.ok(ms > 0); return AbortSignal.abort(); });
+  t.mock.method(globalThis, 'fetch', async (_, { signal }) => { signal.throwIfAborted(); });
+  await says('Can’t reach Palavered. Check your connection.');
+  t.mock.method(globalThis, 'fetch', async () => new Response('<h1>502</h1>', { status: 502 }));
+  await says('Couldn’t open that puzzle.');
+  t.mock.method(globalThis, 'fetch', async () => new Response('<h1>Sign in</h1>'));
+  await says('Couldn’t open that puzzle.');
 });
 
 test('each opens at its own address', async (t) => {

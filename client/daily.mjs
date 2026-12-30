@@ -3,7 +3,7 @@
 // opening one. The Worker reads the puzzles and opens the rooms
 // (docs/daily-puzzles.md); the answers never come here.
 
-import { fmtTime, progress, rooms, saveRoom, sizeOf } from './common.mjs';
+import { LOAD_MS, OPEN_MS, ask, fmtTime, progress, rooms, saveRoom, sizeOf } from './common.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
 /**
@@ -25,9 +25,9 @@ export const DAILY_AUTHOR = 'Crossbot';
 // The newest few of each kind, or with all, every one.
 /** @returns {Promise<DailyList>} */
 export async function fetchDaily(all = false) {
-  const res = await fetch(all ? '/api/daily/all' : '/api/daily');
-  if (!res.ok) throw new Error('Couldn’t load the puzzles.');
-  return res.json();
+  const { ok, body } = await ask(all ? '/api/daily/all' : '/api/daily', LOAD_MS);
+  if (!ok) throw new Error('Couldn’t load the puzzles.');
+  return body;
 }
 
 // The same, as the Worker put it in the page (worker/index.mjs), so it's drawn
@@ -81,11 +81,8 @@ export function roomHref(state) {
 // call: the voice call this browser is in, if any, which goes on there.
 /** @param {Listed} puzzle @param {string | null} [call] */
 export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
-  // Without a connection, what the browser says isn't for people.
-  const failed = 'Couldn’t open that puzzle.';
-  const res = await fetch(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, { method: 'POST' }).catch(() => { throw new Error(failed); });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.roomId) throw new Error(body.error || failed);
+  const { ok, body } = await ask(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, OPEN_MS, { method: 'POST' });
+  if (!ok || !body.roomId) throw new Error(body?.error || 'Couldn’t open that puzzle.');
   if (w && h && blocks) saveRoom(body.roomId, { title, author, w, h, kind, daily: date, grid: blocks });
   return `/r/${body.roomId}`;
 }

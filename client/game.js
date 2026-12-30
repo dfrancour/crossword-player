@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { applyTheme, fmtTime, initials, paint, store } from './common.mjs';
+import { LOAD_MS, applyTheme, ask, fmtTime, initials, paint, store } from './common.mjs';
 import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
@@ -188,20 +188,19 @@ export function show(signal) {
 
   // ---------- boot ----------
 
-  const GONE = 'This room doesn’t exist or has expired.';
+  const GONE = 'This room doesn’t exist or has expired.', WRONG = 'Something went wrong loading this puzzle.';
 
   applyTheme(store.get('theme', 'system'));
-  init().catch((e) => signal.aborted || showError(e.message || 'Something went wrong loading this puzzle.'));
+  init().catch((e) => signal.aborted || showError(e.message || WRONG, { again: true }));
 
   async function init() {
     // Nothing of the room but its title, until they have a name to be in it with.
     body.toggleAttribute('data-joining', !myName);
-    const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`, { signal })
-      .catch(() => { throw new Error('Can’t reach Palavered. Check your connection.'); });
-    if (res.status === 404) return showLost(GONE);
-    if (!res.ok) throw new Error('Something went wrong loading this puzzle.');
-    P = await res.json();
+    const res = await ask(`/api/room/${encodeURIComponent(roomId)}`, LOAD_MS);
     if (signal.aborted) return;
+    if (res.status === 404) return showLost(GONE);
+    if (!res.ok) throw new Error(WRONG);
+    P = res.body;
     index();
     cursor = createCursor({
       puzzle: P, grid: B, reading, now, canEdit, arriving: () => !!endDeal, enter,
@@ -807,14 +806,17 @@ export function show(signal) {
     if (byKey && !snap?.started && !sheets.busy) /** @type {HTMLElement | null} */ ($('stage').querySelector('[data-rename]'))?.focus();
   }
 
+  // again: it may work another time, so that's what's offered first.
   /** @param {string} text */
-  function showError(text) {
+  function showError(text, { again = false } = {}) {
     // Nothing of the game behind it: there's no game to go back to.
     failed = true;
     plate.shut();
     body.dataset.phase = 'error';
     boardDrawn();
     $('error-text').textContent = text;
+    $('error-again').hidden = !again;
+    $('error-open').classList.toggle('primary', !again);
     $('error-modal').hidden = false;
     sheets.dim();
     call.out({ lost: true });

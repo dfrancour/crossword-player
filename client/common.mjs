@@ -57,6 +57,31 @@ export function progress(grid) {
   return open.length ? open.filter((ch) => ch === FILLED).length / open.length : 0;
 }
 
+// ---------- asking the site for something ----------
+
+// A fetch of what the page can't go on without, and its JSON, or null for an
+// answer that isn't any. If it can't get there or takes longer than ms, it throws
+// an Error to show: what the browser says of that isn't for people.
+/**
+ * @param {string} url
+ * @param {number} ms
+ * @param {RequestInit} [init]
+ * @returns {Promise<{ status: number, ok: boolean, body: any }>}
+ */
+export async function ask(url, ms, init) {
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+    const text = await res.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch { /* not from the site itself */ }
+    return { status: res.status, ok: res.ok && body !== null, body };
+  } catch {
+    throw new Error('Can’t reach Palavered. Check your connection.');
+  }
+}
+export const LOAD_MS = 10_000; // to load something
+export const OPEN_MS = 30_000; // to open a room: a file can take a while to send
+
 // ---------- rooms this browser has played ----------
 //
 // { id, title, author, w, h,

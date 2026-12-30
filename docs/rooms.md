@@ -68,6 +68,8 @@ Clients send a keep-alive every 20 seconds. A page that hears nothing back for 8
 
 A page that has never been in the room says why after two failed tries, with a button to try again, and goes on trying behind it (`client/trouble.mjs`). It asks for the room's summary over HTTP: if that comes, the network is likely blocking WebSockets, and the page reports it as below, so the logs show how often that happens; if not, there's no reaching the site.
 
+A room that can't be loaded in the first place says so with a button to try again: a request gets 10 seconds, and if the page's own script didn't load, `client/report.mjs`, which loads by itself, says it and reports it.
+
 Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home, crosswords, acrostics, mine or about), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
 
 ## For crossword-player-admin

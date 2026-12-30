@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { start, tempDir } from './wrangler.mjs';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { SERVED, start, tempDir } from './wrangler.mjs';
 
 const sha256 = (data, as) => createHash('sha256').update(data).digest(as);
 
@@ -22,7 +23,13 @@ test('a font that changes gets a new name, as browsers keep it by its name', asy
 
 test('pages ask for files by their hashes, and browsers keep those', { timeout: 60_000 }, async (t) => {
   const dir = tempDir('xw-worker-');
-  const w = await start(dir);
+  // With a hash for one file that isn't its own, as when Cloudflare gives a new
+  // Worker the file of the deploy before.
+  const tree = tempDir('xw-tree-'), root = new URL('../', import.meta.url), late = `/static/move.html?v=${'0'.repeat(13)}`;
+  await Promise.all(SERVED.map((f) => cp(new URL(f, root), path.join(tree, f), { recursive: true })));
+  const makes = await readFile(path.join(tree, 'hashes.mjs'), 'utf8');
+  await writeFile(path.join(tree, 'hashes.mjs'), makes.replace('\nwriteFileSync(', `\nfiles['/static/move.html'] = '${'0'.repeat(13)}';\nwriteFileSync(`));
+  const w = await start(dir, {}, tree);
   t.after(() => w.stop());
   const get = (at, headers = {}) => fetch(`${w.base}${at}`, { headers });
   const kept = (res) => res.headers.get('cache-control') === 'public, max-age=31536000, immutable';
@@ -52,7 +59,7 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
       assert.ok(kept(file), at);
       assert.match(file.headers.get('content-security-policy'), /default-src 'self'/);
       const data = Buffer.from(await file.arrayBuffer());
-      assert.equal(sha256(data, 'hex').slice(0, 12), hash, at);
+      assert.equal(sha256(data, 'hex').slice(0, 13), hash, at);
       if (plain.endsWith('.css')) continue;
       for (const [, to] of data.toString().matchAll(/^(?:import|export)\s(?:[^'";]*\sfrom\s)?\s*'([^']+)'/gm)) imported.add(new URL(to, `${w.base}${plain}`).pathname);
     }
@@ -77,6 +84,10 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
     assert.equal(res.headers.get('cache-control'), 'no-cache', at);
     assert.equal(await res.text(), now, at);
   }
+  const stale = await get(late);
+  assert.equal(stale.status, 200);
+  assert.ok((await stale.text()).length);
+  assert.equal(stale.headers.get('cache-control'), 'no-cache', 'the wrong file is kept');
   for (const at of ['/static/nope.js', '/static/nope.js?v=undefined', '/static/nope.woff2']) {
     const res = await get(at);
     assert.equal(res.status, 404, at);

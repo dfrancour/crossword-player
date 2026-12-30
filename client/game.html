@@ -253,8 +253,9 @@
 </main>
 
 <div class="modal" id="error-modal" hidden role="dialog" aria-modal="true" aria-labelledby="error-text">
-  <h2 id="error-text"></h2>
-  <div class="actions"><a class="btn primary" href="/">Open a puzzle</a></div>
+  <!-- As it is if none of the page's script loads (client/report.mjs). Try again is this address. -->
+  <h2 id="error-text">Something went wrong loading this puzzle.</h2>
+  <div class="actions"><a class="btn" id="error-open" href="/">Open a puzzle</a><a class="btn primary" id="error-again" href="" data-focus>Try again</a></div>
 </div>
 
 <div class="modal" id="trouble-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trouble-text" aria-describedby="trouble-more">

@@ -27,9 +27,11 @@ function start(show) {
 }
 
 // For a page's script: starts it, unless it was only loaded to be ready, or the
-// browser is off to the old address first, for what it kept there.
+// browser is off to the old address first, for what it kept there. Either way
+// it has loaded (report.mjs).
 /** @param {(signal: AbortSignal) => void} show */
 export function begin(show) {
+  document.documentElement.dataset.loaded = '';
   if (!up && !moving()) start(show);
 }
 
