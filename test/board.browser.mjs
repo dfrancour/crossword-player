@@ -1,5 +1,6 @@
 // The board's scrolling in a real browser: a grid that shows whole stays put
 // whatever is drawn over its edges, and one that doesn't follows the player.
+// The clues follow the player too, and only them.
 // Also that Start deals the names in without the board blinking after, with
 // the clues and the cursor coming together once it's done, that
 // nothing of the puzzle shows in the lobby or while it's paused, that a press
@@ -57,6 +58,17 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
         assert.deepEqual((await view(me)).over, [0, 0], `rebus on ${x},${y}`);
         await me.keyboard.press('Escape');
       }
+      // The clues come to the player's own moves. Scrolled, they stay there while
+      // someone else moves and types.
+      await me.setViewportSize({ width: 1180, height: 560 });
+      const lists = () => me.evaluate(() => ['across', 'down'].map((id) => document.getElementById(id).scrollTop));
+      await square(me, 14, 14).click();
+      assert.ok((await lists()).every((top) => top > 50), 'at the last clues');
+      await me.evaluate(() => { for (const id of ['across', 'down']) document.getElementById(id).scrollTop = 0; });
+      await square(pal, 3, 4).click();
+      await pal.keyboard.type('Q');
+      await square(me, 3, 4).locator('.v', { hasText: 'Q' }).waitFor();
+      assert.deepEqual(await lists(), [0, 0]);
     }),
 
     t.test('a grid too big for a phone follows the player', async () => {

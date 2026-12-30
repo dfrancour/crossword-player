@@ -711,13 +711,13 @@ export function show(signal) {
     // Everything that only writes comes before what measures the page.
     partners.flags();
     roster.draw();
-    const scrollTo = clues.draw({ toward: cursor.step, readable: litBoard() && !endDeal, typing: cursor.typing });
+    clues.draw({ toward: cursor.step, readable: litBoard() && !endDeal, typing: cursor.typing });
     if (prev && !snap?.solved && litBoard()) clues.ink(board.ink(prev));
     partners.here();
     board.drawRebus();
     view.follow();
     view.drawPins();
-    scrollTo.forEach(bring);
+    clues.follow();
     fx.changed();
     // In the clue's place: who paused it, when it's someone else, and Resume.
     const pauser = snap?.pausedBy ?? '';

@@ -248,6 +248,10 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
   let seen = null;         // where the player was when this was last drawn
   let stays = false;       // and whether they typed their way there, or went to the next word
   let held = false;        // or pressed a clue in the list, which stays under the pointer
+  /** @type {(Word | null | undefined)[]} */
+  let toFollow = [];       // the words whose clues are to be in view
+  /** @type {Now['cur'] | null} */
+  let followed = null;     // where the player was when those last were
 
   const current = () => (now.word ? els.get(now.word.i) : undefined);
   // Beside the board.
@@ -263,11 +267,11 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
     // Where a word's clue is shown, for a ping to light.
     /** @param {Word} w @returns {HTMLElement[]} */
     elsOf(w) { return [...els.get(w.i) ?? [], ...(shown === w && bar.parentElement ? [bar.parentElement] : [])]; },
-    // Returns the clues to bring into view. toward: which way the move went
-    // through the clues or the quotation, if it was to the next or the previous.
+    // toward: which way the move went through the clues or the quotation, if it
+    // was to the next or the previous.
     // readable: they're there to be read, and not on their way in or hidden.
     // typing: that's what this is drawn for.
-    /** @param {{ toward: number, readable: boolean, typing: boolean }} how @returns {HTMLElement[]} */
+    /** @param {{ toward: number, readable: boolean, typing: boolean }} how */
     draw({ toward, readable, typing }) {
       const { cur, cells, word: w } = now;
       const cross = now.wordOf(cur.x, cur.y, reading.turn[cur.dir]);
@@ -304,8 +308,18 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
       // gone through word by word, the list would jump with every one, or with the
       // room's answer to it.
       if (cur !== seen) { seen = cur; stays = (typing || !!toward) && !reading.straight; held = pressing && !reading.straight; }
-      const follow = held ? [] : stays ? [w] : [w, cross];
-      return follow.flatMap((x) => (x ? els.get(x.i)?.slice(0, 1) ?? [] : []));
+      toFollow = held ? [] : stays ? [w] : [w, cross];
+    },
+
+    // Brings the player's clues into view beside the board, once for each move of
+    // theirs: a list they've scrolled stays where it is, whatever anyone else does.
+    follow() {
+      if (now.cur === followed || !lists[0].offsetParent) return;
+      followed = now.cur;
+      for (const w of toFollow) {
+        const li = w && els.get(w.i)?.[0];
+        if (li) bring(li);
+      }
     },
 
     // Letters that have just come from others.
