@@ -88,9 +88,13 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       await key('Q', 'X', 'back', 'W');
       await has(pal, 1, 2, 'Q');
       await has(pal, 2, 2, 'W');
-      // A second tap turns to the word down.
+      // A second tap turns to the word down, and so does the clue in the bar, there and back.
       await square(me, 4, 0).tap();
       await square(me, 4, 0).tap();
+      for (const way of ['across', 'down']) {
+        await me.locator('#cluebar').tap();
+        assert.match(await me.locator('#entry').getAttribute('aria-label'), new RegExp(`^\\d+ ${way}`));
+      }
       await key('E', 'R');
       await has(pal, 4, 1, 'R');
       await square(pal, 0, 4).click();

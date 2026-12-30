@@ -123,11 +123,11 @@ export function createClues({ $, puzzle: P, now, onPick, onTurn, onNext, calm })
       pressing = false;
     });
   }
-  // An acrostic's clue is pressed there as it is in the list.
+  // It turns, as Space does. An acrostic's has squares too, each pressed as it is in the list.
   bar.addEventListener('click', (e) => {
-    if (!reading.onBoard) return onTurn();
     const k = pressedBlank(e);
-    if (shown) onPick(shown.i, false, k === null ? null : shown.cells[k]);
+    if (k !== null && shown) onPick(shown.i, false, shown.cells[k]);
+    else onTurn();
   });
   const arrows = /** @type {const} */ ([['prev-clue', 'Previous', -1], ['next-clue', 'Next', 1]]);
   for (const [id, , delta] of arrows) $(id).addEventListener('click', () => onNext(delta));

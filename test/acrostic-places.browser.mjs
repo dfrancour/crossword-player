@@ -75,17 +75,19 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
         if (way !== CLUE) assert.equal(await me.locator('#cluebar .blanks i.at').count(), 1);
       }
       // The bar has the clue of the square the player is on: pressed, it's that.
-      // Its words keep them in their square, and a square of it takes them there.
+      // Its words turn, there and back, in their square, and a square of it takes them there.
       const [tx, ty] = therefore.cells[4], own = puzzle.words.find((w) => w.dir === 'down' && w.cells.some(([x, y]) => x === tx && y === ty));
       const nth = own.cells.findIndex(([x, y]) => x === tx && y === ty) + 1;
       assert.ok(nth > 1, 'not where its first gap is');
-      for (const [go, n] of [[presses['a tile of the board'][0], nth], [presses['the row'][0], 1]]) {
+      for (const [go, n, back] of [[presses['a tile of the board'][0], nth, 5], [presses['the row'][0], 1, null]]) {
         await go();
         await inBar(me, 1).click();
         assert.match(await label(me), /^Clue \w: .* Square 2 of/);
         await go();
         await me.locator('#cluebar .num').click();
         assert.match(await label(me), new RegExp(`^Clue \\w: .* Square ${n} of`));
+        await me.locator('#cluebar .num').click();
+        assert.match(await label(me), back ? new RegExp(`${WORD.source}Square ${back} of 9`) : WORD);
         await me.locator('#cluebar .num').click();
         assert.match(await label(me), new RegExp(`^Clue \\w: .* Square ${n} of`));
       }
@@ -156,6 +158,12 @@ test('an acrostic’s three places', { timeout: 120_000, concurrency: 3 }, async
       // The key turns, and says where to.
       for (const [says, way] of [['Quote', WORD], ['Clue', /^Clue/]]) {
         await me.locator('#mode-key', { hasText: says }).tap();
+        assert.match(await label(me), way);
+      }
+      // So does the bar.
+      await presses['a square by its clue'][0]();
+      for (const way of [/^A word of the quotation\. /, /^Clue C: Bury\. Square 4 of 5/]) {
+        await me.locator('#cluebar .words').tap();
         assert.match(await label(me), way);
       }
       // The bar's arrows go where Tab does, and say so.

@@ -26,7 +26,7 @@ import { LETTERED, NUMBERED } from './refs.mjs';
  * @property {(w: Word) => string} spoken  and as a screen reader says it: "14 across"
  * @property {Naming} naming               how a chat message names a clue
  * @property {string} board                what a screen reader calls the grid
- * @property {string} turns                what a press on the clue bar does, where it turns the player
+ * @property {string} turns                what a press on the clue bar does, where that's the same all over it
  * @property {Record<Dir, string> | null} key  what the key for that says, on a touch screen's keyboard: the way it goes. A crossword has a rebus key there
  */
 

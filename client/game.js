@@ -211,7 +211,8 @@ export function show(signal) {
     row = createRow({ $, puzzle: P, now, onPress([x, y]) { focusGrid(); cursor.place(x, y, 'acrostic'); } });
     board = createBoard({ $, body, puzzle: P, wordAt: B.wordAt, row, now, calm, signal });
     clues = createClues({
-      $, puzzle: P, now, calm, onTurn: cursor.keys.turn,
+      $, puzzle: P, now, calm,
+      onTurn() { cursor.keys.turn(); focusGrid(); },
       onPick(word, inSheet, at) {
         // Never a turn, though the player may be there already: typing the clue
         // before it to its end goes on to this one's first square.
