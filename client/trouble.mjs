@@ -11,7 +11,7 @@ import { report } from './report.mjs';
 /** @import { Find } from './page.mjs' */
 
 const LOOK_MS = 8000;   // the longest to wait for the room over HTTP
-const TRYING_MS = 500;  // a press shows for this long, however soon it fails
+const TRYING_MS = 1500; // a press shows for this long, however soon it fails
 
 /**
  * @param {object} how
@@ -60,7 +60,7 @@ export function createTrouble({ $, roomId, signal, dim, onRetry, onGone }) {
       // How often this happens, and to which browsers, is in the logs.
       if (found === 'blocked') report(() => ({ message: `Socket blocked, HTTP fine (${why})`, stack: '' }));
       $('trouble-text').textContent = found === 'blocked' ? 'Can’t join.' : 'Can’t reach Palavered.';
-      const more = { blocked: 'This network may be blocking live connections.', offline: 'Check your connection.', down: '' }[found];
+      const more = { blocked: 'This network may be blocking live connections. Try cellular data or another network.', offline: 'Check your connection.', down: '' }[found];
       $('trouble-more').textContent = more;
       $('trouble-more').hidden = !more;
       const pressed = again.disabled;

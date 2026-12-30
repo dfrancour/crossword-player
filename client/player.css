@@ -132,6 +132,8 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
   .notice, .notice.stay { grid-column: 2 / 3; width: fit-content; max-width: 100%; justify-content: center; padding: 0 16px; }
 }
 @media (max-width: 559px) { .notice { justify-content: flex-start; } }
+/* The dialog that says why there's no connection says it all (client/trouble.mjs). */
+body:has(> #trouble-modal:not([hidden])) .notice.stay { display: none; }
 /* With the page dimmed behind a sheet or a dialog, it floats over both. */
 body:has(> .scrim:not([hidden])) .notice {
   grid-column: auto; bottom: auto; width: fit-content; max-width: calc(100% - 16px); margin-top: 5px; padding: 7px 16px;

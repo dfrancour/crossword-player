@@ -124,11 +124,14 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     await page.click('#name-ok');
     assert.deepEqual(await page.evaluate(() => { const ok = document.querySelector('#name-ok'); return [ok.textContent, ok.disabled]; }), ['Joining…', true]);
     await page.locator('#trouble-more', { hasText: 'This network may be blocking live connections.' }).waitFor();
-    assert.equal(await page.textContent('#notice'), 'Connecting…');
+    assert.equal(await page.isVisible('#notice'), false, 'it’s still said to be connecting');
     // With nothing getting through, it's not the socket. One report is enough.
     const summary = /\/summary$/;
     await page.route(summary, (r) => r.abort());
     await page.click('#trouble-again');
+    // It fails at once, but the press is seen to have done something.
+    await page.waitForTimeout(1000);
+    assert.equal(await page.textContent('#trouble-again'), 'Trying…');
     await page.locator('#trouble-more', { hasText: 'Check your connection.' }).waitFor();
     await page.locator('#trouble-again:focus', { hasText: 'Try again' }).waitFor();
     assert.deepEqual(logged, ['Socket blocked, HTTP fine (1006)']);
