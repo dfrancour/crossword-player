@@ -44,7 +44,7 @@ A ping says "look here": at the player's word, on the board and by its clue (`cl
 
 When someone in voice opens another puzzle, or is the first to come to one by its link, the room their friends in voice are in says so in its chat, with a link, so the others can follow. A press on the message while it's in the top bar goes there too.
 
-What just happened shows in the top bar for a few seconds, as does "Reconnecting…" while the connection is down, so neither covers a square.
+What just happened shows in the top bar for a few seconds, as does "Reconnecting…" while the connection is down ("Connecting…" till the page has been in the room), so neither covers a square.
 
 Voice chat is opt-in per player and peer to peer: browsers in voice connect to each other through Cloudflare's TURN relay, so no player sees another's IP address, and the call's Durable Object only passes their connection setup along. Everyone in voice in a room is in one call, which goes on with them to the next puzzle and out to the home page, where a bar leads back to the room. See `docs/voice-chat.md`.
 
@@ -64,7 +64,9 @@ When the last square goes in, a wave spreads from it across the grid in the solv
 
 Each connection can send 60 messages a second (more closes it) and 2 chat messages a second (more are handed back to the sender, unsent).
 
-Clients send a keep-alive every 20 seconds. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
+Clients send a keep-alive every 20 seconds. A page that hears nothing back for 8 seconds, from that or from a new WebSocket, gives the connection up and opens another, as a dead one can look open for minutes. It tries again after 1 second, then 2, up to 10, and at once when the browser is back on a network. Connections that are silent for a minute are closed, so a phone that went to sleep doesn't keep the clock running.
+
+A page that has never been in the room says why after two failed tries, with a button to try again, and goes on trying behind it (`client/trouble.mjs`). It asks for the room's summary over HTTP: if that comes, the network is likely blocking WebSockets, and the page reports it as below, so the logs show how often that happens; if not, there's no reaching the site.
 
 Each page sends errors it doesn't catch, and rejected promises nothing handles, to `POST /api/log` (`client/report.mjs`), at most 5 a page load and each message once. The Worker writes them to the Workers logs with `console.error('client error', …)`: the page (game, home, crosswords, acrostics, mine or about), the message (300 characters), where it was thrown, the stack (2 KB) and the browser's user agent. Nothing says whose room it was: the site's address, room links and query strings are taken out, by the page and again by the Worker, and neither the IP address nor the request's URL is logged. Only JSON from a page on this site, up to 4 KB, 20 a minute from each address.
 

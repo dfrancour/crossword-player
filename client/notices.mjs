@@ -35,7 +35,7 @@ export function createNotices($, now, { onChat, onGo, onPlace, onLate }) {
   let up = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
-  let down = false; // the connection
+  let down = ''; // what to say of the connection, while there's none
   /** @type {Map<string, number>} */
   const pinged = new Map(); // what has been said to be, and when it last was
   /** @type {{ text: string, about: About, since: number } | null} */
@@ -88,7 +88,7 @@ export function createNotices($, now, { onChat, onGo, onPlace, onLate }) {
 
   function draw() {
     /** @type {About & { text: string } | null} */
-    const n = up ?? (down ? { text: 'Reconnecting…' } : null);
+    const n = up ?? (down ? { text: down } : null);
     // On its way out it keeps its words (player.css).
     el.hidden = !n;
     if (!n) {
@@ -145,9 +145,9 @@ export function createNotices($, now, { onChat, onGo, onPlace, onLate }) {
     // The clues have been hidden, or are back.
     redraw() { if (up) draw(); },
     get up() { return up; },
-    /** @param {boolean} yes */
-    offline(yes) {
-      down = yes;
+    /** @param {string} text  '' once it's back */
+    offline(text) {
+      down = text;
       draw();
     },
   };

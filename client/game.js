@@ -38,6 +38,7 @@ import * as call from './call.mjs';
 import { voice } from './call.mjs';
 import { createView } from './view.mjs';
 import { createVoiceControls } from './voice-controls.mjs';
+import { createTrouble } from './trouble.mjs';
 import { begin, finder, go } from './visit.mjs';
 
 /**
@@ -145,12 +146,25 @@ export function show(signal) {
   const { notify } = notices;
   const connection = createConnection({
     roomId, edits, signal, name: () => myName, cursor: () => cursor.at,
-    onMessage, onClosed, onDown: notices.offline,
+    onClosed,
+    onMessage(msg) {
+      trouble.over();
+      onMessage(msg);
+    },
+    onDown: (down) => notices.offline(down ? connecting() : ''),
+    onFailed(times, why) { if (!snap) trouble.failed(times, why); },
   });
   const { send } = connection;
   const lobby = createLobby($('stage'), (/** @type {string} */ peer, /** @type {number} */ i) => poke({ peer, i }));
   const plate = createNameplate();
   const sheets = createSheets({ $, body, signal, naming: () => plate.asking });
+  const trouble = createTrouble({
+    $, roomId, signal, dim: sheets.dim, onRetry: connection.retry,
+    onGone() {
+      connection.stop();
+      onClosed(4004);
+    },
+  });
   const fx = createFx($('board'), signal); // what draws the board's big moments
   const pause = createPause({
     board: $('board'), scroller: $('board-scroll'), fx,
@@ -182,7 +196,8 @@ export function show(signal) {
   async function init() {
     // Nothing of the room but its title, until they have a name to be in it with.
     body.toggleAttribute('data-joining', !myName);
-    const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`, { signal });
+    const res = await fetch(`/api/room/${encodeURIComponent(roomId)}`, { signal })
+      .catch(() => { throw new Error('Can’t reach Palavered. Check your connection.'); });
     if (res.status === 404) return showLost(GONE);
     if (!res.ok) throw new Error('Something went wrong loading this puzzle.');
     P = await res.json();
@@ -339,7 +354,7 @@ export function show(signal) {
     if (e.key !== 'Escape' || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if (menus?.open) return stop(), menus.close();
-    if (!$('error-modal').hidden || !$('replaced-modal').hidden) return;
+    if (['error-modal', 'trouble-modal', 'replaced-modal'].some((id) => !$(id).hidden)) return;
     if (plate.asking) return stop(), plate.cancel();
     if (!$('confirm-modal').hidden) return stop(), $('confirm-no').click();
     if (sheets.busy) return stop(), sheets.close(), focusGrid();
@@ -435,9 +450,13 @@ export function show(signal) {
 
   // ---------- networking ----------
 
+  // What to say while there's no connection.
+  const connecting = () => (snap ? 'Reconnecting…' : 'Connecting…');
+
   // The room won't have this page back, for now or for good.
   /** @param {number} code */
   function onClosed(code) {
+    trouble.over();
     if (code === 4004) return showLost(GONE);
     if (code === 4010) {
       // Deleted, by a player (who said so just before) or by the site, and its
@@ -465,7 +484,7 @@ export function show(signal) {
   /** @param {ClientMessage} msg */
   function sendAction(msg) {
     if (send(msg)) return true;
-    notify('Reconnecting… try that again in a moment.');
+    notify(`${connecting()} try that again in a moment.`);
     return false;
   }
 

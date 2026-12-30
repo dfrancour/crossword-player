@@ -241,8 +241,9 @@ function pageIn(t, roomId, base) {
   const at = (to) => { globalThis.location = new URL(to); };
   at(base);
   globalThis.WebSocket = class extends Socket { constructor(url) { super(url, { headers: { Origin: location.origin } }); } };
+  globalThis.addEventListener = () => {}; // it never hears that it's back on a network
   const left = new AbortController();
-  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; });
+  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; delete globalThis.addEventListener; });
   const edits = createEdits();
   let heard = () => {};
   const page = {
@@ -252,7 +253,7 @@ function pageIn(t, roomId, base) {
   page.connection = createConnection({
     roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }),
     onMessage: (m) => { if (m.t === 'state') edits.ack(m); heard(m); },
-    onDown: (down) => { if (down) page.drops++; }, onClosed: () => {},
+    onDown: () => {}, onFailed: () => { page.drops++; }, onClosed: () => {},
   });
   return page;
 }

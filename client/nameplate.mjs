@@ -353,6 +353,10 @@ export function createNameplate() {
     ui.input.value = got ?? name;
     ui.input.blur();
     ui.root.classList.add('waiting');
+    if (!name) {
+      ui.ok.disabled = true;
+      ui.ok.textContent = 'Joining…';
+    }
     draw();
     if (!calm.matches && !name) {
       waves = tiles.map((t, i) => t.el.animate([
@@ -519,6 +523,7 @@ export function createNameplate() {
       root.className = current ? 'plate over' : 'plate';
       root.setAttribute('aria-modal', String(!!current));
       ok.textContent = current ? 'Save' : 'Join';
+      ok.disabled = false;
       no.hidden = !current;
       input.enterKeyHint = current ? 'done' : 'go';
       said.textContent = '';

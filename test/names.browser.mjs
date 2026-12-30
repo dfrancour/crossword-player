@@ -99,6 +99,47 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.name'))), "Ana's");
   });
 
+  await t.test('a room whose socket is blocked says so, and lets them in once it isn’t', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    const page = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 780 } })).newPage();
+    await page.addInitScript(() => {
+      window.blocked = true;
+      const Real = WebSocket;
+      window.WebSocket = class extends EventTarget {
+        static OPEN = 1;
+        readyState = 0;
+        constructor(url) {
+          super();
+          if (!window.blocked) return new Real(url);
+          setTimeout(() => this.onclose({ code: 1006 }), 20);
+        }
+        close() {}
+      };
+    });
+    const logged = [];
+    page.on('request', (r) => { if (r.url().endsWith('/api/log')) logged.push(r.postDataJSON().message); });
+    await page.goto(`${w.base}/r/${roomId}`);
+    await page.locator('.plate').waitFor();
+    await page.keyboard.type('Ana');
+    await page.click('#name-ok');
+    assert.deepEqual(await page.evaluate(() => { const ok = document.querySelector('#name-ok'); return [ok.textContent, ok.disabled]; }), ['Joining…', true]);
+    await page.locator('#trouble-more', { hasText: 'This network may be blocking live connections.' }).waitFor();
+    assert.equal(await page.textContent('#notice'), 'Connecting…');
+    // With nothing getting through, it's not the socket. One report is enough.
+    const summary = /\/summary$/;
+    await page.route(summary, (r) => r.abort());
+    await page.click('#trouble-again');
+    await page.locator('#trouble-more', { hasText: 'Check your connection.' }).waitFor();
+    await page.locator('#trouble-again:focus', { hasText: 'Try again' }).waitFor();
+    assert.deepEqual(logged, ['Socket blocked, HTTP fine (1006)']);
+    await page.evaluate(() => { window.blocked = false; });
+    await page.click('#trouble-again');
+    await phase(page, 'lobby');
+    await gone(page);
+    assert.deepEqual(await page.evaluate(() => ['trouble-modal', 'scrim', 'notice'].map((id) => document.getElementById(id).hidden)), [true, true, true]);
+    assert.deepEqual(await lobbyNames(page), ['Ana (you)']);
+  });
+
   await t.test('the invite is shared on a phone, and copied anywhere else', async () => {
     const { roomId } = await (await createRoom(w.base, open(5))).json();
     // Whether or not this browser can share, one that can or can't.

@@ -1,6 +1,6 @@
 // Sends errors the page doesn't catch to the Worker (POST /api/log), which
 // writes them to the Workers logs, so a page that breaks in someone's browser
-// doesn't break unseen.
+// doesn't break unseen. So does a room that can't be joined (trouble.mjs).
 //
 // Every page loads this in its own script tag, before the page's script
 // rather than imported by it: a module runs only once everything it imports
@@ -22,7 +22,7 @@ const seen = new Set();
 // Reporting must never throw, and a report that fails isn't reported:
 // fetch's rejection is caught here, so it isn't an unhandled one.
 /** @param {() => { message: unknown, stack: unknown, source?: unknown }} read */
-const report = (read) => {
+export const report = (read) => {
   try {
     if (seen.size >= MAX_REPORTS) return;
     const { message, stack, source } = read();
