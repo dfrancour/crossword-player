@@ -95,7 +95,7 @@ const still = (page) => page.evaluate(() => Promise.all(document.getAnimations()
 describe('the home page', { concurrency: 4 }, () => {
   test('with only crosswords there’s no section for acrostics', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, []);
-    assert.deepEqual(await sections(page), ['Crosswords'], 'nor for puzzles of their own, before there are any');
+    assert.deepEqual(await sections(page), ['Daily crossword'], 'nor for puzzles of their own, before there are any');
     assert.deepEqual(await names(page, '.lead-link'), [`Play: Puzzle for ${days[0]}. ${said(days[0], true)}`]);
     assert.ok(await page.isVisible('#open'));
   });
@@ -163,7 +163,7 @@ describe('the home page', { concurrency: 4 }, () => {
 
   test('acrostics have their own section, and keep their rooms in it', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[0], days[4], days[8], days[11]]);
-    assert.deepEqual(await sections(page), ['Crosswords', 'Acrostics']);
+    assert.deepEqual(await sections(page), ['Daily crossword', 'Daily acrostic']);
     assert.deepEqual(await names(page, '.lead-link'), [
       `Play: Puzzle for ${days[0]}. ${said(days[0], true)}`,
       `Play: Acrostic for ${days[0]}. ${said(days[0], true)}, acrostic`,
@@ -216,7 +216,7 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('Puzzle for'));
     await page.goto(new URL('/', page.url()).href);
     await page.waitForSelector('#mine a.row-link');
-    assert.deepEqual(await sections(page), ['Crosswords', 'Your puzzles']);
+    assert.deepEqual(await sections(page), ['Daily crossword', 'Your puzzles']);
     assert.equal(await page.textContent('#mine .row-title'), `Puzzle for ${days[3]}`);
     assert.ok(await page.isVisible('#all-mine span'));
 
