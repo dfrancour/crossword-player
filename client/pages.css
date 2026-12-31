@@ -360,7 +360,7 @@
 @media (hover: hover) { .lead .row-link:hover .row-state { background: var(--fill-hover); } }
 /* Solved, its score is where the button was, and the rest beside it, two lines
    to the square, the last level with the score. */
-.lead-solved { display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
+.lead-solved { flex: 1; display: flex; align-items: baseline; align-items: last baseline; gap: 10px; min-width: 0; }
 /* Its baseline is the picture's bottom edge. */
 @media (min-width: 640px) { .lead .lead-solved { align-self: end; position: relative; top: calc(var(--sq) * 0.0875); } }
 /* The last line that shows: under it is what names didn't fit. */
