@@ -32,7 +32,7 @@ export const EGGS = {
   CONGALINE: ['Snake on the dance floor?', '131 ww3 131'],
   CATAMARAN: ['Two hulls, one Tamil name', 'mmm hhh mmm'],
   WINGDINGS: ['Highly symbolic font?', 'kwk wkw kwk'],
-  THEMELESS: ['Unlike a Sunday puzzle', 'www www www'],
+  THEMELESS: ['Like a prom with no motif', 'www www www'],
   WOODBLOCK: ['Hokusai’s wave maker?', 'ccr bcc bbc'],
   CROSSWIND: ['Blow to a plane’s side?', '33s s33 33s'],
   AMBERGRIS: ['Whale of a beach find?', 'ooo oao ooo'],

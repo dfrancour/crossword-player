@@ -235,6 +235,7 @@ export function playWordmark(signal) {
     select(0);
     wave();
     playing = false;
+    light(document.activeElement === keys); // someone may have come back, or left, as it was typed
   }
 
   // A letter typed (or cleared) at the tile. Filling the last square is

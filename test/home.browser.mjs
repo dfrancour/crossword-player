@@ -478,8 +478,16 @@ describe('the home page', { concurrency: 4 }, () => {
       await page.keyboard.type('GRIDLINES');
       await page.waitForFunction(() => window.seen !== undefined);
       const now = await page.evaluate(() => [window.seen, document.activeElement.className]);
-      await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark span').matches('.sel'));
+      // Gone back into as soon as it's over, while PALAVERED is still being typed.
+      await page.waitForFunction(() => {
+        if (document.querySelector('.hero.busy')) return false;
+        document.querySelector('.wordmark-keys').focus();
+        return document.querySelector('.wordmark').textContent !== '1PALAVERED';
+      });
+      await page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave'));
+      assert.equal(await page.locator('.hero.lit').count(), 1, 'they’re back in');
       await page.evaluate(() => document.activeElement.blur());
+      await page.waitForFunction(() => !window.keyboard);
       return now;
     };
     assert.deepEqual(await play(true), [0, '']);
