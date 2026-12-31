@@ -124,7 +124,8 @@ async function* play(browser, base, screen, word) {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(clockwork);
-    await page.addInitScript((r) => localStorage.setItem('xw.rooms', JSON.stringify(r)), [solved]);
+    // CROSSWORD is found, so that going in leaves the wordmark as it is.
+    await page.addInitScript((r) => { localStorage.setItem('xw.rooms', JSON.stringify(r)); localStorage.setItem('xw.wordmark', '{"found":["CROSSWORD"]}'); }, [solved]);
     await page.route('**/api/room/*/summary', (r) => r.abort()); // it's as it's written here
     await page.goto(base);
     await page.waitForSelector('.lead-link', { state: 'attached' });

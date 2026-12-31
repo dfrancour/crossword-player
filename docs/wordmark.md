@@ -7,7 +7,7 @@ The wordmark on the home page can be typed over, like a word on the board. Any n
 | Where | What |
 |---|---|
 | `client/wordmark.mjs` | The wordmark as something to type in: the keys, the tile, a phone's keyboard, the words found |
-| `client/eggs.mjs` | The names of the words that do more, and how one is loaded and played |
+| `client/eggs.mjs` | The words that do more, in the order their clues are given, each with its clue and its emblem's colors; and how one is loaded and played |
 | `client/eggs/<word>.mjs` | One word, all of it. Some have a stylesheet beside them, `<word>.css` |
 | `client/eggs/stage.mjs` | What a word plays on |
 
@@ -60,7 +60,9 @@ What a word sets directly, without the stage, stays on the page. The letters are
 ## A new word
 
 1. Write `client/eggs/<word>.mjs`, with a comment at its head that says what it does. Nine letters.
-2. Add its name to `WORDS` in `client/eggs.mjs`. `test/wordmark.test.mjs` fails until the list and the files agree.
+2. Add it to `EGGS` in `client/eggs.mjs`, where its clue should come, with the clue and an emblem. `test/wordmark.test.mjs` fails until the list and the files agree.
+   - **The clue** has no crossings to help, only nine letters, so check what else fits, and try it on someone who doesn't know the answer. Its style is Crossbot's (`house-style.md` and `clues.md` in that repository's crossword-constructor skill). It's on one line: about 26 letters.
+   - **The emblem** is a letter for each square's color, in three rows. It's a picture of what the word does, as far as nine squares go.
 3. Do something for `calm` too, without anything moving.
 4. Run `npm run eggs HEAD <WORD>`: it pictures it from beginning to end on a wide screen, on a phone and calm, and says if it leaves anything behind.
 

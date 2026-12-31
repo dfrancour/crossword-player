@@ -71,7 +71,7 @@ A puzzle in a list, or large on the home page, says at most three things: its ti
 
 **What takes the clue's place is set as a clue is**, in its size and with no fill of its own: who paused, and what a pressed badge was for. It starts at the board's edge. Where a phone's results have that place, the badge's words are in its player's row, under the badge, so that nothing is covered.
 
-**The wordmark has a clue**, "1A Talked and talked", as the name is an odd word. It's what a clue is in the game's lists, and lit as the current one is there while someone's in the wordmark: beside it, a square high as its fill has no frame, or below 676px in the square under it. It's the one thing on the page that says what the name means, and it says no more than a clue does.
+**The wordmark has a clue**, "1A Talked and talked", as the name is an odd word. It's what a clue is in the game's lists, and lit as the current one is there while someone's in the wordmark: beside it, a square high as its fill has no frame, or below 676px in the square under it. It's the one thing on the page that says what the name means, and it says no more than a clue does. The words asked for in its place, once someone's in there, are under [The easter eggs](#the-easter-eggs).
 
 **Nor is a name cut short.** Everyone is named if there's the width, or else the first and how many others, "with Alexandra and 2 others", or else only how many.
 
@@ -131,7 +131,16 @@ Only what's over the whole page is here. A part's own layers, as the board's, ar
 
 ## The easter eggs
 
-Nothing on the page says there are any, or that there are more to find. Once one's been found, the clue ends in a chevron while someone's in the wordmark. It opens those found, each to play again, and says how many; how many there are in all is only said when that's all of them. This browser keeps them (`xw.wordmark`).
+They're let out a step at a time:
+
+1. **At rest**, the wordmark is the site's name with its own clue, and nothing on the page says there's more to it.
+2. **Gone into**, before any egg is found, its squares clear and the clue is CROSSWORD's. Left, it's PALAVERED again.
+3. **From the first one found**, going in leaves the letters and the clue as they are, and the clue ends in a chevron while someone's there. It opens those found, each to play again, and after them **Get a clue** and how many there are. How many there are in all is only said when that's all of them.
+4. **Get a clue** closes them and does what going in did at first, for the next word. One left unanswered is what it gives again; pressed while that's still up, it goes on to the one after, and those passed over come round at the end.
+
+This browser keeps the words found and the last clue given (`xw.wordmark`). The order, in `client/eggs.mjs`, goes from quick clues to ones that take more, with the largest eggs spread through it and the hardest word last.
+
+**A word found is an emblem**: its nine letters in three rows of three, as the site's own picture is the wordmark, each square in a color of its word's own. A letter is half a square, and an emblem starts on every other line, across and down, so eight are in a row on a wide screen and four on a phone. The way to the next is set as a row in a list, its picture an emblem yet to be filled: the pale squares of a word on the board, and the yellow tile in the first. The colors are the players' solids and the tile's yellow, and a few more (`.emblem`, `client/pages.css`), the same in both themes.
 
 None of them points to another. WATERFALL has something behind it, for whoever parts the water to look. It's never needed: missed, the egg just ends, and it goes on a while longer for whoever is still looking about, or until Escape (`stage.linger`). In SPOTLIGHT the wordmark's tile gets away as the lights go down. Found and held in the light, it takes a bow; if not, it's caught out when they come up. Either way it goes home.
 

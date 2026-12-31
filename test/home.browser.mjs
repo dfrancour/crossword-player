@@ -4,7 +4,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { WORDS } from '../client/eggs.mjs';
+import { EGGS, WORDS } from '../client/eggs.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
 import { BLOCK, FILLED } from '../core/grid.mjs';
 import { COLORS } from '../core/players.mjs';
@@ -56,6 +56,7 @@ const adrift = (page) => page.evaluate(() => {
   check('.lead .thumb-box', ['top', 'left', 'right']);
   check('.lead .row-state', ['top', 'bottom', 'left', 'right']);
   check('.row .thumb-box', ['top', 'bottom', 'left', 'right']);
+  check('.finds .emblem', ['top', 'left']);
   if (innerWidth >= 676) {
     check('.mark-clue', ['top', 'bottom']);
     check('.mark-clue b', ['left'], 0.5);
@@ -563,41 +564,70 @@ describe('the home page', { concurrency: 4 }, () => {
     }
   });
 
-  test('nothing says there are words that do more until one’s found, and then the clue opens those found', { timeout: 60_000 }, async (t) => {
+  test('the wordmark asks for CROSSWORD first, and then opens those found, and a way to the next one’s clue', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[0]]);
     page.setDefaultTimeout(10_000);
-    const clue = page.locator('.mark-text'), more = page.locator('.mark-more');
+    const clue = page.locator('.mark-text'), more = page.locator('.mark-more'), another = page.locator('.finds-next');
     const back = () => page.waitForFunction(() => document.querySelector('.wordmark').textContent === '1PALAVERED' && document.querySelector('.wordmark').matches('.wave') && !document.querySelector('.hero.busy'));
     const lit = () => page.evaluate(() => !!document.querySelector('.hero.lit'));
-    const found = () => page.$$eval('.finds button', (e) => e.map((b) => b.textContent));
+    const mark = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent).join(''));
+    const at = () => page.evaluate(() => document.activeElement.className);
+    const found = () => page.$$eval('.finds button.emblem', (e) => e.map((b) => b.textContent));
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('xw.wordmark')));
     const seed = (kept) => page.evaluate((kept) => localStorage.setItem('xw.wordmark', JSON.stringify(kept)), kept);
     const again = async () => { await page.reload(); await page.waitForSelector('.lead-link'); await still(page); };
+    const asks = (word) => `1A${EGGS[word][0]}`, OWN = '1ATalked and talked';
 
-    // Pressed, the clue is the way in. Lit while someone's there, and no more to it.
-    assert.equal(await clue.textContent(), '1ATalked and talked');
+    // Going in clears it, for the first word's clue, and leaving puts it back.
+    assert.equal(await clue.textContent(), OWN);
     assert.ok(!await lit());
     await clue.click();
-    assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+    assert.equal(await at(), 'wordmark-keys');
     assert.ok(await lit());
+    assert.deepEqual([await clue.textContent(), await mark()], [asks('CROSSWORD'), '']);
+    assert.equal(await page.getAttribute('.wordmark-keys', 'aria-label'), `1 Across: ${EGGS.CROSSWORD[0]}, 9 letters`);
     assert.ok(!await more.isVisible());
+    // A word that isn't the answer is wrong, though it's a word.
+    await page.waitForFunction(() => performance.getEntriesByName(new URL('/static/words.txt', location.href).href).length);
+    await page.keyboard.type('PINEAPPLE');
+    await page.waitForSelector('.wordmark.miss');
+    await page.keyboard.press('Escape');
+    assert.ok(!await lit());
+    assert.deepEqual([await clue.textContent(), await mark()], [OWN, 'PALAVERED']);
+
+    // Answered, it's left as it is from then on, and the clue's end opens those found.
+    await seed({ found: ['CROSSWORD'] });
+    await again();
+    assert.ok(!await more.isVisible());
+    await page.click('.wordmark-keys', { position: { x: 8, y: 20 } });
+    assert.deepEqual([await clue.textContent(), await mark()], [OWN, 'PALAVERED']);
+    assert.ok(await more.isVisible());
     await page.waitForFunction(() => performance.getEntriesByName(new URL('/static/words.txt', location.href).href).length);
     await page.keyboard.type('PINEAPPLE');
     await page.waitForSelector('.wordmark.taken');
-    assert.ok(!await more.isVisible());
-    assert.equal(await page.evaluate(() => localStorage.getItem('xw.wordmark')), null);
     await page.keyboard.press('Escape');
-    assert.ok(!await lit());
 
-    // One found: the end of the clue opens it, while someone's in the wordmark.
+    // The next clue; that one again if it was left; and the one after it if it's still up.
+    const ask = async () => { await more.click(); await another.click(); return [await clue.textContent(), await mark(), await at(), await page.locator('.finds').isVisible()]; };
+    const posed = (word) => [asks(word), '', 'wordmark-keys', false];
     await clue.click();
-    await page.keyboard.type('CROSSWIND');
-    await page.waitForSelector('.hero.busy');
-    await back();
-    assert.ok(await more.isVisible());
+    assert.deepEqual(await ask(), posed(WORDS[1]));
     await page.keyboard.press('Escape');
-    assert.ok(!await more.isVisible());
+    assert.deepEqual([await clue.textContent(), await mark()], [OWN, 'PALAVERED']);
+    await clue.click();
+    assert.deepEqual(await ask(), posed(WORDS[1]));
+    assert.deepEqual(await ask(), posed(WORDS[2]));
+    // After the last, those passed over; and it's kept.
+    await seed({ found: ['CROSSWORD', WORDS[3]], clue: WORDS.at(-1) });
+    await again();
+    await clue.click();
+    assert.deepEqual(await ask(), posed(WORDS.at(-1)));
+    assert.deepEqual(await ask(), posed(WORDS[1]));
+    assert.deepEqual(await ask(), posed(WORDS[2]));
+    assert.deepEqual(await ask(), posed(WORDS[4]));
+    assert.deepEqual(await kept(), { found: ['CROSSWORD', WORDS[3]], clue: WORDS[4] });
 
-    // The page makes room for them in whole squares.
+    // The page makes room for them in whole squares, which they're on.
     for (const width of [390, 1100]) {
       await page.setViewportSize({ width, height: 844 });
       for (const [n, says] of [[1, '1 found'], [WORDS.length, `All ${WORDS.length} found`]]) {
@@ -609,7 +639,8 @@ describe('the home page', { concurrency: 4 }, () => {
         await clue.click();
         await more.click();
         await still(page);
-        assert.equal(await page.textContent('.finds p'), says);
+        assert.equal(await page.textContent('.finds-count'), says);
+        assert.equal(await another.count(), n === WORDS.length ? 0 : 1);
         assert.deepEqual(await found(), WORDS.slice(0, n));
         assert.deepEqual(await adrift(page), [], `${width}px, ${n} found`);
         await more.click();
@@ -625,20 +656,20 @@ describe('the home page', { concurrency: 4 }, () => {
     await more.click();
     await still(page);
     await seed({ found: ['CROSSWIND', 'COUNTDOWN'] });
-    await page.click('.finds button');
+    await page.click('.finds .emblem');
     await page.waitForSelector('.hero.busy');
     assert.ok(!await page.locator('.finds').isVisible());
     await back();
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.wordmark')).found), ['CROSSWIND', 'COUNTDOWN']);
+    assert.deepEqual((await kept()).found, ['CROSSWIND', 'COUNTDOWN']);
 
     // By the keyboard too, and the place isn't lost.
     await more.click();
     await still(page);
-    await page.focus('.finds button');
+    await page.focus('.finds .emblem');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.hero.busy');
     await back();
-    assert.equal(await page.evaluate(() => document.activeElement.className), 'wordmark-keys');
+    assert.equal(await at(), 'wordmark-keys');
     assert.ok(await more.isVisible());
   });
 });

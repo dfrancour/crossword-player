@@ -111,12 +111,13 @@
   font: clamp(var(--t-md), 0.42 * var(--sq), var(--t-lg)) / 1.2 var(--font-clue); white-space: nowrap;
   transition: background-color var(--press);
 }
-@media (min-width: 676px) { .mark-clue { top: 0; height: var(--sq); left: calc(9.5 * var(--sq) - 8px); font-size: var(--t-base); } }
+@media (min-width: 676px) { .mark-clue { top: 0; height: var(--sq); left: calc(9.5 * var(--sq) - 8px); font-size: var(--t-base); } .mark-text span { white-space: normal; text-align: left; text-wrap: balance; } }
 .mark-clue button { display: flex; align-items: center; padding: 0; border: 0; background: none; border-radius: var(--soft); cursor: pointer; font: inherit; color: inherit; }
 .mark-clue .mark-text { flex: 1; gap: 10px; padding-left: 8px; min-width: 0; }
 .mark-clue b { font: 600 0.8em / 1.2 var(--font-ui); color: var(--muted); transition: color var(--press); }
 /* On to the words found, under the archive's chevron and as light as it. */
 .mark-clue .mark-more { justify-content: flex-end; width: 48px; padding-right: 6px; color: var(--muted); }
+@media (min-width: 676px) { .mark-clue .mark-more { width: var(--sq); } }
 .hero.lit .mark-more { color: color-mix(in oklch, var(--ink) 65%, var(--word)); }
 .mark-more .icon { width: 16px; height: 16px; stroke-width: 2.25; transition: rotate 200ms; }
 .hero.open .mark-more .icon { rotate: 180deg; }
@@ -125,23 +126,46 @@
 .hero.lit .mark-clue b { color: var(--ink); }
 .hero.busy .mark-clue { pointer-events: none; }
 @media (hover: hover) { .hero:not(.lit) .mark-clue:hover { background: var(--hover); } }
-/* The words found, each a small wordmark that plays again. A row's a square. */
-.finds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: var(--col); margin-top: var(--sq); }
+/* The words found, then the way to another's clue, and how many. Each is an
+   emblem that plays again: as the site's own picture is the wordmark, its letters
+   in three rows of three, in colors of its own (client/eggs.mjs). A letter is
+   half a square, and an emblem starts on every other line, across and down. */
+.finds {
+  display: grid; grid-template-columns: repeat(auto-fill, calc(1.5 * var(--sq))); column-gap: var(--half); grid-auto-rows: calc(2 * var(--sq));
+  width: var(--col); margin-top: var(--sq);
+}
 .finds[hidden] { display: none; }
-.finds button {
-  --size: calc((4.25 * var(--sq) - 11px) / 9);
-  height: var(--sq); padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; border-radius: var(--soft);
-  display: flex; align-items: center;
+/* The next one is as a row in a list, a picture and two lines. The picture is
+   an emblem yet to be filled, as a word on the board is, and under the pointer
+   it's the wordmark cleared for it. */
+.finds-next {
+  grid-column: 1 / -1; place-self: start; display: flex; gap: var(--half);
+  padding: 0; border: 0; background: none; color: inherit; text-align: left; line-height: var(--line); cursor: pointer;
 }
-.finds button:nth-child(even) { justify-content: flex-end; }
-.finds button > span { display: grid; grid-template-columns: repeat(9, var(--size)); gap: 1px; color: var(--fill-ink); }
-.finds b { display: grid; place-items: center; height: var(--size); padding-top: 0.1em; background: var(--fill); font: 600 calc(var(--size) * 0.62) / 1 var(--font-grid); transition: background-color var(--press); }
-.finds p { grid-column: 1 / -1; display: flex; align-items: center; height: var(--sq); margin: 0; color: var(--muted); font-size: var(--t-md); }
-@media (hover: hover) { .finds button:hover b { background: var(--fill-hover); } }
-@media (min-width: 676px) {
-  .finds { grid-template-columns: repeat(3, max-content); justify-content: space-between; margin-top: calc(0.5 * var(--sq)); margin-bottom: calc(0.5 * var(--sq)); }
-  .finds button { --size: 21px; }
+.finds-next > span:last-child { display: grid; align-content: center; }
+.finds-next > span > b { font-weight: 600; font-size: var(--t-base); }
+.finds-count { grid-column: 1 / -1; color: var(--muted); font-size: var(--t-sm); line-height: var(--line); }
+.finds-next .emblem b { --of: var(--word); position: relative; transition: background-color var(--press); }
+.finds-next .emblem b:first-child::before { content: ""; position: absolute; inset: 7%; border-radius: 16%; background: var(--sel); }
+@media (hover: hover) { .finds-next:hover .emblem b { --of: var(--fill); } }
+.emblem {
+  display: grid; grid-template-columns: repeat(3, var(--half)); grid-auto-rows: var(--half); align-self: start;
+  padding: 0; border: 0; background: none; cursor: pointer;
 }
+.emblem b { display: grid; place-items: center; margin: 1px 0 0 1px; padding-top: 0.12em; background: var(--of); color: var(--fill-ink); font: 600 calc(var(--half) * 0.6) / 1 var(--font-grid); transition: filter var(--press); }
+/* The same in both themes, as the players' solids are. After those and the
+   tile's yellow: ink, night, paper, sky, blush, red, a deeper purple, Prussian
+   blue, washi, two woods, the deep and amber. */
+.emblem .of-0 { --of: var(--p0); } .emblem .of-1 { --of: var(--p1); } .emblem .of-2 { --of: var(--p2); } .emblem .of-3 { --of: var(--p3); }
+.emblem .of-4 { --of: var(--p4); } .emblem .of-5 { --of: var(--p5); } .emblem .of-6 { --of: var(--p6); } .emblem .of-7 { --of: var(--p7); }
+.emblem .of-k { --of: oklch(27% 0.012 260); } .emblem .of-n { --of: oklch(31% 0.075 274); } .emblem .of-r { --of: oklch(55% 0.19 25); }
+
+.emblem .of-d { --of: oklch(44% 0.2 301); } .emblem .of-b { --of: oklch(39% 0.09 250); }
+.emblem .of-m { --of: oklch(55% 0.085 55); } .emblem .of-h { --of: oklch(46% 0.08 50); } .emblem .of-o { --of: oklch(37% 0.055 215); }
+.emblem :is(.of-y, .of-w, .of-s, .of-p, .of-c, .of-a) { color: oklch(18% 0.008 220); }
+.emblem .of-y { --of: var(--sel); } .emblem .of-w { --of: oklch(91% 0.008 220); } .emblem .of-s { --of: oklch(86.5% 0.066 235); }
+.emblem .of-p { --of: oklch(88% 0.082 354); } .emblem .of-c { --of: oklch(91% 0.035 88); } .emblem .of-a { --of: oklch(77% 0.15 72); }
+@media (hover: hover) { button.emblem:hover b { filter: brightness(1.1); } }
 /* A black square in it (the lost page) is the page. */
 .wordmark span.k { background: none; }
 /* A full word that isn't one, in the red that's as deep in dark mode, as its
@@ -468,6 +492,10 @@
   .wordmark.wave span { background-image: linear-gradient(var(--wash), var(--wash)); animation: glow 560ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.wave b { display: inline-block; animation: hop 560ms var(--ease) both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.miss { animation: shake 420ms ease-out; }
+  /* Cleared for another word: the letters that were there go, from the last. */
+  @keyframes cleared { to { opacity: 0; translate: 0 18%; } }
+  .wordmark.cleared b, .wordmark.cleared span::after { grid-area: 1 / 1; }
+  .wordmark.cleared span::after { content: attr(data-was); animation: cleared 180ms ease-in both; animation-delay: calc((8 - var(--d)) * 22ms); }
   /* Any other word: a wash in a player's color, and its letters hop. */
   .wordmark.taken span { background-image: linear-gradient(var(--wash), var(--wash)); animation: sweep 640ms ease-out both; animation-delay: calc(var(--d) * 45ms); }
   .wordmark.taken b { animation: hop 700ms var(--ease) both; animation-delay: calc(var(--d) * 45ms); }
