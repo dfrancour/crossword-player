@@ -382,6 +382,12 @@ export class Room {
     return null;
   }
 
+  // The color the next new player gets, if there's one to spare.
+  nextColor() {
+    const taken = new Set(this.colorOf.values());
+    return COLORS.find((_, i) => !taken.has(i)) ?? null;
+  }
+
   // A color nobody in the room has had. Failing that, the color of someone
   // who left without a mark on the room, who is forgotten to make the space:
   // a second device, or a look in. -1 once everyone has played.
@@ -1125,9 +1131,9 @@ export class Room {
   // '.' empty, '+' filled.
   summary() {
     const grid = progressGrid(this.cells);
-    const players = [...this.conns].map((p) => ({ name: p.name, color: p.color }));
+    const players = [...this.conns].map((p) => ({ name: p.name, color: p.color, peer: p.peer, ready: !!p.ready }));
     const { title, author, w, h } = this.puzzle;
-    return { kind: this.puzzle.kind ?? 'crossword', title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players };
+    return { kind: this.puzzle.kind ?? 'crossword', title, author, w, h, daily: this.puzzle.daily ?? null, grid, elapsedMs: this.elapsed(), started: this.started, solved: this.solvedFor(null), players, next: this.nextColor() };
   }
 
   // The solve so far, or as it finished, for looking at how the puzzle played:

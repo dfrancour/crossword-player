@@ -99,6 +99,44 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xw.name'))), "Ana's");
   });
 
+  await t.test('someone new sees who’s there as they write their name', async () => {
+    const { roomId } = await (await createRoom(w.base, open(5))).json();
+    const enter = async (name) => {
+      const page = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 780 } })).newPage();
+      if (name) await page.addInitScript((n) => localStorage.setItem('xw.name', JSON.stringify(n)), name);
+      await page.goto(`${w.base}/r/${roomId}`);
+      await (name ? phase(page, 'lobby') : page.locator('.plate').waitFor());
+      return page;
+    };
+    // Their names, whether they're blank, and the color this player writes in.
+    const sees = (page) => page.evaluate(() => {
+      const squares = [...document.querySelectorAll('#stage .name-sq:not(.open)')];
+      const under = document.querySelector('#name-ok').getBoundingClientRect().bottom;
+      return {
+        names: squares.map((el) => el.lastChild.textContent).join(''),
+        blank: squares.every((el) => el.matches('.blank-c.blank-d')),
+        apart: squares.every((el) => el.getBoundingClientRect().top >= under && el.getBoundingClientRect().bottom <= innerHeight),
+        rest: ['.board-wrap', '.cluebar', '.clues', '.lobby-actions', '.tools', '.my-name'].filter((q) => document.querySelector(q)?.checkVisibility({ visibilityProperty: true })),
+        color: getComputedStyle(document.body).getPropertyValue('--me'),
+      };
+    });
+    const sam = await enter('Sam'), waiting = await enter();
+    const { color, ...rest } = await sees(waiting);
+    assert.deepEqual(rest, { names: 'SAM', blank: true, apart: true, rest: [] });
+    await sam.waitForTimeout(450); // a button that has just changed isn't pressed
+    await sam.click('#start');
+    await phase(sam, 'playing');
+    assert.equal((await sees(await enter())).blank, false, 'they’re solving');
+
+    await waiting.keyboard.type('Dana');
+    await waiting.keyboard.press('Enter');
+    await phase(waiting, 'playing');
+    await gone(waiting);
+    assert.equal(await waiting.isVisible('#lobby'), false);
+    assert.ok(color);
+    assert.equal(await waiting.evaluate(() => getComputedStyle(document.body).getPropertyValue('--me')), color, 'their color changed as they came in');
+  });
+
   await t.test('a room whose socket is blocked says so, and lets them in once it isn’t', async () => {
     const { roomId } = await (await createRoom(w.base, open(5))).json();
     const page = await (await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 780 } })).newPage();

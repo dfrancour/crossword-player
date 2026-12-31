@@ -434,7 +434,7 @@ async function guide(request, env, type) {
 
 // The player. A link to a room unfurls in a chat as the room's puzzle: its
 // title, the date of a daily puzzle or the author of any other, and its grid.
-// Only those: who's in the room and how far they've got stay in the room.
+// Only those: a chat isn't told who's in the room or how far they've got.
 // A room that doesn't exist (or no longer does) gets the player all the same,
 // which says so, but as a 404.
 /**

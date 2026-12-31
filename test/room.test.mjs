@@ -697,6 +697,9 @@ test('summary shows progress and who is there, not answers', () => {
   const s = room.summary();
   assert.equal(s.grid, '++.' + '.#.' + '...');
   assert.deepEqual(s.players.map((p) => p.name), ['a', 'b'], 'one entry per person');
+  const c = conn('c');
+  room.join(c);
+  assert.equal(c.color, s.next, 'the next player got another color than it said');
   assert.equal(s.solved, null);
   assert.ok(!JSON.stringify(s).includes('"T"'));
 });

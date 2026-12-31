@@ -683,6 +683,14 @@ body:has(> .scrim:not([hidden])) .notice {
   .plate-word { grid-area: word; height: 60px; }
   .plate-acts .btn { min-width: 96px; padding: 8px 14px; }
 }
+/* In a room with someone there, their names are under it (client/lobby.mjs,
+   company). --plate-h is as tall as it is, from the clue to the button. */
+[data-company] { --plate-top: clamp(84px, min(14vw, 14vh), 160px); --plate-h: 239px; }
+[data-company] .plate { align-items: start; padding-top: var(--plate-top); }
+[data-company] .lobby { position: fixed; inset: calc(var(--plate-top) + var(--plate-h) + 32px) 0 0; min-height: 200px; padding: 0 16px 24px; pointer-events: none; }
+[data-company] .lobby-card { height: 100%; max-height: 340px; min-height: 0; padding: 0; align-self: start; }
+[data-company] .lobby-card > :not(.stage, .sr-only) { display: none; }
+@media (min-width: 560px) and (max-height: 500px) { [data-company] { --plate-top: 64px; --plate-h: 112px; } }
 @media (prefers-reduced-motion: no-preference) {
   .plate-in { transition: opacity 160ms; }
   .plate.over::before, .plate :is(.plate-clue, .plate-acts) { animation: fade-in 220ms ease-out; transition: opacity 160ms; }

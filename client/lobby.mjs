@@ -3,7 +3,8 @@
 // new places, and Start sends them out for the board to grow from. Coming from a
 // list, where the puzzle's picture has grown (arrive.mjs), they first come
 // together out of its squares, which is Start the other way round. While they
-// wait, pressing a letter makes them all hop, on everyone's screen.
+// wait, pressing a letter makes them all hop, on everyone's screen. Someone new
+// sees the others' names here while they write their own (nameplate.mjs).
 
 import { NAME_MAX } from '../core/players.mjs';
 import { paint } from './common.mjs';
@@ -43,6 +44,9 @@ export function createLobby(stage, onPress) {
   /** @type {SnapshotPlayer | null} */
   let me = null;
   let drawn = '';
+  let asked = false;        // these are the others, for someone who has yet to write a name
+  let started = false;      // then: whether they're solving already
+  let under = new DOMRect(); // then: where the stage was
   let away = false;         // their own name is off being written (nameplate.mjs)
   /** @type {Animation[]} */
   let gathering = [];       // letters on their way out of the puzzle's picture
@@ -71,16 +75,18 @@ export function createLobby(stage, onPress) {
     const names = gridNames(people.map((p) => p.name));
     const key = JSON.stringify([W, H, people.map((p, i) => [p.peer, p.color, p.name, names[i]])]);
     if (key === drawn) return;
+    if (asked) under = stage.getBoundingClientRect();
     const first = !drawn;
     drawn = key;
 
     const l = layout(names, W / H);
-    // Alone, an empty name crosses theirs: someone else's.
+    // Alone, an empty name crosses theirs: someone else's. Or, for someone new,
+    // the one they're about to write.
     const alone = people.length === 1;
     const cx = Math.floor((l.w - 1) / 2);
     const above = alone ? 1 : 0, h = l.h + (alone ? 3 : 0);
     // Room all round for the pencil past the end of their name.
-    const size = Math.floor(Math.min(MAX_SQUARE, (W - 56) / l.w, (H - 56) / h));
+    const size = Math.floor(Math.min(MAX_SQUARE, (W - (asked ? 8 : 56)) / l.w, (H - (asked ? 8 : 56)) / h));
     const ox = Math.round((W - size * l.w) / 2), oy = Math.round((H - size * h) / 2) + above * size;
     // Returns where that is.
     const put = (/** @type {HTMLElement} */ el, /** @type {number} */ x, /** @type {number} */ y) => {
@@ -154,7 +160,7 @@ export function createLobby(stage, onPress) {
     }
     for (const [id, t] of tiles) if (!live.has(id)) { t.remove(); tiles.delete(id); }
     for (const [peer, f] of frames) if (!people.some((p) => p.peer === peer)) { f.remove(); frames.delete(peer); }
-    if (!mine.isConnected) stage.append(mine);
+    if (me && !mine.isConnected) stage.append(mine);
     if (away) hold(true);
 
     for (const g of ghosts.splice(0)) g.remove();
@@ -170,11 +176,23 @@ export function createLobby(stage, onPress) {
     }
   }
 
+  // Now that they're in, the lobby has its whole space. Everyone's letters are
+  // put where they were on the page, to spring to their places from there.
+  function stay() {
+    const at = stage.getBoundingClientRect(), dx = under.left - at.left, dy = under.top - at.top;
+    stage.classList.add('still');
+    for (const t of tiles.values()) {
+      t.style.setProperty('--x', `${parseFloat(t.style.getPropertyValue('--x')) + dx}px`);
+      t.style.setProperty('--y', `${parseFloat(t.style.getPropertyValue('--y')) + dy}px`);
+    }
+    void stage.offsetWidth;
+  }
+
   // A name is blank squares and gray letters until its player is ready, when it
   // fills with their color. Where two cross, each has its half. Someone alone
   // has nobody to be ready for.
   function ink() {
-    const blank = (/** @type {number} */ word) => people.length > 1 && !people[word]?.ready;
+    const blank = (/** @type {number} */ word) => (asked ? !started : people.length > 1) && !people[word]?.ready;
     for (const t of tiles.values()) {
       const c = blank(t._words[0]), d = blank(t._words[1] ?? t._words[0]);
       t.classList.toggle('blank-c', c);
@@ -221,7 +239,20 @@ export function createLobby(stage, onPress) {
     /** @param {SnapshotPlayer[]} list */
     update(list) {
       people = list;
+      if (asked) stay();
+      asked = false;
       me = list.find((p) => p.you) ?? null;
+      draw();
+      ink();
+    },
+
+    // Who's there, for someone who has yet to write a name: as they'll find
+    // them, blank if they're waiting and in their colors if they're solving.
+    /** @param {SnapshotPlayer[]} list @param {boolean} playing */
+    company(list, playing) {
+      people = list;
+      asked = true;
+      started = playing;
       draw();
       ink();
     },

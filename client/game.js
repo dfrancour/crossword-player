@@ -52,6 +52,8 @@ import { begin, finder, go } from './visit.mjs';
  * @import { Cells, Now } from './page.mjs'
  */
 
+const HERE_MS = 2000; // how long someone new waits to see who's there, before they're only asked for a name
+
 // The room's page, while it's up (visit.mjs).
 /** @param {AbortSignal} signal */
 export function show(signal) {
@@ -195,8 +197,10 @@ export function show(signal) {
   init().catch((e) => signal.aborted || showError(e.message || WRONG, { again: true }));
 
   async function init() {
-    // Nothing of the room but its title, until they have a name to be in it with.
+    // Nothing of the room but its title and who's there, until they have a name to be in it with.
     body.toggleAttribute('data-joining', !myName);
+    // If who's there can't be had, or not soon, they're only asked for a name.
+    const here = myName ? null : ask(`/api/room/${encodeURIComponent(roomId)}/summary`, HERE_MS).then((r) => (r.ok ? r.body : null), () => null);
     const res = await ask(`/api/room/${encodeURIComponent(roomId)}`, LOAD_MS);
     if (signal.aborted) return;
     if (res.status === 404) return showLost(GONE);
@@ -293,6 +297,17 @@ export function show(signal) {
     if (!myName) {
       $('lobby').classList.add('joined');
       lobby.hold(true);
+      const there = await here;
+      if (signal.aborted) return;
+      if (there?.players.length) {
+        body.dataset.company = '';
+        // Their name is written in the color the room will give it.
+        paint(body, there.next, 'me');
+        body.toggleAttribute('data-me', !!there.next);
+        $('lobby').hidden = false;
+        $('seats').replaceChildren(...there.players.map((/** @type {{ name: string }} */ p) => Object.assign(document.createElement('li'), { textContent: p.name })));
+        lobby.company(there.players, there.started);
+      }
       const asked = plate.ask();
       boardDrawn((picture) => plate.rise(picture, board.kinds)); // they've a name to write first
       myName = await asked ?? '';
@@ -532,6 +547,7 @@ export function show(signal) {
         roster.note(snap?.players, msg.players);
         if (msg.paused && !wasPaused && notices.up?.playing) notices.hide();
         snap = msg;
+        delete body.dataset.company; // in with them now
         edits.ack(msg);
         cells = edits.over(msg.cells, myColor);
         clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
@@ -708,7 +724,7 @@ export function show(signal) {
     // The solve says it all: a notice still up goes.
     if (snap?.solved && !body.hasAttribute('data-solved')) notices.hide();
     body.toggleAttribute('data-solved', !!snap?.solved);
-    setHidden($('lobby'), phase !== 'lobby');
+    setHidden($('lobby'), phase !== 'lobby' && body.dataset.company === undefined);
     if (phase === 'lobby') roster.seats();
     renderTitle(phase);
     board.draw();
