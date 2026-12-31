@@ -16,8 +16,8 @@
 [data-kind="acrostic"] :is(.board, .acrostic) { --drop: clamp(0px, (30px - var(--in) / var(--w)) * 100, var(--in) / var(--w) * 0.03); }
 [data-kind="acrostic"] .cell .n { top: calc(var(--sq1) * 0.05 - var(--drop)); font-size: max(calc(var(--sq1) * 0.25), min(9px, calc(var(--sq1) * 0.4))); }
 [data-kind="acrostic"] .cell.sel .n { top: calc(var(--sq1) * 0.1 - var(--drop)); }
-[data-kind="acrostic"] .cell .v { --low: var(--drop); padding-top: calc(var(--sq1) * 0.14 + 4 * var(--drop)); padding-left: calc(4 * var(--drop)); }
-[data-kind="acrostic"] .cell.wrong .v { background-position: calc(50% + var(--sq1) * 0.06 + 2 * var(--drop)) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--drop)); }
+[data-kind="acrostic"] :is(.cell .v, .shove .moving) { --low: var(--drop); padding-top: calc(var(--sq1) * 0.14 + 4 * var(--drop)); padding-left: calc(4 * var(--drop)); }
+[data-kind="acrostic"] :is(.cell.wrong .v, .shove .moving.wrong) { background-position: calc(50% + var(--sq1) * 0.06 + 2 * var(--drop)) calc(50% + var(--sq1) * 0.1 + 1.5 * var(--drop)); }
 
 /* Its punctuation, in the black squares: on the letters' own line, a little
    larger and heavier than they are, as a comma is small and it's light on dark.

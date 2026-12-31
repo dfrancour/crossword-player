@@ -67,6 +67,7 @@ The hex values in `COLORS` (`core/players.mjs`) are only ids, on the wire and in
 | Ready, in the lobby | The name fills with their tint, a square at a time, from blank with gray letters. Alone, it's filled throughout. | `.name-sq` |
 | Start | Squares come in their tint and drain to plain. The last to land drain faster, so that all are done together. | `scenes.deal` |
 | A partner's letter | Lands in the line's shade, settles to ink. On this player's yellow square it's the tile's ink throughout. | `.cell.inked` |
+| One player's letter over another's | The new one pushes the old one out of the square, 180 ms: a partner's in the line's shade, this player's in ink. The old one goes in the color it had, and if it's erased, back the way a Backspace does, 130 ms. | `client/shove.mjs` |
 | A partner's letter in an acrostic's clues | The same letter, where it's shown again in small squares: it washes in the tint and lands in the line's shade. 900 ms. | `inkCopies` |
 | A word fills up | A short wash, 520 ms a square. It happens all the time, and held any longer several at once light up the board. | `washWords` |
 | A ping, or a clue named in the chat | A border in the line's shade, struck, and one ring that leaves it, slows and fades: 1200 ms. On a solved board it's in the rim. A crossword's clue has the border alone. Without motion there's only the border, for longer. | `client/lights.mjs` |

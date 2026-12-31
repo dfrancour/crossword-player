@@ -8,6 +8,7 @@ import { clearGlows, glow } from './glow.mjs';
 import { readingOf } from './kinds.mjs';
 import { setHidden, setText } from './page.mjs';
 import { readPunctuation } from './punctuation.mjs';
+import { shove } from './shove.mjs';
 import { createTile } from './tile.mjs';
 
 /**
@@ -15,6 +16,7 @@ import { createTile } from './tile.mjs';
  * @import { Row } from './acrostic-row.mjs'
  * @import { Cur, Face } from './fx-paint.mjs'
  * @import { Cells, Find, Now } from './page.mjs'
+ * @import { How } from './shove.mjs'
  * @typedef {'open' | 'block' | 'void'} Kind
  *
  * A square on the page, and what it last showed, so only those that change are
@@ -104,6 +106,8 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   // What flashes over the squares (glow.mjs), under the tile and their letters.
   board.append(make('div', 'glows'));
   const tile = createTile(board);
+  // And one letter taking another's place (shove.mjs), over them.
+  board.append(make('div', 'shoves'));
   // In an acrostic, whether what's typed goes along a clue or the acrostic: then
   // the board's marks are pale, and only the place typed in is lit in full.
   const elsewhere = () => !!reading.onBoard && now.cur.dir !== reading.onBoard;
@@ -161,12 +165,40 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
     }
   }
 
+  // Which way the player was going as they typed or erased a square, until it's
+  // drawn: what changes otherwise is someone else's doing.
+  /** @type {Map<string, Dir>} */
+  const own = new Map();
+  // The squares where one player's letter has just taken another's place.
+  /** @type {Map<string, How>} */
+  const shoved = new Map();
+
+  // How a letter that has just gone from a square is seen to, or null if it isn't:
+  // by whoever it was, or with a reveal, or as the page isn't there to see it.
+  /** @param {number} x @param {number} y @param {{ text: string, by: string, look: number }} was @param {NonNullable<Cells[number][number]>} is @returns {How | null} */
+  function shoving(x, y, was, is) {
+    if (!was.text || !was.by || is.o || calm.matches || !now.lit || now.snap?.solved) return null;
+    const mine = own.get(`${x},${y}`), others = (now.snap?.players ?? []).filter((p) => !p.you);
+    // An empty square doesn't say who emptied it, but they're still on it.
+    const on = others.filter((p) => p.cursor?.x === x && p.cursor.y === y);
+    const by = mine ? now.color : is.v ? is.by : on.some((p) => p.color === was.by) ? was.by : on[0]?.color ?? '';
+    if (by === was.by) return null;
+    // A quotation has no words down, and its answers' squares are here and there.
+    const dir = mine ?? others.find((p) => p.color === by)?.cursor?.dir;
+    return { was: was.text, is: is.v, by: mine ? null : by, down: dir === 'down' && !row, wrong: !!(was.look & 8) };
+  }
+
   return {
     squares,
     kinds,
 
+    // The player is about to type or erase these.
+    /** @param {[x: number, y: number, v: string][]} list @param {Dir} dir */
+    typing(list, dir) { for (const [x, y] of list) own.set(`${x},${y}`, dir); },
+
     draw() {
       const { cells, cur, word: w } = now; // the acrostic is lit in its own row
+      shoved.clear();
       const linked = new Set(w?.linked ?? []);
       for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
         const c = cells[y][x];
@@ -177,16 +209,18 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         const isLinked = linked.size > 0 && (linked.has(wordAt.across[y][x]) || linked.has(wordAt.down[y][x]));
         const look = (isCur ? 1 : 0) | (isWord ? 2 : 0) | (isLinked ? 4 : 0) | (c.chk === 'wrong' ? 8 : 0) | (c.chk === 'right' ? 16 : 0) | (c.o === 'revealed' ? 32 : 0);
         if (sq.text !== c.v) {
+          const how = shoving(x, y, { text: sq.text ?? '', by: sq.own ?? '', look: sq.look }, c);
+          if (how) shoved.set(`${x},${y}`, how);
           sq.text = c.v;
           v.textContent = c.v;
           if (row && !c.v) clearGlows(el); // not left lit for the letter that was in it
           v.classList.toggle('rebus', c.v.length > 1);
         }
         // Once solved, who solved the square, for its color.
-        const own = c.by ?? '';
-        if (sq.own !== own) {
-          sq.own = own;
-          paint(el, own, 'own');
+        const by = c.by ?? '';
+        if (sq.own !== by) {
+          sq.own = by;
+          paint(el, by, 'own');
         }
         const was = sq.look;
         if (was === look) continue;
@@ -196,6 +230,13 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
       tile.to(cur.x, cur.y);
       if (row) board.classList.toggle('elsewhere', elsewhere());
       row?.draw();
+      own.clear();
+      for (const [at, how] of shoved) {
+        const [x, y] = at.split(',').map(Number);
+        shove(squares[y][x], { ...how, tile: x === cur.x && y === cur.y && !elsewhere() });
+        const copy = row?.squares.find((s) => s.x === x && s.y === y);
+        if (copy) shove(copy, { ...how, tile: x === cur.x && y === cur.y && cur.dir === 'acrostic' });
+      }
     },
 
     // The box grows away from the nearer edge of the grid's view, and its hint
@@ -216,8 +257,9 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
 
     wash,
 
-    // Another player's letters land in their color. This browser's own typing
-    // stays still. prev: the squares before. Returns the letters.
+    // Another player's letters land in their color, or come in with it if they push
+    // another out. This browser's own typing stays still. prev: the squares
+    // before. Returns the letters.
     /** @param {Cells | null} prev */
     ink(prev) {
       /** @type {{ x: number, y: number, by: string }[]} */
@@ -230,6 +272,7 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
         if (!b?.v || a?.v === b.v || !b.by || b.by === now.color || b.o === 'revealed') return;
         const { el } = squares[y][x];
         paint(el, b.by);
+        el.classList.toggle('pushing', shoved.has(`${x},${y}`));
         flash(el, 'inked', INKED_MS);
         came.push({ x, y, by: b.by });
         if (!a?.v) filled.push([x, y]);

@@ -6,8 +6,9 @@
 // nothing of the puzzle shows in the lobby or while it's paused, that a press
 // on a notice stays on it and the icons beside it can still be pressed, that a
 // solve ends with its letters back and the clues under the results, that a
-// badge pressed there says what it was for, that a dialog keeps the keys, and
-// that a puzzle's picture grows into its board, though never a hidden one's.
+// badge pressed there says what it was for, that a dialog keeps the keys, that
+// only someone else's letter is pushed out of its square, and that a puzzle's
+// picture grows into its board, though never a hidden one's.
 // Layout can't run in Node, so this and names.browser.mjs are the only
 // automated checks of it. They need a browser, from `npx playwright-core
 // install chromium`. Part of `npm run test:board`.
@@ -351,6 +352,56 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       await me.locator('.cell.sel[data-x="11"]').waitFor();
       assert.equal(await me.locator('#chat-sheet').isVisible(), false);
     }),
+    t.test('a letter over someone else’s pushes it out, and never one over your own', async () => {
+      const [me, pal] = await pair(5, { viewport: { width: 1280, height: 800 } });
+      await Promise.all([dealt(me), dealt(pal)]);
+      await me.emulateMedia({ reducedMotion: 'no-preference' });
+      // What has moved on my page since: the letter that goes, then the one that comes.
+      await me.evaluate(() => {
+        window.moved = [];
+        new MutationObserver(() => {
+          for (const s of document.querySelectorAll('.shove:not([data-seen])')) { s.dataset.seen = ''; window.moved.push([...s.children].map((m) => m.textContent).join('')); }
+        }).observe(document.getElementById('board'), { childList: true, subtree: true });
+      });
+      const moved = () => me.evaluate(() => window.moved.splice(0));
+      const has = (x, y, v) => me.waitForFunction(([x, y, v]) => document.querySelector(`.cell[data-x="${x}"][data-y="${y}"] .v`).textContent === v, [x, y, v]);
+      const over = () => me.waitForFunction(() => !document.querySelector('.shove'));
+
+      await me.keyboard.type('QX');
+      await square(me, 0, 0).click();
+      await me.keyboard.type('W');
+      assert.deepEqual(await moved(), [], 'my own, put right');
+      // Typing goes on to an empty square, so each is gone to.
+      await pal.keyboard.type('K');
+      await square(pal, 1, 0).click();
+      await pal.keyboard.type('L');
+      await has(1, 0, 'L');
+      assert.deepEqual(await moved(), ['WK', 'XL']);
+      await square(pal, 1, 0).click();
+      await pal.keyboard.press('Backspace');
+      await has(1, 0, '');
+      await pal.keyboard.type('N');
+      await has(1, 0, 'N');
+      assert.deepEqual(await moved(), [], 'a partner’s own, put right');
+      await square(me, 1, 0).click();
+      await me.keyboard.press('Backspace');
+      assert.deepEqual(await moved(), ['N'], 'theirs, erased by me');
+      await me.keyboard.type('R');
+      await square(pal, 1, 0).click();
+      await pal.keyboard.press('Backspace');
+      await has(1, 0, '');
+      assert.deepEqual(await moved(), ['R'], 'mine, erased by them');
+      await over();
+
+      // Paused in the middle of one, none of it shows on the board's back.
+      await square(me, 0, 0).click();
+      await me.keyboard.type('Z');
+      assert.deepEqual(await moved(), ['KZ']);
+      await me.click('#timer');
+      await phase(me, 'paused');
+      assert.equal(await me.locator('.shove').count(), 0);
+    }),
+
     t.test('a dialog has the keys to itself, and gives them back', async () => {
       const [me] = await pair(5, { viewport: { width: 1440, height: 800 } });
       const focused = () => me.evaluate(() => document.activeElement.id || document.activeElement.dataset.menu);

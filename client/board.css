@@ -170,6 +170,19 @@
 .glow { position: absolute; inset: 0; border-radius: inherit; background: var(--pc-tint); opacity: 0; pointer-events: none; }
 .glow.gray { background: var(--pc); }
 .glow.ring { background: none; box-shadow: inset 0 0 0 3px var(--pc-line); }
+/* One player's letter taking another's place (client/shove.mjs): over the
+   letters and under the badges, and cut off at the square's edge, or the yellow
+   tile's. */
+.shoves { position: absolute; z-index: 1; inset: 0; pointer-events: none; contain: strict; }
+.shove {
+  --sq: calc((var(--in) - (var(--w) - 1) * 1px) / var(--w));
+  --sq1: calc(var(--in) / var(--w));
+  position: absolute; z-index: 1; inset: 0; overflow: hidden; pointer-events: none;
+  color: var(--ink); font-family: var(--font-grid);
+}
+.shoves .shove { inset: auto; left: calc(var(--x) * (var(--sq) + 1px)); top: calc(var(--y) * (var(--sq) + 1px)); width: var(--sq); height: var(--sq); }
+.shove.on-tile { --wrong: var(--sel-wrong); color: var(--sel-ink); clip-path: inset(7% round 15.5%); }
+.shove:not(.on-tile) .theirs { color: var(--pc-line); }
 /* What someone pinged (client/lights.mjs): over the board, and by its clue. */
 .pings { position: absolute; z-index: 3; pointer-events: none; color: var(--pc-line); }
 .struck { position: absolute; z-index: 1; inset: 0; border-radius: inherit; pointer-events: none; color: var(--pc-line); }
@@ -227,7 +240,7 @@
   line-height: 1;
   pointer-events: none;
 }
-.cell .v {
+:is(.cell .v, .shove .moving) {
   /* In squares under 30px the number takes more of the room, so the letter is
      a little smaller and lower, clear of it. */
   --low: clamp(0px, (30px - var(--sq1)) * 100, var(--sq1) * 0.02);
@@ -239,7 +252,7 @@
   line-height: 1;
   pointer-events: none;
 }
-.cell .v.rebus { font-size: calc(var(--in) / var(--w) * 0.3); letter-spacing: -0.02em; }
+:is(.cell .v, .shove .moving).rebus { font-size: calc(var(--in) / var(--w) * 0.3); letter-spacing: -0.02em; }
 /* Typing several letters into one square: a box over the square, big enough
    to read, that grows sideways as letters go in. */
 .rebus-box {
@@ -281,7 +294,7 @@
 }
 /* A wrong letter is struck through, short of the clue number. It's drawn
    behind the letter, not in ::before, so a circled square keeps its circle. */
-.cell.wrong .v {
+:is(.cell.wrong .v, .shove .moving.wrong) {
   --slash: calc(var(--sq1) * 0.055);
   color: var(--wrong);
   background-image: linear-gradient(to top right,
@@ -419,6 +432,10 @@
     30% { scale: 1.05; opacity: 1; }
     60% { scale: 1; }
   }
+  /* One that pushes another out has come in by then (.shove). */
+  .cell.inked.pushing .v { animation-name: ink-only; }
+  @keyframes ink-only { 0%, 60% { color: var(--pc-line); } }
+  .cell.sel.inked.pushing .v { animation: none; }
   /* Start: the squares grow from where the names land (client/lobby.mjs). The
      frame, the player's word and everyone's badges and outlines come once
      they're all in; until then, what's behind the squares isn't black. */

@@ -99,6 +99,11 @@ async function round(browser, base) {
   await moment('typing', () => tapKeys(me, mine.length), 600);
   await goTo(pal, pals[0]);
   await moment('partner', async () => { for (let i = 0; i < pals.length; i++) { await pal.keyboard.press('a'); await pal.waitForTimeout(TAP_MS); } }, 600);
+  // Over the player's own letters, and then they put them back.
+  await goTo(pal, mine[0]);
+  await moment('replaced', async () => { for (let i = 0; i < mine.length; i++) { await pal.keyboard.press('b'); await pal.waitForTimeout(TAP_MS); } }, 600);
+  await goTo(me, mine[0]);
+  await moment('put back', () => tapKeys(me, mine.length), 600);
   await moment('pause', () => pal.click('#timer'), 1500);
   await moment('resume', () => pal.click('#timer'), 1500);
   await goTo(me, last[0]);

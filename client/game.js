@@ -14,6 +14,7 @@ import { today } from '../core/daily.mjs';
 import { applyOp, createEdits } from './edits.mjs';
 import { createFx } from './fx.mjs';
 import { clearGlows } from './glow.mjs';
+import { clearShoves } from './shove.mjs';
 import { createInvite } from './invite.mjs';
 import { createKeeper } from './keeper.mjs';
 import { createKeys } from './keys.mjs';
@@ -377,6 +378,7 @@ export function show(signal) {
   /** @param {Edit[]} list @param {Dir} dir @returns {Square[]} */
   function enter(list, dir) {
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
+    board.typing(list, dir);
     const op = edits.add(list, dir);
     applyOp(cells, op, myColor);
     connection.typed(op);
@@ -559,6 +561,7 @@ export function show(signal) {
           keeper.starting(msg.solved.at);
           endDeal?.();
           clearGlows();
+          clearShoves();
           results.wave(msg.solved);
         }
         // In the middle of play it's drawn with the frame, however many come in
@@ -667,6 +670,7 @@ export function show(signal) {
     }
     endDeal?.();
     clearGlows();
+    clearShoves();
     const wave = down ? pause.down(board.kinds.map((line) => line.map((kind) => kind === 'void')), at, still) : pause.up(at);
     row?.turn(down, wave);
   }

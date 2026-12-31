@@ -30,6 +30,8 @@ While everyone waits, a press on someone's name in the lobby makes the names' le
 
 A word that fills up washes across the board, each square in the color of whoever typed it. It means the word is full, not right. What each player's color looks like, and where it goes, is in `docs/player-colors.md`. A partner's badge stands on their square and by the clue they're on, and an outline in their color goes around their word. Players on the same word share its outline in equal lengths, and more than four badges on a square are three and a count.
 
+A letter typed over someone else's pushes it out of its square, the way the word is going, and one that's erased slides out backward (`client/shove.mjs`). It's the only sign that a letter of theirs was changed, and it stays in the square. Putting one's own letter right moves nothing.
+
 A grid that's full but wrong gets a wave from the last square filled that dies within three squares, and the board shakes, with no wash for the words it filled. It starts where the last letter went, whatever is wrong, so it doesn't point at the mistake.
 
 A check marks the squares it looked at for everyone. To a screen reader it also says what it found, to whoever asked for it (`client/marks.mjs`), as nothing else on the page tells them; the others hear who checked what. The grid's own label says how the player's square is marked.
