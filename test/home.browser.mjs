@@ -32,10 +32,11 @@ async function visit(t, crosswords, acrostics) {
   return page;
 }
 const sections = (page) => page.$$eval('.shelf:not([hidden]) h2', (e) => e.map((h) => h.textContent));
-// A date as the page says it, short and in full.
-const said = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', long
-  ? { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }
-  : { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+// A date as the page says it, short and in full, with the year when it's another.
+const said = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
+  ...(long ? { weekday: 'long', month: 'long' } : { weekday: 'short', month: 'short' }),
+  day: 'numeric', year: day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC',
+});
 const names = (page, at) => page.$$eval(at, (e) => e.map((x) => x.getAttribute('aria-label')));
 
 // Where the page's parts are from the wordmark's first square, in squares:
