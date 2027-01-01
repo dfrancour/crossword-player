@@ -64,7 +64,8 @@ export async function play(scene) {
     if (k >= 0) say(k);
   }, { signal });
   mark.addEventListener('mousedown', (e) => e.preventDefault(), { signal }); // the keys stay where they are
-  addEventListener('pointerdown', (e) => { if (e.target !== frame && !squares.some((sq) => sq.contains(/** @type {Node} */ (e.target)))) leave(); }, { signal });
+  // Not when it goes down: that may be the start of a scroll.
+  addEventListener('pointerup', (e) => { if (e.target !== frame && !squares.some((sq) => sq.contains(/** @type {Node} */ (e.target)))) leave(); }, { signal });
   keys.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const col = at % 3, row = Math.floor(at / 3);

@@ -1,15 +1,15 @@
 // @ts-nocheck: from before these were typed (docs/wordmark.md)
 // CROSSWORD: what the wordmark said before the site had its name. It folds into
 // three by three, a puzzle to solve, with its clues beside it on the page's
-// squares (crossword.css); the rest of the page moves down to make room. It's played
-// as the board is (nav.mjs). Solved, it unfolds into its own answer: across, row
-// by row, it's the wordmark. Until then it's there to come back to, however long
-// that takes, and Escape or a press elsewhere on the page leaves it.
+// squares (crossword.css). It's played as the board is (nav.mjs). Solved, it
+// unfolds into its own answer: across, row by row, it's the wordmark. Until then
+// it's there to come back to, however long that takes, and Escape or a press
+// elsewhere on the page leaves it.
 
 import * as nav from '../nav.mjs';
 import { done } from './motion.mjs';
-import { selector, settled, stylesheet } from './page.mjs';
-import { folding, inSquares } from './fold.mjs';
+import { selector, stylesheet } from './page.mjs';
+import { folding } from './fold.mjs';
 
 const MINI = [
   ['1', 'across', [0, 1, 2], 'Mate, in America'],
@@ -41,18 +41,6 @@ export async function play(scene) {
   list.append(...rows);
   // The first square has its number already.
   const nums = [[1, '2'], [2, '3'], [3, '4'], [6, '5']].map(([k, n]) => [k, Object.assign(document.createElement('i'), { textContent: n })]);
-
-  // What's under the wordmark goes down this many squares, or back up.
-  function room(squares) {
-    const below = [...hero.parentElement.children].filter((el) => el !== hero);
-    const tops = below.map((el) => el.getBoundingClientRect().top);
-    hero.style.paddingBottom = squares ? inSquares(squares) : '';
-    if (calm) return;
-    below.forEach((el, i) => {
-      const from = tops[i] - el.getBoundingClientRect().top;
-      if (from) el.animate([{ translate: `0 ${from}px` }, { translate: '0 0' }], { duration: 600, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' });
-    });
-  }
 
   let cur = { x: 0, y: 0, dir: 'across' }, jumped = null, open = false, over = () => {};
   const { keys, fold } = folding(scene, 0);
@@ -145,15 +133,13 @@ export async function play(scene) {
   let left = false;
   ended.then((solved) => { left = !solved; });
   stage.undo(() => {
-    hero.style.paddingBottom = '';
     squares.forEach((sq) => { sq.style.backgroundColor = ''; });
     mark.classList.remove('miss', 'wave');
   });
-  await Promise.all([stylesheet('crossword'), settled()]);
+  await stylesheet('crossword');
   list.style.visibility = 'hidden';
   stage.add(list, hero);
-  room(Math.max(2, Math.ceil(list.offsetHeight / squares[0].offsetWidth - 0.2) - 1));
-  await fold(true);
+  await fold(true, Math.max(2, Math.ceil(list.offsetHeight / squares[0].offsetWidth - 0.2) - 1));
   if (!left) await wait(700);
   if (!left) {
     if (!calm) await done(letters.map((b) => b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
@@ -176,6 +162,5 @@ export async function play(scene) {
     mark.classList.remove('wave');
   }
   if (list.style.visibility !== 'hidden') await shown(false, 200);
-  room(0);
   await fold(false);
 }
