@@ -36,7 +36,7 @@
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=&clock=   WebSocket into a room
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
-//   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
+//   POST /api/log          body: { page, message, stack, source, kind, phase, size }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
 //   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives, /about and each day's puzzles
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
@@ -52,7 +52,7 @@ import { readDaily } from '../core/read-daily.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { cleanName } from '../core/players.mjs';
 import { CALL_RE, randomId } from '../core/room.mjs';
-import { LIMITS, redact } from '../core/redact.mjs';
+import { LIMITS, redact, SHOWING } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
 import { detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
@@ -759,6 +759,7 @@ async function clientError(request, env, url) {
       message: redact(r.message, LIMITS.message),
       source: redact(r.source, LIMITS.source),
       stack: redact(r.stack, LIMITS.stack),
+      ...Object.fromEntries(Object.entries(SHOWING).flatMap(([k, is]) => (typeof r[k] === 'string' && is.test(r[k]) ? [[k, r[k]]] : []))),
       ua: (request.headers.get('User-Agent') ?? '').slice(0, 200),
     });
     return new Response(null, { status: 204, headers: SECURITY_HEADERS });

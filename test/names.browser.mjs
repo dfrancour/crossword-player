@@ -155,7 +155,7 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
       };
     });
     const logged = [];
-    page.on('request', (r) => { if (r.url().endsWith('/api/log')) logged.push(r.postDataJSON().message); });
+    page.on('request', (r) => { if (r.url().endsWith('/api/log')) logged.push(r.postDataJSON()); });
     await page.goto(`${w.base}/r/${roomId}`);
     await page.locator('.plate').waitFor();
     await page.keyboard.type('Ana');
@@ -172,7 +172,7 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     assert.equal(await page.textContent('#trouble-again'), 'Trying…');
     await page.locator('#trouble-more', { hasText: 'Check your connection.' }).waitFor();
     await page.locator('#trouble-again:focus', { hasText: 'Try again' }).waitFor();
-    assert.deepEqual(logged, ['Socket blocked, HTTP fine (1006)']);
+    assert.deepEqual(logged.map((r) => [r.message, r.phase, r.size]), [['Socket blocked, HTTP fine (1006)', 'connecting', await page.evaluate(() => `${innerWidth}x${innerHeight}`)]]);
     await page.evaluate(() => { window.blocked = false; });
     await page.click('#trouble-again');
     await phase(page, 'lobby');

@@ -5,6 +5,16 @@
 
 export const LIMITS = { message: 300, stack: 2000, source: 200 };
 
+// And what the page was showing, since some errors don't say where they're from:
+// a room's kind of puzzle and its phase (game.js), and the window's size. Each is
+// one of a few words or two numbers, and anything else is left out.
+/** @type {Record<string, RegExp>} */
+export const SHOWING = {
+  kind: /^(?:crossword|acrostic)$/,
+  phase: /^(?:connecting|lobby|playing|paused|error)$/,
+  size: /^\d{1,5}x\d{1,5}$/,
+};
+
 // Text with what could lead to a room taken out, cut to max characters: the
 // site's address, room links, and query strings and fragments (the socket's
 // query carries the room, the player's id and their name). Line and column

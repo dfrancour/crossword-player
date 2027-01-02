@@ -9,8 +9,9 @@
 // This one imports only core/redact.mjs, which the Worker uses too.
 //
 // A report says which page, the error's message, stack and where it was
-// thrown, and nothing about whose room it was: no room id, player id, name
-// or page address. The Worker runs the same redact on what it gets.
+// thrown, and what the page was showing (SHOWING): the kind of puzzle, the
+// phase and the window's size. Nothing about whose room it was: no room id,
+// player id, name or page address. The Worker runs the same redact on what it gets.
 
 import { LIMITS, redact } from '../core/redact.mjs';
 
@@ -26,12 +27,13 @@ const seen = new Set();
 export const report = (read) => {
   try {
     if (seen.size >= MAX_REPORTS) return;
-    const { message, stack, source } = read();
+    const { message, stack, source } = read(), { kind, phase } = document.body.dataset;
     const body = {
       page: page(),
       message: redact(message, LIMITS.message),
       stack: redact(stack, LIMITS.stack),
       source: redact(source, LIMITS.source),
+      kind, phase, size: `${innerWidth}x${innerHeight}`,
     };
     if (seen.has(body.message)) return;
     seen.add(body.message);

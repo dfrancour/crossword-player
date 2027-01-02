@@ -30,16 +30,17 @@ test('pages report errors to the log, without what leads to a room', { timeout: 
     message: `Failed at ${w.base}/r/${room}`,
     stack: `draw@${w.base}/static/game.js:12:3\nconnect@${w.base}/ws?room=${room}&player=player1xyz&name=Zo%C3%AB:1:2`,
     source: `${w.base}/static/game.js:12:3`,
+    kind: 'acrostic', phase: `in ${room}`, size: '390x664',
     extra: 'dropped',
   }, { 'User-Agent': 'TestBrowser/1.0' });
   assert.equal(res.status, 204);
   let logged;
   for (let i = 0; !(logged = w.log().match(/client error \{[^}]*\}/)) && i < 40; i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(logged, 'the report is logged');
-  for (const kept of ['Failed at /r/_', 'draw@/static/game.js:12:3', 'connect@/ws:1:2', "source: '/static/game.js:12:3'", "ua: 'TestBrowser/1.0'"]) {
+  for (const kept of ['Failed at /r/_', 'draw@/static/game.js:12:3', 'connect@/ws:1:2', "source: '/static/game.js:12:3'", "ua: 'TestBrowser/1.0'", "kind: 'acrostic'", "size: '390x664'"]) {
     assert.ok(logged[0].includes(kept), kept);
   }
-  for (const gone of [room, 'player1xyz', 'Zo', '127.0.0.1', 'dropped']) assert.ok(!logged[0].includes(gone), gone);
+  for (const gone of [room, 'player1xyz', 'Zo', '127.0.0.1', 'dropped', 'phase']) assert.ok(!logged[0].includes(gone), gone);
 
   // Only JSON, from a page on this site.
   assert.equal((await report({ page: 'game' }, { Origin: 'https://elsewhere.example' })).status, 403);
