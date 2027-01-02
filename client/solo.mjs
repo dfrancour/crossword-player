@@ -28,10 +28,13 @@ export function createSolo(id, onSave) {
     /** @param {string} url  a WebSocket's */
     dial(url) { return (up = new SoloSocket(id, new URL(url).searchParams, onSave)); },
     // Ends it here, and returns what there was to it, for the room it's to be.
+    // Null if this page hasn't got it: it was deleted, or another tab took it, and
+    // what there is here isn't all of it.
     async leave() {
-      const from = up;
-      await from?.end();
-      return from?.room ?? null;
+      if (up?.readyState !== WebSocket.OPEN) return null;
+      const { room } = up;
+      await up.end();
+      return room;
     },
   };
 }

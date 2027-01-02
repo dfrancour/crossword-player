@@ -2,7 +2,7 @@
 // device, a game that becomes a room, a room as it was last seen, and a month.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launch } from './browser.mjs';
+import { blockSockets, launch } from './browser.mjs';
 import { gate } from './gate.mjs';
 import { dealt, open, phase, square } from './boards.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
@@ -85,6 +85,30 @@ test('the installed app', { timeout: 110_000 }, async (t) => {
     await page.locator('#notice').getByText('Offline. Try that again when you’re back.').waitFor();
     await square(page, 1, 0).click();
     await net.offline(app, false);
+    // Nor can there be where sockets are blocked, and the game stays as it is.
+    await page.evaluate(blockSockets);
+    await page.click('#invite-btn');
+    await page.locator('#notice').getByText('Can’t invite: the WebSocket connection failed.').waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/invite-blocked.png` });
+    assert.deepEqual(await canDelete(), ['Delete puzzle']);
+    await page.evaluate(() => /** @type {any} */ (window).unblock());
+    // Opened in another tab while this one looks for a way: what that one has is the game.
+    await page.evaluate(blockSockets, true);
+    await page.click('#invite-btn');
+    const other = await app.newPage();
+    await other.goto(address);
+    await dealt(other);
+    await square(other, 1, 0).click();
+    await other.keyboard.type('Y');
+    await page.locator('#replaced-modal').waitFor();
+    await page.evaluate(() => { const w = /** @type {any} */ (window); w.answer(); w.unblock(); });
+    await page.locator('#notice').getByText('Inviting…').waitFor({ state: 'hidden' });
+    assert.equal((await fetch(`${w.base}/api/room/${address.split('/').pop()}/summary`)).status, 404);
+    await other.waitForTimeout(200); // saved
+    await other.close();
+    await page.click('#use-here');
+    await square(page, 1, 0).locator('.v', { hasText: 'Y' }).waitFor();
+    await square(page, 1, 0).click();
     await page.click('#invite-btn');
     await page.locator('#notice').getByText('Link copied').waitFor();
     assert.deepEqual(await canDelete(), ['Delete room']);
@@ -93,7 +117,7 @@ test('the installed app', { timeout: 110_000 }, async (t) => {
     await friend.addInitScript(() => localStorage.setItem('xw.name', '"Pal"'));
     await friend.goto(address);
     await dealt(friend);
-    await square(friend, 1, 0).locator('.v', { hasText: 'X' }).waitFor();
+    await square(friend, 1, 0).locator('.v', { hasText: 'Y' }).waitFor();
     await square(page, 1, 0).click();
     await page.keyboard.type('AT');
     await friend.waitForFunction(() => document.body.hasAttribute('data-solved'));

@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byline, openDaily, stateFor } from '../client/daily.mjs';
+import { trySocket } from '../client/socket.mjs';
 
 const date = '2026-12-24';
 const solved = { at: 1, seconds: 300, revealedSquares: 0 };
@@ -42,6 +43,35 @@ test('without a connection, or an answer, it says so in our words', async (t) =>
   await says('Couldn’t open that puzzle.');
   t.mock.method(globalThis, 'fetch', async () => new Response('<h1>Sign in</h1>'));
   await says('Couldn’t open that puzzle.');
+});
+
+// A page's sockets, each of which does as it's told once it's asked for.
+function sockets(t, does) {
+  const globals = { location: { protocol: 'https:', host: 'site' }, WebSocket: class { constructor() { setImmediate(does, this); } close() {} } };
+  for (const [k, value] of Object.entries(globals)) {
+    const was = Object.getOwnPropertyDescriptor(globalThis, k);
+    Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+    t.after(() => (was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k]));
+  }
+}
+
+test('a socket works only if the site itself answers on it', async (t) => {
+  let site = () => Response.json({ ok: true });
+  t.mock.method(globalThis, 'fetch', async () => site());
+  let late;
+  t.mock.method(AbortSignal, 'timeout', () => (late = new AbortController()).signal);
+  // What each socket does in turn.
+  const found = async (...does) => { sockets(t, (ws) => does.shift()(ws)); return trySocket(); };
+  const answer = (ws) => { ws.onmessage(); ws.onclose(); }, refuse = (ws) => ws.onclose();
+  assert.equal(await found(answer), 'fine');
+  assert.equal(await found(refuse, answer), 'fine', 'one refusal may be chance');
+  assert.equal(await found(refuse, refuse), 'blocked');
+  // Opened by something on the way, and then nothing.
+  assert.equal(await found((ws) => { ws.onopen?.(); late.abort(); }), 'blocked');
+  site = () => new Response('<h1>Sign in</h1>');
+  assert.equal(await found(refuse, refuse), 'down');
+  site = () => { throw new TypeError('Failed to fetch'); };
+  assert.equal(await found(() => {}), 'down', 'without the site, a socket isn’t waited for');
 });
 
 test('each opens at its own address', async (t) => {

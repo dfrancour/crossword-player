@@ -35,6 +35,7 @@
 //   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=&clock=   WebSocket into a room
+//   GET  /ws/test          a WebSocket that says so and closes, for a page to find out if it can have one (client/socket.mjs)
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source, kind, phase, size }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
@@ -216,6 +217,7 @@ async function route(request, env) {
   }
 
   if (p === '/ws') return socket(request, env, url);
+  if (p === '/ws/test') return testSocket(request);
   if (p === '/call') return callSocket(request, env, url);
 
   if (p.startsWith('/api/')) return json(404, { error: 'Not found.' });
@@ -706,6 +708,17 @@ async function socket(request, env, url) {
 }
 
 // A page that's joining a voice call, or in it.
+// Says something, as something on the way can open a socket by itself.
+/** @param {Request} request */
+function testSocket(request) {
+  if (request.headers.get('Upgrade') !== 'websocket') return json(426, { error: 'Expected a WebSocket.' });
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.send('it works');
+  server.close();
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 /**
  * @param {Request} request
  * @param {Env} env

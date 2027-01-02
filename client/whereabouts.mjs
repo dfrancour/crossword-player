@@ -6,6 +6,8 @@
 
 import { LOAD_MS, Unreachable, ask, cutOff, isAt, rooms, saveRoom, whereIs } from './common.mjs';
 import { VERSION, dropGame, gameHere, giveRoom, gone, keepSeen, pagesHere, seenHere } from './device.mjs';
+import { report } from './report.mjs';
+import { trySocket } from './socket.mjs';
 
 /**
  * @import { PublicPuzzle } from '../core/format.mjs'
@@ -97,12 +99,20 @@ export function createWhereabouts({ roomId, snap, connection, notices, onChange 
 
     // For someone to be invited to, a game on this device gets a room, which has
     // it from then on. Anything typed meanwhile goes there, or if there's no
-    // making one, on here. Returns whether there's a room.
+    // making one, on here. Returns whether there's a room. One that this page
+    // couldn't get into would be the end of the game for its player.
     async bringOnline() {
       if (!solo) return true;
+      notices.notify('Inviting…', { ms: LOAD_MS });
+      const socket = await trySocket();
+      if (socket !== 'fine') {
+        if (socket === 'blocked') report(() => ({ message: 'Socket blocked, HTTP fine (Invite)', stack: '' }));
+        notices.notify(socket === 'blocked' ? 'Can’t invite: the WebSocket connection failed.' : TRY_LATER);
+        return false;
+      }
+      const game = await solo?.leave();
+      if (!game) return notices.hide(), !solo; // gone from here meanwhile, or pressed twice
       connection.stop();
-      const game = await solo.leave();
-      if (!game) return connection.open(), false;
       notices.notify('Inviting…', { ms: LOAD_MS });
       try {
         const { ok, body } = await giveRoom(roomId, game.puzzle, game.story());
