@@ -7,6 +7,7 @@ import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
 import { createChat } from './chat.mjs';
 import { bring, createClues } from './clues.mjs';
+import { createClock } from './clock.mjs';
 import { createConnection } from './connection.mjs';
 import { createCursor } from './cursor.mjs';
 import { byline } from './daily.mjs';
@@ -28,7 +29,7 @@ import { createNameplate } from './nameplate.mjs';
 import * as nav from './nav.mjs';
 import { colorOf, tell } from './news.mjs';
 import { createNotices } from './notices.mjs';
-import { setHidden, setText, showTime } from './page.mjs';
+import { setHidden, setOff, setText, showTime } from './page.mjs';
 import { createPartners } from './partners.mjs';
 import { createPause } from './pause.mjs';
 import { fullPings, takePing } from '../core/players.mjs';
@@ -40,6 +41,7 @@ import { voice } from './call.mjs';
 import { createView } from './view.mjs';
 import { createVoiceControls } from './voice-controls.mjs';
 import { createTrouble } from './trouble.mjs';
+import { createUnsent, takeUnsent } from './unsent.mjs';
 import { begin, finder, go } from './visit.mjs';
 
 /**
@@ -78,12 +80,17 @@ export function show(signal) {
   let snap = null;              // last server snapshot
   /** @type {Letter[] | null} */
   let letters = null;           // every letter of the solve, for its replay, once the room sends them
-  const edits = createEdits();  // the player's own, till the room has them for good (edits.mjs)
+  const left = takeUnsent(roomId);
+  const edits = createEdits(left); // the player's own, till the room has them for good (edits.mjs)
+  const unsent = createUnsent(roomId, edits.session);
   /** @type {string} */
   let myName = store.get('name', '');
   /** @type {string | null} */
   let myColor = null;
-  let clock = { ms: 0, at: performance.now(), running: false };
+  const clock = createClock({ inView: !document.hidden, ms: left.at(-1)?.[1].ms });
+  const keepUnsent = () => unsent.keep(edits.unsaved, clock.read(true));
+  keepUnsent();
+  document.addEventListener('visibilitychange', () => { clock.view(!document.hidden); if (document.hidden) keepUnsent(); }, { signal });
   /** @type {string | true | null} */
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
   let failed = false;           // an error dialog is up, with no room behind it
@@ -154,7 +161,9 @@ export function show(signal) {
       trouble.over();
       onMessage(msg);
     },
-    onDown: (down) => notices.offline(down ? connecting() : ''),
+    clock: () => clock.read(true),
+    onHeard: clock.heard,
+    onTrouble: cutOff,
     onFailed(times, why) { if (!snap) trouble.failed(times, why); },
   });
   const { send } = connection;
@@ -394,9 +403,10 @@ export function show(signal) {
   function enter(list, dir) {
     const filled = list.filter(([x, y, v]) => v && !cells[y][x]?.v);
     board.typing(list, dir);
-    const op = edits.add(list, dir);
+    const op = edits.add(list, dir, list.map(([x, y]) => snap?.cells[y][x]?.v ?? ''));
     applyOp(cells, op, myColor);
     connection.typed(op);
+    keepUnsent();
     return filled.map(([x, y]) => [x, y]);
   }
 
@@ -467,13 +477,29 @@ export function show(signal) {
 
   // ---------- networking ----------
 
-  // What to say while there's no connection.
-  const connecting = () => (snap ? 'Reconnecting…' : 'Connecting…');
+  // What to say while there's no connection. The player can go on typing: what
+  // can't wait for it is dimmed, and partners are where they were last seen.
+  // On most phones there's room for two lines of a dozen letters.
+  function connecting() {
+    if (!snap) return 'Connecting…';
+    if (canEdit() && edits.pending.length && cells.every((row) => row.every((c) => !c || c.v))) return 'Full, but offline.';
+    if (connection.trouble !== 'lost') return 'Reconnecting…';
+    return canEdit() ? 'Offline. Keep typing.' : 'Offline.';
+  }
+
+  function cutOff() {
+    const is = !!connection.trouble && !!snap;
+    notices.offline(connection.trouble ? connecting() : '');
+    body.toggleAttribute('data-cut-off', is);
+    for (const el of body.querySelectorAll('.live-only')) setOff(el, is);
+    setOff($('timer'), is && !snap?.solved); // then it opens the results
+  }
 
   // The room won't have this page back, for now or for good.
   /** @param {number} code */
   function onClosed(code) {
     trouble.over();
+    clock.stop();
     if (code === 4004) return showLost(GONE);
     if (code === 4010) {
       // Deleted, by a player (who said so just before) or by the site, and its
@@ -500,8 +526,8 @@ export function show(signal) {
   // let it vanish.
   /** @param {ClientMessage} msg */
   function sendAction(msg) {
-    if (send(msg)) return true;
-    notify(`${connecting()} try that again in a moment.`);
+    if (connection.ask(msg)) return true;
+    notify(connection.trouble === 'lost' ? 'Offline. Try that again when you’re back.' : `${snap ? 'Reconnecting' : 'Connecting'}… try that again in a moment.`);
     return false;
   }
 
@@ -550,7 +576,8 @@ export function show(signal) {
         delete body.dataset.company; // in with them now
         edits.ack(msg);
         cells = edits.over(msg.cells, myColor);
-        clock = { ms: msg.clock.elapsedMs, at: performance.now(), running: msg.clock.running };
+        clock.set(msg.clock);
+        keepUnsent();
         if (msg.paused || msg.solved) cursor.drop();
         if (cursor.setOut()) connection.moved();
         if (checked && canEdit()) $('announce').textContent = checkSays(checked, now, reading);
@@ -753,6 +780,7 @@ export function show(signal) {
     if ($('timer').title !== does) $('timer').title = does;
     setText($('mode-key'), reading.key?.[cursor.at.dir] ?? (cursor.rebus !== null ? 'Enter' : 'Rebus'));
     chat.draw();
+    if (connection.trouble) cutOff(); // the grid may be full, or the solve over
     tickClock();
   }
 
@@ -779,8 +807,7 @@ export function show(signal) {
   }
 
   function tickClock() {
-    const ms = clock.ms + (clock.running ? performance.now() - clock.at : 0);
-    const text = fmtTime(Math.floor(ms / 1000));
+    const text = fmtTime(Math.floor(clock.read(!!connection.trouble) / 1000));
     if ($('clock').textContent !== text) showTime($('clock'), text);
   }
 

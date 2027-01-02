@@ -83,8 +83,8 @@
             <label><input type="radio" name="scope" value="puzzle">Puzzle</label>
           </div>
           <div class="help-acts">
-            <button type="button" id="check-btn" data-act="check" data-confirm-yes="Check puzzle"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check</button>
-            <button type="button" id="reveal-btn" data-act="reveal" data-confirm-yes="Reveal puzzle"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Reveal</button>
+            <button type="button" class="live-only" id="check-btn" data-act="check" data-confirm-yes="Check puzzle"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check</button>
+            <button type="button" class="live-only" id="reveal-btn" data-act="reveal" data-confirm-yes="Reveal puzzle"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Reveal</button>
           </div>
           </div>
         </div>
@@ -101,13 +101,13 @@
           <button type="button" class="narrow-only play-only" id="menu-invite" data-act="invite">Copy invite link</button>
           <div class="sep narrow-only play-only"></div>
           <button type="button" data-act="rebus">Rebus <kbd>Esc</kbd></button>
-          <button type="button" class="play-only" data-act="ping">Ping <kbd>.</kbd></button>
+          <button type="button" class="play-only live-only" data-act="ping">Ping <kbd>.</kbd></button>
           <div class="sep"></div>
           <button type="button" data-act="theme">Theme: <span id="theme-name">System</span></button>
           <div class="sep"></div>
           <a id="download" download>Download puzzle</a>
           <div class="sep"></div>
-          <button type="button" class="danger" data-act="delete" data-confirm="Delete this room?" data-confirm-more="Everyone’s progress goes with it, and the link stops working." data-confirm-yes="Delete room">Delete room</button>
+          <button type="button" class="danger live-only" data-act="delete" data-confirm="Delete this room?" data-confirm-more="Everyone’s progress goes with it, and the link stops working." data-confirm-yes="Delete room">Delete room</button>
         </div>
       </div>
     </div>
@@ -131,7 +131,7 @@
         <div class="text" id="cluebar" title="Tap to switch direction"></div>
         <div class="paused" id="paused" hidden>
           <div class="paused-by"><span class="own-title" id="paused-name" aria-hidden="true"></span><span class="dot" id="paused-badge" aria-hidden="true"></span><span id="paused-title"></span></div>
-          <button class="btn primary" type="button" id="resume">Resume</button>
+          <button class="btn primary live-only" type="button" id="resume">Resume</button>
         </div>
         <button type="button" id="next-clue" aria-label="Next clue"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>

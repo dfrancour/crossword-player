@@ -678,6 +678,9 @@ test('a reloaded room keeps player colors and, with players still connected, the
   copy.resumeClock(saved);
   copy.reattach(a); copy.reattach(b);
   assert.equal(copy.elapsed(), 10_000);
+  copy.handle(a, { t: 'pause' });
+  copy.handle(a, { t: 'resume' });
+  assert.equal(copy.emptyMs, 0, 'there was someone here all along');
   assert.equal(copy.colorFor('b'), b.color);
   const c = conn('c');
   copy.join(c);

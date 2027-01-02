@@ -147,6 +147,7 @@ export function createNotices($, now, { onChat, onGo, onPlace, onLate }) {
     get up() { return up; },
     /** @param {string} text  '' once it's back */
     offline(text) {
+      if (text === down) return;
       down = text;
       draw();
     },

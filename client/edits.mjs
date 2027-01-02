@@ -9,37 +9,46 @@
 //
 // Each page load is its own session, counting seq from 1. The room keeps the
 // last seq it took from each session, and saves it with the grid, so an edit
-// sent again to a room that still has it isn't applied twice.
+// sent again to a room that still has it isn't applied twice. One that it
+// hasn't goes in, as any does, unless someone else has put another letter there
+// (core/room.mjs, setEntries).
 
 import { isLocked } from '../core/grid.mjs';
 
 /**
  * @import { Snapshot, SnapshotCell } from '../core/protocol.mjs'
- * An edit, and which way its player was going when they made it.
- * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' | 'acrostic' }} Op
+ * An edit, which way its player was going when they made it, and what they saw
+ * in its squares before it: what the room had there, not what they had typed.
+ * had: the room has acknowledged it. from: the page load it was typed in and its
+ * number there, if it wasn't this one.
+ * @typedef {{ seq: number, cells: [x: number, y: number, v: string][], dir?: 'across' | 'down' | 'acrostic', was?: string[], had?: boolean, from?: [session: string, seq: number] }} Op
  * Squares as the page draws them, null for a block.
  * @typedef {(Partial<SnapshotCell> | null)[][]} Cells
  */
 
-export function createEdits(session = randomId()) {
+// before: what earlier pages left unsent (unsent.mjs).
+/** @param {[session: string, left: { ops: Op[] }][]} [before] */
+export function createEdits(before = [], session = randomId()) {
   let seq = 0;
   /** @type {Op[]} */
-  let unsaved = []; // [{ seq, cells: [[x, y, v]], dir }], oldest first
+  let unsaved = before.flatMap(([typedIn, { ops }]) => ops.map((op) => ({ ...op, seq: ++seq, from: op.from ?? [typedIn, op.seq] }))); // [{ seq, cells: [[x, y, v]], dir }], oldest first
   let taken = 0;    // the highest seq the room has acknowledged
   const waiting = () => unsaved.filter((op) => op.seq > taken);
   return {
     session,
     // What the room has yet to acknowledge.
     get pending() { return waiting(); },
-    // That and what it has yet to save: what to send again after a reconnect.
-    get unsaved() { return unsaved; },
+    // That and what it has yet to save: what to send again after a reconnect,
+    // saying which it had.
+    get unsaved() { return unsaved.map((op) => (op.seq > taken ? op : { ...op, had: true })); },
     // A new edit, waiting for its ack.
     /**
      * @param {Op['cells']} cells
      * @param {Op['dir']} [dir]
+     * @param {Op['was']} [was]
      */
-    add(cells, dir) {
-      const op = { seq: ++seq, cells, dir };
+    add(cells, dir, was) {
+      const op = { seq: ++seq, cells, dir, was };
       unsaved.push(op);
       return op;
     },

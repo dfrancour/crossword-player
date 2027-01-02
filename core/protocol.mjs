@@ -53,8 +53,8 @@
  *
  * @typedef {(
  *   | { t: 'cursor', x: number, y: number, dir: Dir }
- *   | { t: 'set', cells: [x: number, y: number, v: string][], dir?: Dir, cursor?: Cursor }
- *   | { t: 'resend', edits: { seq: number, cells: [x: number, y: number, v: string][], dir?: Dir }[] }
+ *   | { t: 'set', cells: [x: number, y: number, v: string][], dir?: Dir, was?: string[], cursor?: Cursor }
+ *   | { t: 'resend', edits: { seq: number, cells: [x: number, y: number, v: string][], dir?: Dir, was?: string[], had?: boolean, from?: [session: string, seq: number] }[] }
  *   | { t: 'check' | 'reveal', scope: Scope['scope'], x: number, y: number, dir: Dir }
  *   | { t: 'ready' | 'start' | 'wait' | 'pause' | 'resume' | 'delete' }
  *   | { t: 'chat', text: string }
@@ -66,10 +66,14 @@
  * set: squares to fill, v '' to empty, which way the player was going, and
  * where typing left the cursor. dir isn't always the cursor's: typing can go on
  * to a word the other way, and an edit sent again comes long after its cursor.
+ * was: what each of its squares held when it was typed, as the page had heard,
+ * so that it doesn't replace what someone has put there since.
  * resend: after a reconnect, the edits not yet acknowledged, or acknowledged but
  * not yet saved, oldest first, each a set with its own seq. Many to a message
  * (up to RESEND_MOST in core/players.mjs), as one each could be more messages than
- * the host lets through in a second.
+ * the host lets through in a second. had: whether the room had acknowledged it.
+ * from: the page load it was typed in and its number there, when that wasn't
+ * this one.
  * ready: in the lobby, for the others to see.
  * start: at once for someone alone, else after a countdown, once everyone's ready.
  * wait: stops the countdown.

@@ -6,6 +6,7 @@ import { parsePuz } from '../core/read-puz.mjs';
 import { OPEN_MS, applyTheme, ask, rooms } from './common.mjs';
 import { KINDS, today } from '../core/daily.mjs';
 import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
+import { setOff } from './page.mjs';
 import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
@@ -38,7 +39,7 @@ export function show(signal) {
   function busy(on, label = $('open-label')) {
     opening = on;
     opener.disabled = on;
-    for (const b of document.querySelectorAll('.row-link:not([href^="/r/"])')) b.toggleAttribute('aria-disabled', on);
+    for (const b of document.querySelectorAll('.row-link:not([href^="/r/"])')) setOff(b, on);
     if (on) {
       label.dataset.label = label.textContent ?? '';
       label.textContent = 'Opening…';

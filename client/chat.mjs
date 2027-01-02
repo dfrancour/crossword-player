@@ -7,6 +7,7 @@
 import { paint } from './common.mjs';
 import { setHidden, setText } from './page.mjs';
 import { parseRefs } from './refs.mjs';
+import { cleanChat } from '../core/players.mjs';
 
 /**
  * @import { Dir, Word } from '../core/format.mjs'
@@ -44,6 +45,8 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
   /** @type {{ m: ChatMessage, text: HTMLElement }[]} */
   let rows = []; // each message shown, and the element its text is in
   let unread = 0;
+  /** @type {string[]} */
+  let sent = []; // what the player has said and the room hasn't yet
   const tag = $('chat-tag');
 
   const docked = () => sheet.classList.contains('docked');
@@ -178,26 +181,42 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
   side.addEventListener('change', place, { signal });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = input.value.trim();
-    if (text && say(text)) input.value = '';
+    const text = cleanChat(input.value);
+    if (!text || !say(text)) return;
+    input.value = '';
+    sent.push(text);
   });
   tag.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps the keys
   tag.addEventListener('click', write);
   // Every sheet's close button, the clues' too.
   for (const b of body.querySelectorAll('[data-close]')) b.addEventListener('click', () => (b.closest('.docked') ? close() : sheets.close()));
 
+  /** @param {string} text @param {string} why */
+  function giveBack(text, why) {
+    if (!input.value) input.value = text.slice(0, input.maxLength);
+    notices.notify(why);
+  }
+
   return {
     open,
     place,
     // One just said.
     /** @param {ChatMessage} m */
-    add(m) { add(m, true); },
+    add(m) {
+      if (m.color === now.color && sent.includes(m.text)) sent.splice(sent.indexOf(m.text), 1);
+      add(m, true);
+    },
     // All there was before this page came in.
     /** @param {ChatMessage[]} messages */
     history(messages) {
+      // Said as the connection went, so the room may not have it.
+      const before = Math.max(0, ...rows.map(({ m }) => m.at));
+      const lost = sent.filter((text) => !messages.some((m) => m.at > before && m.color === now.color && m.text === text)).join(' ');
+      sent = [];
       log.replaceChildren();
       rows = [];
       for (const m of messages) add(m, false);
+      if (lost) giveBack(lost, 'Not sent: the connection dropped.');
     },
     // With each draw: the player may have moved.
     draw: drawTag,
@@ -206,8 +225,8 @@ export function createChat({ $, body, signal, now, sheets, notices, naming, find
     // One said too soon after the last, handed back.
     /** @param {string} text */
     handBack(text) {
-      if (!input.value) input.value = text;
-      notices.notify('Not sent: wait a moment between messages.');
+      sent = sent.filter((was) => was !== text);
+      giveBack(text, 'Not sent: wait a moment between messages.');
     },
   };
 }

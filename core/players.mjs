@@ -29,6 +29,11 @@ export function takePing(pings, now, slack = 0) {
 // How many edits one message can send again (resend in protocol.mjs).
 export const RESEND_MOST = 100;
 
+// A chat message as the room takes it.
+export const CHAT_MAX = 500; // characters
+/** @param {string} s */
+export const cleanChat = (s) => s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, CHAT_MAX);
+
 // Display names: letters, digits, spaces and a little punctuation.
 /** @param {unknown} s */
 export function cleanName(s) {

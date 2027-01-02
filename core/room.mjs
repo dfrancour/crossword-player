@@ -15,7 +15,7 @@ import { ANSWER_RE } from './format.mjs';
 import { PRE_REVEALED, REVEALED, TYPED, isDir, isLocked, progressGrid, wordIndex } from './grid.mjs';
 import { acrosticBadges } from './acrostic-badges.mjs';
 import { badges } from './badges.mjs';
-import { COLORS, MAX_PLAYERS, NAME_MAX, RESEND_MOST, cleanName, fullPings, takePing } from './players.mjs';
+import { CHAT_MAX, COLORS, MAX_PLAYERS, NAME_MAX, RESEND_MOST, cleanChat, cleanName, fullPings, takePing } from './players.mjs';
 import { wordsOf } from './quotation.mjs';
 import { difficultyOf, groupScore } from './score.mjs';
 
@@ -104,6 +104,7 @@ const PEER_RE = /^[A-Za-z0-9_-]{1,16}$/;
 // How many page loads the room remembers the last edit of: eight for each of
 // eight players. They're saved with the grid, so there has to be a limit.
 const SESSIONS_KEEP = 64;
+const SESSION_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 export class Room {
   // saved:    a previous serialize() result, or null for a fresh room
@@ -183,6 +184,11 @@ export class Room {
     this.elapsedMs = 0;
     /** @type {number | null} */
     this.runningSince = null;
+    // While nobody's here to play, when that began. And the time there was nobody
+    // that no page has said it was played in all the same (caughtUp).
+    /** @type {number | null} */
+    this.emptySince = null;
+    this.emptyMs = 0;
     this.started = false;
     // The lobby's last seconds: when it starts, and what calls it off.
     /** @type {{ at: number, cancel: () => void } | null} */
@@ -229,6 +235,9 @@ export class Room {
     // The same as of the last save (see stored).
     /** @type {Map<string, number>} */
     this.savedEdit = new Map();
+    // The squares changed since the room was made, or rebuilt from a save, as "x,y".
+    /** @type {Set<string>} */
+    this.touched = new Set();
     if (saved) this.restore(saved);
   }
 
@@ -253,6 +262,8 @@ export class Room {
       }
     }
     this.elapsedMs = Number(s.elapsedMs) || 0;
+    this.emptySince = Number(s.emptySince) || null;
+    this.emptyMs = Number(s.emptyMs) || 0;
     this.started = !!s.started;
     this.paused = !!s.paused;
     this.pausedBy = (this.paused && s.pausedBy) || null;
@@ -277,9 +288,9 @@ export class Room {
     const stuck = Array.isArray(s.tally?.stuck) ? s.tally.stuck.filter((/** @type {any} */ q) => Array.isArray(q) && this.isCell(q[0], q[1])) : [];
     this.history = Array.isArray(s.history) ? s.history : this.started ? null : [];
     this.tally = { wrong: Number(s.tally?.wrong) || 0, checks: Number(s.tally?.checks) || 0, stuck };
-    // Its players have been told already.
+    // Saved before it was kept: its players have been told already.
     const { full, correct } = this.filled();
-    this.wasFullAndWrong = full && !correct;
+    this.wasFullAndWrong = s.wasFullAndWrong ?? (full && !correct);
   }
 
   // For hosts that reload a room while its players stay connected (a Durable
@@ -290,6 +301,7 @@ export class Room {
     if (!s?.clock?.runningSince || this.paused || this.solved) return;
     this.elapsedMs = Number(s.clock.elapsedMs) || 0;
     this.runningSince = s.clock.runningSince;
+    this.emptySince = null;
   }
 
   serialize() {
@@ -312,6 +324,11 @@ export class Room {
       history: this.history,
       lastEdit: Object.fromEntries(this.lastEdit),
       clock: { elapsedMs: this.elapsedMs, runningSince: this.runningSince },
+      // A room that's rebuilt with its clock running has been without its
+      // players since this save, as far as it knows.
+      emptySince: this.runningSince ? this.now() : this.emptySince,
+      emptyMs: this.emptyMs,
+      wasFullAndWrong: this.wasFullAndWrong,
     };
   }
 
@@ -331,11 +348,28 @@ export class Room {
   updateClock() {
     const shouldRun = this.conns.size > 0 && this.playing();
     const now = this.now();
-    if (shouldRun && !this.runningSince) this.runningSince = now;
+    if (shouldRun && !this.runningSince) {
+      this.runningSince = now;
+      if (this.emptySince) this.emptyMs += Math.max(0, now - this.emptySince);
+      this.emptySince = null;
+    }
     if (!shouldRun && this.runningSince) {
       this.elapsedMs += now - this.runningSince;
       this.runningSince = null;
+      if (this.playing()) this.emptySince = now;
     }
+  }
+
+  // A player who was cut off and went on: what their page's clock reads. If
+  // others were here the clock went on without them, and there's nothing to
+  // make up. If nobody was, it stopped, and a solve would be timed without what
+  // they did meanwhile. It's taken only as far as there was such time, and once.
+  /** @param {number} ms */
+  caughtUp(ms) {
+    const by = Math.min(ms - this.elapsed(), this.emptyMs);
+    if (!this.playing() || !isInteger(ms) || by <= 0) return;
+    this.elapsedMs += by;
+    this.emptyMs -= by;
   }
 
   // ---------- players ----------
@@ -346,9 +380,9 @@ export class Room {
 
   // Returns an error string if the player can't join. A player is in the room
   // once: joining from another tab closes the old tab's connection (conn.close
-  // is the host's).
-  /** @param {Conn} conn */
-  join(conn) {
+  // is the host's). ms: what the page's clock reads, if it was here before.
+  /** @param {Conn} conn @param {number} [ms] */
+  join(conn, ms = 0) {
     for (const old of this.conns) {
       if (old.identity !== conn.identity) continue;
       this.conns.delete(old);
@@ -376,6 +410,7 @@ export class Room {
     this.conns.add(conn);
     this.gather(conn);
     this.updateClock();
+    this.caughtUp(ms);
     conn.send({ t: 'chatHistory', messages: this.chat });
     if (this.solved) this.tellHistory([conn]);
     this.changed(true); // the clock may have started
@@ -448,26 +483,23 @@ export class Room {
    */
   handle(conn, msg) {
     if (typeof msg?.t !== 'string') return;
-    // A raised seq is always acknowledged with a snapshot, even when the room
-    // ignores the edit (lobby, paused, solved, nothing changed): the client
-    // keeps an edit it hasn't seen acknowledged and draws it over every
-    // snapshot.
-    if (isInteger(msg.seq) && msg.seq > conn.lastSeq) {
-      conn.lastSeq = msg.seq;
-      this.ackDue.add(conn);
-      this.queueSend();
-    }
+    this.acknowledge(conn, msg.seq);
     switch (msg.t) {
       case 'cursor': return this.setCursor(conn, msg);
       case 'set':
         // An edit carries the cursor where typing moved it: one message a keystroke.
         if (msg.cursor && typeof msg.cursor === 'object') this.setCursor(conn, msg.cursor);
-        if (this.resent(conn, msg.seq)) return;
-        return this.setEntries(conn, msg.cells, msg.dir);
+        if (this.resent(conn.session, msg.seq)) return;
+        return this.setEntries(conn, msg.cells, msg.dir, msg);
       case 'resend':
-        // Each is taken just as if it had come by itself.
         if (!Array.isArray(msg.edits) || msg.edits.length > RESEND_MOST) return;
-        for (const edit of msg.edits) this.handle(conn, { ...edit, t: 'set' });
+        for (const edit of msg.edits) {
+          if (!edit || typeof edit !== 'object') continue;
+          this.acknowledge(conn, edit.seq);
+          // Both are noted, whichever it was taken by.
+          const before = Array.isArray(edit.from) && SESSION_RE.test(edit.from[0]) && this.resent(edit.from[0], edit.from[1]);
+          if (!this.resent(conn.session, edit.seq) && !before) this.setEntries(conn, edit.cells, edit.dir, edit, true);
+        }
         return;
       case 'check': return this.check(conn, msg);
       case 'reveal': return this.reveal(conn, msg);
@@ -486,24 +518,37 @@ export class Room {
     }
   }
 
+  // A raised seq is always acknowledged with a snapshot, even when the room
+  // ignores the edit (lobby, paused, solved, nothing changed): the client
+  // keeps an edit it hasn't seen acknowledged and draws it over every
+  // snapshot.
+  /** @param {Conn} conn @param {unknown} seq */
+  acknowledge(conn, seq) {
+    if (!isInteger(seq) || seq <= conn.lastSeq) return;
+    conn.lastSeq = seq;
+    this.ackDue.add(conn);
+    this.queueSend();
+  }
+
   // Whether an edit is one the room already took, sent again: a page sends
   // every edit it hasn't been told is saved again when its socket comes back.
   // Applied twice, it could put back a letter a partner has typed over since,
   // and count a wrong one again.
   // seq starts from 1 at each page load, so it's compared only within the
-  // page's session (conn.session, from the socket's address). A page from
+  // page's session (conn.session, from the socket's address; or for a letter an
+  // earlier page load left unsent, that one's). A page from
   // before sessions has none, and its edits all go in, as they always did.
   // Saved with the grid, so a room rebuilt from storage knows just the edits
   // its grid has: one from after that save goes in when it's sent again.
   /**
-   * @param {Conn} conn
+   * @param {string | null | undefined} session
    * @param {number | undefined} seq
    */
-  resent(conn, seq) {
-    if (!conn.session || !isInteger(seq)) return false;
-    if (seq <= (this.lastEdit.get(conn.session) ?? 0)) return true;
-    this.lastEdit.delete(conn.session); // to go in at the end
-    this.lastEdit.set(conn.session, seq);
+  resent(session, seq) {
+    if (!session || !isInteger(seq)) return false;
+    if (seq <= (this.lastEdit.get(session) ?? 0)) return true;
+    this.lastEdit.delete(session); // to go in at the end
+    this.lastEdit.set(session, seq);
     if (this.lastEdit.size > SESSIONS_KEEP) this.lastEdit.delete([...this.lastEdit.keys()][0]);
     this.onChange();
     return false;
@@ -576,17 +621,25 @@ export class Room {
     this.queueSend();
   }
 
+  // was: what each square held when it was typed in (a page on an older version
+  // doesn't say). However long it took to get here, a moment or hours, whoever
+  // typed it hadn't seen what others have put there since, so it only goes over
+  // a letter of someone else's that it was typed over. Or, had, any that was
+  // there before it, if the room had it and then lost it, to be rebuilt from an
+  // earlier save: everyone saw it go in. late: sent again after the page was cut
+  // off. A pause doesn't stop that: it was typed before the page heard of it.
   /**
    * @param {Conn} conn
    * @param {[x: number, y: number, v: string][]} entries
    * @param {Cursor['dir']} [dir]
+   * @param {{ was?: unknown, had?: unknown }} [seen]
    */
-  setEntries(conn, entries, dir) {
-    if (!this.playing() || !Array.isArray(entries) || entries.length > 32) return;
+  setEntries(conn, entries, dir, { was, had } = {}, late = false) {
+    if (!this.started || this.solved || (this.paused && !late) || !Array.isArray(entries) || entries.length > 32) return;
     /** @type {Square | null} */
     let last = null;
     const who = this.placeOf(conn.identity), way = this.wayOf(dir);
-    for (const e of entries) {
+    for (const [i, e] of entries.entries()) {
       if (!Array.isArray(e)) continue;
       const [x, y, raw] = e;
       if (!this.isCell(x, y) || typeof raw !== 'string') continue;
@@ -594,6 +647,9 @@ export class Room {
       if (v !== '' && !ANSWER_RE.test(v)) continue;
       const c = this.cells[y][x];
       if (isLocked(c) || c.v === v) continue;
+      const first = late && had === true && !this.touched.has(`${x},${y}`);
+      if (Array.isArray(was) && !first && c.v && c.by !== who && c.v !== was[i]) continue;
+      this.touched.add(`${x},${y}`);
       Object.assign(c, { v, o: TYPED, by: v ? who : null, chk: null });
       this.record(['set', this.elapsed(), who, x, y, v, way]);
       if (v && v !== this.puzzle.solution[y][x]) this.tally.wrong++;
@@ -639,6 +695,7 @@ export class Room {
       if (c.v === answer) continue; // already right: stays typed
       Object.assign(c, { v: answer, o: REVEALED, by: this.placeOf(conn.identity), chk: null });
       if (c.s == null) c.t = this.secondsIn();
+      this.touched.add(`${x},${y}`);
       last = [x, y];
     }
     if (last) {
@@ -764,8 +821,18 @@ export class Room {
     this.paused = paused;
     this.pausedBy = paused ? conn.identity : null;
     this.updateClock();
+    this.emptyMs = 0; // a page that's cut off counts on through a pause, which is no playing
     this.announce(conn, { kind: paused ? 'pause' : 'resume' });
-    this.changed(true);
+    if (paused) return this.changed(true);
+    // Letters sent late may have filled the grid meanwhile. If they're not all
+    // right the board is up again before it's told, as it shows there.
+    const { full, correct } = this.filled();
+    if (full && !correct && !this.wasFullAndWrong) {
+      this.changed(true);
+      this.sendDue();
+    }
+    const last = this.history?.findLast((change) => change[0] === 'set');
+    this.afterGridChange(last?.[0] === 'set' ? [last[3], last[4]] : null);
   }
 
   /**
@@ -777,10 +844,10 @@ export class Room {
     const now = this.now();
     if (now - (conn.lastChatAt ?? -Infinity) < CHAT_GAP_MS) {
       // Hand it back, so the sender can send it again rather than lose it.
-      conn.send({ t: 'chatRejected', text: text.slice(0, 500) });
+      conn.send({ t: 'chatRejected', text: text.slice(0, CHAT_MAX) });
       return;
     }
-    const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
+    const clean = cleanChat(text);
     if (!clean) return;
     conn.lastChatAt = now;
     this.addChat({ at: now, name: conn.name, color: conn.color, text: clean });
@@ -952,9 +1019,11 @@ export class Room {
     return { full: true, correct };
   }
 
-  // last: the square changed last, where the solve ends if this ends it.
+  // last: the square changed last, where the solve ends if this ends it. Under
+  // a pause it doesn't, as nobody's there to see it: it's looked at on Resume.
   /** @param {Square | null} last */
   afterGridChange(last = null) {
+    if (this.paused) return this.changed(true);
     const { full, correct } = this.filled();
     if (full && correct) {
       this.updateClock();

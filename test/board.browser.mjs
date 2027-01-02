@@ -90,7 +90,8 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       let up = true, line = null;
       await me.routeWebSocket(/./, (ws) => {
         if (!up) return ws.close();
-        ws.connectToServer();
+        const server = ws.connectToServer();
+        ws.onMessage((m) => { if (up) server.send(m); });
         line = ws;
       });
       await me.reload();
@@ -115,17 +116,38 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       await has(me, 0, 4, 'P');
 
       up = false;
+      await me.click('#chat-btn');
+      await me.fill('#chat-input', 'lost');
+      await me.press('#chat-input', 'Enter');
+      await me.click('[data-close]:visible');
       await line.close();
-      await key('T', 'Y');
-      await has(me, 4, 3, 'Y');
+      // Z goes where the other then puts a letter.
+      await key('T', 'Y', 'Z');
+      await has(me, 4, 4, 'Z');
       await pal.keyboard.type('O');
+      await square(pal, 4, 4).click();
+      await pal.keyboard.type('M');
       await pal.waitForTimeout(300);
       const all = (page) => page.locator('#board .cell').evaluateAll((e) => e.map((c) => c.querySelector('.v').textContent || '.').join(''));
-      assert.equal(await all(pal), '....E....R.QW.......PO...');
+      assert.equal(await all(pal), '....E....R.QW.......PO..M');
+      // It says so, and what would need the room can't be pressed.
+      const bar = me.locator('#notice.stay:not([hidden])'), off = me.locator('#timer[aria-disabled="true"]');
+      await bar.getByText('Reconnecting…').waitFor();
+      await off.waitFor();
       up = true;
       await has(me, 1, 4, 'O');
       await has(pal, 4, 3, 'Y');
-      for (const page of [me, pal]) assert.equal(await all(page), '....E....R.QW.T....YPO...');
+      for (const page of [me, pal]) assert.equal(await all(page), '....E....R.QW.T....YPO..M');
+      assert.deepEqual([await bar.count(), await off.count(), await me.inputValue('#chat-input')], [0, 0, 'lost']);
+      // And from a page that's gone before the connection is back.
+      up = false;
+      await line.close();
+      await square(me, 2, 0).tap();
+      await key('N');
+      await has(me, 2, 0, 'N');
+      up = true;
+      await me.reload();
+      await has(pal, 2, 0, 'N');
     }),
 
     t.test('Start deals the names in, the board stays up, and it pauses and resumes', async () => {
@@ -364,14 +386,17 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
         }).observe(document.getElementById('board'), { childList: true, subtree: true });
       });
       const moved = () => me.evaluate(() => window.moved.splice(0));
-      const has = (x, y, v) => me.waitForFunction(([x, y, v]) => document.querySelector(`.cell[data-x="${x}"][data-y="${y}"] .v`).textContent === v, [x, y, v]);
+      const has = (x, y, v, page = me) => page.waitForFunction(([x, y, v]) => document.querySelector(`.cell[data-x="${x}"][data-y="${y}"] .v`).textContent === v, [x, y, v]);
       const over = () => me.waitForFunction(() => !document.querySelector('.shove'));
 
       await me.keyboard.type('QX');
       await square(me, 0, 0).click();
       await me.keyboard.type('W');
       assert.deepEqual(await moved(), [], 'my own, put right');
-      // Typing goes on to an empty square, so each is gone to.
+      // Typing goes on to an empty square, so each is gone to. Nobody types over
+      // what they haven't seen (core/room.mjs, setEntries).
+      await has(0, 0, 'W', pal);
+      await has(1, 0, 'X', pal);
       await pal.keyboard.type('K');
       await square(pal, 1, 0).click();
       await pal.keyboard.type('L');
@@ -387,6 +412,7 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
       await me.keyboard.press('Backspace');
       assert.deepEqual(await moved(), ['N'], 'theirs, erased by me');
       await me.keyboard.type('R');
+      await has(1, 0, 'R', pal);
       await square(pal, 1, 0).click();
       await pal.keyboard.press('Backspace');
       await has(1, 0, '');

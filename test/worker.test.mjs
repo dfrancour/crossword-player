@@ -194,6 +194,13 @@ describe('a room', { concurrency: 2 }, () => {
     const st = await c.until((m) => m.t === 'state');
     assert.equal(st.cells[0][0].v, 'C');
     assert.ok(st.clock.elapsedMs > 0);
+    // Nobody was in the other meanwhile, and its clock stopped. Its player's went on.
+    const { elapsedMs } = await (await fetch(`${w.base}/api/room/${other}/summary`)).json();
+    const late = connect(w.base, other, 'Di', 'playerdi1', 'session1', '/ws?clock=3600000&');
+    await late.opened;
+    assert.ok((await late.until((m) => m.t === 'state')).clock.elapsedMs > elapsedMs + 200);
+    late.ws.close();
+    await late.closed;
     c.send({ t: 'reveal', scope: 'square', x: 1, y: 0 });
     c.send({ t: 'set', seq: 1, cells: [[2, 0, 'T']] });
     const done = await c.until((m) => m.t === 'state' && m.solved);
@@ -242,8 +249,9 @@ function pageIn(t, roomId, base) {
   at(base);
   globalThis.WebSocket = class extends Socket { constructor(url) { super(url, { headers: { Origin: location.origin } }); } };
   globalThis.addEventListener = () => {}; // it never hears that it's back on a network
+  globalThis.document = { addEventListener: () => {} }; // nor that it's looked at again
   const left = new AbortController();
-  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; delete globalThis.addEventListener; });
+  t.after(() => { left.abort(); globalThis.WebSocket = Socket; delete globalThis.location; delete globalThis.addEventListener; delete globalThis.document; });
   const edits = createEdits();
   let heard = () => {};
   const page = {
@@ -251,9 +259,9 @@ function pageIn(t, roomId, base) {
     until: (pred) => new Promise((r) => { heard = (m) => { if (pred(m)) r(m); }; }),
   };
   page.connection = createConnection({
-    roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }),
+    roomId, edits, signal: left.signal, name: () => 'Ann', cursor: () => ({ x: 0, y: 0, dir: 'across' }), clock: () => 0,
     onMessage: (m) => { if (m.t === 'state') edits.ack(m); heard(m); },
-    onDown: () => {}, onFailed: () => { page.drops++; }, onClosed: () => {},
+    onTrouble: () => {}, onFailed: () => { page.drops++; }, onClosed: () => {},
   });
   return page;
 }

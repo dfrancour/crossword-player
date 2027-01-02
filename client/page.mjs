@@ -25,7 +25,7 @@
  * @property {string | null} rebus   the letters so far, while several go in one square
  * @property {string} name           the player's
  * @property {string | null} color   the player's
- * @property {{ ms: number, at: number, running: boolean }} clock  the solve's, ms at performance.now() at
+ * @property {{ at: number }} clock  the solve's, at being when the room last said what it read
  * @property {boolean} lit           whether the board may light up: never while its letters are hidden
  * @property {Word | undefined} word the one the player is in
  * @property {(x: number, y: number, dir: Dir) => Word | undefined} wordOf
@@ -36,6 +36,10 @@
 export const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 /** @type {(el: HTMLElement, yes: boolean) => void} */
 export const setHidden = (el, yes) => { if (el.hidden !== yes) el.hidden = yes; };
+
+// Dimmed, and read out so, but still there to find.
+/** @type {(el: Element, yes: boolean) => void} */
+export const setOff = (el, yes) => { if (yes) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
 
 // Each digit in a box of its own, all one width: a running clock holds still.
 /** @type {(el: HTMLElement, text: string) => void} */

@@ -7,12 +7,17 @@ import { RESEND_MOST } from '../core/players.mjs';
 /**
  * @import { ClientMessage, Cursor, ServerMessage } from '../core/protocol.mjs'
  * @import { Op, createEdits } from './edits.mjs'
+ * How the connection is: fine, slow to answer or coming back, or there's none.
+ * @typedef {'' | 'slow' | 'lost'} Trouble
  */
 
 const RETRY_MS = 1000, RETRY_MOST = 10_000;
 const PING_MS = 20_000; // the host closes connections that are silent for a minute
-const ANSWER_MS = 8000; // the longest the room takes to answer a new socket, or a ping
-const SLOW_MS = 1000;   // a new socket that takes longer has the page say so
+const ANSWER_MS = 8000; // the longest the room takes to answer a new socket, an edit or a ping
+// How long there's been no answer, or no connection, when the page says so: a
+// drop that's over sooner is no news. The first time there's nothing else to see.
+const SLOW_MS = 3000, FIRST_SLOW_MS = 1000;
+const LOST_MS = 10_000; // and when it says more than that
 // The room says why it won't have this page back (core/protocol.mjs). 4003
 // comes with a message of its own.
 const FULL = 4003, FOR_GOOD = [4004, 4009, 4010];
@@ -23,39 +28,59 @@ const FULL = 4003, FOR_GOOD = [4004, 4009, 4010];
  * @param {() => string} how.name
  * @param {ReturnType<typeof createEdits>} how.edits
  * @param {() => Cursor} how.cursor
+ * @param {() => number} how.clock  what the page's clock reads, in ms, for the room to know before it answers
  * @param {AbortSignal} how.signal  the page has been left
+ * @param {() => void} [how.onHeard]  the room has answered, whatever it said
  * @param {(msg: ServerMessage) => void} how.onMessage
- * @param {(down: boolean) => void} how.onDown  there's no connection, or there is again
+ * @param {(trouble: Trouble) => void} how.onTrouble
  * @param {(times: number, why: string) => void} how.onFailed  it dropped, or never opened: how many times since the room last answered, and the close code or that nothing came
  * @param {(code: number) => void} how.onClosed  for good, unless it's opened again
  */
-export function createConnection({ roomId, name, edits, cursor, signal, onMessage, onDown, onFailed, onClosed }) {
+export function createConnection({ roomId, name, edits, cursor, clock, signal, onHeard = () => {}, onMessage, onTrouble, onFailed, onClosed }) {
   /** @type {WebSocket | null} */
   let ws = null;                // the one in use: what comes of any before it is ignored
   let retryMs = RETRY_MS;
   let failures = 0;             // since the room last answered
-  let down = false;             // as the page was last told
+  /** @type {Trouble} */
+  let trouble = '';             // as the page was last told
+  let answered = false;         // the room ever has
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let retryTimer;               // set while waiting to try again
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let answerTimer;              // set while the room has something to answer
   /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let slowTimer;
+  let doubtTimer;               // set from when an answer is due until there is one
   /** @type {Op[]} */
   let unsent = [];              // edits made since the last flush()
   let cursorDue = false;        // the cursor moved since it was last sent
   let flushDue = false;
 
-  /** @param {boolean} is */
-  function setDown(is) {
-    clearTimeout(slowTimer);
-    if (is === down) return;
-    down = is;
-    onDown(is);
+  /** @param {Trouble} is */
+  function tell(is) {
+    if (is === trouble) return;
+    trouble = is;
+    onTrouble(is);
+  }
+
+  // There may be trouble: it's some time since there ought to have been an
+  // answer, however often it's tried again meanwhile.
+  // One timer after the other: a phone that was frozen has them all come due as
+  // it wakes, when it has only just begun to look.
+  function doubt() {
+    const slow = answered ? SLOW_MS : FIRST_SLOW_MS;
+    doubtTimer ??= setTimeout(() => {
+      doubtTimer = setTimeout(() => tell('lost'), LOST_MS - slow);
+      tell(navigator.onLine === false ? 'lost' : 'slow');
+    }, slow);
+  }
+
+  function endDoubt() {
+    clearTimeout(doubtTimer);
+    doubtTimer = undefined;
   }
 
   function stopTimers() {
-    for (const t of [retryTimer, answerTimer, slowTimer]) clearTimeout(t);
+    for (const t of [retryTimer, answerTimer]) clearTimeout(t);
     retryTimer = answerTimer = undefined;
   }
 
@@ -63,10 +88,9 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
     if (signal.aborted) return;
     stopTimers();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const qs = new URLSearchParams({ room: roomId, player: playerId(), name: name(), session: edits.session });
+    const qs = new URLSearchParams({ room: roomId, player: playerId(), name: name(), session: edits.session, clock: String(Math.round(clock())) });
     const socket = ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
     expectAnswer();
-    slowTimer = setTimeout(() => setDown(true), SLOW_MS);
     ws.onopen = () => {
       if (ws !== socket) return;
       unsent = []; // they're among the edits sent below
@@ -84,15 +108,21 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
       answerTimer = undefined;
       retryMs = RETRY_MS;
       failures = 0;
-      setDown(false);
-      if (e.data === 'pong') return;
-      let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      onMessage(msg);
+      answered = true;
+      endDoubt();
+      onHeard();
+      tell('');
+      if (e.data !== 'pong') {
+        let msg;
+        try { msg = JSON.parse(e.data); } catch { return; }
+        onMessage(msg);
+      }
+      if (ws === socket && edits.pending.length) expectAnswer();
     };
     ws.onclose = (e) => {
       if (ws !== socket) return;
       stopTimers();
+      if (e.code === FULL || FOR_GOOD.includes(e.code)) endDoubt();
       if (e.code === FULL) return;
       if (FOR_GOOD.includes(e.code)) return onClosed(e.code);
       failed(String(e.code));
@@ -102,7 +132,7 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
   /** @param {string} why */
   function failed(why) {
     ws = null;
-    setDown(true);
+    doubt();
     retryTimer = setTimeout(open, retryMs);
     retryMs = Math.min(retryMs * 2, RETRY_MOST);
     onFailed(++failures, why);
@@ -111,6 +141,7 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
   // A socket can go nowhere without the browser hearing of it for minutes. One
   // the room doesn't answer on is given up, without waiting for it to close.
   function expectAnswer() {
+    doubt();
     answerTimer ??= setTimeout(() => {
       const socket = ws;
       stopTimers();
@@ -132,6 +163,7 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
 
   function stop() {
     stopTimers();
+    endDoubt();
     const socket = ws;
     ws = null;
     socket?.close();
@@ -152,8 +184,10 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
     const at = cursorDue ? { ...cursor() } : undefined;
     unsent = [];
     cursorDue = false;
-    ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir, cursor: i === ops.length - 1 ? at : undefined }));
+    ops.forEach((op, i) => send({ t: 'set', seq: op.seq, cells: op.cells, dir: op.dir, was: op.was, cursor: i === ops.length - 1 ? at : undefined }));
     if (at && !ops.length) send({ t: 'cursor', ...at });
+    // The room answers every edit, whatever comes of it.
+    if (ops.length && ws?.readyState === WebSocket.OPEN) expectAnswer();
   }
 
   // Returns whether the message went out. Edits don't need to know: they wait
@@ -168,8 +202,12 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
   }
 
   const pinging = setInterval(ping, PING_MS);
-  // On a network again, perhaps another one, which the old socket won't be on.
-  addEventListener('online', () => { retry(); ping(); }, { signal });
+  // On a network again, perhaps another one, which the old socket won't be on;
+  // or looked at again, and a phone that slept may have lost it without hearing.
+  const look = () => { retry(); ping(); };
+  addEventListener('online', look, { signal });
+  addEventListener('offline', ping, { signal });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); }, { signal });
   signal.addEventListener('abort', () => {
     clearInterval(pinging);
     stop();
@@ -180,6 +218,16 @@ export function createConnection({ roomId, name, edits, cursor, signal, onMessag
     retry,
     stop,
     send,
+    get trouble() { return trouble; },
+    // For what can't wait for the connection to be back, as an edit can. Returns
+    // whether it went out, as far as anyone can tell yet: a ping after it finds
+    // out soon if it didn't.
+    /** @param {ClientMessage} msg */
+    ask(msg) {
+      if (trouble || !send(msg)) return false;
+      ping();
+      return true;
+    },
     // The player moved, or typed: both go out at the end of the event.
     moved() {
       cursorDue = true;

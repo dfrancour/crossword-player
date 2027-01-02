@@ -20,10 +20,11 @@ export function open(size) {
 }
 
 export const square = (page, x, y) => page.locator(`.cell[data-x="${x}"][data-y="${y}"]`);
-export const phase = (page, p) => page.waitForFunction((p) => document.body.dataset.phase === p, p);
+// A page that's reloading has no body for a moment.
+export const phase = (page, p) => page.waitForFunction((p) => document.body?.dataset.phase === p, p);
 // Once the board is in, and can be typed on, and it's been drawn since: that
 // says the player's clue, and scrolls the list to it.
-export const dealt = (page) => page.waitForFunction(() => document.body.dataset.phase === 'playing' && !document.body.hasAttribute('data-dealing')
+export const dealt = (page) => page.waitForFunction(() => document.body?.dataset.phase === 'playing' && !document.body.hasAttribute('data-dealing')
   && document.querySelector('#entry').getAttribute('aria-label') !== 'Answer');
 
 export async function boards(t) {

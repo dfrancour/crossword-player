@@ -59,6 +59,7 @@ export function createMenus({ $, body, signal, roomId, sheets, pointless, onPoin
     b.addEventListener('click', async (e) => {
       const menu = /** @type {HTMLElement} */ (b.closest('.menu'));
       menu.hidden = true;
+      if (b.hasAttribute('aria-disabled')) return; // from the keyboard: the bar says why
       const { act = '', confirm, confirmMore, confirmYes = '' } = b.dataset;
       if (act === 'check' && pointless(scope)) return onPointless();
       const asked = scope; // which can be changed with the question up

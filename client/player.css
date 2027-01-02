@@ -122,8 +122,10 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
 .notice:is([data-who], .stay)::before {
   content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pc);
 }
-.notice.stay { grid-column: 2 / 3; grid-row: 1 / -1; justify-content: flex-start; padding: 0; }
+.notice.stay { grid-column: 2 / 3; grid-row: 1 / -1; justify-content: flex-start; padding: 0 0 0 4px; left: -4px; } /* over a badge's rim */
 .notice.stay::before { background: var(--wrong); }
+/* Cut off, partners are where they were last seen. */
+[data-cut-off][data-phase="playing"] :is(.flag, .here) { opacity: 0.4; }
 /* Someone's message can run long. */
 .notice > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 /* A puzzle someone has opened, as in the chat. */
@@ -132,6 +134,8 @@ button.dot { border: 0; padding: 0; font-family: inherit; cursor: pointer; }
   .notice, .notice.stay { grid-column: 2 / 3; width: fit-content; max-width: 100%; justify-content: center; padding: 0 16px; }
 }
 @media (max-width: 559px) { .notice { justify-content: flex-start; } }
+/* The title's place is too narrow for it here, so it has the timer's too, which can't be pressed then. */
+@media (max-width: 389px) { .notice.stay { grid-column: 2 / var(--notice-to); } }
 /* The dialog that says why there's no connection says it all (client/trouble.mjs). */
 body:has(> #trouble-modal:not([hidden])) .notice.stay { display: none; }
 /* With the page dimmed behind a sheet or a dialog, it floats over both. */

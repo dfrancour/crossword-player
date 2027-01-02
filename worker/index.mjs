@@ -29,7 +29,7 @@
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
 //                          ?call=, as for /api/rooms
-//   GET  /ws?room=&player=&name=&session=   WebSocket into a room
+//   GET  /ws?room=&player=&name=&session=&clock=   WebSocket into a room
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
@@ -609,6 +609,7 @@ async function socket(request, env, url) {
   const session = url.searchParams.get('session') ?? '';
   if (PLAYER_RE.test(session)) headers.set('X-Session', session);
   else headers.delete('X-Session');
+  headers.set('X-Clock', String(Number(url.searchParams.get('clock')))); // Room.caughtUp
   return room(env, roomId).fetch(new Request(request, { headers }));
 }
 

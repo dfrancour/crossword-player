@@ -235,7 +235,7 @@ export class RoomObject extends DurableObject {
       name: decodeURIComponent(/** @type {string} */ (request.headers.get('X-Name'))),
       color: null, cursor: null, lastSeq: 0, lastSeen: Date.now(), peer: null, voice: null,
     });
-    const err = this.room.join(conn);
+    const err = this.room.join(conn, Number(request.headers.get('X-Clock')));
     if (err) {
       conn.send({ t: 'error', message: err });
       this.conns.delete(server);
