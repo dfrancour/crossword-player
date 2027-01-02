@@ -53,7 +53,7 @@ export function show(signal) {
     if (opening) return;
     const mine = rooms();
     $('when').replaceChildren(...dailyWhen(puzzle, today, mine));
-    $('lead').replaceChildren(dailyLead(puzzle, today, play, mine, { page: true, error }));
+    $('lead').replaceChildren(...dailyLead(puzzle, today, play, mine, { page: true, error }));
   }
 
   // How this browser's room for it is doing now.

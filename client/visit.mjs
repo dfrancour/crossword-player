@@ -153,7 +153,9 @@ function put({ doc, show }, now, to, back) {
   start(show);
   // Moving the bar took the focus from it.
   if (focused && focused.getClientRects().length) focused.focus({ preventScroll: true });
-  scrollTo(0, back ? history.state?.y ?? 0 : 0);
+  const at = !back && to.hash && document.getElementById(to.hash.slice(1));
+  if (at) at.scrollIntoView();
+  else scrollTo(0, back ? history.state?.y ?? 0 : 0);
 }
 
 addEventListener('click', (e) => {

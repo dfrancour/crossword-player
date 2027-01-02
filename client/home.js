@@ -177,7 +177,7 @@ export function show(signal) {
       $(`${kind}-shelf`).hidden = !p;
       // While one is opening, leave them be: it says so.
       if (!daily || !p || opening) continue;
-      $(`${kind}-lead`).replaceChildren(dailyLead(p, daily.today, play, rooms(), { offline: reach.off }));
+      $(`${kind}-lead`).replaceChildren(...dailyLead(p, daily.today, play, rooms(), { offline: reach.off }));
       $(`all-${kind}s`).hidden = daily.puzzles.filter((q) => q.kind === kind).length < 2;
     }
   }

@@ -21,7 +21,7 @@ import { dayBefore } from '../core/daily.mjs';
  * @typedef {{ kind: 'solved' | 'resume', room: RoomRecord } | { kind: 'play', room?: undefined }} State
  */
 
-// Who makes the daily puzzles, so the lists needn't say it on every row.
+// Who makes the daily puzzles. About has a section of this name (rows.mjs).
 export const DAILY_AUTHOR = 'Crossbot';
 const HERE_MS = 6000; // how long to try for a room when the puzzle's on the device
 

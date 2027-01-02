@@ -47,7 +47,7 @@
 [data-egg="blueprint"] .wordmark { --fill: var(--word); --fill-ink: var(--ink); }
 [data-egg="blueprint"] .wordmark span.sel::before { box-shadow: none; }
 /* This type is wide, and on a phone the date is still one line. */
-@media (max-width: 639px) { [data-egg="blueprint"] .lead .row-detail { font-size: min(0.86rem, 0.36 * var(--sq)); white-space: nowrap; } }
+@media (max-width: 639px) { [data-egg="blueprint"] .lead .row-detail { font-size: min(0.86rem, 0.36 * var(--sq)); white-space: nowrap; } [data-egg="blueprint"] .row .row-detail { font-size: min(var(--t-sm), 0.31 * var(--sq)); } }
 
 [data-egg="blueprint"] .row .went { gap: 1ch; }
 /* A solve's last line is inside its section's box. */

@@ -40,6 +40,8 @@ const said = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-
   ...(long ? { weekday: 'long', month: 'long' } : { weekday: 'short', month: 'short' }),
   day: 'numeric', year: day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC',
 });
+// The line under a large one's title, which never has the year.
+const signed = (day) => `${said(day).replace(/, \d{4}$/, '')} · By Crossbot`;
 const names = (page, at) => page.$$eval(at, (e) => e.map((x) => x.getAttribute('aria-label')));
 
 // Where the page's parts are from the wordmark's first square, in squares:
@@ -90,7 +92,7 @@ const crowded = (page) => page.evaluate(() => {
     }
     const picture = lead.querySelector('.thumb-box').getBoundingClientRect(), button = lead.querySelector('.row-state')?.getBoundingClientRect();
     for (const r of button ? boxes(lead.querySelector('.row-state')) : []) if (r.left < button.left + 4 || r.right > button.right - 4) wrong.push('the button is too narrow for what it says');
-    for (const el of lead.querySelectorAll('.row-detail, .went > *')) {
+    for (const el of lead.parentElement.querySelectorAll('.row-detail, .went > *')) {
       // What's cut short is as wide as what shows of it.
       const cut = getComputedStyle(el).overflow === 'hidden' && el.getBoundingClientRect();
       for (const r of cut ? [cut] : boxes(el)) {
@@ -220,7 +222,7 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.goto(new URL('/', page.url()).href);
     await page.waitForSelector(`#acrostic-lead a[href="${room}"]`);
     assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Resume');
-    assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[0]));
+    assert.equal(await page.textContent('#acrostic-lead .row-detail'), signed(days[0]));
     assert.equal(await page.textContent('#acrostic-lead .went'), '0:00 so far');
     assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Resume: Acrostic for .*\. .*, acrostic\. 0%$/);
     assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play together: /);
@@ -363,7 +365,7 @@ describe('the home page', { concurrency: 4 }, () => {
   test('a day without a new acrostic leads with the last one, and its date', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[9]]);
     assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play together');
-    assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[9]));
+    assert.equal(await page.textContent('#acrostic-lead .row-detail'), signed(days[9]));
     assert.ok(await page.isHidden('#all-acrostics'), 'the only one there is');
   });
 
@@ -680,6 +682,23 @@ describe('the home page', { concurrency: 4 }, () => {
       await way.click();
       await page.waitForSelector('.lead-link');
       assert.equal(new URL(page.url()).pathname, '/');
+    }
+    // Who made a puzzle is pressed by itself, though the puzzle is all round it.
+    for (const width of [320, 1100]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.click('.lead .maker');
+      await page.waitForURL('**/about#Crossbot');
+      const { top, off } = await page.evaluate(() => {
+        const sq = document.querySelector('.wordmark span + span').getBoundingClientRect().left - document.querySelector('.wordmark span').getBoundingClientRect().left;
+        return {
+          top: document.querySelector(':target').getBoundingClientRect().top,
+          off: [...document.querySelectorAll('.about section')].filter((s) => Math.abs(s.offsetHeight / sq - Math.round(s.offsetHeight / sq)) > 0.05).map((s) => `${s.querySelector('h2').textContent} ${s.offsetHeight / sq}`),
+        };
+      });
+      assert.ok(Math.abs(top) < 1, `${width}px: ${top}`);
+      assert.deepEqual(off, [], `${width}px`);
+      await page.goBack();
+      await page.waitForSelector('.lead-link');
     }
     // It's out of the way of a clue that may need the line.
     await page.click('.mark-text');

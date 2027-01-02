@@ -40,7 +40,7 @@ const escape = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** @param {Listed[]} puzzles */
 export const plainList = (puzzles) => `<ul class="rows plain">${puzzles.map((p) => `
-<li><a href="${dayPath(p)}">${escape(p.title)}</a> · ${detail(p)}</li>`).join('')}
+<li><a href="${dayPath(p)}">${escape(p.title)}</a> · ${detail(p)} · By ${escape(p.author)}</li>`).join('')}
 </ul>`;
 
 // The home page's: each kind under its name, with the way to the rest.

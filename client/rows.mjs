@@ -14,7 +14,7 @@ import { thumb } from './thumb.mjs';
 /**
  * @import { Room } from '../core/room.mjs'
  * @import { RoomRecord } from './common.mjs'
- * @import { Listed, byline as Byline } from './daily.mjs'
+ * @import { Listed } from './daily.mjs'
  * What a room says of itself now.
  * @typedef {ReturnType<Room['summary']>} Summary
  */
@@ -132,10 +132,10 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   if (href) error = ''; // it's been opened since
   const main = pressed(href, dayPath(p), () => open(p));
   /** @type {Parts} */
-  const parts = { title: p.title, line: dailyLine(p, p.date, true), room: r, error, picture: dailyPicture(p, r) }; // the month says the year
+  const parts = { title: p.title, line: madeLine(p.date, p.author, p.date), room: r, error, picture: dailyPicture(p, r) }; // the month says the year
   // In its date's place, so nothing moves.
   main.append(...rowParts(opening ? { ...parts, line: el('span', 'row-state', 'Opening…') } : parts));
-  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${opening ? 'Opening…' : error || stateLabel(state)}`);
+  main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. By ${p.author}. ${opening ? 'Opening…' : error || stateLabel(state)}`);
   const row = el('li', 'row', main);
   row.dataset.date = p.date;
   return row;
@@ -145,9 +145,11 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
 // and a button's shape that says Play together, as it makes a room for others to
 // join, or Resume under its clock. With no connection there's no room to make,
 // and it says Play offline. Solved, it has its score there instead, and Play
-// together again only once that room has expired. All of it presses. On a day's
-// own page it's only the picture and then the rest, as its title and dailyWhen()
-// are in the bar over it.
+// together again only once that room has expired. All of it presses, and goes
+// there, but for who made it, which goes to what About says of them. A link can't
+// be in a link, so the line with that comes after, and the styles put it in its
+// place. On a day's own page it's only the picture and then the rest, as its title
+// and dailyWhen() are in the bar over it.
 /**
  * @param {Listed} p
  * @param {string} today
@@ -171,7 +173,7 @@ export function dailyLead(p, today, open, mine, { offline = false, page = false,
   if (page) {
     if (p.width && p.height) picture.style.setProperty('--tall', String(p.height / p.width));
     main.append(picture, el('div', 'day-act', [...solved, ...button, ...(error ? [el('div', 'row-error', error)] : [])]));
-  } else main.append(el('div', 'row-title', p.title), ...whenOf(p, today, unfinished, true), el('div', 'lead-act', [...button, ...solved]), picture);
+  } else main.append(el('div', 'row-title', p.title), ...(unfinished ? [howItWent(unfinished)] : []), el('div', 'lead-act', [...button, ...solved]), picture);
   // It's called what its button says, for those who say it to press it.
   main.setAttribute('aria-label', [
     says ? `${says}: ${p.title}` : p.title,
@@ -179,24 +181,31 @@ export function dailyLead(p, today, open, mine, { offline = false, page = false,
     unfinished ? `${Math.round(progress(unfinished.grid) * 100)}%` : r && stateLabel(state),
     error,
   ].filter(Boolean).join('. '));
-  return main;
+  // It's the newest, so its year goes without saying.
+  return [main, el('div', 'row-detail', signed(madeLine(page ? null : p.date, p.author, p.date)))];
 }
 
-// Its date, and how it's going if it is. apart: its kind is plain already.
-/** @param {Listed} p @param {string} today @param {RoomRecord | null} unfinished @param {boolean} [apart] */
-const whenOf = (p, today, unfinished, apart) => [el('div', 'row-detail', dailyLine(p, today, apart)), ...(unfinished ? [howItWent(unfinished)] : [])];
+// A line with who makes the daily puzzles as a link to what About says of them.
+/** @param {string} line */
+function signed(line) {
+  const [before, after] = line.split(DAILY_AUTHOR);
+  if (after === undefined) return line;
+  const maker = el('a', 'maker', DAILY_AUTHOR);
+  maker.href = `/about#${DAILY_AUTHOR}`;
+  return [before, maker, after];
+}
+
+// For a day's own page, its date, and how it's going if it is.
 /** @param {Listed} p @param {string} today @param {RoomRecord[]} mine */
 export function dailyWhen(p, today, mine) {
   const state = stateFor(p, mine);
-  return whenOf(p, today, state.kind === 'resume' ? state.room : null);
+  return [el('div', 'row-detail', byline({ date: p.date, w: p.width, h: p.height, kind: p.kind }, today)), ...(state.kind === 'resume' ? [howItWent(state.room)] : [])];
 }
 
-// Its line in a list, where the daily puzzles' author would be on every row.
-/** @type {typeof Byline} */
-const lineOf = (p, today, apart) => byline({ ...p, author: p.date && p.author === DAILY_AUTHOR ? '' : p.author }, today, apart);
-
-/** @type {(p: Listed, today: string, apart?: boolean) => string} */
-const dailyLine = (p, today, apart) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, apart);
+// What a daily puzzle's line says in a list and on the home page: its date and who
+// made it, which is one line on any phone. Its kind and its size are in its picture.
+/** @type {(date: string | null, author: string | undefined, today: string) => string} */
+const madeLine = (date, author, today) => byline({ date, author }, today);
 
 // This browser's room for it, filled in as far as it got, or else its shape.
 /** @param {Listed} p @param {RoomRecord | undefined} r @param {number} [px] */
@@ -215,7 +224,7 @@ export function roomRow(r, today, forgot) {
   if (where === 'gone') main.title = 'This room has expired';
   main.append(...rowParts({
     title: r.title,
-    line: lineOf({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind }, today),
+    line: r.daily ? madeLine(r.daily, r.author, today) : byline({ author: r.author, w: r.w, h: r.h, kind: r.kind }, today),
     room: r,
     picture: thumb(r),
   }));

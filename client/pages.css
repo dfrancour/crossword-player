@@ -342,18 +342,28 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 /* ---------- daily puzzles ---------- */
 
 /* The newest puzzle of a kind (client/rows.mjs): its title large on the
-   column's left edge, its picture on the right one, and all of it presses,
-   under the pointer in the band a row has. Play together is a button's
-   shape, not a button: the one filled thing in its section. */
-.lead { margin: -8px; }
-/* Its rows are squares, so that a section ends on a line whatever is in it: one
-   to a line of the title, half of one for the date, and one for the button,
-   with half a square or more over it. How it's going has that half and a
-   square more, for its two lines. */
-.lead .row-link {
-  display: grid; align-items: start; gap: 0 24px; padding: 8px;
+   column's left edge, its picture on the right one, and all of it presses
+   but the name of who made it, under the pointer in the band a row has. Play
+   together is a button's shape, not a button: the one filled thing in its
+   section. The line with that name is over the link to the puzzle, not in it, and
+   lets every other press through.
+   Its rows are squares, so that a section ends on a line whatever is in it: one
+   to a line of the title, half of one for the date and who made it, and one for
+   the button, with half a square or more over it. How it's going has that half
+   and a square more, for its two lines. */
+.lead {
+  display: grid; align-items: start; gap: 0 24px;
   grid-template: "title pic" auto "detail pic" minmax(var(--half), auto) "went pic" minmax(var(--half), 1fr) "act pic" minmax(var(--sq), auto) / minmax(0, 1fr) var(--pic);
 }
+:is(.lead, .day-lead) > .row-link {
+  grid-area: 1 / 1 / -1 / -1; align-self: stretch;
+  display: grid; grid-template: subgrid / subgrid; align-items: start; gap: inherit; width: auto; margin: -8px; padding: 8px;
+}
+:is(.lead, .day-lead) > .row-detail { position: relative; font-size: var(--t-base); overflow: visible; pointer-events: none; }
+:is(.lead, .day-lead) > [aria-disabled] + .row-detail { opacity: 0.6; }
+.maker { position: relative; pointer-events: auto; }
+.maker:focus-visible { outline-offset: 0; }
+.maker::after { content: ""; position: absolute; inset: -6px -4px; } /* a little more to press */
 .lead .row-link > .went { grid-area: went; box-sizing: border-box; min-height: calc(1.5 * var(--sq)); padding-bottom: var(--half); }
 .lead .thumb-box { --frame-w: 1.5px; grid-area: pic; width: 100%; height: var(--pic); padding-top: var(--frame-w); place-items: start center; }
 .lead .thumb.tall { justify-self: end; width: auto; height: calc(var(--pic) - 2 * var(--frame-w)); margin-right: var(--frame-w); }
@@ -369,7 +379,7 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .lead-link .went { display: block; }
 .lead-link .went > :not(.solvers) { display: block; }
 /* A little lower than its square's halves, clear of the title's descenders. */
-.lead .row-link > :is(.row-detail, .went) { position: relative; top: calc(var(--sq) / 8); }
+.lead > .row-detail, .lead .row-link > .went { position: relative; top: calc(var(--sq) / 8); }
 .lead-act { grid-area: act; align-self: end; display: flex; align-items: center; gap: 0 20px; min-height: var(--sq); }
 .lead-link .row-state {
   flex: none; display: grid; place-items: center; box-sizing: border-box; width: calc(4 * var(--sq)); height: var(--sq);
@@ -399,11 +409,11 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
    squares with the rest beside it. The first capitals there are level with its
    top, and what's last, a button or a line of text, with its bottom. */
 @media (max-width: 639px) {
-  .lead .row-link {
+  .lead {
     column-gap: 16px;
     grid-template: "title title" auto "detail pic" minmax(var(--half), auto) "went pic" minmax(var(--half), 1fr) "act pic" auto / minmax(0, 1fr) var(--pic);
   }
-  .lead .row-link > :is(.row-detail, .went) { top: calc((0.7em - var(--line)) / 2 + 0.04em); }
+  .lead > .row-detail, .lead .row-link > .went { top: calc((0.7em - var(--line)) / 2 + 0.04em); }
   /* The score stands on the line two squares down, over its two lines, whether
      or not there's a second. With its room gone there's a button too, a square
      under them. */
@@ -414,7 +424,7 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
   .lead .row-link:has(.row-state + .lead-solved) .thumb-box { margin-bottom: calc(2 * var(--sq)); }
 }
 /* As large as two lines to a square allow. */
-@media (max-width: 359px) { :is(.lead, .day-act) :is(.row-detail, .went), .row .row-title { font-size: 0.86rem; } .row :is(.row-detail, .row-went) { font-size: var(--t-xs); } }
+@media (max-width: 359px) { :is(.lead, .day-act, .day-lead) :is(.row-detail, .went), .row .row-title { font-size: 0.86rem; } .row :is(.row-detail, .row-went) { font-size: var(--t-xs); } }
 
 .row-state { font-weight: 600; white-space: nowrap; color: var(--accent); }
 [aria-disabled] { pointer-events: none; opacity: 0.6; }
@@ -490,11 +500,13 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .day { --pic: calc(10 * var(--sq)); }
 @media (max-width: 719px) { .day { --pic: calc(8 * var(--sq)); } }
 @media (max-width: 639px) { .day { --pic: calc(9 * var(--sq)); } }
-.day .lead-link { justify-content: space-between; margin: calc(var(--sq) - 8px) -8px -8px; width: auto; padding: 8px; }
-.day .thumb-box { --frame-w: 1.5px; flex: none; width: var(--pic); height: round(up, calc(var(--pic) * var(--tall, 1) - 1px), var(--sq)); place-items: start center; }
+/* Who made it is under what there is to press, and as there, over the link. */
+.day-lead { grid-template: "pic act" auto "pic by" auto "pic ." 1fr / minmax(0, 1fr) var(--side); padding-top: var(--sq); }
+.day-lead > .row-detail { grid-area: by; height: var(--sq); padding-top: calc(var(--sq) - var(--line)); line-height: var(--line); }
+.day .thumb-box { --frame-w: 1.5px; grid-area: pic; width: var(--pic); height: round(up, calc(var(--pic) * var(--tall, 1) - 1px), var(--sq)); place-items: start center; }
 .day .thumb { width: calc(100% - 2 * var(--frame-w)); height: auto; margin-top: var(--frame-w); }
 .day .thumb.solved { width: 100%; margin: 0; }
-.day-act { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sq); align-content: start; width: var(--side); }
+.day-act { grid-area: act; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sq); align-content: start; width: var(--side); }
 .day-act .row-state { width: 100%; }
 .day-act .row-error { margin-top: calc(-0.5 * var(--sq)); font-size: var(--t-base); }
 .day-act .score-mark { font-size: var(--t-2xl); line-height: 0.72; letter-spacing: -0.02em; }
@@ -514,8 +526,8 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
   .month-bar, .when { width: 100%; padding-left: var(--sq); }
   /* Of an archive's, the month is what stays. */
   .archive .top:has(.month-bar) { top: calc(-1 * var(--air) - var(--sq)); }
-  .day .lead-link { flex-direction: column; }
-  .day-act { width: 100%; }
+  .day-lead { grid-template: "pic" auto "act" auto "by" auto / minmax(0, 1fr); }
+  .day-act { width: 100%; margin-top: var(--sq); }
   .day-solved { display: flex; align-items: center; gap: 2px; height: var(--sq); }
 }
 @media (max-width: 359px) { .month-bar, .when { --line: var(--half); font-size: 0.86rem; } }
@@ -560,15 +572,19 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
   margin: 0; min-height: calc(1.5 * var(--sq)); padding-bottom: var(--half);
   font-size: var(--t-base); line-height: var(--line);
 }
-.about p:only-child { min-height: calc(2 * var(--sq)); }
+/* The last of an odd number has two squares, so that the section ends on a line. */
+.about p:last-child:nth-child(odd) { min-height: calc(2 * var(--sq)); }
 /* A link is ink on a line of the accent. Under the pointer it's marked from its
    first letter to its last, in the color of the player's word on the board. */
-.about a {
+.about a, .maker {
   margin-inline: -3px; padding: 0 3px 2px; color: inherit; font-weight: 500; white-space: nowrap;
   text-decoration: underline 1px var(--accent); text-underline-offset: 0.24em;
   background: linear-gradient(var(--word), var(--word)) no-repeat 0 / 0 100%;
 }
-@media (hover: hover) { .about a:hover { background-size: 100% 100%; } }
+@media (hover: hover) { :is(.about a, .maker):hover { background-size: 100% 100%; } }
+/* To who made a puzzle, it's like the rest of its line until then. */
+.maker { font-weight: inherit; text-decoration-color: transparent; }
+@media (hover: hover) { .maker:hover { color: var(--ink); text-decoration-color: var(--accent); } }
 /* What it opens, if that's another site or the mail. The author's has its avatar. */
 .about a .icon { width: 14px; height: 14px; margin: -2px 0 -2px 4px; vertical-align: 0.5px; color: var(--accent); }
 .about a[href^="mailto:"] .icon { margin-inline: 0 5px; }
@@ -609,7 +625,7 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 
 /* ---------- motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  .about a { transition: background-size 240ms var(--ease); }
+  .about a, .maker { transition: background-size 240ms var(--ease), color var(--press), text-decoration-color var(--press); }
   /* A wash of a player's color. */
   @keyframes sweep { 25%, 55% { --wash: var(--pc); } }
   @keyframes glow { 30% { --wash: color-mix(in oklch, var(--fill-ink) 22%, transparent); } }
