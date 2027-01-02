@@ -103,7 +103,7 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
   t.after(() => repo.close());
   publish(repo, ['2026-01-02'], { acrostics: ['2026-01-02'] });
   const nasty = { ...entry('2026-01-03', 'Cats & <b>"Dogs"</b>'), blocks: '#..' };
-  repo.files.set('index.json', indexText([nasty, entry('2026-01-02', 'Second'), entry('2026-01-02', 'A Quotation', 'acrostic')]));
+  repo.files.set('index.json', indexText([nasty, entry('2026-01-02', 'Second'), entry('2025-12-31', 'Third'), entry('2026-01-02', 'A Quotation', 'acrostic')]));
   const w = await start(dir, { DAILY_SOURCE: repo.base });
   t.after(() => w.stop());
   const get = async (at) => {
@@ -118,28 +118,30 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('x-robots-tag'), null);
   assert.ok(body.includes('<title>Cats &amp; &lt;b&gt;"Dogs"&lt;/b&gt; · Crossword · January 3, 2026</title>'));
-  assert.ok(body.includes('<h2>Cats &#38; &#60;b&#62;&#34;Dogs&#34;&#60;/b&#62;</h2>\n<p>Saturday, January 3, 2026 · 3×1</p>'));
+  assert.ok(body.includes('>Cats &amp; &lt;b&gt;"Dogs"&lt;/b&gt;</h1>'));
+  assert.ok(body.includes('>Crossword · Saturday, January 3, 2026 · 3×1</span>'));
   assert.equal(meta(body, 'rel="canonical"'), `${site}/crosswords/2026-01-03`);
   assert.equal(meta(body, 'name="description"'), 'Daily crossword · Saturday, January 3, 2026 · 3×1');
   assert.equal(meta(body, 'property="og:image"'), `${site}/crosswords/2026-01-03/grid.png`);
   const data = JSON.parse(body.match(/id="daily-list">(.*?)<\/script>/s)[1]);
   assert.deepEqual([data.today, data.puzzles.map((p) => p.title)], [today(), [nasty.title]], 'only its own');
+  assert.match((await get('/crosswords/2026-01-02')).body, /href="\/crosswords\/2025-12-31" rel="prev".*href="\/crosswords\/2026-01-03" rel="next" aria-label="Next: Cats &#38; &#60;b&#62;/s);
 
   ({ body } = await get('/acrostics/2026-01-02'));
   assert.ok(body.includes('<title>A Quotation · Acrostic · January 2, 2026</title>'));
-  assert.match(body, /id="all" href="\/acrostics" aria-label="Acrostic archive"/);
+  assert.match(body, /id="back" href="\/acrostics\/2026-01" aria-label="Acrostic archive"/);
   for (const at of ['/crosswords/2026-01-03', '/acrostics/2026-01-02']) {
     ({ res } = await get(`${at}/grid.png`));
     assert.equal(res.status, 200, at);
     assert.equal(res.headers.get('content-type'), 'image/png');
     assert.equal(res.headers.get('x-robots-tag'), null, 'search engines may show it');
   }
-  for (const at of ['/crosswords/2026-01-01', '/acrostics/2026-01-03', '/crosswords/2026-02-30', '/crosswords/2026-01-01/grid.png', '/sudokus/2026-01-02']) {
+  for (const at of ['/crosswords/2026-01-01', '/crosswords/2025-11', '/acrostics/2025-12', '/acrostics/2026-01-03', '/crosswords/2026-02-30', '/crosswords/2026-01-01/grid.png', '/sudokus/2026-01-02']) {
     assert.equal((await get(at)).res.status, 404, at);
   }
 
   // With a slash at the end, they're the same pages.
-  for (const at of ['/crosswords', '/acrostics', '/crosswords/2026-01-03', '/about']) {
+  for (const at of ['/crosswords', '/acrostics', '/crosswords/2025-12', '/crosswords/2026-01-03', '/about']) {
     res = await fetch(`${w.base}${at}/?a=1`, { redirect: 'manual' });
     assert.equal(res.status, 308, at);
     assert.equal(new URL(res.headers.get('location'), w.base).pathname, at);
@@ -148,10 +150,19 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
 
   ({ body } = await get('/'));
   assert.ok(!body.includes('<b>"Dogs"'));
-  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords', '/acrostics/2026-01-02', '/acrostics']);
+  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords/2025-12-31', '/crosswords', '/acrostics/2026-01-02', '/acrostics']);
   assert.match(body, / href="\/about"/);
   assert.deepEqual(links((await get('/crosswords')).body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02']);
+  // A month at a time, each with its own address but the newest, which is also at the archive's.
+  ({ body } = await get('/crosswords/2025-12'));
+  assert.deepEqual(links(body), ['/crosswords/2025-12-31']);
+  assert.ok(body.includes('<title>Daily crosswords, December 2025 · Palavered</title>'));
+  assert.equal(meta(body, 'rel="canonical"'), `${site}/crosswords/2025-12`);
+  assert.match(body, /id="newer"[^>]* href="\/crosswords\/2026-01"/);
+  ({ body } = await get('/crosswords/2026-01'));
+  assert.equal(meta(body, 'rel="canonical"'), `${site}/crosswords`);
+  assert.match(body, /id="older"[^>]* href="\/crosswords\/2025-12"/);
   assert.deepEqual(links((await get('/acrostics')).body), ['/acrostics/2026-01-02']);
   assert.deepEqual([...(await get('/sitemap.xml')).body.matchAll(/<loc>https:\/\/[^/]+(.*?)<\/loc>/g)].map((m) => m[1]),
-    ['/', '/crosswords', '/acrostics', '/about', '/crosswords/2026-01-03', '/crosswords/2026-01-02', '/acrostics/2026-01-02']);
+    ['/', '/crosswords', '/crosswords/2025-12', '/acrostics', '/about', '/crosswords/2026-01-03', '/crosswords/2026-01-02', '/acrostics/2026-01-02', '/crosswords/2025-12-31']);
 });

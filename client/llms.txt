@@ -140,7 +140,8 @@ There's a new crossword and acrostic every day at midnight in San Francisco. The
 | https://palavered.com/ | the newest |
 | https://palavered.com/crosswords/2026-12-24 | the crossword for a date |
 | https://palavered.com/acrostics/2026-12-24 | the acrostic for a date |
-| https://palavered.com/crosswords, https://palavered.com/acrostics | all of them |
+| https://palavered.com/crosswords, https://palavered.com/acrostics | the newest month's |
+| https://palavered.com/crosswords/2026-12, https://palavered.com/acrostics/2026-12 | a month's |
 
 `GET /api/daily` lists the newest, and `GET /api/daily/all` every one: `{ "today": "2026-12-24", "puzzles": [{ "kind", "date", "title", "author", "width", "height", "blocks" }] }`. `blocks` is the grid row by row, `#` for a black square.
 

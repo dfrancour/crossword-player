@@ -146,20 +146,28 @@ test('the installed app', { timeout: 110_000 }, async (t) => {
 
   await t.test('a month is put on the device, opens there, and is taken off', async () => {
     await net.offline(app, true);
-    await page.goto(`${base}/crosswords`);
+    const october = `${base}/crosswords/2026-10`;
+    await page.goto(october);
     await page.locator('.offline', { hasText: 'Offline' }).waitFor();
     // Back, the page knows without being opened again.
     await net.offline(app, false);
-    const button = page.locator('[data-month="2026-10"] button');
-    await button.getByText('Make available offline').click({ timeout: 3000 });
-    await button.getByText('Available offline', { exact: true }).waitFor();
+    const button = (says) => page.getByRole('button', { name: `${says}: October 2026`, exact: true });
+    await button('Make available offline').click({ timeout: 3000 });
+    await button('Available offline').waitFor();
     assert.deepEqual(await puzzles(), [`acrostic/${day}`, 'crossword/2026-10-05', 'crossword/2026-10-06', `crossword/${day}`]);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/months.png` });
     await net.offline(app, true);
     await page.reload();
     await page.locator('[data-date="2026-10-05"] a:not([aria-disabled])').waitFor();
-    assert.ok(await page.locator(`[data-date="${dayBefore(day)}"] a[aria-disabled]`).count());
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/months-off.png` });
+    // The months since are there to step to, and what isn't on the device is dimmed.
+    await page.goto(`${base}/crosswords/${dayBefore(day).slice(0, 7)}`);
+    await page.locator(`[data-date="${dayBefore(day)}"] a[aria-disabled]`).waitFor();
+    while (!page.url().endsWith('2026-10')) {
+      const to = await page.getAttribute('#older', 'href');
+      await Promise.all([page.waitForURL(`**${to}`), page.click('#older')]);
+      await page.waitForSelector('.archive .row');
+    }
     await page.click('[data-date="2026-10-05"] a');
     await page.click('#start');
     await dealt(page);
@@ -196,7 +204,7 @@ test('the installed app', { timeout: 110_000 }, async (t) => {
     assert.ok((await sent()).solved);
     // One that the browser has dropped doesn't stand for its puzzle for good.
     await net.offline(app, true);
-    await page.goto(`${base}/crosswords`);
+    await page.goto(october);
     await page.click('[data-date="2026-10-06"] a');
     await page.click('#start');
     await dealt(page);
@@ -206,12 +214,12 @@ test('the installed app', { timeout: 110_000 }, async (t) => {
     }));
     await page.reload();
     await page.getByText('Can’t reach Palavered').first().waitFor();
-    await page.goto(`${base}/crosswords`);
+    await page.goto(october);
     await page.locator('[data-date="2026-10-06"] a[href^="/crosswords/"]').waitFor();
     await net.offline(app, false);
-    await page.goto(`${base}/crosswords`);
-    await button.getByText('Available offline', { exact: true }).click();
-    await button.getByText('Make available offline').waitFor();
+    await page.goto(october);
+    await button('Available offline').click();
+    await button('Make available offline').waitFor();
     assert.deepEqual(await puzzles(), [`acrostic/${day}`, `crossword/${day}`]);
   });
   assert.deepEqual(errors, []);

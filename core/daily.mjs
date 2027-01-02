@@ -38,6 +38,13 @@ export const KINDS = ['crossword', 'acrostic'];
 /** @param {Pick<DailyEntry, 'kind' | 'date'>} p */
 export const dayPath = ({ kind, date }) => `/${kind}s/${date}`;
 
+// The months (YYYY-MM) that have any of these, which are newest first, and the
+// archive's page for one. The archive's own address has the newest.
+/** @param {{ date: string }[]} puzzles */
+export const monthsOf = (puzzles) => [...new Set(puzzles.map((p) => p.date.slice(0, 7)))];
+/** @param {DailyKind} kind @param {string} month */
+export const monthPath = (kind, month) => `/${kind}s/${month}`;
+
 // A path the index may give: inside the repository, and a puzzle.
 const PATH_RE = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.ipuz$/;
 

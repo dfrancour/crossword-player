@@ -92,7 +92,8 @@ addEventListener('fetch', (e) => {
   const { request } = e, url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin) return;
   if (request.mode === 'navigate') {
-    const at = /^\/r\/[\w-]+$/.test(url.pathname) ? '/r/' : url.pathname;
+    // Any room has the one page, and any of an archive's months the archive's.
+    const at = url.pathname.replace(/^\/r\/[\w-]+$/, '/r/').replace(/^(\/(?:crossword|acrostic)s)\/\d{4}-\d\d$/, '$1');
     if (at in PAGES) e.respondWith(page(url.href, at));
   } else if (url.pathname in FILES) e.respondWith(file(request, url));
 });

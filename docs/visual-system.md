@@ -45,19 +45,22 @@ The home page, the lists (the archives, a day's page, Your puzzles) and About ar
 - A square and its line, `--sq`, are 40px, and the column is sixteen of them. On a phone it's nine, the wordmark's own, in whole pixels.
 - **A section starts and ends on a line**, whatever is in it, with an empty square before the next. Its heading is one square.
 - Over a puzzle's big title there's an empty square. Each line of the title is a square, and the top of its capitals is on the line, level with the top of the picture.
-- **Below 640px the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
+- **Below 640px, on the home page, the title has the whole column**, as beside a picture a long word would break. The picture is on the line under it, and what's known of the puzzle and its button share the picture's three squares: the date's capitals are level with its top, and the button, or the last line of text, with its bottom. A solve's score stands on the line two squares down, over its two lines, and stays there if there's only one. A solved puzzle whose room has expired has its button a square under them.
 - A big picture is four squares wide, three below 640px, and so is its button, one square high. From 640px a solve's score stands on the picture's bottom edge. An acrostic's picture isn't square, so it ends where it ends.
 - Small text is two lines to a square (`--line`). A reader's larger text makes that more, and the page then leaves the squares.
 - Over a list's first row there's an empty square too. A row is its picture, two squares each way, then an empty square, then its title, its date and, once there's a room for it, how it went. There's an empty square to the next row too. So every row is three squares, whatever it says, and every picture is on the lines. The list ends where its last picture does.
-- About has the home page's top, to the pixel, so that it opens under it: the wordmark, as the way home and not to be typed over, and in the clue's place the page's name and an × where "About ›" was. Under that it's sections too, and each one's name is as large as a puzzle's title. What it says starts at the middle of the column, level with the top of the name's capitals, or below 672px is under it. A paragraph is up to two lines, which is a square, and has half of one after it. So a section has an even number of them, or one with two squares to itself, and a longer one is cut or split. A link there is ink on a line of the accent, and under the pointer it's filled as the player's word is on the board. The author's site has a section of its own, its avatar a square large.
-- A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks the home page's, in every state a puzzle can be in.
+- Only the home page and About have the wordmark, and About's top is the home page's, to the pixel. **The pages between home and a game have a bar**, as a game has: the archives, a day's page and Your puzzles. In its first square is the way back, from the second on is the page's name, as large as a score (`--t-2xl`), and five squares from the right edge is when it's from: an archive's month, with the months either side, or a puzzle's date and, unfinished, how it's going. It's two squares high, over one line, and from 640px that line is where the home page's first is. The squares under it go down from there. Each further line of a long name is another square. Below 640px when it's from is on a line under the name.
+- An archive's bar stays in sight, or on a phone its month does.
+- A day's page has its picture on the left, where its board will be: ten squares wide, eight below 720px, and the whole column on a phone. It's whole squares high, whatever its shape. What there is to press starts where the date does, level with the picture's top, or on a phone is under the picture and as wide. Solved, its score and who solved it are there instead. If it couldn't be opened, why is under the button. Under it all, in a section of their own, two squares high, are the puzzles before and after it, each on its own side and facing out: an arrow on the column's edge, and half a square in from it a title, with its date under it.
+- About opens under the wordmark's line from the home page's top: in the clue's place is the page's name, and an × is where "About ›" was. Under that it's sections too, and each one's name is as large as a puzzle's title. What it says starts at the middle of the column, level with the top of the name's capitals, or below 672px is under it. A paragraph is up to two lines, which is a square, and has half of one after it. So a section has an even number of them, or one with two squares to itself, and a longer one is cut or split. A link there is ink on a line of the accent, and under the pointer it's filled as the player's word is on the board. The author's site has a section of its own, its avatar a square large.
+- A new part of these pages takes whole squares, or halves within a section. `test/home.browser.mjs` checks them, in every state a puzzle can be in.
 
 ## Lines
 
-- **A line goes over a section and under a list's heading.** The home page is sections: a line over each, on the column's edges, as its titles, pictures and the wordmark are. The archive is lists.
-- A list has one line, under its heading, as a clue list has on the board. Nothing is ruled off between rows or under the last one: the puzzles' pictures tell one row from the next.
-- A list's line and its rows hang 8px past the column on both sides, so a row under the pointer fills to the same edges the line has. So does a puzzle on the home page under the pointer.
-- **A big title starts on the column's left edge**, with what's known of the puzzle under it, **and its picture ends on the right edge**. In a list it's the picture that starts on the left edge, as it would be too far from a short title on the right, and the titles share an edge three squares in. What ends a line ends on the right edge: an arrow, a file type, the × that takes a puzzle off a list.
+- **A line goes over a section**, on the column's edges, as its titles, pictures and the wordmark are. The home page and Your puzzles are sections. An archive is one list, and has only its bar's line.
+- Nothing is ruled off between a list's rows or under the last one: the puzzles' pictures tell one row from the next.
+- On these pages every line is as long as the column. A list's rows hang 8px past it on both sides, so that the fill of one under the pointer isn't flush with its picture. So does a puzzle's on the home page.
+- **On the home page a big title starts on the column's left edge**, with what's known of the puzzle under it, **and its picture ends on the right edge**. In a list, and on a day's page, it's the picture that starts on the left edge, as it would be too far from a short title on the right, and a list's titles share an edge three squares in. What ends a line ends on the right edge: an arrow, a file type, the × that takes a puzzle off a list.
 - Two edges near each other either meet or are clearly apart. An edge a few pixels off another is a mistake.
 - A row's focus ring is drawn inside its band, where its fill under the pointer is.
 
@@ -97,9 +100,10 @@ Any other time is its part's own, set against what goes on around it. Some are i
 | 360px | Below, a list's titles, and what's known of a big puzzle, are a little smaller. |
 | 480px | Below, the pages' column is nine squares, not sixteen. |
 | **560px** | Below is a phone: the top bar is two lines in the lobby, sheets come up from the bottom, the lobby is the whole screen. |
-| **640px** | Below, a title has a line of its own: over its picture on the pages, over the board in a room. |
+| **640px** | Below, a title has a line of its own: over its picture on the home page, over when it's from in a bar, over the board in a room. |
 | 672px | Below, what About says is under each name, not beside it. |
 | 676px | From here the wordmark's clue is beside it. |
+| 720px | Below, a day's picture is eight squares, not ten. |
 | 760px | From here the tools have their names, not only icons. |
 | **900px** | From here the clue lists are beside the board. Below, the clue is under it. |
 | 1000px | From here a notice is as wide as its words. |
@@ -115,7 +119,7 @@ Only what's over the whole page is here. A part's own layers, as the board's, ar
 
 | `z-index` | |
 | --- | --- |
-| 5 | An archive's bar, as its list scrolls under |
+| 5 | An archive's bar, as its list scrolls under; over it, at 6, what's under a phone's notch |
 | 10 | Where a file can be dropped |
 | 20 | Squares on their way from the lobby to the board |
 | 30 | Menus |

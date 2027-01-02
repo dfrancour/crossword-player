@@ -23,13 +23,15 @@
 <script type="module" src="/static/mine.js" data-trip></script>
 </head>
 <body>
-<header class="topbar archive-bar">
-  <a class="back" href="/" aria-label="Home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
-  <div class="titles"><h1 class="title">Your puzzles</h1></div>
-</header>
-<main class="archive">
-  <p class="status" id="status" role="status"></p>
-  <div class="months" id="months"></div>
+<main class="home inner archive">
+  <header class="top">
+    <a class="back" href="/" aria-label="Home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    <h1 class="page-title">Your puzzles</h1>
+  </header>
+  <section class="shelf">
+    <p class="status" id="status" role="status"></p>
+    <div class="months" id="months"></div>
+  </section>
 </main>
 </body>
 </html>

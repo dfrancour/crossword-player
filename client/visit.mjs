@@ -15,8 +15,9 @@ const ROOM = '/r/'; // any room
 const FRESH_MS = 1000; // how long going to a page waits for it as it is now, before the kept one will do
 /** @type {Record<string, string>} */
 const SCRIPTS = { '/': 'home.js', '/crosswords': 'archive.js', '/acrostics': 'archive.js', '/my-puzzles': 'mine.js', '/about': 'about.js', [ROOM]: 'game.js' };
+// An archive's months are all the one page.
 /** @param {string} path */
-const kindOf = (path) => (/^\/r\/[\w-]+$/.test(path) ? ROOM : path in SCRIPTS ? path : null);
+const kindOf = (path) => (/^\/r\/[\w-]+$/.test(path) ? ROOM : path in SCRIPTS ? path : /^(\/(?:crossword|acrostic)s)\/\d{4}-\d\d$/.exec(path)?.[1] ?? null);
 
 /** @type {AbortController | null} */
 let up = null; // the page that's up
@@ -144,7 +145,7 @@ function put({ doc, show }, now, to, back) {
   up?.abort();
   // The kept room page has the title of the room it was loaded from; a room
   // sets its own once it knows it (game.js).
-  document.title = kindOf(to.pathname) === ROOM ? 'Palavered' : doc.title;
+  document.title = kindOf(to.pathname) === ROOM ? 'Palavered' : (now ?? doc).title;
   document.documentElement.className = doc.documentElement.className;
   viewport(document).content = viewport(doc).content;
   body.append(...document.querySelectorAll('body > [data-stay]')); // the call's bar

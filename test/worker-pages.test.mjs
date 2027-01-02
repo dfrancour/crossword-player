@@ -179,7 +179,7 @@ test('the old address sends pages to the new one, and the API still answers ther
   const ask = (p, headers = {}, method = 'GET') => fetch(`${w.base}${p}`, { method, headers, redirect: 'manual' });
   const site = 'https://palavered.com';
 
-  for (const p of ['/', '/?a=1&b=2', '/crosswords', '/acrostics', '/crosswords/2026-01-02', '/acrostics/2026-01-02?x=1', '/my-puzzles', '/about', '/r/AbCdEfGhIjKlMnOpQrStUv', '/sitemap.xml']) {
+  for (const p of ['/', '/?a=1&b=2', '/crosswords', '/acrostics', '/crosswords/2026-01', '/crosswords/2026-01-02', '/acrostics/2026-01-02?x=1', '/my-puzzles', '/about', '/r/AbCdEfGhIjKlMnOpQrStUv', '/sitemap.xml']) {
     for (const method of ['GET', 'HEAD']) {
       const res = await ask(p, {}, method);
       assert.equal(res.status, 308, `${method} ${p}`);

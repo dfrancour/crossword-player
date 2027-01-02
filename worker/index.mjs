@@ -8,8 +8,8 @@
 //   GET  /                 home page: the daily puzzle, open a file, return to your rooms
 //                          Asked for as Markdown, it's /llms.txt
 //   GET  /llms.txt         how to use the site without its pages (client/llms.txt)
-//   GET  /crosswords       every daily crossword
-//   GET  /acrostics        every daily acrostic
+//   GET  /crosswords, /acrostics   the archive of each kind, a month at a time: the newest
+//   GET  /crosswords/<YYYY-MM>, /acrostics/<YYYY-MM>   another
 //   GET  /crosswords/<date>, /acrostics/<date>   one day's
 //   GET  /crosswords/<date>/grid.png, /acrostics/<date>/grid.png   the picture in its link preview
 //   GET  /my-puzzles       every room this browser has played
@@ -38,14 +38,14 @@
 //   GET  /call?call=&player=&name=   WebSocket into a voice call, whose id a room gives
 //   POST /api/log          body: { page, message, stack, source, kind, phase, size }, an error a page didn't catch
 //                          (client/report.mjs) -> 204, written to the Workers logs
-//   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives, /about and each day's puzzles
+//   GET  /robots.txt, /sitemap.xml   for search engines: the home page, the archives by month, /about and each day's puzzles
 //   GET  /favicon.ico, /apple-touch-icon.png   for clients that ask the root rather than read the page
 //
 // Search engines get the home page, the archives, /about and the daily puzzles'
 // pages and pictures only: rooms, the API and client/'s pages as files are noindex (a room's link
 // is what lets you in).
 
-import { dayPath, isDate, KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
+import { dayPath, isDate, KINDS, monthPath, monthsOf, newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
 import { readDaily } from '../core/read-daily.mjs';
@@ -55,7 +55,7 @@ import { CALL_RE, randomId } from '../core/room.mjs';
 import { LIMITS, redact, SHOWING } from '../core/redact.mjs';
 import { gridImage } from './grid-image.mjs';
 import { limitKey } from './limit-key.mjs';
-import { detail, longDate, NAMES, plainList, plainPuzzle, plainShelves } from './plain.mjs';
+import { detail, longDate, monthName, NAMES, nearby, plainList, plainShelves } from './plain.mjs';
 import { readPuzzle, warningsFor } from './read-puzzle.mjs';
 import { readBytes, readText } from './read-text.mjs';
 import hashes from './hashes.json' with { type: 'json' }; // made by hashes.mjs
@@ -110,7 +110,7 @@ const SITE = 'https://palavered.com';
 // sockets still answer there: pages opened before the move use them, and not
 // everyone who has the old address follows a redirect.
 const OLD_HOST = 'crossword.dfrancour.dev';
-const MOVED = /^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|my-puzzles|about|r\/[A-Za-z0-9_-]+)?$/;
+const MOVED = /^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}(?:-\d{2})?)?|my-puzzles|about|r\/[A-Za-z0-9_-]+)?$/;
 const NOINDEX = { 'X-Robots-Tag': 'noindex' };
 // Files asked for at the root by clients that don't read the page's links.
 /** @type {Record<string, string>} */
@@ -172,13 +172,13 @@ async function route(request, env) {
 
   // /static/ is client/ and /core/ is core/, side by side as in the
   // repository, so the same relative imports work in Node and the browser.
-  if (/^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}-\d{2})?|about)\/$/.test(p)) {
+  if (/^\/(?:(?:crossword|acrostic)s(?:\/\d{4}-\d{2}(?:-\d{2})?)?|about)\/$/.test(p)) {
     return new Response(null, { status: 308, headers: { ...SECURITY_HEADERS, Location: `${p.slice(0, -1)}${url.search}` } });
   }
   if (p === '/') return prefersMarkdown(request) ? guide(request, env, 'text/markdown') : homePage(request, env);
   if (p === '/llms.txt') return guide(request, env, 'text/plain');
-  if (p === '/crosswords') return archivePage(request, env, 'crossword');
-  if (p === '/acrostics') return archivePage(request, env, 'acrostic');
+  const archive = p.match(/^\/(crossword|acrostic)s(?:\/(\d{4}-\d{2}))?$/);
+  if (archive) return archivePage(request, env, /** @type {DailyKind} */ (archive[1]), archive[2]);
   const one = p.match(/^\/(crossword|acrostic)s\/(\d{4}-\d{2}-\d{2})(\/grid\.png)?$/);
   if (one) return (one[3] ? dayPicture : dayPage)(request, env, /** @type {DailyKind} */ (one[1]), one[2]);
   if (p === '/about') return page(request, await pageFile(request, env, '/client/about.html'));
@@ -351,7 +351,7 @@ async function dailyPuzzles(request, env, url) {
 /** @param {unknown} id */
 const callId = (id) => (typeof id === 'string' && CALL_RE.test(id) ? id : null);
 
-// The newest puzzles for the home page, or all of them for the archive. No
+// The newest puzzles for the home page, or all of them. No
 // puzzles, or none to be had, is an empty list: the site works without them.
 // Where their files are, answers and all, isn't something a page needs.
 /**
@@ -378,7 +378,7 @@ async function dailyList(env, all) {
 /** @type {(env: Env, all: boolean) => Promise<Response>} */
 const listDaily = async (env, all) => json(200, await dailyList(env, all));
 
-// The home page comes with the newest puzzles in it and the archives with them all,
+// The home page comes with the newest puzzles in it and an archive with its month's,
 // so their scripts can draw them as soon as they run rather than fetch them first;
 // and as plain HTML, for readers that don't run scripts (plain.mjs).
 /**
@@ -397,25 +397,32 @@ async function homePage(request, env) {
 /** @param {string} attr @param {string} to */
 const set = (attr, to) => ({ element(/** @type {Element} */ e) { e.setAttribute(attr, to); } });
 
-// Every puzzle of a kind.
+// A month's puzzles of a kind, the newest month's if it isn't said which.
 /**
  * @param {Request} request
  * @param {Env} env
  * @param {DailyKind} kind
+ * @param {string} [asked]  YYYY-MM
  */
-async function archivePage(request, env, kind) {
-  const [file, list] = await Promise.all([pageFile(request, env, '/client/archive.html'), dailyList(env, true)]);
-  const puzzles = list.puzzles.filter((p) => p.kind === kind);
-  const at = `${SITE}/${kind}s`, heading = `${NAMES[kind].one} archive`;
-  return page(request, file, withDaily(list)
-    .on('title', { element(e) { e.setInnerContent(`${heading} · Palavered`); } })
-    .on('meta[property="og:title"]', set('content', `Daily ${kind}s`))
-    .on('meta[name="description"], meta[property="og:description"]', set('content', `Every daily ${kind}, by month.`))
+async function archivePage(request, env, kind, asked) {
+  const [file, { today, puzzles: all }] = await Promise.all([pageFile(request, env, '/client/archive.html'), dailyList(env, true)]);
+  const its = all.filter((p) => p.kind === kind), months = monthsOf(its), month = asked ?? months[0], n = months.indexOf(month);
+  if (asked && n < 0) return notFound(request, env);
+  const puzzles = its.filter((p) => p.date.startsWith(month)), name = month && monthName(month);
+  const at = `${SITE}${n > 0 ? monthPath(kind, month) : `/${kind}s`}`; // the newest month is at both
+  const step = (/** @type {string | undefined} */ m) => ({ element(/** @type {Element} */ e) { if (m) e.setAttribute('href', monthPath(kind, m)); } });
+  return page(request, file, withDaily({ today, puzzles, months })
+    .on('title', { element(e) { e.setInnerContent(`${n > 0 ? `Daily ${kind}s, ${name}` : `Daily ${kind} archive`} · Palavered`); } })
+    .on('meta[property="og:title"]', set('content', `Daily ${kind}s${n > 0 ? `, ${name}` : ''}`))
+    .on('meta[name="description"], meta[property="og:description"]', set('content', n > 0 ? `Every daily ${kind} in ${name}.` : `Every daily ${kind}, by month.`))
     .on('link[rel="canonical"]', set('href', at))
     .on('meta[property="og:url"]', set('content', at))
-    .on('h1', { element(e) { e.setInnerContent(heading); } })
+    .on('h1', { element(e) { e.setInnerContent(`${NAMES[kind].one} archive`); } })
     .on('.archive', set('data-kind', kind)) // for its script
-    .on('#months', { element(e) { if (puzzles.length) e.setInnerContent(plainList(puzzles), { html: true }); } }));
+    .on('#month', { element(e) { e.setInnerContent(name ?? ''); } })
+    .on('#older', step(months[n + 1]))
+    .on('#newer', step(months[n - 1]))
+    .on('#list', { element(e) { if (puzzles.length) e.before(plainList(puzzles), { html: true }); } }));
 }
 
 // One day's puzzle, to link to from anywhere: it isn't a room, and opens one
@@ -428,7 +435,7 @@ async function archivePage(request, env, kind) {
  */
 async function dayPage(request, env, kind, date) {
   const [file, { today, puzzles }] = await Promise.all([pageFile(request, env, '/client/day.html'), dailyList(env, true)]);
-  const p = puzzles.find((e) => e.kind === kind && e.date === date);
+  const its = puzzles.filter((e) => e.kind === kind), n = its.findIndex((e) => e.date === date), p = its[n];
   if (!p) return notFound(request, env);
   const { one } = NAMES[kind];
   const at = `${SITE}${dayPath(p)}`, day = `${one} · ${longDate(date)}`;
@@ -440,9 +447,10 @@ async function dayPage(request, env, kind, date) {
     .on('meta[property="og:url"]', set('content', at))
     .on('meta[property="og:image"]', set('content', p.blocks ? `${at}/grid.png` : `${SITE}/static/preview.png`))
     .on('meta[property="og:image:alt"]', set('content', p.blocks ? `${one} grid` : 'Palavered'))
-    .on('#all', { element(e) { e.setAttribute('href', `/${kind}s`); e.setAttribute('aria-label', `${one} archive`); } })
-    .on('#day', { element(e) { e.setInnerContent(day); } })
-    .on('#lead', { element(e) { e.setInnerContent(plainPuzzle(p), { html: true }); } }));
+    .on('#back', { element(e) { e.setAttribute('href', monthPath(kind, date.slice(0, 7))); e.setAttribute('aria-label', `${one} archive`); } })
+    .on('h1', { element(e) { e.setInnerContent(p.title); } })
+    .on('#when', { element(e) { e.setInnerContent(`<span class="plain">${one} · ${detail(p)}</span>`, { html: true }); } })
+    .on('#near', { element(e) { if (its[1]) e.setInnerContent(nearby(its[n + 1], its[n - 1]), { html: true }); else e.remove(); } }));
 }
 
 // Its picture is a room's, from the grid's shape in the index.
@@ -466,8 +474,8 @@ async function dayPicture(request, env, kind, date) {
   return picture({ w, h, blocks: rows.map((row) => [...row].map((c) => c === '#')), styles: {}, words });
 }
 
-// Puts the list in the page for its script.
-/** @param {{ today: string, puzzles: Listed[] }} list */
+// Puts the list in the page for its script. months: of an archive, every one there is.
+/** @param {{ today: string, puzzles: Listed[], months?: string[] }} list */
 function withDaily(list) {
   const data = JSON.stringify(list).replace(/</g, '\\u003c');
   return new HTMLRewriter().on('body', {
@@ -625,14 +633,18 @@ function robots() {
   return text(`User-agent: *\nDisallow:\n\nSitemap: ${SITE}/sitemap.xml\n`, 'text/plain');
 }
 
-// The home page and the archives, each changed last by the newest puzzle in it,
-// About, and each day's puzzles.
+// The home page, the archives' months, each changed last by the newest puzzle in
+// it, About, and each day's puzzles.
 /** @param {Env} env */
 async function sitemap(env) {
   const { puzzles } = await dailyList(env, true);
-  const last = (/** @type {DailyKind} */ kind) => puzzles.find((p) => p.kind === kind)?.date;
   const entry = (/** @type {string} */ path, /** @type {string | undefined} */ newest = undefined) => `  <url><loc>${SITE}${path}</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}</url>\n`;
-  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${entry('/crosswords', last('crossword'))}${last('acrostic') ? entry('/acrostics', last('acrostic')) : ''}${entry('/about')}${puzzles.map((p) => entry(dayPath(p), p.date)).join('')}</urlset>\n`, 'application/xml');
+  // The crosswords' is there before there are any.
+  const archives = KINDS.flatMap((kind) => {
+    const its = puzzles.filter((p) => p.kind === kind), months = monthsOf(its);
+    return its.length || kind === 'crossword' ? [entry(`/${kind}s`, its[0]?.date), ...months.slice(1).map((m) => entry(monthPath(kind, m), its.find((p) => p.date.startsWith(m))?.date))] : [];
+  });
+  return text(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entry('/', puzzles[0]?.date)}${archives.join('')}${entry('/about')}${puzzles.map((p) => entry(dayPath(p), p.date)).join('')}</urlset>\n`, 'application/xml');
 }
 
 /**

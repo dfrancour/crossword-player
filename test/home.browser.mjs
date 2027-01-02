@@ -32,6 +32,8 @@ async function visit(t, crosswords, acrostics) {
   return page;
 }
 const sections = (page) => page.$$eval('.shelf:not([hidden]) h2', (e) => e.map((h) => h.textContent));
+// The crossword archive's page with a day's.
+const monthOf = (day) => `/crosswords/${day.slice(0, 7)}`;
 // A date as the page says it, short and in full, with the year when it's another.
 const said = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
   ...(long ? { weekday: 'long', month: 'long' } : { weekday: 'short', month: 'short' }),
@@ -42,8 +44,10 @@ const names = (page, at) => page.$$eval(at, (e) => e.map((x) => x.getAttribute('
 // Where the page's parts are from the wordmark's first square, in squares:
 // those that aren't on a line.
 const adrift = (page) => page.evaluate(() => {
-  const [a, b] = [...document.querySelectorAll('.wordmark span')].map((x) => x.getBoundingClientRect());
-  const square = b.left - a.left, wrong = [];
+  // From the wordmark, or on the other pages from their bar: its arrow's square, and its line.
+  const of = (at) => document.querySelector(at)?.getBoundingClientRect(), bar = of('.top'), back = of('.top .back'), wrong = [];
+  const a = bar ? { left: back.left + 1, top: bar.bottom } : of('.wordmark span'); // a line is the pixel before a square
+  const square = bar ? back.width : of('.wordmark span + span').left - a.left;
   const check = (at, sides, step = 1) => {
     for (const el of document.querySelectorAll(at)) {
       const r = el.getBoundingClientRect();
@@ -54,9 +58,13 @@ const adrift = (page) => page.evaluate(() => {
     }
   };
   check('.home > .shelf:not([hidden])', ['top', 'bottom', 'left', 'right']);
-  check('.lead .thumb-box', ['top', 'left', 'right']);
-  check('.lead .row-state', ['top', 'bottom', 'left', 'right']);
+  check('.lead-link .thumb-box', ['top', 'left', 'right']);
+  check('.day .thumb-box', ['bottom']);
+  check('.page-title', ['left']);
+  check('.month-bar, .when', ['left', 'right']);
+  check('.lead-link .row-state', ['top', 'bottom', 'left', 'right']);
   check('.row .thumb-box', ['top', 'bottom', 'left', 'right']);
+  check('.near a', ['bottom']);
   check('.finds .emblem', ['top', 'left']);
   if (innerWidth >= 676) {
     check('.mark-clue', ['top', 'bottom']);
@@ -91,7 +99,8 @@ const crowded = (page) => page.evaluate(() => {
   }
   return wrong;
 });
-const still = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+// One that's called off is over too.
+const still = (page) => page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)).then(() => {}));
 
 // Four at a time: each has a site and a browser to itself, and mostly waits.
 describe('the home page', { concurrency: 4 }, () => {
@@ -149,7 +158,7 @@ describe('the home page', { concurrency: 4 }, () => {
     assert.match(await page.locator('#crossword-lead .lead-link').getAttribute('href'), /^\/r\//);
 
     await page.evaluate(() => sessionStorage.setItem('named', 'yes'));
-    for (const [path, at] of [['/', '#acrostic-lead .lead-link'], ['/crosswords', `[data-date="${days[3]}"] .row-link`], [`/crosswords/${days[5]}`, '.lead-link']]) {
+    for (const [path, at] of [['/', '#acrostic-lead .lead-link'], [monthOf(days[3]), `[data-date="${days[3]}"] .row-link`], [`/crosswords/${days[5]}`, '.lead-link']]) {
       assert.equal(await opens(path, at), 5, path);
       assert.ok(await page.locator('#start').isVisible());
     }
@@ -172,12 +181,18 @@ describe('the home page', { concurrency: 4 }, () => {
     ]);
     assert.equal(await page.locator('.home .row').count(), 0, 'earlier ones are in the archives');
 
-    // Each kind has an archive of its own.
+    // Each kind has an archive of its own, a month at a time.
     const archive = async (link, title) => {
       await page.click(link);
       await page.waitForSelector('.archive .row');
       assert.equal(await page.textContent('h1'), title);
-      const titles = await page.$$eval('.archive .row-title', (e) => e.map((x) => x.textContent));
+      const titles = [];
+      for (let older = true; older;) {
+        titles.push(...await page.$$eval('.archive .row-title', (e) => e.map((x) => x.textContent)));
+        older = await page.$eval('#older', (a) => a.pathname);
+        if (older) await Promise.all([page.waitForURL(`**${older}`), page.click('#older')]);
+        await page.waitForSelector('.archive .row');
+      }
       await page.goto(new URL('/', page.url()).href);
       await page.waitForSelector('.lead-link');
       return titles;
@@ -212,7 +227,7 @@ describe('the home page', { concurrency: 4 }, () => {
 
   test('your puzzles are the unfinished ones not shown above, and then only the way to the solved', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, []);
-    await page.click('#all-crosswords');
+    await page.goto(new URL(monthOf(days[3]), page.url()).href);
     await page.locator('.archive .row a', { hasText: days[3] }).click();
     await page.waitForURL(/\/r\//);
     await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('Puzzle for'));
@@ -248,7 +263,7 @@ describe('the home page', { concurrency: 4 }, () => {
     }, solvedAt);
     await page.reload();
     await page.waitForSelector('.archive .row');
-    assert.deepEqual(await page.$$eval('.archive .shelf', (e) => e.map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.row').length])), [['Solved in November 2026', 2], ['Solved in November 2025', 1]]);
+    assert.deepEqual(await page.$$eval('.months .shelf', (e) => e.map((s) => [s.querySelector('h2').textContent, s.querySelectorAll('.row').length])), [['Solved in November 2026', 2], ['Solved in November 2025', 1]]);
   });
 
   test('in a list a long title is all there, and names are never cut short', { timeout: 60_000 }, async (t) => {
@@ -289,7 +304,7 @@ describe('the home page', { concurrency: 4 }, () => {
     for (const list of [wide, phone, small]) assert.ok(list.every((r) => !r.cut && !r.over), JSON.stringify(list));
     assert.deepEqual(said(wide), ['with Alexandra, Theodore, and Bernadette', 'with Ana and Theo', 'with Ana', 'with Ana', 'with Alexandra, Theodore, and Bernadette']);
     assert.deepEqual(said(phone), ['with Alexandra and 2 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
-    assert.deepEqual(said(small), ['with 3 others', 'with 2 others', 'with Ana', 'with Ana', 'with 3 others']);
+    assert.deepEqual(said(small), ['with 3 others', 'with Ana and Theo', 'with Ana', 'with Ana', 'with 3 others']);
     // Whole squares, so the pictures under it stay in them.
     for (const list of [wide, phone, small]) assert.deepEqual(sizes(list), [3, 3, 3, 3, 3]);
     assert.equal(Math.round(await page.$eval('.row:nth-child(4) .row-title', (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), 3, 'one of them three lines');
@@ -304,8 +319,7 @@ describe('the home page', { concurrency: 4 }, () => {
   });
 
   test('in an archive it says so on its own row, in sight, till another is pressed', { timeout: 60_000 }, async (t) => {
-    const many = [...days];
-    while (many.length < 40) many.push(dayBefore(many.at(-1)));
+    const many = Array.from({ length: 31 }, (_, i) => `2026-10-${31 - i}`.replace(/-(\d)$/, '-0$1'));
     const page = await visit(t, many, []);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(new URL('/crosswords', page.url()).href);
@@ -356,20 +370,29 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.goto(`${base}acrostics/${days[2]}`);
     await page.waitForSelector('.lead-link');
     assert.equal(await page.locator('.plain').count(), 0);
-    assert.equal(await page.textContent('.lead .row-title'), `Acrostic for ${days[2]}`);
-    assert.equal(await page.textContent('.lead .row-state'), 'Play');
-    await page.click('.lead-link');
+    assert.equal(await page.textContent('h1'), `Acrostic for ${days[2]}`);
+    assert.equal(await page.textContent('#when'), `${said(days[2])} · Acrostic`);
+    assert.equal(await page.textContent('.lead-link .row-state'), 'Play');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('.lead-link .row-state'); // the button itself, so nothing is over it
     await page.waitForURL(/\/r\//);
     const room = new URL(page.url()).pathname;
     await page.waitForFunction(() => localStorage.getItem('xw.rooms')?.includes('acrostic'));
     await page.goto(`${base}acrostics/${days[2]}`);
     await page.waitForSelector(`#lead a[href="${room}"]`);
-    await page.click('#all');
+    await page.click('.top .back');
     await page.waitForSelector('.archive .row');
     assert.equal(await page.textContent('h1'), 'Acrostic archive');
 
-    await page.goto(`${base}crosswords/${days[0]}`);
-    assert.equal(await page.textContent('.lead .row-state'), 'Play');
+    // And the ways to the puzzles before and after it.
+    await page.goto(`${base}crosswords/${days[1]}`);
+    assert.equal(await page.textContent('.lead-link .row-state'), 'Play');
+    assert.equal(await page.textContent('h1'), `Puzzle for ${days[1]}`);
+    assert.deepEqual(await page.$$eval('.near a', (e) => e.map((a) => [a.rel, a.pathname])), [['prev', `/crosswords/${days[2]}`], ['next', `/crosswords/${days[0]}`]]);
+    await page.click('.near [rel="next"]');
+    await page.waitForURL(`**/crosswords/${days[0]}`);
+    await page.waitForSelector('.lead-link');
+    assert.equal(await page.locator('.near a').count(), 1);
   });
 
   test('the home page is on the wordmark’s squares, whatever is on it', { timeout: 60_000 }, async (t) => {
@@ -428,12 +451,23 @@ describe('the home page', { concurrency: 4 }, () => {
         .filter((n) => Math.abs(n - Math.round(n)) > 0.02));
       assert.deepEqual(off, [], `rows in a list, ${width}px`);
     }
-    // A day's own page has the same column, in the middle.
-    await page.goto(new URL(`/crosswords/${crossword.date}`, page.url()).href);
-    await page.waitForSelector('.lead-link');
+    // A day's own page and an archive's are on the squares too, with a picture of
+    // any shape, and a day's column is in the middle.
+    for (const list of [[], states.started, states.solved, states.gone]) {
+      await page.evaluate((list) => localStorage.setItem('xw.rooms', JSON.stringify(list)), list);
+      for (const path of [`/acrostics/${acrostic.date}`, '/acrostics', `/crosswords/${crossword.date}`]) {
+        await page.goto(new URL(path, page.url()).href);
+        await page.waitForSelector('.lead-link, .archive .row');
+        await still(page);
+        for (const width of [320, 390, 520, 640, 1200]) {
+          await page.setViewportSize({ width, height: 900 });
+          assert.deepEqual(await adrift(page), [], `${path}, ${list.length}, ${width}px`);
+        }
+      }
+    }
     for (const width of [320, 390, 520, 1200]) {
       await page.setViewportSize({ width, height: 900 });
-      const [left, right] = await page.$eval('.lead-link', (e) => { const r = e.getBoundingClientRect(); return [r.left, document.documentElement.clientWidth - r.right]; });
+      const [left, right] = await page.$eval('.lead-link', (e) => { const r = e.getBoundingClientRect(); return [r.left, document.body.getBoundingClientRect().right - r.right]; });
       assert.ok(Math.abs(left - right) <= 1, `${width}px: ${left} and ${right}`);
     }
   });

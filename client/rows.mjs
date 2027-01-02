@@ -114,8 +114,8 @@ function scoreMark({ score }) {
 
 // ---------- rows ----------
 
-// A day's puzzle (from the index). Pressing it goes to this browser's room for
-// it, or opens a new one with open(p).
+// A day's puzzle (from the index), in its month. Pressing it goes to this
+// browser's room for it, or opens a new one with open(p).
 // mine: this browser's rooms, read once for the whole list.
 // said: what came of pressing it, { opening } or, if it couldn't be opened,
 // { error }: why, in place of how it went.
@@ -132,7 +132,7 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   if (href) error = ''; // it's been opened since
   const main = pressed(href, dayPath(p), () => open(p));
   /** @type {Parts} */
-  const parts = { title: p.title, line: dailyLine(p, today), room: r, error, picture: dailyPicture(p, r) };
+  const parts = { title: p.title, line: dailyLine(p, p.date, true), room: r, error, picture: dailyPicture(p, r) }; // the month says the year
   // In its date's place, so nothing moves.
   main.append(...rowParts(opening ? { ...parts, line: el('span', 'row-state', 'Opening…') } : parts));
   main.setAttribute('aria-label', `${dayLabel(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}: ${p.title}. ${opening ? 'Opening…' : error || stateLabel(state)}`);
@@ -141,49 +141,59 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   return row;
 }
 
-// The newest puzzle of its kind, on the home page, or a day's on its own page:
+// The newest puzzle of its kind, on the home page:
 // its title large, its date, and a button's shape that says Play, or Resume
 // under its clock. Solved, it has its score there instead, and Play again only
-// once that room has expired. All of it presses.
+// once that room has expired. All of it presses. On a day's own page it's only the
+// picture and then the rest, as its title and dailyWhen() are in the bar over it.
 /**
  * @param {Listed} p
  * @param {string} today
  * @param {(p: Listed, label: HTMLElement) => void} open  label: what says so, while it opens
  * @param {RoomRecord[]} mine
- * @param {boolean} [offline]  which the button says too
+ * @param {{ offline?: boolean, page?: boolean, error?: string }} [how]  offline: which the
+ *   button says too. page: it's on its own page, where error is why it couldn't be opened
  */
-export function dailyLead(p, today, open, mine, offline = false) {
+export function dailyLead(p, today, open, mine, { offline = false, page = false, error = '' } = {}) {
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
+  if (href) error = ''; // it's been opened since
   const main = pressed(href, dayPath(p), (label) => { if (label) open(p, label); });
   main.classList.add('lead-link');
   const unfinished = state.kind === 'resume' ? state.room : null;
   const does = unfinished ? 'Resume' : href ? '' : 'Play', says = does && offline ? `${does} offline` : does;
-  const act = el('div', 'lead-act');
-  if (says) act.append(el('span', 'row-state', says));
-  if (r && !unfinished) act.append(el('div', 'lead-solved', [...scoreMark(r.solved), howItWent(r, true)]));
-  main.append(
-    el('div', 'row-title', p.title),
-    el('div', 'row-detail', dailyLine(p, today)),
-    ...(unfinished ? [howItWent(unfinished)] : []),
-    act,
-    dailyPicture(p, r, 160), // pages.css, --pic
-  );
+  const button = says ? [el('span', 'row-state', says)] : [];
+  const solved = r && !unfinished ? [el('div', page ? 'day-solved' : 'lead-solved', [...scoreMark(r.solved), howItWent(r, true)])] : [];
+  const picture = dailyPicture(p, r, page ? 400 : 160); // pages.css, --pic
+  if (page) {
+    if (p.width && p.height) picture.style.setProperty('--tall', String(p.height / p.width));
+    main.append(picture, el('div', 'day-act', [...solved, ...button, ...(error ? [el('div', 'row-error', error)] : [])]));
+  } else main.append(el('div', 'row-title', p.title), ...whenOf(p, today, unfinished, true), el('div', 'lead-act', [...button, ...solved]), picture);
   // It's called what its button says, for those who say it to press it.
   main.setAttribute('aria-label', [
     says ? `${says}: ${p.title}` : p.title,
     `${shortDate(p.date, today, true)}${isAcrostic(p) ? ', acrostic' : ''}`,
     unfinished ? `${Math.round(progress(unfinished.grid) * 100)}%` : r && stateLabel(state),
+    error,
   ].filter(Boolean).join('. '));
   return main;
+}
+
+// Its date, and how it's going if it is. apart: its kind is plain already.
+/** @param {Listed} p @param {string} today @param {RoomRecord | null} unfinished @param {boolean} [apart] */
+const whenOf = (p, today, unfinished, apart) => [el('div', 'row-detail', dailyLine(p, today, apart)), ...(unfinished ? [howItWent(unfinished)] : [])];
+/** @param {Listed} p @param {string} today @param {RoomRecord[]} mine */
+export function dailyWhen(p, today, mine) {
+  const state = stateFor(p, mine);
+  return whenOf(p, today, state.kind === 'resume' ? state.room : null);
 }
 
 // Its line in a list, where the daily puzzles' author would be on every row.
 /** @type {typeof Byline} */
 const lineOf = (p, today, apart) => byline({ ...p, author: p.date && p.author === DAILY_AUTHOR ? '' : p.author }, today, apart);
 
-/** @type {(p: Listed, today: string) => string} */
-const dailyLine = (p, today) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, true);
+/** @type {(p: Listed, today: string, apart?: boolean) => string} */
+const dailyLine = (p, today, apart) => lineOf({ date: p.date, author: p.author, w: p.width, h: p.height, kind: p.kind }, today, apart);
 
 // This browser's room for it, filled in as far as it got, or else its shape.
 /** @param {Listed} p @param {RoomRecord | undefined} r @param {number} [px] */
@@ -265,7 +275,7 @@ function rowParts({ title, line, room, error, picture }) {
 
 // A line icon, as the player's are.
 /** @param {string} d */
-function icon(d) {
+export function icon(d) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'icon');
   svg.setAttribute('viewBox', '0 0 24 24');

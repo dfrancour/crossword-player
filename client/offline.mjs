@@ -7,6 +7,7 @@ import { LOAD_MS, ask, cutOff, inTrouble, reached, rooms, store, whereIs } from 
 import { allSeen, dropPuzzles, giveRoom, keepList, keepPuzzles, listHere, markSent, pagesHere, puzzlesHere, tidy, unsentSolves } from './device.mjs';
 import { setOff } from './page.mjs';
 import { fetchDaily, roomHref, stateFor } from './daily.mjs';
+import { icon } from './rows.mjs';
 import { KINDS, today } from '../core/daily.mjs';
 
 /**
@@ -43,7 +44,7 @@ export async function latest(which, inPage) {
 }
 
 // Once a page is up, and out of its way. list: the page's. The list of them all
-// is kept too, for the archives to open from.
+// is kept too, for the archives to open from, whose own has only a month of them.
 /** @param {'daily' | 'all'} which @param {DailyList | null} list */
 export async function makeReady(which, list) {
   if (!(installed() || pagesHere()) || !('serviceWorker' in navigator)) return;
@@ -53,6 +54,7 @@ export async function makeReady(which, list) {
     await sendSolved();
     await tidy();
     if (!list?.puzzles.length) return; // none to be had just now: what's here stays
+    if (list.months) list = await everyPuzzle(list);
     await keepList(which, list);
     await stock(list);
     await stockMonths(which === 'all' ? list : await everyPuzzle(list));
@@ -81,12 +83,13 @@ async function stock(list) {
   await dropPuzzles([...here].filter((key) => !stays.includes(key) && !months.includes(monthOf(key))));
 }
 
-// The list of them all: the one that's here, unless it lacks one of these.
+// The list of them all: the one that's here, unless it lacks one of these, or
+// these are a month's and it's from another day, as the newest may not be in them.
 /** @param {DailyList} list @returns {Promise<DailyList>} */
 async function everyPuzzle(list) {
   const here = await listHere('all');
   const titles = new Map(here?.puzzles.map((p) => [keyOf(p), p.title]));
-  if (here && list.puzzles.every((p) => titles.get(keyOf(p)) === p.title)) return here;
+  if (here && (!list.months || here.today === list.today) && list.puzzles.every((p) => titles.get(keyOf(p)) === p.title)) return here;
   const all = await fetchDaily(true);
   if (!all.puzzles.length) throw new Error('none');
   await keepList('all', all);
@@ -151,6 +154,7 @@ export function createReach(signal, onChange, onBack) {
   const opens = (id, mine) => seen.has(id) || mine.some((r) => r.id === id && whereIs(r) === 'device');
   addEventListener('online', () => { look(); tryAgain(); }, { signal });
   addEventListener('offline', look, { signal });
+  navigator.serviceWorker?.addEventListener('controllerchange', look, { signal }); // on the app's first page, once the site is here
   const again = setInterval(tryAgain, AGAIN_MS);
   signal.addEventListener('abort', () => clearInterval(again));
   look();
@@ -193,9 +197,10 @@ async function stockMonths(all) {
   return fetchPuzzles(all.puzzles.map(keyOf).filter((key) => months.includes(monthOf(key)) && !here.has(key)));
 }
 
-// The button at the end of a month's heading in an archive, which puts the month
-// on the device or takes it off. It says what's there, whatever was asked for,
-// as a browser can drop it.
+// The button beside a month in an archive, which puts the month on the device or
+// takes it off: an arrow down to a line, and a check on it once it's there. It
+// says what's there, whatever was asked for, as a browser can drop it, and is
+// only in words if that fails.
 /** @param {() => void} onChange */
 export function createMonths(onChange) {
   /** @type {Set<string>} */
@@ -214,7 +219,7 @@ export function createMonths(onChange) {
       if (on) {
         if (await stockMonths(all)) failed.add(month);
       } else {
-        const here = await puzzlesHere(), stays = newestHere(here, all);
+        const here = await puzzlesHere(), stays = newestHere(here, await everyPuzzle(all).catch(() => all));
         await dropPuzzles([...here].filter((key) => monthOf(key) === month && !stays.includes(key)));
       }
     } catch {
@@ -240,10 +245,12 @@ export function createMonths(onChange) {
       if (!on && cutOff()) return null;
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'shelf-more';
-      b.textContent = coming.has(month) ? 'Loading…' : failed.has(month) ? 'Couldn’t load. Try again' : on ? 'Available offline' : 'Make available offline';
-      b.setAttribute('aria-label', `${b.textContent}: ${name}`);
-      if (on) b.title = 'Remove from this device';
+      const state = coming.has(month) ? 'coming' : failed.has(month) ? 'failed' : on ? 'on' : 'off';
+      const says = { coming: 'Loading…', failed: 'Couldn’t load. Try again', on: 'Available offline', off: 'Make available offline' }[state];
+      b.className = `keep ${state}`;
+      b.append(...(state === 'failed' ? ['Couldn’t load'] : []), icon(state === 'on' ? 'm6 10 4.5 4.5L18 6M5 20h14' : 'M12 4v11M7 10l5 5 5-5M5 20h14'));
+      b.setAttribute('aria-label', `${says}: ${name}`);
+      b.title = on ? 'Remove from this device' : says;
       setOff(b, coming.has(month) || cutOff());
       b.addEventListener('click', () => { if (!b.hasAttribute('aria-disabled')) change(month, all, !on).then(after); });
       return b;

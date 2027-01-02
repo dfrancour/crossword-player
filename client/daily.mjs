@@ -12,9 +12,10 @@ import { dayBefore } from '../core/daily.mjs';
  * @import { RoomRecord } from './common.mjs'
  * A puzzle in the list, and the list: newest first and a day's crossword before
  * its acrostic, the newest few of each kind or every one. more: whether there
- * are others of each.
+ * are others of each. months: in an archive's page, which has one month of its
+ * kind, all there are.
  * @typedef {Omit<DailyEntry, 'path'>} Listed
- * @typedef {{ today: string, puzzles: Listed[], more?: Record<DailyKind, boolean> }} DailyList
+ * @typedef {{ today: string, puzzles: Listed[], more?: Record<DailyKind, boolean>, months?: string[] }} DailyList
  *
  * What this browser has done with one (stateFor).
  * @typedef {{ kind: 'solved' | 'resume', room: RoomRecord } | { kind: 'play', room?: undefined }} State

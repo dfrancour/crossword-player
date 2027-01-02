@@ -26,6 +26,10 @@ export const longDate = (date, weekday = false) => new Date(`${date}T12:00:00Z`)
   ...(weekday ? { weekday: 'long' } : {}), month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 });
 
+// "December 2026", of a YYYY-MM.
+/** @param {string} month */
+export const monthName = (month) => new Date(`${month}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 // What a page says of a puzzle besides its title: "Thursday, December 24, 2026 · 15×15".
 // An acrostic has no size to say (client/common.mjs, sizeOf).
 /** @param {Listed} p */
@@ -52,8 +56,8 @@ ${plainList(list)}
 ` : '';
 }).join('');
 
-/** @param {Listed} p */
-export const plainPuzzle = (p) => `<div class="plain">
-<h2>${escape(p.title)}</h2>
-<p>${detail(p)}</p>
-</div>`;
+// The puzzles before and after a day's, on its page, scripts or not. day.js puts
+// the dates as the rest of the page has them.
+/** @param {Listed | undefined} before @param {Listed | undefined} after */
+export const nearby = (before, after) => /** @type {const} */ ([[before, 'prev', 'Previous', 'm15 18-6-6 6-6'], [after, 'next', 'Next', 'm9 18 6-6-6-6']]).map(([p, rel, says, arrow]) => (p ? `
+<li><a href="${dayPath(p)}" rel="${rel}" aria-label="${says}: ${escape(p.title)}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${arrow}"/></svg><b>${escape(p.title)}</b> <time datetime="${p.date}">${longDate(p.date)}</time></a></li>` : '')).join('');

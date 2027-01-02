@@ -162,7 +162,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 3 }, async (t) => {
       await hears(b);
       await a.click('.back');
       await a.click('#all-crosswords');
-      await a.waitForSelector('.archive .row');
+      await a.click('#older'); // the month before, in the same call
       await a.locator('.archive .row a', { hasText: '2026-01-03' }).click();
       await a.waitForSelector('#seats li');
       await b.waitForSelector('#notice span:has-text("Ann opened Puzzle for 2026-01-03")');
@@ -233,7 +233,7 @@ test('voice at its edges', { timeout: 180_000, concurrency: 3 }, async (t) => {
   const home = async (p) => { await p.click('.back'); await p.waitForSelector('.home'); };
   // A daily puzzle, from the archive, wherever they are.
   const open = async (p, date) => {
-    await go(p, '/crosswords');
+    await go(p, `/crosswords/${date.slice(0, 7)}`);
     await p.locator('.archive .row a', { hasText: date }).click();
     await p.waitForSelector('#seats li');
   };

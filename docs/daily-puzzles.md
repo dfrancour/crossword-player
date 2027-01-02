@@ -35,10 +35,10 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 One column, every section on the same edges, and each puzzle on the page once. (Redesigned 2026-12-24; [visual-system.md](visual-system.md) has the lines and edges.)
 
 - **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play*. All of it presses. Once this browser has a room for it, it says *Resume*, under its clock and who with, or who's there now, and the grid is filled in as far as it got; solved, its score, solve time and who solved it with you are there instead.
-- **Earlier puzzles are in the archive**, `/crosswords`, by **Archive** beside the heading: every crossword, newest first, grouped by month. The heading is **Daily crossword**, as only the newest is there: the wordmark is the site's name, not the puzzle's.
-- **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room on one line: the clock and who with while it's unfinished, or who's there now, and the score, time and who with once it's solved. At its end is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
+- **Earlier puzzles are in the archive**, `/crosswords`, by **Archive** beside the heading: every crossword, a month at a time, newest first. Each is at its own address, `/crosswords/2026-12`, a step back or on from the next, and `/crosswords` is whichever is the newest. A month with no puzzles has no page. The heading is **Daily crossword**, as only the newest is there: the wordmark is the site's name, not the puzzle's.
+- **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room on one line: the clock and who with while it's unfinished, or who's there now, and the score, time and who with once it's solved. Before them is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
 - **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
-- **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link. If it can't, why is said where it was pressed: in its section on the home page, on its own row in an archive, in place of how it went, until another is pressed.
+- **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link. If it can't, why is said where it was pressed: in its section on the home page, under the button on its own page, or on its own row in an archive, in place of how it went, until another is pressed.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
 - **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved, by the month it was solved in. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
 - **Uploading** has a line of its own, last, and the whole page takes a dropped file. Forgetting a room is on `/my-puzzles` only.
@@ -64,8 +64,8 @@ After that the room has its own copy. A later correction, withdrawal or GitHub o
 Added 2026-12-24. A day has a crossword, and can have an [acrostic](acrostics.md) too. Until crossbot-puzzles has one, the home page looks as it did without them.
 
 - **Home.** Acrostics have a section of their own, **Daily acrostic**, the same as **Daily crossword** and under it. The newest leads it whatever day it's from, with its date when that isn't today, as they needn't come out daily. **Archive** is there once there's a second.
-- **Each puzzle has a page**, `/crosswords/<date>` or `/acrostics/<date>`, for links from elsewhere and for search engines. A puzzle without a room links to it, on the home page and in the archives, to copy, open in another tab or be found by, and the plain lists for readers without scripts (`worker/plain.mjs`) do too. Just pressing one opens the puzzle itself. It doesn't show the clues, as the room hides them until the clock starts.
-- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.html`, which the Worker words for its kind, reached from *Archive* beside each heading on the home page. In a list of both, *Your puzzles*, an acrostic says it's one: "Tue, Dec 22 · Acrostic".
+- **Each puzzle has a page**, `/crosswords/<date>` or `/acrostics/<date>`, for links from elsewhere and for search engines. A puzzle without a room links to it, on the home page and in the archives, to copy, open in another tab or be found by, and the plain lists for readers without scripts (`worker/plain.mjs`) do too. Just pressing one opens the puzzle itself. Its grid is large, and under it are the puzzles of its kind before and after it. The arrow back goes to its own month in the archive. It doesn't show the clues, as the room hides them until the clock starts.
+- **Each kind has its archive**: `/crosswords` and `/acrostics`, both `client/archive.html`, which the Worker words for its kind, reached from *Archive* beside each heading on the home page. In a list of both, *Your puzzles*, and on its own page, an acrostic says it's one: "Tue, Dec 22 · Acrostic".
 - **Rooms** already record their `kind`. A daily puzzle is matched to this browser's rooms by date and kind. A room without a kind, from before there were acrostics, is a crossword.
 - **The index** lists both kinds together, each entry with its `kind`. An entry of a kind this site doesn't know is skipped.
 - **Each stands alone.** An acrostic that's late, withdrawn or unreadable does nothing to the day's crossword. A crossword in an acrostic's file, or the other way round, is refused as unreadable. An index is up to date once it has today's crossword; the acrostic is published after it, and shows up at the next check.
@@ -99,10 +99,11 @@ A new puzzle shows up at most about 10 minutes after it's pushed: GitHub's 5 and
 | | |
 |---|---|
 | `GET /api/daily` | `{ today, puzzles: [{ kind, date, title, author, width, height, blocks }], more }`: the newest 7 crosswords and 3 acrostics, a day's crossword before its acrostic. `more`, `{ crossword, acrostic }`, is whether there are others of each. `today` is the date in San Francisco. Never an error: no puzzles is an empty list. |
-| `GET /api/daily/all` | `{ today, puzzles }`: every one, for the archive |
+| `GET /api/daily/all` | `{ today, puzzles }`: every one. An archive's page comes with its own month, and asks for this when that's out of date, or to have them all on the device ([offline.md](offline.md)) |
 | `POST /api/daily/<kind>/<YYYY-MM-DD>` | opens a room for that day's `crossword` or `acrostic`: `201 { roomId, url }`, `404` not listed, `429` as for uploads, `503` listed but can't be fetched, or can't be read |
 
-| `GET /crosswords/<YYYY-MM-DD>`, `/acrostics/<YYYY-MM-DD>` | that day's puzzle on a page of its own, to link to from elsewhere (`client/day.html`): the home page's tile, which opens a room, or goes to the one this browser has. `404` if it isn't listed. `/grid.png` under it is its link preview's picture, drawn from the index |
+| `GET /crosswords`, `/acrostics`, and `/<YYYY-MM>` under them | an archive's newest month, or that one, the newest too: `404` if it has no puzzles |
+| `GET /crosswords/<YYYY-MM-DD>`, `/acrostics/<YYYY-MM-DD>` | that day's puzzle on a page of its own, to link to from elsewhere (`client/day.html`): the home page's section for it, which opens a room, or goes to the one this browser has. `404` if it isn't listed. `/grid.png` under it is its link preview's picture, drawn from the index |
 
 `POST /api/rooms` is unchanged, so uploads are unaffected.
 
@@ -151,6 +152,6 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 
 ## Decided
 
-- **A full archive**, on its own page; the home page shows the newest seven.
+- **A full archive**, a month to a page; the home page shows the newest.
 - **No difficulty label**: a Friday puzzle comes out on a Friday.
 - **Midnight in San Francisco** starts each day.

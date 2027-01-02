@@ -152,7 +152,6 @@ body:has(> .scrim:not([hidden])) .notice {
   .app .topbar { box-sizing: border-box; min-height: 57px; padding-block: 4px; align-content: center; }
   .topbar .back { grid-area: back; }
   .topbar .titles { grid-area: title; align-self: end; }
-  .archive-bar .titles { grid-row: 1 / -1; align-self: center; } /* nobody's under it */
   .topbar .byline, .people .invite { display: none; }
   .people { grid-area: people; min-width: 0; }
   :is([data-phase="connecting"], [data-phase="lobby"]) .people { margin-top: 3px; }
@@ -750,4 +749,4 @@ body:has(> .scrim:not([hidden])) .notice {
   .saying .call-text > span { white-space: pre-wrap; }
 }
 html:has(.call-bar:not([hidden])) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-body:has(> .call-bar:not([hidden])) :is(.home, .archive) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+body:has(> .call-bar:not([hidden])) .home { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }

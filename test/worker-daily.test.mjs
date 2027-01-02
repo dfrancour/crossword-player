@@ -120,7 +120,7 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.equal((await list()).puzzles[0].date, '2026-01-10');
 });
 
-test('the home page comes with the newest puzzles and /crosswords with them all, and neither waits on the repository once it has today’s', { timeout: 60_000 }, async (t) => {
+test('the home page comes with the newest puzzles and /crosswords with a month’s, and neither waits on the repository once it has today’s', { timeout: 60_000 }, async (t) => {
   const dir = tempDir('xw-worker-');
   const repo = await fakeRepo();
   t.after(() => repo.close());
@@ -148,7 +148,7 @@ test('the home page comes with the newest puzzles and /crosswords with them all,
   assert.equal(data.today, day);
   assert.ok(!html.includes('</script><b>'));
 
-  // /crosswords comes with every one, as /api/daily/all has them.
+  // /crosswords comes with the newest month's, and each month has its own address.
   const dates = [day];
   while (dates.length < 9) dates.push(dayBefore(dates.at(-1)));
   repo.files.set('index.json', indexText(dates.map((date) => entry(date, date))));
@@ -156,7 +156,10 @@ test('the home page comes with the newest puzzles and /crosswords with them all,
   const every = async () => (await (await fetch(`${w.base}/api/daily/all`)).json()).puzzles.length;
   for (let i = 0; i < 100 && await every() !== 9; i++) await new Promise((r) => setTimeout(r, 100));
   ({ res, data } = await page('/crosswords'));
-  assert.deepEqual(data.puzzles.map((p) => p.date), dates);
+  const { months } = data;
+  assert.deepEqual(months, [...new Set(dates.map((d) => d.slice(0, 7)))]);
+  for (const m of months) assert.deepEqual((await page(`/crosswords/${m}`)).data.puzzles.map((p) => p.date), dates.filter((d) => d.startsWith(m)));
+  assert.deepEqual(data.puzzles.map((p) => p.date), dates.filter((d) => d.startsWith(months[0])));
   assert.equal(data.today, day);
   assert.equal(res.headers.get('etag'), null);
   ({ data } = await page());
