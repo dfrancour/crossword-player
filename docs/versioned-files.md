@@ -34,4 +34,4 @@ A browser without import maps (Safari before 16.4) loads imports by their plain 
 | Cloudflare's version ID as a prefix, `/v/<id>/…` | Nothing to generate, but every deploy empties the whole cache (110 to 190 KB), and there are often several a day. Its first deploy and its revert break pages unless the route ships ahead of the pages that use it |
 | One hash of both trees | Nearly every deploy changes them (60 of 62), so the same cost |
 | Short max-age with stale-while-revalidate | New HTML runs with old modules after every deploy |
-| Service worker | The most code, and its own update problems |
+| Service worker | The most code, and its own update problems. The installed app has one, to open with no connection and not to save time (`docs/offline.md`) |

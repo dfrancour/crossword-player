@@ -7,6 +7,8 @@ import { RESEND_MOST } from '../core/players.mjs';
 /**
  * @import { ClientMessage, Cursor, ServerMessage } from '../core/protocol.mjs'
  * @import { Op, createEdits } from './edits.mjs'
+ * @import { createSolo } from './solo.mjs'
+ * @typedef {ReturnType<ReturnType<typeof createSolo>['dial']>} SoloSocket  a game on the device
  * How the connection is: fine, slow to answer or coming back, or there's none.
  * @typedef {'' | 'slow' | 'lost'} Trouble
  */
@@ -29,6 +31,7 @@ const FULL = 4003, FOR_GOOD = [4004, 4009, 4010];
  * @param {ReturnType<typeof createEdits>} how.edits
  * @param {() => Cursor} how.cursor
  * @param {() => number} how.clock  what the page's clock reads, in ms, for the room to know before it answers
+ * @param {(url: string) => WebSocket | SoloSocket} [how.dial]
  * @param {AbortSignal} how.signal  the page has been left
  * @param {() => void} [how.onHeard]  the room has answered, whatever it said
  * @param {(msg: ServerMessage) => void} how.onMessage
@@ -36,8 +39,8 @@ const FULL = 4003, FOR_GOOD = [4004, 4009, 4010];
  * @param {(times: number, why: string) => void} how.onFailed  it dropped, or never opened: how many times since the room last answered, and the close code or that nothing came
  * @param {(code: number) => void} how.onClosed  for good, unless it's opened again
  */
-export function createConnection({ roomId, name, edits, cursor, clock, signal, onHeard = () => {}, onMessage, onTrouble, onFailed, onClosed }) {
-  /** @type {WebSocket | null} */
+export function createConnection({ roomId, name, edits, cursor, clock, dial = (url) => new WebSocket(url), signal, onHeard = () => {}, onMessage, onTrouble, onFailed, onClosed }) {
+  /** @type {WebSocket | SoloSocket | null} */
   let ws = null;                // the one in use: what comes of any before it is ignored
   let retryMs = RETRY_MS;
   let failures = 0;             // since the room last answered
@@ -84,12 +87,14 @@ export function createConnection({ roomId, name, edits, cursor, clock, signal, o
     retryTimer = answerTimer = undefined;
   }
 
-  function open() {
+  // lost: it's known that there's no connection, though there may be soon.
+  function open({ lost = false } = {}) {
     if (signal.aborted) return;
+    if (lost) tell('lost');
     stopTimers();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const qs = new URLSearchParams({ room: roomId, player: playerId(), name: name(), session: edits.session, clock: String(Math.round(clock())) });
-    const socket = ws = new WebSocket(`${proto}://${location.host}/ws?${qs}`);
+    const socket = ws = dial(`${proto}://${location.host}/ws?${qs}`);
     expectAnswer();
     ws.onopen = () => {
       if (ws !== socket) return;
@@ -101,7 +106,7 @@ export function createConnection({ roomId, name, edits, cursor, clock, signal, o
       const { unsaved } = edits;
       for (let i = 0; i < unsaved.length; i += RESEND_MOST) send({ t: 'resend', edits: unsaved.slice(i, i + RESEND_MOST) });
     };
-    ws.onmessage = (e) => {
+    ws.onmessage = (/** @type {{ data: string }} */ e) => {
       if (ws !== socket) return;
       // Only this says it works: something on the way can open a socket itself.
       clearTimeout(answerTimer);
@@ -119,7 +124,7 @@ export function createConnection({ roomId, name, edits, cursor, clock, signal, o
       }
       if (ws === socket && edits.pending.length) expectAnswer();
     };
-    ws.onclose = (e) => {
+    ws.onclose = (/** @type {{ code: number }} */ e) => {
       if (ws !== socket) return;
       stopTimers();
       if (e.code === FULL || FOR_GOOD.includes(e.code)) endDoubt();
@@ -133,7 +138,7 @@ export function createConnection({ roomId, name, edits, cursor, clock, signal, o
   function failed(why) {
     ws = null;
     doubt();
-    retryTimer = setTimeout(open, retryMs);
+    retryTimer = setTimeout(() => open(), retryMs);
     retryMs = Math.min(retryMs * 2, RETRY_MOST);
     onFailed(++failures, why);
   }

@@ -1,9 +1,12 @@
 // The archive of crosswords (/crosswords) or of acrostics (/acrostics): every daily
 // one, newest first, by month. The page says which it is. Each row goes to
 // this browser's room for that puzzle, showing how it's going, or opens a new one.
+// In the installed app a month can be put on the device (offline.mjs).
 
-import { applyTheme, rooms } from './common.mjs';
+import { applyTheme, cutOff, rooms } from './common.mjs';
 import { dailyInPage, el, fetchDaily, fmtDate, openDaily } from './daily.mjs';
+import { today } from '../core/daily.mjs';
+import { createMonths, createReach, latest, makeReady } from './offline.mjs';
 import { dailyRow, refreshRooms } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
@@ -24,16 +27,30 @@ export function show(signal) {
   /** @type {{ date: string, opening?: boolean, error?: string } | null} */
   let said = null;
 
+  let loading = false;
   async function load() {
+    if (loading) return;
+    loading = true;
+    if (cutOff()) { // what's here at once, and then whatever comes
+      daily = await latest('all', daily);
+      list();
+    }
     try {
       daily = await fetchDaily(true);
     } catch (e) {
-      $('status').textContent = /** @type {Error} */ (e).message;
-      return;
+      daily = await latest('all', daily);
+      if (!daily) {
+        loading = false;
+        $('status').textContent = /** @type {Error} */ (e).message;
+        return;
+      }
     }
+    loading = false;
     await settled();
     list();
+    ready();
   }
+  const ready = () => makeReady('all', daily).then(reach.look);
 
   function list() {
     if (!daily) return;
@@ -73,7 +90,8 @@ export function show(signal) {
     // Its rows are new ones each time, so whoever is on one stays on it.
     /** @type {HTMLElement | null | undefined} */
     const row = document.activeElement?.closest('.row');
-    const at = row?.dataset.date, { puzzles, today } = daily;
+    const onButton = /** @type {HTMLElement | null | undefined} */ (document.activeElement?.closest('.shelf-head'))?.dataset.month;
+    const at = row?.dataset.date, all = daily, { puzzles } = all;
     const mine = rooms();
     /** @type {Map<string, Listed[]>} */
     const months = new Map(); // "YYYY-MM" -> puzzles, newest first
@@ -83,18 +101,29 @@ export function show(signal) {
       if (list) list.push(p);
       else months.set(m, [p]);
     }
-    $('months').replaceChildren(...[...months].map(([m, list]) => el('section', 'shelf', [
-      el('h2', null, fmtDate(`${m}-01`, { month: 'long', year: 'numeric' })),
-      el('ul', 'rows', list.map((p) => dailyRow(p, today, play, mine, said?.date === p.date ? said : undefined))),
-    ])));
+    $('months').replaceChildren(...[...months].map(([m, list]) => {
+      const name = fmtDate(`${m}-01`, { month: 'long', year: 'numeric' });
+      const head = el('div', 'shelf-head', [el('h2', null, name)]);
+      head.dataset.month = m;
+      head.append(kept.button(`${kind}/${m}`, name, all, reach.puzzles(), reach.look) ?? '');
+      return el('section', 'shelf', [
+        head,
+        el('ul', 'rows', list.map((p) => dailyRow(p, all.today, play, mine, said?.date === p.date ? said : undefined))),
+      ]);
+    }));
+    reach.dim($('months'));
     if (at) focusRow(at);
+    if (onButton) /** @type {HTMLElement | null} */ ($('months').querySelector(`[data-month="${onButton}"] button`))?.focus({ preventScroll: true });
   }
 
   // How this browser's rooms are doing now.
   const refresh = () => refreshRooms().then(settled).then(render);
 
+  const kept = createMonths(render);
+  const reach = createReach(signal, () => settled().then(render), () => { refresh(); load(); });
   if (daily) list();
-  else load();
+  if (daily?.today !== today() || cutOff()) load();
+  else ready();
   refresh();
   // Coming back with the Back button can restore this page without rerunning it.
   addEventListener('pageshow', (e) => {

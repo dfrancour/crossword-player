@@ -92,6 +92,18 @@ export class Daily extends DurableObject {
     return f ? { text: f.body } : { unavailable: true };
   }
 
+  // The same for several at once, null for any there isn't or that can't be had.
+  // A few at a time: the first request for an old month fetches them all.
+  /** @param {{ date: string, kind: DailyKind }[]} days */
+  async puzzles(days) {
+    /** @type {(string | null)[]} */
+    const texts = [];
+    for (let i = 0; i < days.length; i += 6) {
+      texts.push(...await Promise.all(days.slice(i, i + 6).map(async ({ date, kind }) => (await this.puzzle(date, kind)).text ?? null)));
+    }
+    return texts;
+  }
+
   // ---------- files ----------
 
   source() {
@@ -145,7 +157,6 @@ export class Daily extends DurableObject {
    * @returns {Promise<Copy | null>}
    */
   async file(path, kind, current = () => false, ahead = false) {
-    if (!this.source()) return null;
     const f = await this.load(path);
     const copy = () => (f.body === null ? null : /** @type {Copy} */ (f));
     if (Date.now() - f.checkedAt < this.freshMs() || this.held(f)) return copy();

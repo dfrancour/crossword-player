@@ -72,13 +72,14 @@ Clients send a keep-alive every 20 seconds, and one as soon as the page is looke
 
 ### Cut off
 
-An online game isn't made to be played offline: its room decides everything, and a page without it keeps only what its player types. It says so, and puts that right once it's back.
+An online game isn't made to be played offline (`docs/offline.md` has games that are): its room decides everything, and a page without it keeps only what its player types. It says so, and puts that right once it's back.
 
 - **After 3 seconds** without an answer the top bar says "Reconnecting…", and after 10, or if the browser knows there's no network, "Offline. Keep typing." A drop that's over sooner isn't mentioned. Check, Reveal, Ping, Pause, Resume and Delete are dimmed, and partners' badges too, as they're only where they were last seen. Typing never stops. A grid that fills says "Full, but offline.", as nobody can say yet whether it's right.
 - **Letters go in once it's back**, except over a letter someone else has put there that the player hadn't seen when they typed: each says what was in its square (`was` in `core/protocol.mjs`). It's the same for any letter, as one can be seconds on its way without its page knowing: of two typed in a square at once, the first to get there stays. One the room had taken and then lost, as it restarted before its next save, goes back in over what the room has from before. Nobody is told of one that loses: they see the grid as it is.
 - **A page that's gone** before then, reloaded or dropped by a phone, leaves its letters in the browser (`client/unsent.mjs`). The next one to open the room sends them.
 - **Under a pause** they go in too, and the pause goes on. If they fill the grid, it's looked at on Resume, when everyone's there to see it end.
 - **The clock.** With someone else in the room it went on, and nothing changes. With nobody there it stopped, and would leave out what a player alone did meanwhile, so the page says as it connects what its own clock reads (`client/clock.mjs`), which from then on counts only while the page is in view and the device awake. The room takes that as far as there has been time with nobody in it since the last pause (`caughtUp` in `core/room.mjs`). In the replay, letters typed while cut off come together.
+- **A room that's gone** by then, expired or deleted, says so over the board as its player left it, which can only be looked at. The installed app keeps that for two weeks, in Your puzzles. Nothing can go on from it: the room had the answers.
 - **Chat** that was sent as the connection went, and never got there, is put back in the field.
 
 A page that has never been in the room says "Connecting…" after a second, and why after two failed tries, with a button to try again, and goes on trying behind it (`client/trouble.mjs`). It asks for the room's summary over HTTP: if that comes, the network is likely blocking WebSockets, and the page reports it as below, so the logs show how often that happens; if not, there's no reaching the site.

@@ -46,7 +46,9 @@
     { "name": "LOG_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
     // Connections to voice calls, per address the same way: each can get relay
     // credentials. A household reconnecting at once stays well under it.
-    { "name": "CALL_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
+    { "name": "CALL_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } },
+    // Requests for puzzles to keep on a device, each of up to a month of them.
+    { "name": "PUZZLES_LIMIT", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } }
   ],
   // Logs keep what the Worker writes with console, but not a record of every
   // request: request URLs carry room ids, which are all it takes to get into
@@ -68,7 +70,7 @@
     // addresses can't use up the rest.
     "ROOMS_PER_ADDRESS_ONCE_BUSY": "30",
     // Crossbot's daily puzzles (docs/daily-puzzles.md): the repository's raw
-    // files. Empty turns them off.
+    // files.
     "DAILY_SOURCE": "https://raw.githubusercontent.com/dfrancour/crossbot-puzzles/main"
   }
 }

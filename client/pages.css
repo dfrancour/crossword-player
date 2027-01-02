@@ -18,6 +18,14 @@
   @media (max-width: 479px) { .home, .archive { --sq: clamp(19px, round(down, (100vw - 35px) / 9, 1px), 49px); --col: calc(9 * var(--sq)); } }
 }
 
+/* With no connection, a line along the bottom says so. */
+.offline {
+  position: fixed; inset: auto 0 0; z-index: 6; margin: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--ink); color: var(--bg); font-size: var(--t-sm); font-weight: 600; line-height: 16px; text-align: center;
+}
+.offline:empty { display: none; }
+body:has(> .offline:not(:empty)) { padding-bottom: 32px; }
+
 /* ---------- home ---------- */
 
 /* One column: the wordmark, the newest puzzle of each kind, the player's own
@@ -411,7 +419,12 @@
 .months { display: grid; gap: var(--sq); }
 .months .shelf { width: 100%; gap: 0; }
 /* A month is on a square, and the line under it on one of the page's. */
-.months .shelf > h2 { height: calc(var(--sq) + 1px); margin-bottom: -1px; padding-bottom: 0; line-height: var(--sq); }
+.months .shelf > :is(h2, .shelf-head) { height: calc(var(--sq) + 1px); margin-bottom: -1px; padding-bottom: 0; line-height: var(--sq); }
+.months .shelf > .shelf-head { margin-inline: -8px; padding-inline: 8px; border-bottom: 1px solid var(--border); }
+.months .shelf-head h2 { font-size: var(--t-md); }
+.months button.shelf-more { border: 0; background: none; cursor: pointer; }
+/* With no connection it only says so. */
+.months .shelf-more[aria-disabled] { opacity: 1; }
 .archive.day { padding-top: var(--sq); }
 
 /* ---------- about ---------- */

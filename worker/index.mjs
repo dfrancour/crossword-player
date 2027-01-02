@@ -18,15 +18,20 @@
 //   GET  /r/<room>         the player, its link preview naming the room's puzzle
 //   GET  /r/<room>/grid.png   the picture in that preview: the puzzle's empty grid
 //   GET  /static/<file>    client files (client/), and /static/eggs/<file>, the wordmark's words
+//   GET  /sw.js           what lets the installed app open with no connection (client/sw.js)
 //   GET  /core/<file>.mjs  the rules and format the browser shares with the server (core/)
 //   POST /api/rooms        body: an .ipuz or .puz file, or a puzzle (core/format.mjs)
 //                          -> { roomId, url, warnings? }
 //                          ?call=, the voice call whoever opens it is in
+//   POST /api/rooms/<room> body: { puzzle, story, player, name }, a game played on someone's
+//                          device with no connection, for it to have a room (core/retell.mjs) -> { roomId, url }
 //   GET  /api/room/<room>  the room's puzzle without answers
 //   GET  /api/room/<room>/summary   progress and who's there, for the home page
 //   GET  /api/room/<room>/ipuz      the puzzle, answers included, as an .ipuz download
 //   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
+//   GET  /api/daily/puzzles?of=<kind>/<date>,…   those puzzles, answers included, for the
+//                          installed app to have with no connection: { puzzles: [{ kind, date, ipuz }] }
 //   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=&clock=   WebSocket into a room
@@ -40,9 +45,10 @@
 // pages and pictures only: rooms, the API and client/'s pages as files are noindex (a room's link
 // is what lets you in).
 
-import { dayPath, KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
+import { dayPath, isDate, KINDS, newestFew, RECENT, today } from '../core/daily.mjs';
 import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
 import { ipuzFilename, toIpuz } from '../core/ipuz.mjs';
+import { readDaily } from '../core/read-daily.mjs';
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { cleanName } from '../core/players.mjs';
 import { CALL_RE, randomId } from '../core/room.mjs';
@@ -68,7 +74,9 @@ export { Daily } from './daily.mjs';
 const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;
 const PLAYER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_UPLOAD = 256 * 1024;
+const MAX_GAME = 1024 * 1024; // a puzzle and all that was done to it
 const MAX_REPORT = 4 * 1024;
+const MAX_DAYS = 31; // puzzles in one answer: a month of a kind
 const PAGES = ['game', 'home', 'crosswords', 'acrostics', 'mine', 'about'];
 const DEFAULT_ROOMS_PER_DAY = 2000;
 const DEFAULT_ROOMS_PER_ADDRESS_PER_DAY = 200;
@@ -154,6 +162,8 @@ async function route(request, env) {
   }
 
   if (p === '/api/rooms' && request.method === 'POST') return createRoom(request, env, callId(url.searchParams.get('call')));
+  const brought = p.match(/^\/api\/rooms\/([^/]+)$/);
+  if (brought && request.method === 'POST') return bringRoom(request, env, brought[1]);
   const day = p.match(/^\/api\/daily\/([a-z]+)\/(\d{4}-\d{2}-\d{2})$/);
   const kind = KINDS.find((k) => k === day?.[1]);
   if (day && kind && request.method === 'POST') return createDailyRoom(env, request, day[2], kind, callId(url.searchParams.get('call')));
@@ -187,11 +197,13 @@ async function route(request, env) {
     if (p.endsWith('.html')) res.headers.set('X-Robots-Tag', 'noindex');
     return res;
   }
+  if (p === '/sw.js') return serviceWorker(request, env);
   if (Object.hasOwn(ROOT_FILES, p)) return asset(request, env, ROOT_FILES[p]);
   if (p === '/robots.txt') return robots();
   if (p === '/sitemap.xml') return sitemap(env);
   if (/^\/core\/[A-Za-z0-9_-]+\.mjs$/.test(p)) return asset(request, env, p);
   if (p === '/healthz') return json(200, { ok: true });
+  if (p === '/api/daily/puzzles') return dailyPuzzles(request, env, url);
   if (p === '/api/daily' || p === '/api/daily/all') return listDaily(env, p.endsWith('/all'));
 
   const m = p.match(/^\/api\/room\/([^/]+)(?:\/(summary|ipuz))?$/);
@@ -251,6 +263,35 @@ async function createRoom(request, env, call) {
   return openRoom(env, key, puzzle, call);
 }
 
+// A room for a game that was on someone's device, under the id it had there.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} roomId
+ */
+async function bringRoom(request, env, roomId) {
+  const { key, refused } = await rateLimit(request, env);
+  if (refused) return refused;
+  const body = await readText(request, MAX_GAME);
+  if (body === null) return json(413, { error: 'That puzzle is too large.' });
+  const refusal = 'That puzzle can’t be shared.';
+  let puzzle, story, by;
+  try {
+    const sent = JSON.parse(body), name = cleanName(sent.name);
+    if (!ROOM_RE.test(roomId) || !PLAYER_RE.test(sent.player) || !name) throw new Error(refusal);
+    puzzle = validatePuzzle(cleanPuzzle(sent.puzzle));
+    if (isDate(sent.puzzle.daily)) puzzle.daily = sent.puzzle.daily;
+    story = sent.story ?? {};
+    by = { identity: `p:${sent.player}`, name };
+  } catch (/** @type {any} */ e) {
+    return json(400, { error: e?.constructor === Error ? e.message : 'This puzzle is damaged.' });
+  }
+  const over = await quotaLeft(env, key);
+  if (over) return over;
+  if (!await room(env, roomId).bring(puzzle, story, by)) return json(400, { error: refusal });
+  return json(201, { roomId, url: `${SITE}/r/${roomId}` });
+}
+
 // A room for a daily puzzle. The Worker reads it, so the opener's browser
 // never gets the answers, and stamps the room with its date.
 /**
@@ -268,13 +309,43 @@ async function createDailyRoom(env, request, date, kind, call) {
   if (got.unavailable) return json(503, { error: 'That puzzle isn’t available right now. Try again in a minute.' });
   let puzzle;
   try {
-    puzzle = validatePuzzle(cleanPuzzle(parseIpuz(got.text)));
-    if ((puzzle.kind ?? 'crossword') !== kind) throw new Error(`not ${kind === 'acrostic' ? 'an acrostic' : 'a crossword'}`);
+    puzzle = readDaily(got.text, date, kind);
   } catch (/** @type {any} */ e) {
     console.error(`daily ${kind} ${date}: ${e.message}`);
     return json(503, { error: 'That puzzle can’t be opened right now.' });
   }
-  return openRoom(env, key, { ...puzzle, daily: date }, call);
+  return openRoom(env, key, puzzle, call);
+}
+
+// Puzzles for the installed app to have on the device (client/offline.mjs),
+// answers and all: with no connection there's nobody else to check a letter.
+// They're public in their repository too. They go as the files they are, for the
+// device to read, as that's too much to do here for many at once. One that can't
+// be had is left out.
+// Asked again, one that hasn't changed isn't sent again.
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {URL} url
+ */
+async function dailyPuzzles(request, env, url) {
+  const key = limitKey(request.headers.get('CF-Connecting-IP') ?? 'local');
+  if (env.PUZZLES_LIMIT && !(await env.PUZZLES_LIMIT.limit({ key })).success) return json(429, { error: 'Too many puzzles. Try again in a minute.' });
+  const asked = (url.searchParams.get('of') ?? '').split(',').map((s) => s.split('/'));
+  /** @type {{ kind: DailyKind, date: string }[]} */
+  const days = [];
+  for (const [k, date] of asked) {
+    const kind = KINDS.find((known) => known === k);
+    if (!kind || !isDate(date)) return json(400, { error: 'Expected ?of=<kind>/<date>,…' });
+    days.push({ kind, date });
+  }
+  if (days.length > MAX_DAYS) return json(400, { error: `At most ${MAX_DAYS} at a time.` });
+  const texts = await daily(env).puzzles(days);
+  const body = { puzzles: days.flatMap((day, i) => (texts[i] === null ? [] : [{ ...day, ipuz: texts[i] }])) };
+  const res = json(200, body);
+  const tag = `"${await hashOf(new TextEncoder().encode(JSON.stringify(body)).buffer)}"`;
+  const headers = { ...Object.fromEntries(res.headers), ETag: tag, 'Cache-Control': 'no-cache' };
+  return request.headers.get('If-None-Match')?.includes(tag) ? new Response(null, { status: 304, headers }) : new Response(res.body, { headers });
 }
 
 /** @param {unknown} id */
@@ -542,6 +613,7 @@ function page(request, file, rewriter = new HTMLRewriter(), status = 200) {
   const out = new Response(done.body, { status, headers: done.headers });
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   out.headers.set('Cache-Control', 'no-cache');
+  out.headers.set('X-Version', hashes.offline.version); // for client/sw.js
   out.headers.delete('ETag');
   return out;
 }
@@ -581,6 +653,17 @@ function text(body, type) {
  * @param {string | null} [call]  the voice call it carries on
  */
 async function openRoom(env, key, puzzle, call) {
+  const over = await quotaLeft(env, key);
+  if (over) return over;
+  const roomId = randomId(16);
+  await room(env, roomId).create(puzzle, call);
+  const warnings = warningsFor(puzzle);
+  return json(201, { roomId, url: `${SITE}/r/${roomId}`, ...(warnings.length ? { warnings } : {}) });
+}
+
+// Counts a new room. Null if there can be one, or what to say.
+/** @param {Env} env @param {string} key */
+async function quotaLeft(env, key) {
   const quota = await env.QUOTA.get(env.QUOTA.idFromName('rooms')).take(key, {
     perDay: Number(env.ROOMS_PER_DAY) || DEFAULT_ROOMS_PER_DAY,
     perAddress: Number(env.ROOMS_PER_ADDRESS_PER_DAY) || DEFAULT_ROOMS_PER_ADDRESS_PER_DAY,
@@ -588,10 +671,7 @@ async function openRoom(env, key, puzzle, call) {
   });
   if (quota === 'site') return json(429, { error: 'Too many new rooms today. Try again tomorrow.' });
   if (quota === 'address') return json(429, { error: 'You’ve opened a lot of puzzles today. Try again tomorrow.' });
-  const roomId = randomId(16);
-  await room(env, roomId).create(puzzle, call);
-  const warnings = warningsFor(puzzle);
-  return json(201, { roomId, url: `${SITE}/r/${roomId}`, ...(warnings.length ? { warnings } : {}) });
+  return null;
 }
 
 /**
@@ -727,6 +807,18 @@ async function asset(request, env, path) {
   const keep = font ? res.ok || res.status === 304 : body instanceof ArrayBuffer && (await hashOf(body)) === hash;
   out.headers.set('Cache-Control', keep ? 'public, max-age=31536000, immutable' : 'no-cache');
   return out;
+}
+
+// The pages the installed app keeps, and where each is asked for.
+const OFFLINE_PAGES = { '/': '/', '/crosswords': '/crosswords', '/acrostics': '/acrostics', '/my-puzzles': '/my-puzzles', '/about': '/about', '/r/': '/r/offline' };
+
+// client/sw.js with this version's lists in front, so that it's another file,
+// for browsers to take up, whenever any of them is.
+/** @param {Request} request @param {Env} env */
+async function serviceWorker(request, env) {
+  const { version, files } = hashes.offline;
+  const code = `const SET = ${JSON.stringify(version)}, PAGES = ${JSON.stringify(OFFLINE_PAGES)}, FILES = ${JSON.stringify(files)};\n${await (await pageFile(request, env, '/client/sw.js')).text()}`;
+  return new Response(code, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } });
 }
 
 // As hashes.mjs has it.

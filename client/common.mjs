@@ -59,6 +59,20 @@ export function progress(grid) {
 
 // ---------- asking the site for something ----------
 
+// Whether there's no connection, as far as the page can tell: the browser says
+// so, or the page had to come from the device (sw.js) and nothing has come since.
+const { dataset } = globalThis.document?.documentElement ?? { dataset: {} };
+export const cutOff = () => navigator.onLine === false || 'kept' in dataset;
+// The site's own error, or Cloudflare's for it: that it's had too many requests, say.
+export const inTrouble = (/** @type {number} */ status) => status >= 500 || status === 429;
+// Something has come after all: an answer, and not that the site is in trouble.
+/** @param {Response} res */
+export function reached(res) {
+  if (!('kept' in dataset) || inTrouble(res.status)) return;
+  delete dataset.kept;
+  dispatchEvent(new Event('online'));
+}
+
 // A fetch of what the page can't go on without, and its JSON, or null for an
 // answer that isn't any. If it can't get there or takes longer than ms, it throws
 // an Error to show: what the browser says of that isn't for people.
@@ -72,13 +86,15 @@ export async function ask(url, ms, init) {
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
     const text = await res.text();
+    reached(res);
     let body = null;
     try { body = JSON.parse(text); } catch { /* not from the site itself */ }
     return { status: res.status, ok: res.ok && body !== null, body };
   } catch {
-    throw new Error('Can’t reach Palavered. Check your connection.');
+    throw new Unreachable('Can’t reach Palavered. Check your connection.');
   }
 }
+export class Unreachable extends Error {}
 export const LOAD_MS = 10_000; // to load something
 export const OPEN_MS = 30_000; // to open a room: a file can take a while to send
 
@@ -95,7 +111,7 @@ export const OPEN_MS = 30_000; // to open a room: a file can take a while to sen
 //   doneShown,   solved.at of the solve whose summary was shown
 //   played,      this browser's player solved squares in it
 //   own,         once solved, who solved each square, from owners() below
-//   gone }       the room has expired; kept only for solved puzzles
+//   here, gone } where it is: see whereIs below
 /**
  * @typedef {object} RoomRecord
  * @property {string} id
@@ -116,8 +132,21 @@ export const OPEN_MS = 30_000; // to open a room: a file can take a while to sen
  * @property {number} [doneShown]
  * @property {boolean} [played]
  * @property {string} [own]
+ * @property {boolean} [here]
  * @property {boolean} [gone]
  */
+
+// Where one is: in its room; on this device, with no room (device.mjs); or gone,
+// its room expired, and kept only for a solved puzzle or while the board can still
+// be looked at (device.mjs, seenHere).
+/** @typedef {'room' | 'device' | 'gone'} Where */
+/** @param {Pick<RoomRecord, 'here' | 'gone'>} room @returns {Where} */
+export const whereIs = ({ here, gone }) => (here ? 'device' : gone ? 'gone' : 'room');
+// The fields that say so. One on this device is gone too, as it has no room: a page
+// from before there were any asks for the room of any that isn't, and forgets it
+// when there's none.
+/** @param {Where} where */
+export const isAt = (where) => ({ here: where === 'device', gone: where !== 'room' });
 
 // Over half a year of a crossword and an acrostic a day. The whole list is read
 // and written at once (about 1 ms for this many), and the browser keeps 5 MB.

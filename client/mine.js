@@ -5,6 +5,7 @@
 import { applyTheme, rooms } from './common.mjs';
 import { today } from '../core/daily.mjs';
 import { el } from './daily.mjs';
+import { createReach } from './offline.mjs';
 import { refreshRooms, roomRow } from './rows.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, finder } from './visit.mjs';
@@ -21,7 +22,7 @@ export function show(signal) {
 
   function render() {
     const all = rooms();
-    const active = all.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
+    const active = all.filter((r) => !r.solved).sort((a, b) => b.seenAt - a.seenAt);
     const done = all.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at);
     const day = today();
     const shelf = (/** @type {string} */ name, /** @type {RoomRecord[]} */ list) => el('section', 'shelf', [
@@ -38,6 +39,7 @@ export function show(signal) {
       else months.set(name, [r]);
     }
     $('months').replaceChildren(...(active.length ? [shelf('In progress', active)] : []), ...[...months].map(([name, list]) => shelf(name, list)));
+    reach.dim($('months'));
   }
 
   // Draws the list from this browser's records, then again once each room has
@@ -49,6 +51,7 @@ export function show(signal) {
     render();
   }
 
+  const reach = createReach(signal, () => settled().then(render), () => refresh());
   refresh();
   // Coming back with the Back button can restore this page without rerunning it.
   addEventListener('pageshow', (e) => { if (e.persisted) refresh(); }, { signal });

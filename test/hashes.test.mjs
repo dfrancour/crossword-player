@@ -98,4 +98,6 @@ test('pages ask for files by their hashes, and browsers keep those', { timeout: 
   const again = await get('/static/schibsted-grotesk.woff2', { 'If-None-Match': etag });
   assert.equal(again.status, 304);
   assert.ok(kept(again));
+  // The installed app takes each file it keeps only if it has its hash, and HTML may not (hashes.mjs).
+  assert.doesNotMatch(await (await get('/sw.js')).text(), /\.html"/);
 });

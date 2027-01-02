@@ -222,7 +222,7 @@ describe('a room', { concurrency: 2 }, () => {
     assert.equal(await a.closed, 4008);
   });
 
-  test('a cursor move reaches the others as just the cursor', { timeout: 60_000 }, async (t) => {
+  test('a cursor move reaches the others as just the cursor, and a game from a device gets a room', { timeout: 60_000 }, async (t) => {
     const dir = tempDir('xw-worker-');
     const w = await start(dir);
     t.after(() => w.stop());
@@ -238,6 +238,17 @@ describe('a room', { concurrency: 2 }, () => {
     assert.ok(!b.inbox.slice(seen).some((m) => m.t === 'state'));
     a.ws.close(); b.ws.close();
     await Promise.all([a.closed, b.closed]);
+
+    // A game from someone's device gets a room, if it's one, and not one someone else has.
+    const bring = (id, sent) => fetch(`${w.base}/api/rooms/${id}`, { method: 'POST', body: JSON.stringify({ puzzle, player: 'playerann', name: 'Ann', story: { history: [['set', 500, 0, 0, 0, 'C', 'across']], started: true, elapsedMs: 1000, at: Date.now(), edits: {} }, ...sent }) });
+    const id = 'AAAAAAAAAAAAAAAAAAAAAA', summary = () => fetch(`${w.base}/api/room/${id}/summary`);
+    assert.equal((await bring(id, { story: { history: 'x' } })).status, 400);
+    assert.equal((await bring(id, { puzzle: null })).status, 400);
+    assert.equal((await summary()).status, 404, 'so there’s no room');
+    assert.equal((await bring(id)).status, 201);
+    assert.equal((await (await summary()).json()).grid, '+..');
+    assert.equal((await bring(id)).status, 201, 'sent again, as when the answer was lost');
+    assert.equal((await bring(id, { player: 'playerbob', name: 'Bob' })).status, 400);
   });
 });
 

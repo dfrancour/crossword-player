@@ -7,7 +7,7 @@ globalThis.localStorage = {
   getItem: (k) => (mem.has(k) ? mem.get(k) : null),
   setItem: (k, v) => mem.set(k, String(v)),
 };
-const { noteRecords, recentScores, saveRoom } = await import('../client/common.mjs');
+const { isAt, noteRecords, recentScores, rooms, saveRoom, whereIs } = await import('../client/common.mjs');
 
 beforeEach(() => mem.clear());
 const BIG = { w: 15, h: 15 };
@@ -91,4 +91,12 @@ test('recent scores are of the same kind of puzzle', () => {
   assert.deepEqual(recentScores('new', 5), [100]);
   assert.deepEqual(recentScores('new', 5, 'crossword'), [100]);
   assert.deepEqual(recentScores('new', 5, 'acrostic'), [200]);
+});
+
+test('a game on this device is no room to a page from before there were any', () => {
+  for (const where of ['device', 'room', 'gone']) assert.equal(whereIs(saveRoom('r1', { ...BIG, ...isAt(where) })), where);
+  saveRoom('r1', isAt('device'));
+  // That page asks for the room of each that isn't gone, and forgets those there's none for.
+  assert.deepEqual(rooms().filter((r) => !r.gone), []);
+  assert.equal(whereIs({}), 'room', 'nor has it written where any is');
 });

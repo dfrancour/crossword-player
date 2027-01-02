@@ -9,6 +9,7 @@
 // UNJOINED_ROOM_SECONDS (default 1 day) after it was made.
 
 import { DurableObject } from 'cloudflare:workers';
+import { retell } from '../core/retell.mjs';
 import { Room } from '../core/room.mjs';
 import { publicPuzzle } from '../core/format.mjs';
 import { voiceConfigured } from './turn.mjs';
@@ -138,16 +139,44 @@ export class RoomObject extends DurableObject {
   /**
    * @param {Puzzle} puzzle
    * @param {string | null} [call]
+   * @param {SavedRoom | null} [saved]  what a game on someone's device came to (core/retell.mjs)
    */
-  async create(puzzle, call = null) {
+  async create(puzzle, call = null, saved = null) {
     if (this.room) throw new Error('room already exists');
-    this.start(puzzle, null, call);
+    this.start(puzzle, saved && { ...saved, lastActive: Date.now() }, call);
     const writes = [
       this.ctx.storage.put('puzzle', puzzle),
       this.ctx.storage.setAlarm(Date.now() + this.keepMs(null)),
     ];
     this.flush();
     await Promise.all(writes);
+  }
+
+  // The same under an id the page picked, for a game that was on its device. It's
+  // gone through here and not in the Worker, which has far less time for work on
+  // the free plan than a long solve can take. If it's here already, the answer to
+  // an earlier try was lost: nobody has heard of it yet, so unless someone else has
+  // been in, this has all of that and what's happened since. If someone has, it
+  // takes only the letters it lacks. Returns whether it could be made, and is the
+  // player's.
+  /**
+   * @param {Puzzle} puzzle
+   * @param {any} story  from a page, which may send anything
+   * @param {{ identity: string, name: string }} by
+   */
+  async bring(puzzle, story, by) {
+    let saved;
+    try { saved = retell(puzzle, story, by); } catch { return false; }
+    if (this.room) {
+      if (this.room.ids[0] !== saved.ids[0]) return false;
+      if (this.room.ids.length > 1 || this.liveSockets().length) {
+        this.room.takeMore(saved);
+        return true;
+      }
+      this.room = null;
+    }
+    await this.create(puzzle, null, saved);
+    return true;
   }
 
   publicPuzzle() {

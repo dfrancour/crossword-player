@@ -5,7 +5,8 @@
 // and time once it's solved. Pressing a daily puzzle without a room opens one;
 // on the lead it says Play.
 
-import { fmtTime, forgetRoom, paint, progress, rooms, saveRoom } from './common.mjs';
+import { fmtTime, forgetRoom, isAt, paint, progress, reached, rooms, saveRoom, whereIs } from './common.mjs';
+import { allSeen, dropGame, pagesHere } from './device.mjs';
 import { dayPath } from '../core/daily.mjs';
 import { DAILY_AUTHOR, byline, dayLabel, el, isAcrostic, roomHref, shortDate, stateFor, stateLabel } from './daily.mjs';
 import { thumb } from './thumb.mjs';
@@ -28,16 +29,19 @@ const live = new Map(); // room id -> { players connected now, started }, from t
 // Asks each of this browser's rooms how it's doing now: others may have
 // filled squares or finished it, or it may have expired. Saves what it hears.
 export async function refreshRooms() {
-  await Promise.all(rooms().filter((r) => !r.gone).map(async (r) => {
+  // Boards this browser can still show as they were.
+  const seen = pagesHere() ? await allSeen().catch(() => new Set()) : new Set();
+  await Promise.all(rooms().filter((r) => whereIs(r) === 'room').map(async (r) => {
     let res;
     /** @type {Summary | null} */
     let s;
     try {
       res = await fetch(`/api/room/${encodeURIComponent(r.id)}/summary`);
       s = res.ok ? await res.json() : null;
+      reached(res);
     } catch { return; }
     if (res.status === 404) {
-      if (r.solved) saveRoom(r.id, { gone: true });
+      if (r.solved || seen.has(r.id)) saveRoom(r.id, isAt('gone'));
       else forgetRoom(r.id);
     } else if (s) {
       const { title, author, w, h, kind, daily, grid, elapsedMs, solved } = s;
@@ -146,14 +150,15 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
  * @param {string} today
  * @param {(p: Listed, label: HTMLElement) => void} open  label: what says so, while it opens
  * @param {RoomRecord[]} mine
+ * @param {boolean} [offline]  which the button says too
  */
-export function dailyLead(p, today, open, mine) {
+export function dailyLead(p, today, open, mine, offline = false) {
   const state = stateFor(p, mine), r = state.room;
   const href = roomHref(state);
   const main = pressed(href, dayPath(p), (label) => { if (label) open(p, label); });
   main.classList.add('lead-link');
   const unfinished = state.kind === 'resume' ? state.room : null;
-  const says = unfinished ? 'Resume' : href ? '' : 'Play';
+  const does = unfinished ? 'Resume' : href ? '' : 'Play', says = does && offline ? `${does} offline` : does;
   const act = el('div', 'lead-act');
   if (says) act.append(el('span', 'row-state', says));
   if (r && !unfinished) act.append(el('div', 'lead-solved', [...scoreMark(r.solved), howItWent(r, true)]));
@@ -188,11 +193,13 @@ function dailyPicture(p, r, px) {
 }
 
 // One of this browser's rooms and, given forgot, a button to forget it, which
-// forgot() follows. One that has expired is just what it was.
+// forgot() follows. One that has expired is just what it was, or if it was never
+// finished, the way to its board as this browser last saw it.
 /** @param {RoomRecord} r @param {string} today @param {() => void} [forgot] */
 export function roomRow(r, today, forgot) {
-  const main = r.gone ? el('div', 'row-link gone') : pressed(`/r/${r.id}`);
-  if (r.gone) main.title = 'This room has expired';
+  const where = whereIs(r);
+  const main = where === 'gone' && r.solved ? el('div', 'row-link gone') : pressed(`/r/${r.id}`);
+  if (where === 'gone') main.title = 'This room has expired';
   main.append(...rowParts({
     title: r.title,
     line: lineOf({ date: r.daily, author: r.author, w: r.w, h: r.h, kind: r.kind }, today),
@@ -205,7 +212,15 @@ export function roomRow(r, today, forgot) {
   b.type = 'button';
   b.title = 'Remove from this list';
   b.setAttribute('aria-label', `Remove ${r.title} from this list`);
-  b.addEventListener('click', () => { forgetRoom(r.id); forgot(); });
+  b.addEventListener('click', () => {
+    // A room is still there for whoever has its link. A game on this device isn't.
+    if (where === 'device') {
+      if (!confirm(`Delete “${r.title}” from this device?`)) return;
+      dropGame(r.id).catch(() => {});
+    }
+    forgetRoom(r.id);
+    forgot();
+  });
   li.append(b);
   return li;
 }
@@ -244,7 +259,7 @@ function rowParts({ title, line, room, error, picture }) {
   const body = el('div', 'row-body', [el('div', 'row-title', title), el('div', 'row-detail', line)]);
   if (error) body.append(el('div', 'row-error', error));
   else if (room?.solved) body.append(el('div', 'row-went', [...scoreMark(room.solved), howItWent(room)]));
-  else if (room && !room.gone) body.append(el('div', 'row-went', howItWent(room)));
+  else if (room && whereIs(room) !== 'gone') body.append(el('div', 'row-went', howItWent(room)));
   return [picture, body];
 }
 

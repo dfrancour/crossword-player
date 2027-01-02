@@ -1,7 +1,7 @@
 // Crossword player. The server owns the answers; this page renders the shared
 // state, applies the player's own typing optimistically, and sends intents.
 
-import { LOAD_MS, applyTheme, ask, fmtTime, initials, paint, store } from './common.mjs';
+import { applyTheme, ask, fmtTime, initials, paint, store } from './common.mjs';
 import { createRow } from './acrostic-row.mjs';
 import { boardDrawn } from './arrive.mjs';
 import { createBoard } from './board.mjs';
@@ -43,6 +43,7 @@ import { createVoiceControls } from './voice-controls.mjs';
 import { createTrouble } from './trouble.mjs';
 import { createUnsent, takeUnsent } from './unsent.mjs';
 import { begin, finder, go } from './visit.mjs';
+import { TRY_LATER, WRONG, createWhereabouts } from './whereabouts.mjs';
 
 /**
  * @import { Dir, PublicPuzzle, Square, Word } from '../core/format.mjs'
@@ -52,6 +53,7 @@ import { begin, finder, go } from './visit.mjs';
  * @import { Reading } from './kinds.mjs'
  * @import { Place } from './refs.mjs'
  * @import { Cells, Now } from './page.mjs'
+ * @import { SeenRoom } from './device.mjs'
  */
 
 const HERE_MS = 2000; // how long someone new waits to see who's there, before they're only asked for a name
@@ -90,7 +92,7 @@ export function show(signal) {
   const clock = createClock({ inView: !document.hidden, ms: left.at(-1)?.[1].ms });
   const keepUnsent = () => unsent.keep(edits.unsaved, clock.read(true));
   keepUnsent();
-  document.addEventListener('visibilitychange', () => { clock.view(!document.hidden); if (document.hidden) keepUnsent(); }, { signal });
+  document.addEventListener('visibilitychange', () => { clock.view(!document.hidden); if (document.hidden) { keepUnsent(); game.keep(); } }, { signal });
   /** @type {string | true | null} */
   let deletedBy = null;         // who deleted the room (true: this player), told just before the socket closes
   let failed = false;           // an error dialog is up, with no room behind it
@@ -157,16 +159,23 @@ export function show(signal) {
   const connection = createConnection({
     roomId, edits, signal, name: () => myName, cursor: () => cursor.at,
     onClosed,
+    dial: (url) => game.dial(url),
+    // On this device the clock stops out of view, and says so itself.
+    onHeard() { if (game.where === 'room') clock.heard(); },
     onMessage(msg) {
       trouble.over();
+      const was = snap;
       onMessage(msg);
+      if (msg.t !== 'state') return;
+      if (was?.started !== msg.started || was?.paused !== msg.paused || was?.solved?.at !== msg.solved?.at) game.keep();
+      else game.keepSoon();
     },
     clock: () => clock.read(true),
-    onHeard: clock.heard,
-    onTrouble: cutOff,
-    onFailed(times, why) { if (!snap) trouble.failed(times, why); },
+    onTrouble: drawStanding,
+    onFailed(times, why) { if (!snap && game.where === 'room') trouble.failed(times, why); },
   });
   const { send } = connection;
+  const game = createWhereabouts({ roomId, snap: () => snap, connection, notices, onChange: drawStanding });
   const lobby = createLobby($('stage'), (/** @type {string} */ peer, /** @type {number} */ i) => poke({ peer, i }));
   const plate = createNameplate();
   const sheets = createSheets({ $, body, signal, naming: () => plate.asking });
@@ -200,7 +209,7 @@ export function show(signal) {
 
   // ---------- boot ----------
 
-  const GONE = 'This room doesn’t exist or has expired.', WRONG = 'Something went wrong loading this puzzle.';
+  const GONE = 'This room is gone.', NONE = 'This room doesn’t exist or has expired.';
 
   applyTheme(store.get('theme', 'system'));
   init().catch((e) => signal.aborted || showError(e.message || WRONG, { again: true }));
@@ -210,11 +219,10 @@ export function show(signal) {
     body.toggleAttribute('data-joining', !myName);
     // If who's there can't be had, or not soon, they're only asked for a name.
     const here = myName ? null : ask(`/api/room/${encodeURIComponent(roomId)}/summary`, HERE_MS).then((r) => (r.ok ? r.body : null), () => null);
-    const res = await ask(`/api/room/${encodeURIComponent(roomId)}`, LOAD_MS);
+    const found = await game.find();
     if (signal.aborted) return;
-    if (res.status === 404) return showLost(GONE);
-    if (!res.ok) throw new Error(WRONG);
-    P = res.body;
+    if (!found) return showLost(NONE);
+    P = found.puzzle;
     index();
     cursor = createCursor({
       puzzle: P, grid: B, reading, now, canEdit, arriving: () => !!endDeal, enter,
@@ -264,12 +272,13 @@ export function show(signal) {
       },
     });
     light = createLights({ squares: board.squares, row, clues, reading, notice: noticeOf, now, calm });
-    const invite = createInvite({ $, roomId, notify });
+    const invite = createInvite({ $, roomId, notify, confirm: sheets.confirm, ready: () => game.where !== 'device' || game.bringOnline() });
     menus = createMenus({
       $, body, signal, roomId, sheets,
       pointless: (scope) => canEdit() && !checkable(scope),
       onPointless: () => notify('There’s nothing to check.'),
       onTheme: () => fx.theme(),
+      onDownload: game.download,
       acts: {
         check(scope) {
           $('announce').textContent = ''; // so that the same again is news
@@ -301,7 +310,8 @@ export function show(signal) {
       el.hidden = !P.notes;
       /** @type {HTMLElement} */ (el.querySelector('p')).textContent = P.notes ?? '';
     }
-    keeper = createKeeper(roomId, P, signal);
+    keeper = createKeeper(roomId, P, game.where, signal);
+    drawStanding();
 
     if (!myName) {
       $('lobby').classList.add('joined');
@@ -322,10 +332,21 @@ export function show(signal) {
       myName = await asked ?? '';
       store.set('name', myName);
     }
-    connection.open();
+    if (found.seen) showSeen(found.seen);
+    if (game.where === 'gone') expire();
+    else connection.open({ lost: !!found.seen });
     render();
     const ticking = setInterval(tickClock, 250);
     signal.addEventListener('abort', () => clearInterval(ticking));
+  }
+
+  // The room as it was last seen, till it can be reached: a page that's cut off.
+  // What it had acknowledged was another page's.
+  /** @param {SeenRoom} seen */
+  function showSeen({ snap: was }) {
+    const elapsedMs = Math.max(was.clock.elapsedMs, clock.read(true));
+    onMessage({ t: 'welcome', name: myName, color: was.players.find((p) => p.you)?.color ?? null, voice: false });
+    onMessage({ ...was, ack: 0, saved: 0, clock: { ...was.clock, elapsedMs } });
   }
 
   function index() {
@@ -393,7 +414,7 @@ export function show(signal) {
   /** @type {(x: number, y: number, dir: Dir) => Word | undefined} */
   const wordOf = (x, y, dir) => P.words[B.wordAt[dir][y][x]];
   const curWord = () => wordOf(cursor.at.x, cursor.at.y, cursor.at.dir);
-  const canEdit = () => !!snap?.started && !snap.solved && !snap.paused && !endDeal;
+  const canEdit = () => game.where !== 'gone' && !!snap?.started && !snap.solved && !snap.paused && !endDeal;
   // A solved board is still there to point at.
   const canPing = () => litBoard() && !endDeal;
 
@@ -477,22 +498,54 @@ export function show(signal) {
 
   // ---------- networking ----------
 
-  // What to say while there's no connection. The player can go on typing: what
-  // can't wait for it is dimmed, and partners are where they were last seen.
-  // On most phones there's room for two lines of a dozen letters.
-  function connecting() {
-    if (!snap) return 'Connecting…';
+  // How the page is doing with its game, which is all that what follows goes by:
+  // what the bar says, what's dimmed, what's refused, and what the clock counts.
+  // slow, lost: cut off from a room it has been in. unsaved: the device won't
+  // take the game. gone: there's no room, and its board is only to be looked at.
+  /** @returns {'live' | 'joining' | 'slow' | 'lost' | 'unsaved' | 'gone'} */
+  function standing() {
+    if (game.where === 'gone') return 'gone';
+    if (connection.trouble) return snap ? connection.trouble : 'joining';
+    return game.unsaved ? 'unsaved' : 'live';
+  }
+  const isCutOff = () => ['slow', 'lost', 'gone'].includes(standing());
+
+  // What the bar says of it. Cut off, the player can go on typing: what can't wait
+  // is dimmed, and partners are where they were last seen. On most phones there's
+  // room for two lines of a dozen letters.
+  function standingSays() {
+    const is = standing();
+    if (is === 'live') return '';
+    if (is === 'joining') return 'Connecting…';
+    if (is === 'unsaved') return 'Can’t save this game.';
+    if (is === 'gone') return GONE;
     if (canEdit() && edits.pending.length && cells.every((row) => row.every((c) => !c || c.v))) return 'Full, but offline.';
-    if (connection.trouble !== 'lost') return 'Reconnecting…';
+    if (is === 'slow') return 'Reconnecting…';
     return canEdit() ? 'Offline. Keep typing.' : 'Offline.';
   }
 
-  function cutOff() {
-    const is = !!connection.trouble && !!snap;
-    notices.offline(connection.trouble ? connecting() : '');
-    body.toggleAttribute('data-cut-off', is);
-    for (const el of body.querySelectorAll('.live-only')) setOff(el, is);
-    setOff($('timer'), is && !snap?.solved); // then it opens the results
+  function drawStanding() {
+    const off = isCutOff();
+    notices.offline(standingSays());
+    body.toggleAttribute('data-cut-off', off);
+    for (const el of body.querySelectorAll('.live-only')) setOff(el, off);
+    setOff($('timer'), off && !snap?.solved); // then it opens the results
+    setHidden($('delete-room'), game.where === 'device');
+    setHidden($('delete-game'), game.where !== 'device');
+  }
+
+  // The room is gone, but not what this browser has of it. Its player may have
+  // typed a good deal since, with nobody to tell them.
+  function expire() {
+    if (snap?.paused) onMessage({ ...snap, paused: false }); // nobody can resume it
+    connection.stop();
+    clock.stop();
+    call.out({ lost: true });
+    keeper.stop();
+    game.lose();
+    drawStanding();
+    for (const id of ['invite-btn', 'menu-invite']) setOff($(id), true);
+    render();
   }
 
   // The room won't have this page back, for now or for good.
@@ -500,13 +553,13 @@ export function show(signal) {
   function onClosed(code) {
     trouble.over();
     clock.stop();
-    if (code === 4004) return showLost(GONE);
+    if (code === 4004) return snap?.started ? expire() : showLost(NONE);
     if (code === 4010) {
       // Deleted, by a player (who said so just before) or by the site, and its
       // voice with it for whoever was here.
       call.drop({ left: true });
       sheets.close();
-      return showLost(deletedBy === true ? 'You deleted this room.' : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
+      return showLost(deletedBy === true ? `You deleted this ${game.where === 'device' ? 'puzzle' : 'room'}.` : deletedBy ? `${deletedBy} deleted this room.` : 'This room was deleted.');
     }
     // This player opened the room in another tab, which took over. Don't
     // reconnect on our own, or the two tabs would take turns kicking each other.
@@ -515,7 +568,8 @@ export function show(signal) {
     sheets.close();
     $('replaced-modal').hidden = false;
     sheets.dim();
-    $('use-here').onclick = () => {
+    $('use-here').onclick = async () => {
+      if (await game.left()) return location.reload();
       $('replaced-modal').hidden = true;
       sheets.dim();
       connection.open();
@@ -527,7 +581,8 @@ export function show(signal) {
   /** @param {ClientMessage} msg */
   function sendAction(msg) {
     if (connection.ask(msg)) return true;
-    notify(connection.trouble === 'lost' ? 'Offline. Try that again when you’re back.' : `${snap ? 'Reconnecting' : 'Connecting'}… try that again in a moment.`);
+    const is = standing();
+    notify(is === 'gone' ? GONE : is === 'lost' ? TRY_LATER : `${snap ? 'Reconnecting' : 'Connecting'}… try that again in a moment.`);
     return false;
   }
 
@@ -780,7 +835,7 @@ export function show(signal) {
     if ($('timer').title !== does) $('timer').title = does;
     setText($('mode-key'), reading.key?.[cursor.at.dir] ?? (cursor.rebus !== null ? 'Enter' : 'Rebus'));
     chat.draw();
-    if (connection.trouble) cutOff(); // the grid may be full, or the solve over
+    if (connection.trouble) drawStanding(); // the grid may be full, or the solve over
     tickClock();
   }
 
@@ -807,7 +862,7 @@ export function show(signal) {
   }
 
   function tickClock() {
-    const text = fmtTime(Math.floor(clock.read(!!connection.trouble) / 1000));
+    const text = fmtTime(Math.floor(clock.read(isCutOff()) / 1000));
     if ($('clock').textContent !== text) showTime($('clock'), text);
   }
 

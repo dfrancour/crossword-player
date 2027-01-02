@@ -23,7 +23,8 @@
 // }
 //
 // A room for a daily puzzle also has daily: its date (YYYY-MM-DD). The Worker
-// sets it; it isn't part of what a client may send.
+// sets it, or takes a page's word for it with a game that was on a device
+// (worker/index.mjs, bringRoom). It isn't part of what else a client may send.
 import { acrosticProblem } from './acrostic.mjs';
 import { isDir } from './grid.mjs';
 import { punctuationOf, wordsOf } from './quotation.mjs';

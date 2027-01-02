@@ -41,6 +41,14 @@ test('daily puzzles: listed, opened as rooms, and served from the saved copy whe
   assert.deepEqual(recent.puzzles[1], { kind: 'crossword', date: '2026-01-08', title: 'Puzzle for 2026-01-08', author: 'Crossbot', width: 3, height: 1, blocks: '...' });
   assert.equal((await list(true)).puzzles.length, 9);
 
+  // Whole, for the installed app: those there are, and not again if they're the same.
+  const whole = (of, headers = {}) => fetch(`${w.base}/api/daily/puzzles?of=${of}`, { headers });
+  const got = await whole('crossword/2026-01-08,crossword/2025-01-08');
+  assert.deepEqual((await got.json()).puzzles.map((p) => [p.kind, p.date, p.ipuz]), [['crossword', '2026-01-08', dailyIpuz('2026-01-08')]]);
+  assert.deepEqual((await (await whole('crossword/2026-01-09')).json()), { puzzles: [] }, 'not there yet');
+  assert.equal((await whole('crossword/2026-01-08', { 'If-None-Match': got.headers.get('ETag') })).status, 304);
+  assert.equal((await whole('crossword/yesterday')).status, 400);
+
   // Opening one makes a room with the date, and the answers and the
   // explanation stay on the server.
   const res = await open('2026-01-08');
@@ -300,13 +308,4 @@ test('a new puzzle is fetched before anyone opens it, and the repository is aske
   assert.equal((await list()).length, 6);
   assert.equal(await open('2026-01-01'), 201);
   assert.deepEqual(repo.log, []);
-});
-
-test('no daily source: no puzzles, and uploads work as before', { timeout: 60_000 }, async (t) => {
-  const dir = tempDir('xw-worker-');
-  const w = await start(dir, { DAILY_SOURCE: '' });
-  t.after(() => w.stop());
-  assert.deepEqual((await (await fetch(`${w.base}/api/daily`)).json()).puzzles, []);
-  assert.equal((await fetch(`${w.base}/api/daily/crossword/2026-01-02`, { method: 'POST' })).status, 404);
-  assert.equal((await createRoom(w.base, puzzle)).status, 201);
 });

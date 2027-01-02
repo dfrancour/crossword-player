@@ -12,6 +12,10 @@
 //              each of the pages' scripts goes on to load, for the Worker to
 //              have the page ask for with it. Found one import at a time, each
 //              would wait a round trip for the one before
+//   offline    { version, files }, what the installed app keeps (client/sw.js):
+//              all of files but what can't be used with no connection and the
+//              pages, which it asks for by their addresses, and client/eggs/;
+//              and the hash of them all
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
@@ -48,4 +52,13 @@ for (const page of Object.keys(texts).filter((at) => at.endsWith('.html'))) {
   }
 }
 
-writeFileSync(new URL('worker/hashes.json', root), `${JSON.stringify({ files, importMap, csp, preloads }, null, 1)}\n`);
+// For a call, a link's preview, another address or a program, or it's only linked
+// to. And HTML, which Cloudflare can add to on its way, so that it hasn't its hash.
+const ONLINE = /^\/static\/(?:gtcrn.*|gate-worklet\.js|preview\.png|move\.mjs|llms\.txt|sw\.js|.*-license\.txt|day\.js|.*\.html)$/;
+const offline = Object.fromEntries(Object.entries(files).filter(([at]) => !ONLINE.test(at)));
+for (const name of readdirSync(new URL('client/eggs/', root)).filter((f) => /^[\w-]+\.[a-z0-9]+$/.test(f)).sort()) {
+  offline[`/static/eggs/${name}`] = sha256(readFileSync(new URL(`client/eggs/${name}`, root))).digest('hex').slice(0, 13);
+}
+const version = sha256(JSON.stringify([files, offline])).digest('hex').slice(0, 13);
+
+writeFileSync(new URL('worker/hashes.json', root), `${JSON.stringify({ files, importMap, csp, preloads, offline: { version, files: offline } }, null, 1)}\n`);

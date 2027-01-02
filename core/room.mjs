@@ -335,8 +335,9 @@ export class Room {
   // The host has stored what serialize() returns now, so the edits in it are
   // safe: the next snapshots tell the pages, which then let go of them. There's
   // no message for it alone, as an edit sent again meanwhile does no harm.
-  stored() {
-    this.savedEdit = new Map(this.lastEdit);
+  // edits: those it had, if it has gone on since.
+  stored(edits = this.lastEdit) {
+    this.savedEdit = new Map(edits);
   }
 
   // ---------- timer ----------
@@ -358,6 +359,14 @@ export class Room {
       this.runningSince = null;
       if (this.playing()) this.emptySince = now;
     }
+  }
+
+  // The host was asleep that long, and its players with it: nobody was playing.
+  /** @param {number} ms */
+  slept(ms) {
+    if (!this.runningSince) return;
+    this.runningSince = Math.min(this.now(), this.runningSince + ms);
+    this.changed(true);
   }
 
   // A player who was cut off and went on: what their page's clock reads. If
@@ -1214,6 +1223,29 @@ export class Room {
       puzzle: this.puzzle, started: this.started, elapsedMs: this.elapsed(),
       history: this.history, solved: this.solved && result,
     };
+  }
+
+  // All that happened, for another host to have the same solve (retell.mjs). A
+  // solved one's time is in whole seconds, which its last letter can be past.
+  story() {
+    return {
+      history: this.history, started: this.started, paused: this.paused,
+      elapsedMs: Math.max(this.elapsed(), this.history?.at(-1)?.[1] ?? 0), at: this.solved?.at ?? this.now(),
+      edits: Object.fromEntries(this.lastEdit),
+    };
+  }
+
+  // The same game as this, with more of it: what its player has typed since goes
+  // in, but not over anyone else's, and the time it took.
+  /** @param {SavedRoom} saved */
+  takeMore({ ids, cells, started, elapsedMs }) {
+    const conn = /** @type {Conn} */ ({ identity: ids[0], name: this.nameOf.get(ids[0]) ?? '' });
+    if (started && !this.started) this.open(conn);
+    if (this.playing()) this.elapsedMs += Math.max(0, elapsedMs - this.elapsed());
+    for (const [x, y] of this.allCells()) {
+      const c = cells[y][x];
+      if (c?.v && c.o === TYPED) this.setEntries(conn, [[x, y, c.v]], undefined, { was: [''] }, true);
+    }
   }
 
   // Everyone who has been in the room, in the order they first came: the name

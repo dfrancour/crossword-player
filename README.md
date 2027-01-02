@@ -13,7 +13,7 @@ Live at [palavered.com](https://palavered.com).
 
 Nothing is built: the browser runs these files as they are. Each module says what it's for at its top, so they aren't listed here. `docs/` has the designs that span several.
 
-Answers stay on the server while players solve. Players' browsers get the grid and clues without them, and an acrostic's punctuation, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for.
+A room's answers stay on the server while its players solve. Their browsers get the grid and clues without them, and an acrostic's punctuation, and checks and reveals run in the room. The one exception is the `.ipuz` download, which a player asks for. The installed app also has whole puzzles on the device, for games with no connection (`docs/offline.md`).
 
 ## Develop
 
@@ -23,16 +23,16 @@ npm run dev     # http://localhost:8787, with local Durable Objects
 npm run check   # types: the JSDoc in core/, worker/ and client/, with tsc
 npm test        # every test, all at once: about a minute and a half; first: npx playwright-core install chromium
 npm run test:unit    # only those that need no browser: about 20 seconds
-npm run test:board   # only the board, names, the home page and the move from the old address, in headless Chromium: about a minute, as the next three are
+npm run test:board   # only the board, names, the home page, the move from the old address and the app offline, in headless Chromium: about a minute, as the next three are
 npm run test:acrostic   # only acrostics, the same way
 npm run test:voice   # only voice chat, in several headless Chromiums
 npm run test:calls   # only what could go wrong in a call, the same way
-npm run test:webkit  # the board, acrostics and names in WebKit, Safari's engine; first: npx playwright-core install webkit
+npm run test:webkit  # the board, acrostics, names and the app offline in WebKit, Safari's engine; first: npx playwright-core install webkit
 npm run eggs    # whether any of the wordmark’s words looks different from the last commit (docs/wordmark.md)
 npm run speed   # how hard the player works a slowed phone, next to the last commit; first: the same
 ```
 
-Run `npm test` before a commit, rather than the parts of it one after another, which takes far longer. CI runs each part in a job of its own, all at once. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, or what's on the home page; `test:acrostic` for acrostics; `test:voice` and `test:calls` for voice chat, or how a page starts and is left. Neither `npm test` nor CI runs `test:webkit`: it's for a change that Safari may take differently, and no stand-in for a look on a real iPhone.
+Run `npm test` before a commit, rather than the parts of it one after another, which takes far longer. CI runs each part in a job of its own, all at once. While working on something, run the part it's in: `test:board` for the board's layout, how it scrolls, or what it does at Start, at a pause, at the end and between pages, how a name is written, what's on the home page, or the installed app with no connection; `test:acrostic` for acrostics; `test:voice` and `test:calls` for voice chat, or how a page starts and is left. Neither `npm test` nor CI runs `test:webkit`: it's for a change that Safari may take differently, and no stand-in for a look on a real iPhone.
 
 One file is `node --test test/nav.test.mjs`. One test of a browser file goes by a few words of its name:
 
@@ -40,7 +40,7 @@ One file is `node --test test/nav.test.mjs`. One test of a browser file goes by 
 ONLY='too big for a phone' node --test test/board.browser.mjs
 ```
 
-`ENGINE=webkit` in front of either runs it in WebKit, for the files `test:board` and `test:acrostic` run except `home.browser.mjs`.
+`ENGINE=webkit` in front of either runs it in WebKit, for the files `test:board` and `test:acrostic` run except `home.browser.mjs` and `offline.browser.mjs`.
 
 Node's `--test-name-pattern` can't pick one of those, as they're tests within a test: it would run none, and the file fails to say so. The tests in `voice.browser.mjs` and `call.browser.mjs` carry on from each other, so run the whole file.
 
@@ -64,9 +64,9 @@ Voice chat needs a Cloudflare Realtime TURN key, as two Worker secrets: `wrangle
 
 The home page leads with [Crossbot](https://github.com/dfrancour/crossbot-puzzles)'s newest crossword, then the newest acrostic, each in a section of its own with its archive beside its heading. `/crosswords` lists every crossword, by month, and `/acrostics` every acrostic. Under them are your own unfinished puzzles, if you have any, and uploading a file. See `docs/daily-puzzles.md`. What corners, lines and fills mean across the site is in `docs/visual-system.md`.
 
-- The puzzles are a public repository, `crossbot-puzzles`: an `index.json` and an `.ipuz` for each day's crossword and acrostic. `DAILY_SOURCE` is the address of its raw files; empty turns daily puzzles off, and so does an empty repository: the home page then offers only uploading.
+- The puzzles are a public repository, `crossbot-puzzles`: an `index.json` and an `.ipuz` for each day's crossword and acrostic. `DAILY_SOURCE` is the address of its raw files. With none there, the home page offers only uploading.
 - One Durable Object, `Daily`, is all that talks to the repository. It keeps the last good copy of the index and of each puzzle it has fetched (the newest as soon as they're listed, others when they're first opened), and checks a copy that's more than `DAILY_FRESH_SECONDS` (300) old before using it, waiting up to 3 seconds; an index that already lists today's puzzle is served at once and checked after. The home page comes with the newest puzzles in it, and the archives with them all, so they draw them without fetching them first. If the repository fails, it serves the saved copy and asks again after a minute, then less and less often; told to slow down (`Retry-After`), it asks for nothing until then. A new or corrected puzzle can take about 10 minutes to show: GitHub's cache, then this one.
-- `GET /api/daily` lists the newest 7 crosswords and 3 acrostics, and `GET /api/daily/all` every one, without answers. `POST /api/daily/<kind>/<YYYY-MM-DD>` opens a room for a listed day's `crossword` or `acrostic`: the Worker reads the puzzle, so the answers never reach the browser, and the room records its date (`daily`) and `kind`. It counts against the same limits as an upload.
+- `GET /api/daily` lists the newest 7 crosswords and 3 acrostics, and `GET /api/daily/all` every one, without answers. `GET /api/daily/puzzles` has those asked for with them, for the installed app. `POST /api/daily/<kind>/<YYYY-MM-DD>` opens a room for a listed day's `crossword` or `acrostic`: the Worker reads the puzzle, so the answers don't reach the browser, and the room records its date (`daily`) and `kind`. It counts against the same limits as an upload.
 - "Today" is the date in San Francisco (`America/Los_Angeles`): puzzles come out at midnight there.
 - Each puzzle shows what this browser has done with it: *Play*, *Resume* or *Solved in*, from its rooms with that date, including rooms joined from someone else's link. A puzzle with a room only ever goes back to it; a new room is offered only once that one has expired. Rooms for the puzzles shown aren't listed again under *Your puzzles*.
 - The puzzle's `explanation`, the constructor's note, may give the theme away, so the room sends it only once the puzzle is solved, and the solved screen shows it. Uploaded `.ipuz` files that have one get the same.

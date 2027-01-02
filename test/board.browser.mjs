@@ -431,7 +431,7 @@ test('the board in a browser', { timeout: 300_000, concurrency: 3 }, async (t) =
     t.test('a dialog has the keys to itself, and gives them back', async () => {
       const [me] = await pair(5, { viewport: { width: 1440, height: 800 } });
       const focused = () => me.evaluate(() => document.activeElement.id || document.activeElement.dataset.menu);
-      const more = me.locator('[data-menu="more-menu"]'), item = me.locator('[data-act="delete"]'), dialog = me.locator('#confirm-modal');
+      const more = me.locator('[data-menu="more-menu"]'), item = me.locator('#delete-room'), dialog = me.locator('#confirm-modal');
       await more.focus();
       await me.keyboard.press('Enter');
       await item.focus();

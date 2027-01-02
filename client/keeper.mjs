@@ -2,24 +2,25 @@
 // saveRoom): its progress, who's been there, and whether its results have been
 // seen.
 
-import { owners, saveRoom } from './common.mjs';
+import { isAt, owners, saveRoom } from './common.mjs';
 import { progressGrid } from '../core/grid.mjs';
 
 /**
  * @import { PublicPuzzle } from '../core/format.mjs'
  * @import { Snapshot } from '../core/protocol.mjs'
- * @import { RoomRecord } from './common.mjs'
+ * @import { RoomRecord, Where } from './common.mjs'
  */
 
 /**
  * @param {string} roomId
  * @param {PublicPuzzle} puzzle
+ * @param {Where} where
  * @param {AbortSignal} signal
  */
-export function createKeeper(roomId, { title, author, w, h, kind, daily, words }, signal) {
+export function createKeeper(roomId, { title, author, w, h, kind, daily, words }, where, signal) {
   /** @type {RoomRecord} */
   let saved = saveRoom(roomId, {
-    title, author, w, h, kind, daily: daily ?? null, gone: false, seenAt: Date.now(),
+    title, author, w, h, kind, daily: daily ?? null, ...isAt(where), seenAt: Date.now(),
     ...(kind === 'acrostic' && { clues: words.filter((word) => word.dir === 'down').length }),
   });
   /** @type {number | null} */
@@ -58,6 +59,8 @@ export function createKeeper(roomId, { title, author, w, h, kind, daily, words }
     // solved.at of the solve whose results this browser has shown. starting:
     // they're on their way, and not to be started again.
     get shown() { return shown; },
+    // The room is gone, and there's no more to remember.
+    stop() { last = null; },
     /** @param {number} at */
     starting(at) { shown = at; },
     /** @param {number} at */

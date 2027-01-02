@@ -2,7 +2,7 @@
 // built, and the browser runs these files as they are. This is the browser's
 // side: the pages and their modules, and core/, which the browser loads too.
 // Left out: the worker and worklets, whose globals aren't a page's
-// (fx-worker.mjs, gate-worklet.js and gtcrn-worklet.js). Some of the wordmark's
+// (sw.js, fx-worker.mjs, gate-worklet.js and gtcrn-worklet.js). Some of the wordmark's
 // words are marked @ts-nocheck (docs/wordmark.md).
 {
   "compilerOptions": {
@@ -16,5 +16,5 @@
     "types": []
   },
   "include": ["client/*.mjs", "client/*.js", "client/eggs/*.mjs", "core/*.mjs"],
-  "exclude": ["client/fx-worker.mjs", "client/gate-worklet.js", "client/gtcrn-worklet.js"]
+  "exclude": ["client/fx-worker.mjs", "client/sw.js", "client/gate-worklet.js", "client/gtcrn-worklet.js"]
 }

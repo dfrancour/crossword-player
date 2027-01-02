@@ -1,9 +1,10 @@
 // Crossbot's daily puzzles in the browser, for the home page and the archives
 // (/crosswords and /acrostics): the list, what this browser has done with each day's puzzle, and
 // opening one. The Worker reads the puzzles and opens the rooms
-// (docs/daily-puzzles.md); the answers never come here.
+// (docs/daily-puzzles.md); a room's answers never come here.
 
-import { LOAD_MS, OPEN_MS, ask, fmtTime, progress, rooms, saveRoom, sizeOf } from './common.mjs';
+import { LOAD_MS, OPEN_MS, ask, fmtTime, progress, rooms, saveRoom, sizeOf, whereIs } from './common.mjs';
+import { openRoom, pagesHere, puzzleHere } from './device.mjs';
 import { dayBefore } from '../core/daily.mjs';
 
 /**
@@ -21,6 +22,7 @@ import { dayBefore } from '../core/daily.mjs';
 
 // Who makes the daily puzzles, so the lists needn't say it on every row.
 export const DAILY_AUTHOR = 'Crossbot';
+const HERE_MS = 6000; // how long to try for a room when the puzzle's on the device
 
 // The newest few of each kind, or with all, every one.
 /** @returns {Promise<DailyList>} */
@@ -52,7 +54,7 @@ export function stateFor({ date, kind }, list = rooms()) {
   const mine = list.filter((r) => r.daily === date && isAcrostic(r) === isAcrostic({ kind }));
   const solved = mine.filter((r) => r.solved).sort((a, b) => b.solved.at - a.solved.at)[0];
   if (solved) return { kind: 'solved', room: solved };
-  const open = mine.filter((r) => !r.gone).sort((a, b) => b.seenAt - a.seenAt)[0];
+  const open = mine.filter((r) => whereIs(r) !== 'gone').sort((a, b) => b.seenAt - a.seenAt)[0];
   return open ? { kind: 'resume', room: open } : { kind: 'play' };
 }
 
@@ -72,19 +74,20 @@ export function stateLabel(state) {
 // (nothing yet, or the solved room has expired).
 /** @param {State} state */
 export function roomHref(state) {
-  return state.room && !state.room.gone ? `/r/${state.room.id}` : null;
+  return state.room && whereIs(state.room) !== 'gone' ? `/r/${state.room.id}` : null;
 }
 
 // Opens a new room for a daily puzzle, from the list. Returns its address, to go
 // to, or throws an Error to show. This browser has it as one of its rooms from
 // here on, so the puzzle's picture can grow into its board (trip.mjs).
 // call: the voice call this browser is in, if any, which goes on there.
+// With no connection it's a game on the device, if the puzzle is.
 /** @param {Listed} puzzle @param {string | null} [call] */
 export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
-  const { ok, body } = await ask(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, OPEN_MS, { method: 'POST' });
-  if (!ok || !body.roomId) throw new Error(body?.error || 'Couldn’t open that puzzle.');
-  if (w && h && blocks) saveRoom(body.roomId, { title, author, w, h, kind, daily: date, grid: blocks });
-  return `/r/${body.roomId}`;
+  const puzzle = pagesHere() ? await puzzleHere({ kind, date }).catch(() => null) : null;
+  const href = await openRoom(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, puzzle ? HERE_MS : OPEN_MS, { method: 'POST' }, puzzle);
+  if (w && h && blocks) saveRoom(href.slice(3), { title, author, w, h, kind, daily: date, grid: blocks });
+  return href;
 }
 
 // A YYYY-MM-DD date for people. Dates are days, not instants, so format them

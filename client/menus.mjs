@@ -24,8 +24,9 @@ const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
  * @param {() => void} how.onPointless
  * @param {Record<string, (scope: HelpScope) => void>} how.acts  what each item does, by its data-act: all but the theme
  * @param {() => void} how.onTheme
+ * @param {(e: Event) => void} how.onDownload
  */
-export function createMenus({ $, body, signal, roomId, sheets, pointless, onPointless, acts, onTheme }) {
+export function createMenus({ $, body, signal, roomId, sheets, pointless, onPointless, acts, onTheme, onDownload }) {
   const menus = /** @type {HTMLElement[]} */ ([...body.querySelectorAll('.menu')]);
   const openerOf = (/** @type {HTMLElement} */ menu) => /** @type {HTMLElement} */ (body.querySelector(`[data-menu="${menu.id}"]`));
 
@@ -53,7 +54,7 @@ export function createMenus({ $, body, signal, roomId, sheets, pointless, onPoin
 
   const download = /** @type {HTMLAnchorElement} */ ($('download'));
   download.href = `/api/room/${encodeURIComponent(roomId)}/ipuz`;
-  download.addEventListener('click', () => { $('more-menu').hidden = true; });
+  download.addEventListener('click', (e) => { $('more-menu').hidden = true; onDownload(e); });
 
   for (const b of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.menu [data-act]'))) {
     b.addEventListener('click', async (e) => {

@@ -3,11 +3,14 @@
 
 import { parseIpuz } from '../core/read-ipuz.mjs';
 import { parsePuz } from '../core/read-puz.mjs';
-import { OPEN_MS, applyTheme, ask, rooms } from './common.mjs';
+import { OPEN_MS, applyTheme, cutOff, rooms, whereIs } from './common.mjs';
+import { cleanPuzzle, validatePuzzle } from '../core/format.mjs';
+import { openRoom, pagesHere } from './device.mjs';
 import { KINDS, today } from '../core/daily.mjs';
 import { dailyInPage, fetchDaily, openDaily, stateFor } from './daily.mjs';
 import { setOff } from './page.mjs';
 import { dailyLead, refreshRooms, roomRow } from './rows.mjs';
+import { createReach, latest, makeReady } from './offline.mjs';
 import { listTrips, settled } from './trip.mjs';
 import { begin, callOn, finder, go } from './visit.mjs';
 import { playWordmark } from './wordmark.mjs';
@@ -45,6 +48,7 @@ export function show(signal) {
       label.textContent = 'Opening…';
     } else {
       for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-label]'))) { b.textContent = b.dataset.label ?? ''; delete b.dataset.label; }
+      reach.dim(document.body);
     }
   }
 
@@ -64,19 +68,24 @@ export function show(signal) {
       if (file.size > 1024 * 1024) throw new Error('That file is too large to be a puzzle.');
       const bytes = await file.arrayBuffer();
       const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
-      const call = callOn(); // it goes on there
-      const { ok, body } = await ask(`/api/rooms${call ? `?call=${call}` : ''}`, OPEN_MS, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(puzzle),
-      });
-      if (!ok || !body.roomId) throw new Error(body?.error || 'Couldn’t open that puzzle.');
-      if (!signal.aborted) go(`/r/${body.roomId}`);
+      const room = await roomFor(puzzle);
+      if (!signal.aborted) go(room);
     } catch (e) {
       $('status').textContent = /** @type {Error} */ (e).message;
       chooser.value = '';
       busy(false);
     }
+  }
+
+  // With no connection it's a game on the device.
+  /** @param {ReturnType<typeof parsePuz>} puzzle */
+  function roomFor(puzzle) {
+    const call = callOn(); // it goes on there
+    return openRoom(`/api/rooms${call ? `?call=${call}` : ''}`, OPEN_MS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(puzzle),
+    }, pagesHere() ? validatePuzzle(cleanPuzzle(puzzle)) : null);
   }
 
   // .ipuz is JSON; .puz is binary. Go by the contents when the name doesn't say.
@@ -114,14 +123,25 @@ export function show(signal) {
   // { today, puzzles, more }; fetched below if it isn't in the page.
   let daily = dailyInPage();
 
+  let loading = false;
   async function loadDaily() {
+    if (loading) return;
+    loading = true;
+    if (cutOff()) { // what's here at once, and then whatever comes
+      daily = await latest('daily', daily);
+      render();
+    }
     try {
       daily = await fetchDaily();
     } catch {
-      // Keep what was shown; files still open.
+      // What was shown, or what's on the device; files still open.
+      daily = await latest('daily', daily);
     }
+    loading = false;
     await settled();
     render();
+    await makeReady('daily', daily);
+    reach.look();
   }
 
   // label is the element that will say Opening….
@@ -142,8 +162,9 @@ export function show(signal) {
     }
   }
 
-  // The newest of each kind, with the way to the rest once there are others.
-  const newest = (/** @type {DailyKind} */ kind) => daily?.puzzles.find((p) => p.kind === kind);
+  // The newest of each kind, or with no connection the newest that opens, with
+  // the way to the rest once there are others.
+  const newest = (/** @type {DailyKind} */ kind) => reach.first(daily?.puzzles.filter((p) => p.kind === kind) ?? []);
 
   function renderDaily() {
     for (const kind of KINDS) {
@@ -151,15 +172,17 @@ export function show(signal) {
       $(`${kind}-shelf`).hidden = !p;
       // While one is opening, leave them be: it says so.
       if (!daily || !p || opening) continue;
-      $(`${kind}-lead`).replaceChildren(dailyLead(p, daily.today, play, rooms()));
+      $(`${kind}-lead`).replaceChildren(dailyLead(p, daily.today, play, rooms(), reach.off));
       $(`all-${kind}s`).hidden = daily.puzzles.filter((q) => q.kind === kind).length < 2;
     }
   }
 
   // ---------- your rooms ----------
 
+  const reach = createReach(signal, () => settled().then(render), () => { refresh(); loadDaily(); });
   refresh();
-  if (!daily) loadDaily();
+  if (daily?.today !== today() || cutOff()) loadDaily();
+  else makeReady('daily', daily).then(reach.look);
   // Coming back with the Back button can restore this page without rerunning it.
   addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
@@ -184,7 +207,7 @@ export function show(signal) {
     const all = rooms();
     const shown = new Set(KINDS.map(newest).filter((p) => p !== undefined).map((p) => stateFor(p, all).room?.id));
     const list = all.filter((r) => !shown.has(r.id));
-    const active = list.filter((r) => !r.solved && !r.gone).sort((a, b) => b.seenAt - a.seenAt);
+    const active = list.filter((r) => !r.solved && whereIs(r) !== 'gone').sort((a, b) => b.seenAt - a.seenAt);
     const day = daily?.today ?? today();
     // Forgetting one is on /my-puzzles.
     $('mine').replaceChildren(...active.map((r) => roomRow(r, day)));
@@ -193,6 +216,7 @@ export function show(signal) {
     $('games-shelf').classList.toggle('bare', !active.length);
     $('upload-shelf').hidden = false;
     renderDaily();
+    if (!opening) reach.dim(document.body);
   }
 }
 
