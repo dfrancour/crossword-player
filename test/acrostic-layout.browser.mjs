@@ -227,6 +227,23 @@ test('an acrostic’s parts, window by window', { timeout: 300_000, concurrency:
       assert.deepEqual(await me.evaluate(() => window.late), []);
     }),
 
+    t.test('on a phone the board and the row make way for the keys as the room opens', async () => {
+      const [me] = await pair(sample(), { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+      await me.addInitScript(() => {
+        window.late = [];
+        addEventListener('error', (e) => window.late.push(e.message));
+      });
+      for (const [width, height] of [[390, 664], [412, 732]]) {
+        await me.setViewportSize({ width, height });
+        await me.reload();
+        await dealt(me);
+        // Two frames: the browser says so at the end of the one it was in.
+        await me.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        assert.deepEqual(await me.evaluate(() => window.late), [], `${width}x${height}`);
+        assert.ok((await box(me, '.acrostic')).bottom <= (await box(me, '.cluebar')).top, `${width}x${height}`);
+      }
+    }),
+
     t.test('others’ outlines: one color round each part of an answer, and only theirs once it’s solved', async () => {
       const puzzle = acrostic(), answers = words(puzzle, 'down'), solution = ([x, y]) => puzzle.solution[y][x];
       const [me, pal] = await pair(puzzle, { viewport: { width: 1280, height: 800 } });

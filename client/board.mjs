@@ -59,7 +59,10 @@ export function createBoard({ $, body, puzzle: P, wordAt, row, now, calm, signal
   const fit = row ? () => row.fit(() => fitBoard(board, P)) : () => { fitBoard(board, P); };
   fit();
   new ResizeObserver(fit).observe($('board-scroll'));
-  new MutationObserver(fit).observe(body, { attributeFilter: ['data-results'] });
+  // The keyboard comes and goes with the phase, and takes the board's height.
+  // Before the page is laid out, as an acrostic's row gives the board some of it
+  // back: left to the observer over this, the browser would call that an error.
+  new MutationObserver(fit).observe(body, { attributeFilter: ['data-results', 'data-phase'] });
   matchMedia('(pointer: coarse)').addEventListener('change', fit, { signal });
 
   const styleAt = (/** @type {number} */ x, /** @type {number} */ y) => P.styles[`${x},${y}`];
