@@ -148,7 +148,8 @@ test('each daily puzzle has a page, and the lists are there without scripts', { 
 
   ({ body } = await get('/'));
   assert.ok(!body.includes('<b>"Dogs"'));
-  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords', '/acrostics/2026-01-02', '/acrostics', '/about']);
+  assert.deepEqual(links(body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02', '/crosswords', '/acrostics/2026-01-02', '/acrostics']);
+  assert.match(body, / href="\/about"/);
   assert.deepEqual(links((await get('/crosswords')).body), ['/crosswords/2026-01-03', '/crosswords/2026-01-02']);
   assert.deepEqual(links((await get('/acrostics')).body), ['/acrostics/2026-01-02']);
   assert.deepEqual([...(await get('/sitemap.xml')).body.matchAll(/<loc>https:\/\/[^/]+(.*?)<\/loc>/g)].map((m) => m[1]),

@@ -29,25 +29,21 @@ body:has(> .offline:not(:empty)) { padding-bottom: 32px; }
 /* ---------- home ---------- */
 
 /* One column: the wordmark, the newest puzzle of each kind, the player's own
-   unfinished ones and a way to upload one, all on the same edges, and the
-   footer at the bottom. The wordmark sits like a header: near the top on
-   phones (clear of the notch when installed), with more air on wide screens. */
+   unfinished ones and a way to upload one, all on the same edges. About has
+   the same top, so that it opens under it. The wordmark sits like a header:
+   near the top on phones (clear of the notch when installed), with more air on
+   wide screens. */
 .home {
   min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sq);
-  padding: calc(clamp(20px, 5vw, 60px) + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: calc(clamp(20px, 5vw, 60px) + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(var(--sq) + env(safe-area-inset-bottom, 0px));
 }
 .home > :is(.hero, .shelf) { width: var(--col); }
-.foot { margin-top: auto; font-size: var(--t-sm); }
-.foot a {
-  display: inline-flex; align-items: center;
-  min-height: 36px; padding-inline: 4px;
-  color: var(--muted); text-decoration: none; transition: color var(--press);
-}
-@media (hover: hover) { .foot a:hover { color: var(--ink); } }
+/* One of the two may scroll and the other not, and the top is to stay where it is. */
+:root:has(.home) { scrollbar-gutter: stable; }
 .hero {
   --mark: calc(var(--sq) - 1px);
   display: grid; justify-content: start;
@@ -133,7 +129,22 @@ body:has(> .offline:not(:empty)) { padding-bottom: 32px; }
 .hero.lit .mark-clue { background: var(--word); }
 .hero.lit .mark-clue b { color: var(--ink); }
 .hero.busy .mark-clue { pointer-events: none; }
-@media (hover: hover) { .hero:not(.lit) .mark-clue:hover { background: var(--hover); } }
+@media (hover: hover) { .hero:not(.lit) .mark-text:hover { background: var(--hover); } }
+/* At its end the way to About, as an archive's is at the end of its heading,
+   while the clue is the wordmark's own; and there, in the same place, the way
+   back. What presses is a square high. */
+.mark-way { position: relative; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 3px 0 24px; color: var(--muted); font-size: var(--t-md); font-weight: 500; text-decoration: none; transition: color var(--press); }
+.mark-way::after { content: ""; position: absolute; inset: 50% 0 auto; height: var(--sq); translate: 0 -50%; }
+.mark-way .icon { width: 16px; height: 16px; stroke-width: 2.25; }
+.hero:is(.lit, .open, .busy) .mark-way { display: none; }
+@media (hover: hover) { .mark-way:hover { color: var(--ink); } }
+.mark-clue h1 { flex: 1; align-self: center; margin: 0; padding-left: 8px; font: inherit; font-weight: 600; }
+/* Its strokes end on the column's edge. */
+h1 + .mark-way { padding-right: 4px; }
+h1 + .mark-way .icon { width: 20px; height: 20px; }
+/* On About it's the way home too, and isn't typed over. */
+a.wordmark { text-decoration: none; }
+a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The words found, then the way to another's clue, and how many. Each is an
    emblem that plays again: as the site's own picture is the wordmark, its letters
    in three rows of three, in colors of its own (client/eggs.mjs). A letter is
@@ -434,9 +445,9 @@ body:has(> .offline:not(:empty)) { padding-bottom: 32px; }
    capitals, as big titles are. Each sentence or two is up to two lines, a
    square, with half of one before the next. Below 672px, where
    half the column is too narrow for that, they're under the name. */
-.about { display: grid; justify-content: center; grid-template-columns: var(--col); padding-top: 0; padding-bottom: var(--sq); }
+.about { width: var(--col); }
 .about section { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: var(--sq) var(--half); }
-.about section + section::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: color-mix(in oklch, var(--ink) 32%, var(--bg)); }
+.about section::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: color-mix(in oklch, var(--ink) 32%, var(--bg)); }
 .about h2 {
   --up: calc((var(--sq) - 0.7em) / 2 + 0.02em);
   margin: calc(-1 * var(--up)) 0 0 -0.04em; height: var(--sq);

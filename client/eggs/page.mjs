@@ -26,7 +26,7 @@ const onScreen = (/** @type {DOMRect} */ r) => r.width > 0 && r.bottom > 0 && r.
 export const visible = (selector) => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(selector))].filter((el) => onScreen(el.getBoundingClientRect()));
 
 // The page's pieces on screen, for moving one by one.
-export const pieces = () => visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .upload, .foot').filter((el) => !el.hidden && el.offsetHeight);
+export const pieces = () => visible('.hero > *, .lead, .shelf h2, .rows > li, .shelf-more, .upload').filter((el) => !el.hidden && el.offsetHeight);
 
 // The puzzle rows among these, out of their lists, each a card of its own; the
 // empty lists stay behind.

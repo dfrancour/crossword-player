@@ -22,7 +22,7 @@ export async function play({ stage, squares, letters, calm }) {
       { transform: 'none' },
     ], { duration: 1500, delay: front(b) }));
   }
-  for (const el of visible('.mark-clue, .lead, .shelf h2, .rows .row, .shelf-more, .upload, .foot a')) {
+  for (const el of visible('.mark-clue, .lead, .shelf h2, .rows .row, .shelf-more, .upload')) {
     anims.push(el.animate([
       { transform: 'none', easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' },
       { transform: `translateX(${rand(6, 14)}px) skewX(-3deg)`, offset: 0.25, easing: back },

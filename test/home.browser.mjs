@@ -500,7 +500,7 @@ describe('the home page', { concurrency: 4 }, () => {
     page.setDefaultTimeout(10_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await still(page);
-    const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+    const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden])', (e) => e.map((x) => x.getBoundingClientRect().top));
     const around = () => page.evaluate(() => [document.querySelector('.hero').children.length, document.querySelectorAll('.wordmark *').length]);
     const before = [await tops(), await around()];
     const grid = () => page.$$eval('.wordmark b', (e) => e.map((b) => b.textContent || '.').join(''));
@@ -573,6 +573,34 @@ describe('the home page', { concurrency: 4 }, () => {
     }
   });
 
+  // Going between them, only what's under the top changes.
+  test('About opens under the same top, and closes from where it was opened', { timeout: 60_000 }, async (t) => {
+    const page = await visit(t, days, []);
+    const way = page.locator('.mark-way');
+    const top = () => page.evaluate(() => ['.wordmark', '.mark-clue', '.home > .shelf, .about section'].flatMap((at) => {
+      const r = document.querySelector(at).getBoundingClientRect();
+      return [r.left, r.top, r.right];
+    }));
+    for (const width of [320, 390, 675, 676, 1100]) {
+      await page.setViewportSize({ width, height: 844 });
+      await still(page);
+      const home = await top(), { x, width: w } = await way.boundingBox();
+      await way.click();
+      await page.waitForURL('**/about');
+      assert.deepEqual(await top(), home, `${width}px`);
+      const back = await way.boundingBox();
+      assert.ok(Math.abs(back.x + back.width - x - w) < 0.1, `${width}px`);
+      await way.click();
+      await page.waitForSelector('.lead-link');
+      assert.equal(new URL(page.url()).pathname, '/');
+    }
+    // It's out of the way of a clue that may need the line.
+    await page.click('.mark-text');
+    assert.ok(!await way.isVisible());
+    await page.keyboard.press('Escape');
+    assert.ok(await way.isVisible());
+  });
+
   test('the wordmark asks for CROSSWORD first, and then opens those found, and a way to the next one’s clue', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[0]]);
     page.setDefaultTimeout(10_000);
@@ -642,7 +670,7 @@ describe('the home page', { concurrency: 4 }, () => {
       for (const [n, says] of [[1, '1 found'], [WORDS.length, `All ${WORDS.length} found`]]) {
         await seed({ found: WORDS.slice(0, n) });
         await again();
-        const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden]), .foot', (e) => e.map((x) => x.getBoundingClientRect().top));
+        const tops = () => page.$$eval('.wordmark, .home > .shelf:not([hidden])', (e) => e.map((x) => x.getBoundingClientRect().top));
         const before = await tops();
         assert.ok(!await more.isVisible());
         await clue.click();
