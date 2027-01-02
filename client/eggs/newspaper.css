@@ -37,3 +37,5 @@
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(circle, oklch(95.5% 0.018 88 / 0.75) 0.7px, transparent 1.2px) 0 0 / 3px 3px;
 }
+/* A solved one has no paper of its own, so neither have its dots. */
+[data-egg="newspaper"] .thumb-box:has(> .solved)::after { background-image: radial-gradient(circle, oklch(93.5% 0.022 88 / 0.75) 0.7px, transparent 1.2px); }

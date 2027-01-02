@@ -1,6 +1,6 @@
 /* BLUEPRINT: the page drawn up as a blueprint. White lines on blue grid
    paper whatever the theme, drafting type, nothing filled in but the
-   black squares, nothing raised. */
+   puzzles' squares, nothing raised. */
 :root[data-egg="blueprint"] {
   --bg: oklch(40% 0.13 256);
   --surface: transparent;

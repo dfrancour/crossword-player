@@ -150,7 +150,7 @@ None of them points to another. WATERFALL has something behind it, for whoever p
 
 How they're made is in `docs/wordmark.md`.
 
-Two of them are other looks for the home page, `newspaper.css` and `blueprint.css` in `client/eggs/`. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both.
+Two of them are other looks for the home page, `newspaper.css` and `blueprint.css` in `client/eggs/`. Each sets the corner tokens to its own and keeps its own lines (ink over each section; a dashed box around it), so a change to the home page's sections or headings needs a look at both. Each is in one ink, so the players' colors in the pictures and by the names are strengths of it (`look.css`).
 
 BLUEPRINT and GRIDLINES rule the page's squares, so anything off them shows.
 

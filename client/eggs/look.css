@@ -6,3 +6,19 @@
   .printing::view-transition-new(root) { animation: print 750ms cubic-bezier(0.3, 0.7, 0.2, 1); }
   @keyframes print { from { clip-path: inset(0 100% 0 0); } }
 }
+
+/* Both are printed in one ink, and so are the players' colors, in the puzzles'
+   pictures and by the names: each is a strength of it, as far from the ones
+   before as it can be. Only there: where there's a letter on a color, as in a
+   call, it stays. */
+[data-egg] :is(.thumb, .went) {
+  --p0: color-mix(in srgb, var(--ink) 90%, transparent);
+  --p1: color-mix(in srgb, var(--ink) 42%, transparent);
+  --p2: color-mix(in srgb, var(--ink) 66%, transparent);
+  --p3: color-mix(in srgb, var(--ink) 22%, transparent);
+  --p4: color-mix(in srgb, var(--ink) 78%, transparent);
+  --p5: color-mix(in srgb, var(--ink) 32%, transparent);
+  --p6: color-mix(in srgb, var(--ink) 54%, transparent);
+  --p7: color-mix(in srgb, var(--ink) 14%, transparent);
+  --nobody: color-mix(in srgb, var(--ink) 6%, transparent);
+}
