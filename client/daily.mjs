@@ -63,7 +63,7 @@ export function stateFor({ date, kind }, list = rooms()) {
 /** @param {{ kind?: string }} puzzle */
 export const isAcrostic = ({ kind }) => kind === 'acrostic';
 
-// What a puzzle's button says for that state.
+// That state in words, for whoever a row is read out to.
 /** @param {State} state */
 export function stateLabel(state) {
   if (state.kind === 'solved') return `${state.room.solved.revealedSquares ? 'Finished' : 'Solved'} in ${fmtTime(state.room.solved.seconds)}`;

@@ -343,8 +343,8 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 
 /* The newest puzzle of a kind (client/rows.mjs): its title large on the
    column's left edge, its picture on the right one, and all of it presses,
-   under the pointer in the band a row has. Play is a button's shape, not a
-   button: the one filled thing in its section. */
+   under the pointer in the band a row has. Play together is a button's
+   shape, not a button: the one filled thing in its section. */
 .lead { margin: -8px; }
 /* Its rows are squares, so that a section ends on a line whatever is in it: one
    to a line of the title, half of one for the date, and one for the button,
@@ -372,7 +372,7 @@ a.wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .lead .row-link > :is(.row-detail, .went) { position: relative; top: calc(var(--sq) / 8); }
 .lead-act { grid-area: act; align-self: end; display: flex; align-items: center; gap: 0 20px; min-height: var(--sq); }
 .lead-link .row-state {
-  flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--pic); height: var(--sq);
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: calc(4 * var(--sq)); height: var(--sq);
   border-radius: var(--soft);
   background: var(--fill); color: var(--fill-ink); font-size: var(--t-base);
   transition: background-color var(--press);

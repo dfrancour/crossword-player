@@ -74,7 +74,7 @@ const adrift = (page) => page.evaluate(() => {
   return wrong;
 });
 // Words of a big title that are broken in two, and text that runs into the
-// picture beside it, or into the button under it.
+// picture beside it, or into the button under it, or out of the button.
 const crowded = (page) => page.evaluate(() => {
   const wrong = [];
   const boxes = (node, from, to) => {
@@ -89,6 +89,7 @@ const crowded = (page) => page.evaluate(() => {
       if (new Set(boxes(title, word.index, word.index + word[0].length).map((r) => r.top)).size > 1) wrong.push(`${word[0]} is broken`);
     }
     const picture = lead.querySelector('.thumb-box').getBoundingClientRect(), button = lead.querySelector('.row-state')?.getBoundingClientRect();
+    for (const r of button ? boxes(lead.querySelector('.row-state')) : []) if (r.left < button.left + 4 || r.right > button.right - 4) wrong.push('the button is too narrow for what it says');
     for (const el of lead.querySelectorAll('.row-detail, .went > *')) {
       // What's cut short is as wide as what shows of it.
       const cut = getComputedStyle(el).overflow === 'hidden' && el.getBoundingClientRect();
@@ -108,7 +109,7 @@ describe('the home page', { concurrency: 4 }, () => {
   test('with only crosswords there’s no section for acrostics', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, []);
     assert.deepEqual(await sections(page), ['Daily crossword'], 'nor for puzzles of their own, before there are any');
-    assert.deepEqual(await names(page, '.lead-link'), [`Play: Puzzle for ${days[0]}. ${said(days[0], true)}`]);
+    assert.deepEqual(await names(page, '.lead-link'), [`Play together: Puzzle for ${days[0]}. ${said(days[0], true)}`]);
     assert.ok(await page.isVisible('#open'));
   });
 
@@ -177,8 +178,8 @@ describe('the home page', { concurrency: 4 }, () => {
     const page = await visit(t, days, [days[0], days[4], days[8], days[11]]);
     assert.deepEqual(await sections(page), ['Daily crossword', 'Daily acrostic']);
     assert.deepEqual(await names(page, '.lead-link'), [
-      `Play: Puzzle for ${days[0]}. ${said(days[0], true)}`,
-      `Play: Acrostic for ${days[0]}. ${said(days[0], true)}, acrostic`,
+      `Play together: Puzzle for ${days[0]}. ${said(days[0], true)}`,
+      `Play together: Acrostic for ${days[0]}. ${said(days[0], true)}, acrostic`,
     ]);
     assert.equal(await page.locator('.home .row').count(), 0, 'earlier ones are in the archives');
 
@@ -222,7 +223,7 @@ describe('the home page', { concurrency: 4 }, () => {
     assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[0]));
     assert.equal(await page.textContent('#acrostic-lead .went'), '0:00 so far');
     assert.match((await names(page, '#acrostic-lead .lead-link'))[0], /^Resume: Acrostic for .*\. .*, acrostic\. 0%$/);
-    assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play: /);
+    assert.match((await names(page, '#crossword-lead .lead-link'))[0], /^Play together: /);
     assert.ok(await page.isHidden('#games-shelf'));
   });
 
@@ -316,7 +317,7 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.route('**/api/daily/acrostic/*', (r) => r.fulfill({ status: 503, json: { error: 'Not now.' } }));
     await page.click('#acrostic-lead .lead-link');
     await page.waitForSelector('#acrostic-shelf #status:text-is("Not now.")');
-    assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
+    assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play together');
   });
 
   test('in an archive it says so on its own row, in sight, till another is pressed', { timeout: 60_000 }, async (t) => {
@@ -361,7 +362,7 @@ describe('the home page', { concurrency: 4 }, () => {
 
   test('a day without a new acrostic leads with the last one, and its date', { timeout: 60_000 }, async (t) => {
     const page = await visit(t, days, [days[9]]);
-    assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play');
+    assert.equal(await page.textContent('#acrostic-lead .row-state'), 'Play together');
     assert.equal(await page.textContent('#acrostic-lead .row-detail'), said(days[9]));
     assert.ok(await page.isHidden('#all-acrostics'), 'the only one there is');
   });
@@ -374,7 +375,7 @@ describe('the home page', { concurrency: 4 }, () => {
     assert.equal(await page.locator('.plain').count(), 0);
     assert.equal(await page.textContent('h1'), `Acrostic for ${days[2]}`);
     assert.equal(await page.textContent('#when'), `${said(days[2])} · Acrostic`);
-    assert.equal(await page.textContent('.lead-link .row-state'), 'Play');
+    assert.equal(await page.textContent('.lead-link .row-state'), 'Play together');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click('.lead-link .row-state'); // the button itself, so nothing is over it
     await page.waitForURL(/\/r\//);
@@ -388,7 +389,7 @@ describe('the home page', { concurrency: 4 }, () => {
 
     // And the ways to the puzzles before and after it.
     await page.goto(`${base}crosswords/${days[1]}`);
-    assert.equal(await page.textContent('.lead-link .row-state'), 'Play');
+    assert.equal(await page.textContent('.lead-link .row-state'), 'Play together');
     assert.equal(await page.textContent('h1'), `Puzzle for ${days[1]}`);
     assert.deepEqual(await page.$$eval('.near a', (e) => e.map((a) => [a.rel, a.pathname])), [['prev', `/crosswords/${days[2]}`], ['next', `/crosswords/${days[0]}`]]);
     await page.click('.near [rel="next"]');
@@ -416,7 +417,7 @@ describe('the home page', { concurrency: 4 }, () => {
       }
     }
     await ask.getByText('Cancel').click();
-    await page.locator('.lead-link .row-state', { hasText: /^Play$/ }).waitFor();
+    await page.locator('.lead-link .row-state', { hasText: /^Play together$/ }).waitFor();
     await page.goto(new URL(monthOf(days[1]), base).href);
     await page.evaluate(blockSockets);
     await page.click(`[data-date="${days[1]}"] a`);

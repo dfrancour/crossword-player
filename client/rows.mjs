@@ -3,7 +3,7 @@
 // browser has done with it. That's a line, the same wherever it's
 // listed: its clock while it's unfinished, or who's there now, and the score
 // and time once it's solved. Pressing a daily puzzle without a room opens one;
-// on the lead it says Play.
+// on the lead it says Play together.
 
 import { fmtTime, forgetRoom, isAt, paint, progress, reached, rooms, saveRoom, whereIs } from './common.mjs';
 import { allSeen, dropGame, pagesHere } from './device.mjs';
@@ -141,11 +141,13 @@ export function dailyRow(p, today, open, mine, { opening = false, error = '' } =
   return row;
 }
 
-// The newest puzzle of its kind, on the home page:
-// its title large, its date, and a button's shape that says Play, or Resume
-// under its clock. Solved, it has its score there instead, and Play again only
-// once that room has expired. All of it presses. On a day's own page it's only the
-// picture and then the rest, as its title and dailyWhen() are in the bar over it.
+// The newest puzzle of its kind, on the home page: its title large, its date,
+// and a button's shape that says Play together, as it makes a room for others to
+// join, or Resume under its clock. With no connection there's no room to make,
+// and it says Play offline. Solved, it has its score there instead, and Play
+// together again only once that room has expired. All of it presses. On a day's
+// own page it's only the picture and then the rest, as its title and dailyWhen()
+// are in the bar over it.
 /**
  * @param {Listed} p
  * @param {string} today
@@ -161,7 +163,8 @@ export function dailyLead(p, today, open, mine, { offline = false, page = false,
   const main = pressed(href, dayPath(p), (label) => { if (label) open(p, label); });
   main.classList.add('lead-link');
   const unfinished = state.kind === 'resume' ? state.room : null;
-  const does = unfinished ? 'Resume' : href ? '' : 'Play', says = does && offline ? `${does} offline` : does;
+  const [online, off] = unfinished ? ['Resume', 'Resume offline'] : href ? ['', ''] : ['Play together', 'Play offline'];
+  const says = offline ? off : online;
   const button = says ? [el('span', 'row-state', says)] : [];
   const solved = r && !unfinished ? [el('div', page ? 'day-solved' : 'lead-solved', [...scoreMark(r.solved), howItWent(r, true)])] : [];
   const picture = dailyPicture(p, r, page ? 400 : 160); // pages.css, --pic

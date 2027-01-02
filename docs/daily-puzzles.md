@@ -34,11 +34,11 @@ The player never talks to crossbot, and crossbot never opens rooms for visitors.
 
 One column, every section on the same edges, and each puzzle on the page once. (Redesigned 2026-12-24; [visual-system.md](visual-system.md) has the lines and edges.)
 
-- **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play*. All of it presses. Once this browser has a room for it, it says *Resume*, under its clock and who with, or who's there now, and the grid is filled in as far as it got; solved, its score, solve time and who solved it with you are there instead.
+- **The lead puzzle** is the newest one, and the only one of its kind on the page: its title large, its date (never "Today", which is San Francisco's and not everyone's), its grid, and *Play together*. All of it presses. Once this browser has a room for it, it says *Resume*, under its clock and who with, or who's there now, and the grid is filled in as far as it got; solved, its score, solve time and who solved it with you are there instead.
 - **Earlier puzzles are in the archive**, `/crosswords`, by **Archive** beside the heading: every crossword, a month at a time, newest first. Each is at its own address, `/crosswords/2026-12`, a step back or on from the next, and `/crosswords` is whichever is the newest. A month with no puzzles has no page. The heading is **Daily crossword**, as only the newest is there: the wordmark is the site's name, not the puzzle's.
 - **Every puzzle in a list is the same row** (`client/rows.mjs`), in the archive and Your puzzles: title, date or byline, then the room on one line: the clock and who with while it's unfinished, or who's there now, and the score, time and who with once it's solved. Before them is its grid (this browser's room for it, filled in as far as it got, or else the grid's shape from the index, `blocks`).
 - **Each puzzle's row** follows this browser's rooms for that date: none, the latest unfinished one (its clock), or the solved one (its time), and pressing it opens that room. There is no second room for a puzzle that has one; Play opens a new room only once the old one has expired.
-- **Play opens a fresh private room** and goes to it, exactly as an upload does. Everyone gets their own, and shares its link. If it can't, why is said where it was pressed: in its section on the home page, under the button on its own page, or on its own row in an archive, in place of how it went, until another is pressed.
+- **Play together opens a fresh private room** and goes to it, exactly as an upload does, and as pressing a puzzle with no room does in an archive. It's *together* because what comes next is the lobby, with the link to share and an empty name crossing yours; someone alone presses Start there. Where there can't be a room it isn't said: the button is *Play offline* with no connection, and where sockets are blocked the page asks whether to play alone ([offline.md](offline.md)). Everyone gets their own, and shares its link. If it can't, why is said where it was pressed: in its section on the home page, under the button on its own page, or on its own row in an archive, in place of how it went, until another is pressed.
 - **Difficulty** isn't shown: a puzzle's difficulty is its weekday, so the date says it.
 - **Your puzzles** lists this browser's other unfinished rooms: uploads, and daily rooms that no section above stands for, so a day's puzzle left unfinished turns up here the day after. **All** (`/my-puzzles`, `client/mine.html` and `mine.js`) is every room this browser has played, unfinished and then solved, by the month it was solved in. With nothing unfinished the heading's whole line goes there; with nothing played that isn't shown above, there's no such section.
 - **Uploading** has a line of its own, last, and the whole page takes a dropped file. Forgetting a room is on `/my-puzzles` only.
@@ -113,7 +113,7 @@ Order inside the POST: per-minute rate limit, fetch, parse and validate, daily q
 
 The Worker sets `puzzle.daily = date` after validating. `cleanPuzzle` keeps only the fields it names, so an upload can't set it. `publicPuzzle` and `summary()` return it (null for uploads and older rooms), and `client/game.js` and the home page save it with `saveRoom`.
 
-The home page matches puzzles to rooms by it. It has to come from the room: kept only where the room was opened, friends who joined by link would see *Play* on a puzzle they had solved.
+The home page matches puzzles to rooms by it. It has to come from the room: kept only where the room was opened, friends who joined by link would see *Play together* on a puzzle they had solved.
 
 ### The constructor's note
 
@@ -147,8 +147,8 @@ The reader already runs outside a browser (the tests and crossbot use it), parse
 ## To expect
 
 - **Limits.** Daily rooms count against the same limits as uploads: `ROOMS_PER_ADDRESS_PER_DAY` and `ROOMS_PER_DAY` in `wrangler.jsonc`. A school or a mobile network sharing one address could reach the first. Raise it if people hit it.
-- **Two friends who both press Play** get two rooms. Sharing the link is still how people meet.
-- **A browser remembers 400 rooms** (`MAX_ROOMS`), over half a year of both puzzles a day, so a very old one can fall back to *Play*.
+- **Two friends who both press Play together** get two rooms. Sharing the link is still how people meet.
+- **A browser remembers 400 rooms** (`MAX_ROOMS`), over half a year of both puzzles a day, so a very old one can fall back to *Play together*.
 
 ## Decided
 
