@@ -76,7 +76,9 @@ test('a socket works only if the site itself answers on it', async (t) => {
 
 test('each opens at its own address', async (t) => {
   const asked = [];
+  sockets(t, (ws) => ws.onmessage());
   t.mock.method(globalThis, 'fetch', async (url, { method }) => {
+    if (url === '/healthz') return Response.json({ ok: true });
     asked.push(`${method} ${url}`);
     return Response.json({ roomId: 'r' }, { status: 201 });
   });

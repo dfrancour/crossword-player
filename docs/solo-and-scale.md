@@ -5,7 +5,7 @@ Notes from December 2026. **None of this is built.** They keep what was worked o
 ## Left out of solving offline
 
 - **Playing together with no internet.** Two browsers can: tried on 2026-12-31 in Chromium with the site's server stopped, one running `core/room.mjs` and the other talking to it over WebRTC, after two codes of 111 characters, easy to scan. But both have to be on one network, and an iPhone makes none in airplane mode. It needs nothing else in advance.
-- **Networks that block WebSockets.** Playing over HTTP is set aside (2026-12-29), and this doesn't change that.
+- **Playing together where WebSockets are blocked.** Playing over HTTP is set aside (2026-12-29). Someone there can play alone, on the device (`docs/offline.md`).
 
 ## If the site gets busy
 

@@ -1,7 +1,8 @@
 // The installed app, made ready for when there's no connection: its pages and
 // files (sw.js), the newest puzzles, and the months its player has asked for
 // (docs/offline.md). In a browser tab none of this happens, unless the app's in
-// the same browser and has done it already.
+// the same browser and has done it already, but for sending in what was finished
+// there.
 
 import { LOAD_MS, ask, cutOff, inTrouble, reached, rooms, store, whereIs } from './common.mjs';
 import { allSeen, dropPuzzles, giveRoom, keepList, keepPuzzles, listHere, markSent, pagesHere, puzzlesHere, tidy, unsentSolves } from './device.mjs';
@@ -47,8 +48,9 @@ export async function latest(which, inPage) {
 // is kept too, for the archives to open from, whose own has only a month of them.
 /** @param {'daily' | 'all'} which @param {DailyList | null} list */
 export async function makeReady(which, list) {
-  if (!(installed() || pagesHere()) || !('serviceWorker' in navigator)) return;
+  const app = (installed() || pagesHere()) && 'serviceWorker' in navigator;
   try {
+    if (!app) return rooms().some((r) => whereIs(r) === 'device') ? await sendSolved() : undefined;
     await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
     await navigator.storage?.persist?.();
     await sendSolved();

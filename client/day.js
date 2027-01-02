@@ -32,6 +32,11 @@ export function show(signal) {
     try {
       const room = await openDaily(p, callOn());
       if (signal.aborted) return;
+      if (!room) {
+        opening = false;
+        render();
+        return $('lead').querySelector('a')?.focus({ preventScroll: true });
+      }
       const link = label.closest('a');
       if (link) link.href = room; // it's the room's now, for its picture to go there (trip.mjs)
       go(room);

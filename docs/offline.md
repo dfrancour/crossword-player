@@ -1,6 +1,6 @@
 # Solving with no connection
 
-The installed app opens with no connection, and has puzzles to solve there. A browser tab does neither, except that on Android and computers the app and the browser share what's kept.
+The installed app opens with no connection, and has puzzles to solve there. A browser tab does neither, except that on Android and computers the app and the browser share what's kept. But a tab can have a game on the device too, where WebSockets are blocked (below).
 
 In this order, for when two of them pull apart:
 
@@ -15,7 +15,9 @@ In this order, for when two of them pull apart:
 
 Pressing Play with no connection, or opening a file, starts a game with no room (`client/device.mjs`). The page runs the room's own rules over it (`core/room.mjs`, `client/solo.mjs`) and talks to them as it would to the server, in messages, so a rule is written once and the rest of the page can't tell.
 
-- **A puzzle that's open in a room already** goes to that room, offline too, where it can be typed in but not checked or finished. Online, Play always makes a room.
+**Where WebSockets are blocked** and the site answers all the same, no room would let its maker in. So Play, and opening a file, tries a socket first (`client/socket.mjs`, `GET /ws/test`), and if it's refused twice, or takes more than 8 seconds while the site answers, asks whether to play alone (`client/alone.mjs`). That's a game on the device like any other, in any browser, its puzzle fetched then. How the connection was is never kept: each press that needs a socket tries one. With no answer from the site either, it's as with no connection.
+
+- **A puzzle that's open in a room already** goes to that room, offline too, where it can be typed in but not checked or finished. Online, Play always makes a room, unless sockets are blocked.
 - **Removed from Your puzzles**, it's deleted, after a question: nobody else has it.
 - **It's saved at every change**, in IndexedDB, as a phone doesn't always say when it drops a page. If the device won't take it, it's tried again each second, and the top bar says "Can’t save this game." till it does. It stays till its player removes it, as there's no other copy.
 - **The clock** stops while the page is out of sight or the computer's asleep, and never goes back when the device's is corrected.
@@ -28,7 +30,7 @@ Pressing Play with no connection, or opening a file, starts a game with no room 
 
 ## The puzzles on the device
 
-`GET /api/daily/puzzles?of=<kind>/<date>,…` gives puzzles' files, answers and all, which are public in crossbot-puzzles anyway. Only the app asks, and it reads them itself (`core/read-daily.mjs`), as a month of them is more than one request to the Worker should do.
+`GET /api/daily/puzzles?of=<kind>/<date>,…` gives puzzles' files, answers and all, which are public in crossbot-puzzles anyway. Only the app asks, and a page starting a game where sockets are blocked, and they read them themselves (`core/read-daily.mjs`), as a month of them is more than one request to the Worker should do.
 
 - **The newest crossword and acrostic** are there by themselves, fetched again whenever the home page or an archive opens, so a correction gets there. Once a newer one is there the last goes, unless its month is kept.
 - **A month** is kept by the button beside it in an archive, an arrow that's a check once the month is there, and taken off by pressing it again, which leaves any game that was started. What has come out in it since is fetched when the app opens; nothing is fetched while it's closed. The button says what's there and not what was asked for, as a browser can drop it. A puzzle whose file can't be read is no part of that.
@@ -42,4 +44,4 @@ A service worker (`client/sw.js`) that only the installed app registers, at `/sw
 - **Pages come from the network first**, for 3 seconds at most, and then from what was kept. Whatever the site answers will do, unless it's in trouble (a 5xx, or Cloudflare's 429): so a deploy of a version from before all this is seen too. Over HTTPS a Wi-Fi network's sign-in page can't come in its place.
 - **One whole version is kept**, without the files for voice. A new one is fetched beside it, and takes over once the old one's pages are closed. It's refused if any page or file in it is another version's, as can happen for a few minutes after a deploy (`docs/versioned-files.md`): each file is checked against its hash. The pages' own `.html` files aren't among them, as Cloudflare can add its analytics to HTML on the way.
 
-Safari clears a site's storage after 7 days of use without a visit, but not an installed app's, and the app asks the browser to keep it (`navigator.storage.persist()`), which may be refused. On an iPhone the app shares nothing with Safari, so it starts with none of the games played there. What iOS does with an app left in the background for days, or when it's short of space, hasn't been seen: only a real iPhone can show it.
+Safari clears a site's storage after 7 days of use without a visit, but not an installed app's (a game in a tab goes then, if it isn't opened meanwhile), and the app asks the browser to keep it (`navigator.storage.persist()`), which may be refused. On an iPhone the app shares nothing with Safari, so it starts with none of the games played there. What iOS does with an app left in the background for days, or when it's short of space, hasn't been seen: only a real iPhone can show it.

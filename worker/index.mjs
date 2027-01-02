@@ -31,7 +31,7 @@
 //   GET  /api/daily        { today, puzzles: the newest few of each kind, more } (core/daily.mjs)
 //   GET  /api/daily/all    { today, puzzles: every one }
 //   GET  /api/daily/puzzles?of=<kind>/<date>,…   those puzzles, answers included, for the
-//                          installed app to have with no connection: { puzzles: [{ kind, date, ipuz }] }
+//                          installed app, or a game with no room: { puzzles: [{ kind, date, ipuz }] }
 //   POST /api/daily/<kind>/<date>   opens a room for that day's crossword or acrostic -> { roomId, url }
 //                          ?call=, as for /api/rooms
 //   GET  /ws?room=&player=&name=&session=&clock=   WebSocket into a room
@@ -320,7 +320,8 @@ async function createDailyRoom(env, request, date, kind, call) {
 }
 
 // Puzzles for the installed app to have on the device (client/offline.mjs),
-// answers and all: with no connection there's nobody else to check a letter.
+// answers and all: with no connection there's nobody else to check a letter. And
+// for a game with no room where sockets are blocked (client/daily.mjs).
 // They're public in their repository too. They go as the files they are, for the
 // device to read, as that's too much to do here for many at once. One that can't
 // be had is left out.
@@ -707,7 +708,6 @@ async function socket(request, env, url) {
   return room(env, roomId).fetch(new Request(request, { headers }));
 }
 
-// A page that's joining a voice call, or in it.
 // Says something, as something on the way can open a socket by itself.
 /** @param {Request} request */
 function testSocket(request) {
@@ -719,6 +719,7 @@ function testSocket(request) {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+// A page that's joining a voice call, or in it.
 /**
  * @param {Request} request
  * @param {Env} env

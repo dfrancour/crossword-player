@@ -78,16 +78,24 @@ export function roomHref(state) {
   return state.room && whereIs(state.room) !== 'gone' ? `/r/${state.room.id}` : null;
 }
 
+// A puzzle to play on the device, answers and all, which are public anyway.
+/** @param {Pick<Listed, 'kind' | 'date'>} day */
+async function loadDaily({ kind, date }) {
+  const [{ ok, body }, { readDaily }] = await Promise.all([ask(`/api/daily/puzzles?of=${kind}/${date}`, LOAD_MS), import('../core/read-daily.mjs')]);
+  try { return readDaily(body.puzzles[0].ipuz, date, kind); } catch { throw new Error((!ok && body?.error) || 'That puzzle isn’t available right now. Try again in a minute.'); }
+}
+
 // Opens a new room for a daily puzzle, from the list. Returns its address, to go
-// to, or throws an Error to show. This browser has it as one of its rooms from
+// to, or null if its player would rather not without one (openRoom), or throws an
+// Error to show. This browser has it as one of its rooms from
 // here on, so the puzzle's picture can grow into its board (trip.mjs).
 // call: the voice call this browser is in, if any, which goes on there.
 // With no connection it's a game on the device, if the puzzle is.
 /** @param {Listed} puzzle @param {string | null} [call] */
 export async function openDaily({ date, kind, title, author, width: w, height: h, blocks }, call = null) {
   const puzzle = pagesHere() ? await puzzleHere({ kind, date }).catch(() => null) : null;
-  const href = await openRoom(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, puzzle ? HERE_MS : OPEN_MS, { method: 'POST' }, puzzle);
-  if (w && h && blocks) saveRoom(href.slice(3), { title, author, w, h, kind, daily: date, grid: blocks });
+  const href = await openRoom(`/api/daily/${encodeURIComponent(kind)}/${encodeURIComponent(date)}${call ? `?call=${call}` : ''}`, puzzle ? HERE_MS : OPEN_MS, { method: 'POST' }, puzzle, () => puzzle ?? loadDaily({ kind, date }));
+  if (href && w && h && blocks) saveRoom(href.slice(3), { title, author, w, h, kind, daily: date, grid: blocks });
   return href;
 }
 

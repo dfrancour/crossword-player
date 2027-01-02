@@ -69,7 +69,10 @@ export function show(signal) {
       const bytes = await file.arrayBuffer();
       const puzzle = isIpuz(file, bytes) ? parseIpuz(new TextDecoder().decode(bytes)) : parsePuz(bytes);
       const room = await roomFor(puzzle);
-      if (!signal.aborted) go(room);
+      if (signal.aborted) return;
+      if (room) return go(room);
+      chooser.value = '';
+      busy(false);
     } catch (e) {
       $('status').textContent = /** @type {Error} */ (e).message;
       chooser.value = '';
@@ -77,15 +80,16 @@ export function show(signal) {
     }
   }
 
-  // With no connection it's a game on the device.
+  // With no connection it's a game on the device. Null: not without a room.
   /** @param {ReturnType<typeof parsePuz>} puzzle */
   function roomFor(puzzle) {
     const call = callOn(); // it goes on there
+    const load = () => validatePuzzle(cleanPuzzle(puzzle));
     return openRoom(`/api/rooms${call ? `?call=${call}` : ''}`, OPEN_MS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(puzzle),
-    }, pagesHere() ? validatePuzzle(cleanPuzzle(puzzle)) : null);
+    }, pagesHere() ? load() : null, load);
   }
 
   // .ipuz is JSON; .puz is binary. Go by the contents when the name doesn't say.
@@ -153,6 +157,7 @@ export function show(signal) {
     try {
       const room = await openDaily(p, callOn());
       if (signal.aborted) return;
+      if (!room) return busy(false);
       const link = label.closest('a');
       if (link) link.href = room; // it's the room's now, for its picture to go there (trip.mjs)
       go(room);

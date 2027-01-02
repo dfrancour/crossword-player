@@ -1,12 +1,14 @@
-// What's kept on the device for when there's no connection: puzzles to start
-// on, the games started on them, and the rooms it has been in as they were last
-// seen. Only the installed app fills it (offline.mjs). In IndexedDB, as
+// What's kept on the device: puzzles to start on with no connection, the games
+// started here, and the rooms it has been in as they were last seen. Only the
+// installed app fills it (offline.mjs), but for the games: one can be started in
+// any browser that sockets are blocked in. In IndexedDB, as
 // localStorage is small, and holds the list of rooms (common.mjs).
 //
 // A game here has no room on the server: it's run by the page (solo.mjs) till
 // its player invites someone, and then it goes there and is here no more.
 
 import { LOAD_MS, Unreachable, ask, cutOff, forgetRoom, isAt, playerId, rooms, saveRoom, store, whereIs } from './common.mjs';
+import { trySocket } from './socket.mjs';
 
 /**
  * @import { Puzzle, PublicPuzzle } from '../core/format.mjs'
@@ -97,10 +99,24 @@ async function startHere(puzzle) {
   return `/r/${id}`;
 }
 // Asks the site for a room, and returns its address. With no connection, or the
-// site in trouble, it's a game here instead, if there's a puzzle for one.
-/** @param {string} url @param {number} ms @param {RequestInit} init @param {Puzzle | null} puzzle */
-export async function openRoom(url, ms, init, puzzle) {
+// site in trouble, it's a game here instead, if there's a puzzle for one. Where
+// sockets are blocked nobody here could get into a room, so none is made: it's a
+// game here if that will do, with the puzzle from load(), or null if it won't.
+/**
+ * @param {string} url
+ * @param {number} ms
+ * @param {RequestInit} init
+ * @param {Puzzle | null} puzzle
+ * @param {() => Puzzle | Promise<Puzzle>} load
+ */
+export async function openRoom(url, ms, init, puzzle, load) {
   if (puzzle && cutOff()) return startHere(puzzle);
+  const socket = await trySocket();
+  if (socket === 'blocked') {
+    const { askAlone } = await import('./alone.mjs');
+    return await askAlone() ? startHere(await load()) : null;
+  }
+  if (puzzle && socket === 'down') return startHere(puzzle);
   try {
     const { ok, status, body } = await ask(url, ms, init);
     // Not a 429 of the site's own, which is this browser asking for too much.

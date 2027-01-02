@@ -82,7 +82,7 @@ An online game isn't made to be played offline (`docs/offline.md` has games that
 - **A room that's gone** by then, expired or deleted, says so over the board as its player left it, which can only be looked at. The installed app keeps that for two weeks, in Your puzzles. Nothing can go on from it: the room had the answers.
 - **Chat** that was sent as the connection went, and never got there, is put back in the field.
 
-A page that has never been in the room says "Connecting…" after a second, and why after two failed tries, with a button to try again, and goes on trying behind it (`client/trouble.mjs`). It asks for the room's summary over HTTP: if that comes, the network is likely blocking WebSockets, and the page reports it as below, so the logs show how often that happens; if not, there's no reaching the site.
+A page that has never been in the room says "Connecting…" after a second, and why after two failed tries, with a button to try again, and goes on trying behind it (`client/trouble.mjs`). It asks for the room's summary over HTTP: if that comes, the browser or the network is blocking WebSockets, and the page reports it as below, so the logs show how often that happens; if not, there's no reaching the site. That's for someone with a room's link: whoever presses Play there is asked before there's a room (`docs/offline.md`), which is reported too.
 
 A room that can't be loaded in the first place says so with a button to try again: a request gets 10 seconds, and if the page's own script didn't load, `client/report.mjs`, which loads by itself, says it and reports it.
 

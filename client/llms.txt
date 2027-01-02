@@ -4,6 +4,7 @@ Solve crosswords and acrostics together in real time, at https://palavered.com. 
 
 - To let someone play a puzzle you have or have made, post its file and give them the room's link.
 - To send someone to a daily puzzle, link to its page. Don't open a room for them.
+- Playing takes a WebSocket. If your own browser can't open one, a room's link still works for people who can, and its summary (below) shows that it's there. Get links from the API, not by pressing Play: with no WebSocket, Play makes a game that only that browser can open.
 
 ## Open a room for a puzzle
 

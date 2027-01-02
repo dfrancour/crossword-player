@@ -1,6 +1,6 @@
 // The room can't be reached, and never has been since the page opened: there's
-// nothing to show but why. Some networks let pages through and block the
-// WebSocket a room needs, so the page asks the room something over HTTP, which
+// nothing to show but why. Some browsers and networks let pages through and block
+// the WebSocket a room needs, so the page asks the room something over HTTP, which
 // tells that from having no connection at all. The page goes on trying behind
 // the dialog (connection.mjs), which goes when it gets in. Once it has been in,
 // a connection that drops shows only in the top bar (notices.mjs), as the
@@ -60,7 +60,7 @@ export function createTrouble({ $, roomId, signal, dim, onRetry, onGone }) {
       // How often this happens, and to which browsers, is in the logs.
       if (found === 'blocked') report(() => ({ message: `Socket blocked, HTTP fine (${why})`, stack: '' }));
       $('trouble-text').textContent = found === 'blocked' ? 'Can’t join.' : 'Can’t reach Palavered.';
-      const more = { blocked: 'This network may be blocking live connections. Try cellular data or another network.', offline: 'Check your connection.', down: '' }[found];
+      const more = { blocked: 'The WebSocket connection failed. Your browser or network may be blocking it. Try another browser or network.', offline: 'Check your connection.', down: '' }[found];
       $('trouble-more').textContent = more;
       $('trouble-more').hidden = !more;
       const pressed = again.disabled;

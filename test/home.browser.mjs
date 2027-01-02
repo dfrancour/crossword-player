@@ -8,7 +8,8 @@ import { EGGS, WORDS } from '../client/eggs.mjs';
 import { dayBefore, today } from '../core/daily.mjs';
 import { BLOCK, FILLED } from '../core/grid.mjs';
 import { COLORS } from '../core/players.mjs';
-import { fakeRepo, publish } from './repo.mjs';
+import { blockSockets } from './browser.mjs';
+import { dailyIpuz, fakeRepo, publish } from './repo.mjs';
 import { start, tempDir } from './wrangler.mjs';
 
 const days = [today()];
@@ -333,6 +334,7 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.keyboard.press('Enter');
     await row(30).locator('.row-state:text-is("Opening…")').waitFor();
     assert.equal((await row(30).boundingBox()).height, before.height, 'nothing moves as one opens');
+    while (!answer) await page.waitForTimeout(10);
     answer();
     await row(30).locator('.row-error').waitFor();
     assert.equal(await row(30).locator('.row-error').textContent(), why);
@@ -393,6 +395,56 @@ describe('the home page', { concurrency: 4 }, () => {
     await page.waitForURL(`**/crosswords/${days[0]}`);
     await page.waitForSelector('.lead-link');
     assert.equal(await page.locator('.near a').count(), 1);
+
+    // Where sockets are blocked it asks before there's a room, and there never is one.
+    const posts = [];
+    page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
+    await page.evaluate(() => localStorage.setItem('xw.name', '"Me"'));
+    const dealt = () => page.waitForFunction(() => document.body?.dataset.phase === 'playing' && !document.body.hasAttribute('data-dealing'));
+    const ask = page.locator('dialog', { hasText: 'WebSocket connection failed. Play alone?' });
+    await page.evaluate(blockSockets);
+    await page.click('.lead-link');
+    if (process.env.SHOTS) {
+      for (const colorScheme of ['light', 'dark']) {
+        for (const width of [390, 1180]) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize({ width, height: 760 });
+          await ask.waitFor();
+          await page.waitForTimeout(400); // its colors change slowly
+          await page.screenshot({ path: `${process.env.SHOTS}/alone-${colorScheme}-${width}.png` });
+        }
+      }
+    }
+    await ask.getByText('Cancel').click();
+    await page.locator('.lead-link .row-state', { hasText: /^Play$/ }).waitFor();
+    await page.goto(new URL(monthOf(days[1]), base).href);
+    await page.evaluate(blockSockets);
+    await page.click(`[data-date="${days[1]}"] a`);
+    await ask.waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByText('Opening…').waitFor({ state: 'hidden' });
+    await page.locator(`[data-date="${days[1]}"] a:focus`).waitFor();
+    await page.click(`[data-date="${days[1]}"] a`);
+    await ask.getByRole('button', { name: 'Play alone' }).click();
+    await page.click('#start');
+    await dealt();
+    await page.keyboard.type('CAT');
+    await page.waitForFunction(() => document.body.hasAttribute('data-solved'));
+    assert.deepEqual(posts, ['/api/log', '/api/log']);
+    // Finished, it's sent in from here too, and is still this browser's.
+    const game = new URL(page.url()).pathname, sent = page.waitForResponse((r) => r.url().endsWith(`/api/rooms/${game.slice(3)}`));
+    await page.goto(base);
+    assert.equal((await sent).status(), 201);
+
+    // A file, the same.
+    await page.evaluate(blockSockets);
+    await page.setInputFiles('#file', { name: 'mine.ipuz', mimeType: 'application/json', buffer: Buffer.from(dailyIpuz(days[3], { title: 'Mine' })) });
+    await ask.getByRole('button', { name: 'Play alone' }).click();
+    await page.click('#start');
+    await dealt();
+    assert.equal(await page.textContent('#title'), 'Mine');
+    await page.goto(base);
+    await page.locator('#mine', { hasText: 'Mine' }).waitFor();
   });
 
   test('the home page is on the wordmark’s squares, whatever is on it', { timeout: 60_000 }, async (t) => {

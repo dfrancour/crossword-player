@@ -161,7 +161,7 @@ test('names in a browser', { timeout: 120_000 }, async (t) => {
     await page.keyboard.type('Ana');
     await page.click('#name-ok');
     assert.deepEqual(await page.evaluate(() => { const ok = document.querySelector('#name-ok'); return [ok.textContent, ok.disabled]; }), ['Joining…', true]);
-    await page.locator('#trouble-more', { hasText: 'This network may be blocking live connections.' }).waitFor();
+    await page.locator('#trouble-more', { hasText: 'The WebSocket connection failed.' }).waitFor();
     assert.equal(await page.isVisible('#notice'), false, 'it’s still said to be connecting');
     // With nothing getting through, it's not the socket. One report is enough.
     const summary = /\/summary$/;

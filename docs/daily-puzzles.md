@@ -125,7 +125,7 @@ Crossbot's puzzles carry an `explanation` that gives away the theme. `parseIpuz`
 - keeps the README's promise that a room's answers stay on the server while people solve;
 - is one request.
 
-The installed app is the exception: it has puzzles to solve with no connection, answers included, from a route of their own (`docs/offline.md`). A game played there gets its room by Invite, or once it's finished, and its date is that page's word.
+A game with no room is the exception, in the installed app with no connection or where WebSockets are blocked: its puzzle comes to the browser, answers included, from a route of its own (`docs/offline.md`). A game played there gets its room by Invite, or once it's finished, and its date is that page's word.
 
 The reader already runs outside a browser (the tests and crossbot use it), parses a full-size Crossbot puzzle in under 2 ms, and a Worker importing it builds. It's `core/read-ipuz.mjs`, and crossbot imports it from there, so moving it means changing crossbot too (`slackbot/game.mjs`).
 
